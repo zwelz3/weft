@@ -1,6 +1,12 @@
 # Weft
 
-Weft connects the requirements, interfaces, and components in a SysML v2 model to the tickets, commits, tests, decision records, and records in other systems that make up the rest of an engineering digital thread. The model is kept as SysML v2 textual notation in git, and Weft derives the RDF graphs that the thread queries and validates.
+Systems engineering has a practice, refined over decades, for deciding what a system must do and how its parts fit together before the system is built: requirements, interfaces, functional and physical architecture, verification, and the decisions and trade studies that connect them. Model-based systems engineering (MBSE) moves that practice from documents into models with explicit syntax and semantics, described at a level of detail from which the system can be reviewed, communicated, and built. In practice, the information an engineering effort produces is spread across documents, spreadsheets, tickets, and code, so it is recorded without being data that a tool can validate or trace.
+
+Software development gives the design of a system little structured attention before implementation, and the omission costs more in AI-assisted development, because an agent that writes or changes code needs the interfaces it must honor and the requirements it must meet as context. When those exist only in a prompt or a conversation, they are not reviewed or kept as a record, the code is not checked against them, and a later session starts without them.
+
+Weft is a method, and tooling for it, that captures systems engineering information as reviewed model data and connects that data to the work that realizes it. Its principles come from systems engineering itself and are independent of any one modeling tool or development workflow, so a team practicing MBSE, a software team that designs before it builds, and an agent that needs the design as context can work from the same model.
+
+The model holds requirements, interfaces, components, actions, and the decisions behind them, written as SysML v2 textual notation in git. Weft derives RDF graphs from the model, links its elements to the tickets, commits, tests, decision records, and records in other systems that make up the rest of an engineering digital thread, and validates both the model and those links.
 
 The project is in design. The repository holds design documents, thread queries, and a package skeleton with no functionality yet.
 
