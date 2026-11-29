@@ -10,9 +10,11 @@ In the current design, the model holds requirements, interfaces, components, act
 
 The project is in design. The repository holds design documents, thread queries, and a package skeleton with no functionality yet.
 
-## Intended workflow
+## Workflows
 
-People describe an architecture, a component, an interface, or a requirement in natural language to an LLM agent, and the agent produces or edits SysML v2. The natural-language prompt is not stored; the reviewed model is the specification, and the reasons behind a modeling choice are kept in decision records linked to the elements they concern.
+The workflow likely to be exercised first is agent-assisted authoring. People describe an architecture, a component, an interface, or a requirement in natural language to an LLM agent, and the agent produces or edits SysML v2. The natural-language prompt is not stored; the reviewed model is the specification, and the reasons behind a modeling choice are kept in decision records linked to the elements they concern.
+
+A team practicing MBSE that writes SysML v2 directly, and a software team that brings an external system's interfaces and requirements into the model, work from the same model and the same derived graphs.
 
 From the model, Weft derives the following graphs:
 
