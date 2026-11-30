@@ -22,7 +22,7 @@ Until holonic 0.9.0 is released, Weft pins holonic `main` at commit `067f5ea2bde
 | Projection | Thread projection; rendered views |
 | Context | Model membership, the ref the version belongs to, provenance of the derivation |
 
-Each source that an adapter covers is its own holon, and portals carry data between source holons and model holons.
+Each source that an adapter covers is its own holon, and portals carry data between source holons and version holons.
 
 ## Consequences
 

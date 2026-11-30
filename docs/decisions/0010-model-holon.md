@@ -1,7 +1,7 @@
 # 0010. The model holon describes a model and the paths to the data its processes need
 
 - Status: proposed
-- Date: 2026-11-27, revised 2026-11-29
+- Date: 2026-11-27, revised 2026-11-30
 
 ## Context
 
@@ -49,9 +49,11 @@ Every triple in the model holon derives from the project configuration, the inte
 
 ### References to versions
 
-The recorded refs are git branches and tags named in the project's Weft configuration, and the configuration marks one of them current. Weft resolves each ref to a commit from the checkout at derivation and keeps no ref state outside git and that configuration. Baselines are tags, so they are created, reviewed, and protected with the tools a team already uses for git.
+The recorded refs are git branches and tags named in the project's Weft configuration, and the configuration marks one of them current. Weft resolves each ref to a commit from the checkout at derivation and keeps no ref state outside git and that configuration. Baselines are tags, so they are created, reviewed, and protected with the tools a team already uses for git. The configuration records the commit of each baseline tag, and derivation fails when the tag resolves to another commit, because a moved tag would otherwise change a baseline's content without a reviewed change.
 
-The model holon has one `cga:IconPortal` to the version holon of each recorded ref, labeled with the ref's name, and one model holon covers every recorded ref. Changing which ref is current rewrites one statement in the model holon's interior, and moving a ref re-derives that ref's version holon. No model data is copied into the model holon.
+A version holon is minted per recorded ref, from the ref's name, as OQ3 states. Its context records the commit the ref resolved to at derivation, and every run of an intent copies that commit into its provenance, so a result names the state it read and not only the ref.
+
+The model holon has one `cga:IconPortal` to the version holon of each recorded ref, labeled with the ref's name, and one model holon covers every recorded ref. Changing which ref is current rewrites one statement in the model holon's interior. Moving a ref re-derives that ref's version holon in place, under the same IRI, so the portal to it does not change. No model data is copied into the model holon.
 
 ### References to other sources
 
@@ -100,11 +102,14 @@ The IRIs of the model holon, the version holons, the portals the model holon own
 
 The statements that name the current ref, label a portal with its ref, and record a ref's resolved commit need terms in Weft's own vocabulary, whose domain waits on [zwelz3/weft#15](https://github.com/zwelz3/weft/issues/15).
 
-Decision 0003 calls the holon of one model version a model holon; this record calls that holon the version holon and gives the name to the holon of the model. Decision 0003's wording and layer table, and OQ3, change when this record is accepted. Portals that carry a source's records into a version holon for validation against derived shapes (decision 0003, OQ6, spike step 7) are unchanged by this record.
+On a persistent store (the Fuseki backend), re-deriving a version holon in place replaces its interior graphs by graph replacement, not by traversal. Data a portal had carried into the version holon from a source is removed by the replacement and is traversed again, after the stored projection hash is deleted (behavior 6). A reader sees a partial version holon during the replacement unless the replacement is one SPARQL update. At tier 0 the rdflib store is built for each run, so neither condition arises.
+
+A version holon's IRI identifies a ref, and its content is the state of the commit recorded in its context. Renaming a branch changes the IRI of its version holon, which is a data migration for anything that links to it (AGENTS.md rule 3), so a link that must survive a rename points at the model holon or at a baseline tag. Removing a ref from the configuration removes its version holon, which deletes the boundary graphs it shares with the other version holons (behavior 8) until holonic's removal is fixed.
+
+Decision 0003's layer table and OQ3 gain the model holon when this record is accepted. Portals that carry a source's records into a version holon for validation against derived shapes (decision 0003, OQ6, spike step 7) are unchanged by this record.
 
 ## Open points
 
-- Whether a version holon's IRI is minted per ref or per resolved commit. Per ref, a moved ref keeps its portal and its holon's content changes; per commit, a moved ref repoints its portal and old version holons accumulate until pruning is possible.
 - How intent definitions are authored, how a query is matched to the shape it serves, and how a consumer without an intent definition discovers what to collect (OQ17).
 
 ## Alternatives considered
@@ -124,6 +129,8 @@ A model holon with an empty interior, used only for membership. Rejected because
 A current-ref pointer in configuration with no model holon. Rejected for the same reason, and because it records no membership in the graph.
 
 A model holon holding every version. Rejected because it is the merged validation OQ3 rules out; in the probe the target failed its membrane as soon as it held two versions (behavior 2).
+
+A version holon minted per resolved commit. Its content never changes, so a link to it always denotes one state, and it needs no re-derivation in place. Rejected because every move of a ref mints a new holon and repoints a portal, old version holons accumulate until holonic's removal stops deleting shared boundary graphs (behavior 8), and the state a run read is already named by the commit recorded in its provenance.
 
 An intent as a named process, a `cga:BusinessProcess` with a `cga:gateCondition`. Rejected because a gate condition is free text that holonic does not evaluate, so it gives no test of when a collection is complete, while a shape gives that test through membrane validation.
 
