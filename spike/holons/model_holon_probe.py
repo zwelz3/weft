@@ -101,6 +101,31 @@ def main():
     ds.rollback_traversal(activity(ds, f"{E}v1", model))
     print("9 rollback after the source changed in place:", interior(ds, model))
 
+    ds, model = setup([("v1", 10)])
+    ds.add_portal(f"{E}current", model, f"{E}v1", portal_type="cga:IconPortal", label="main")
+    stored = ds.query(f"""SELECT ?g WHERE {{ GRAPH ?g {{ <{E}current> a ?t }} }}""")
+    print("10 graphs holding the model holon's icon portal:", sorted(str(r["g"]) for r in stored),
+          "model conforms:", ds.validate_membrane(model).conforms)
+    try:
+        ds.traverse(model, f"{E}v1", agent_iri=AGENT)
+        print("11 traverse an icon portal: returned, v1 interior", interior(ds, f"{E}v1"))
+    except Exception as error:
+        print("11 traverse an icon portal raises:", type(error).__name__)
+
+    ds, model = setup([("v1", 10)])
+    work = ds.add_holon(f"{E}work", "work", holon_type="cga:EphemeralHolon")
+    ds.add_interior(work, "", graph_iri=f"{work}/interior")
+    hop = ds.add_holon(f"{E}hop", "hop")
+    ds.add_interior(hop, "", graph_iri=f"{hop}/interior")
+    ds.add_portal(f"{E}closed", f"{E}v1", work, ALL,
+                  extra_ttl=f"<{E}closed> <urn:holonic:ontology:isTraversable> false .")
+    ds.add_portal(f"{E}sealed", f"{E}v1", hop, portal_type="cga:SealedPortal")
+    ds.add_portal(f"{E}onward", hop, work, ALL)
+    print("12 find_path v1 to work:", [str(p.iri).removeprefix(E) for p in ds.find_path(f"{E}v1", work)],
+          "v1 to hop:", [str(p.iri).removeprefix(E) for p in ds.find_path(f"{E}v1", hop)])
+    ds.traverse(f"{E}v1", work, agent_iri=AGENT)
+    print("13 traverse a portal with isTraversable false:", interior(ds, work))
+
 
 if __name__ == "__main__":
     main()

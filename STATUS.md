@@ -1,10 +1,10 @@
 # Status
 
-State of the project as of 2026-11-27. The session that changes the project's state updates this file before it ends; [AGENTS.md](AGENTS.md) holds the rules that do not change from session to session.
+State of the project as of 2026-11-29. The session that changes the project's state updates this file before it ends; [AGENTS.md](AGENTS.md) holds the rules that do not change from session to session.
 
 ## Phase
 
-Design, with a package skeleton and spike evidence. The repository holds decision records 0001 to 0009 and proposed record 0010, open questions OQ1 to OQ16, plans for the profile, the adopter's capabilities, and the 1.0 release, five thread queries, a draft graph contract, the results of spikes 1 and 2 under `spike/`, public stand-in data under `data/fprime-comccsds/`, and a `weft` package with no functionality beyond its version. CI builds the sysml-toolkit wheel at the pinned commit and runs the tests on Linux and Windows for Python 3.11 to 3.13.
+Design, with a package skeleton and spike evidence. The repository holds decision records 0001 to 0009 and proposed record 0010, open questions OQ1 to OQ17, plans for the profile, the adopter's capabilities, the 1.0 release, example intents, and a tier 1 enforcement spike, five thread queries, a draft graph contract, the results of spikes 1 and 2 under `spike/`, public stand-in data under `data/fprime-comccsds/`, and a `weft` package with no functionality beyond its version. CI builds the sysml-toolkit wheel at the pinned commit and runs the tests on Linux and Windows for Python 3.11 to 3.13.
 
 ## Blockers
 
@@ -35,7 +35,9 @@ Issues labeled `blocker` stop the next step of work; `blocked` marks work waitin
 
 | Item | Location | State | Next action |
 |---|---|---|---|
-| Model holon | [docs/decisions/0010-model-holon.md](docs/decisions/0010-model-holon.md) | Proposed: a `cga:AggregateHolon` per model holds the current ref, and version holons are its members | The person accepts, revises, or rejects it. On acceptance, decision 0003 and OQ3 gain the model holon, and two holonic issues are filed (replace-mode traversal, boundary replacement) |
+| Model holon | [docs/decisions/0010-model-holon.md](docs/decisions/0010-model-holon.md) | Proposed, revised 2026-11-29: one model holon per Weft project configuration describes the model, points to each recorded ref's version holon and to each source holon with icon portals, and offers intents (SHACL shapes of what a process needs), each run in an ephemeral working holon; guidance at tier 0 | The person accepts, revises, or rejects it. On acceptance, decision 0003's naming and layer table and OQ3 change, the graph contract states the holon IRI patterns, and four holonic issues are filed |
+| Intents | [OQ17](docs/OPEN-QUESTIONS.md), [docs/plans/intent-examples.md](docs/plans/intent-examples.md) | Planned: four candidate intents for model-based systems engineering; the first is verification status of SVC-COMQUEUE-013 on the F Prime stand-in | Waits on decision 0010 and on the SysML model of the stand-in from [zwelz3/weft#22](https://github.com/zwelz3/weft/issues/22) |
+| Enforcing intents at tier 1 | [docs/plans/intent-enforcement-spike.md](docs/plans/intent-enforcement-spike.md) | Research spike planned | Starts once the first example intent runs at tier 0 and [zwelz3/weft#16](https://github.com/zwelz3/weft/issues/16) is settled |
 | Adopter capabilities | [docs/plans/adopter-capabilities.md](docs/plans/adopter-capabilities.md) | Drafted; four of five questions answered | User stories are requirements or concerns with a stakeholder (decision 0008). Link types: [zwelz3/weft#17](https://github.com/zwelz3/weft/issues/17). Kotar check: [zwelz3/weft#13](https://github.com/zwelz3/weft/issues/13) |
 | Data for the spike | [zwelz3/weft#1](https://github.com/zwelz3/weft/issues/1) | Public stand-in merged in [zwelz3/weft#10](https://github.com/zwelz3/weft/pull/10) under `data/fprime-comccsds/`; the issue stays open for the adopter's own component | Use the stand-in in [zwelz3/weft#22](https://github.com/zwelz3/weft/issues/22) |
 | Spikes 1 and 2 | [spike/RESULTS.md](spike/RESULTS.md) | Done; merged in [zwelz3/weft#8](https://github.com/zwelz3/weft/pull/8) and [zwelz3/weft#9](https://github.com/zwelz3/weft/pull/9), and [zwelz3/weft#2](https://github.com/zwelz3/weft/issues/2) closed | Steps 6 and 7 on the F Prime data: [zwelz3/weft#22](https://github.com/zwelz3/weft/issues/22) |
@@ -46,7 +48,7 @@ Issues labeled `blocker` stop the next step of work; `blocked` marks work waitin
 | Report to Flexo maintainers | [docs/outreach/flexo-sysmlv2-rdf.md](docs/outreach/flexo-sysmlv2-rdf.md) | Drafted and reviewed, to be filed | Blocked by [zwelz3/weft#16](https://github.com/zwelz3/weft/issues/16) (OQ14) |
 | holonic enhancements | [#51](https://github.com/zwelz3/holonic/issues/51), [#52](https://github.com/zwelz3/holonic/issues/52), [#53](https://github.com/zwelz3/holonic/issues/53) | #30 and #50 merged to holonic `main` in [zwelz3/holonic#54](https://github.com/zwelz3/holonic/pull/54), with two defects found during that work fixed in [zwelz3/holonic#56](https://github.com/zwelz3/holonic/pull/56); not yet released | Until holonic 0.9.0 is released, Weft pins holonic `main` at `067f5ea` (decision 0003), the merge of #56, which follows #54. #52 after spike step 7, which supplies its two-version fixture. #51 and #53 deferred: the adopter needs no cross-source identity yet, and Kotar works against git rather than Flexo |
 
-The design questions behind this work are in [docs/OPEN-QUESTIONS.md](docs/OPEN-QUESTIONS.md) (OQ1 to OQ16).
+The design questions behind this work are in [docs/OPEN-QUESTIONS.md](docs/OPEN-QUESTIONS.md) (OQ1 to OQ17).
 
 ## Versions reviewed
 

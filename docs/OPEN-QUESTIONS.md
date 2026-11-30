@@ -135,3 +135,16 @@ Practice in established vocabularies, surveyed for the 2026-11-26 decision brief
 - No surveyed vocabulary uses one IRI per (metaclass, property) pair.
 
 Current leaning, chosen in the decision brief and supported by the survey: split each mixed key by range kind into one object property and one datatype property, named `valueRef` and `valueLiteral` for `value` and by the same pattern for any other mixed key. Marking both names, rather than keeping a bare `value` for the literal as OBI and PROV do, avoids silently narrowing the meaning of the draft's `tk:value` for anyone who authored against it. The question stays open because property IRIs are part of the contract that 1.0 fixes ([docs/plans/release-1.0.md](plans/release-1.0.md)) and because it is on the ontologist's review list.
+
+## OQ17. Intents and directed collection
+
+Decision 0010, proposed, states an intent as a SHACL shape graph of what a consumer must hold to carry out one process, defined in git with one CONSTRUCT query per input, and run by assembling an ephemeral working holon whose membrane validation decides whether the collection is complete. A process on a model needs data from sources other than the model, and the intent is what keeps a consumer from collecting everything a trace link reaches.
+
+Open are four parts of that design:
+
+- How an intent is authored. SHACL written directly is available now. Deriving the shape from a SysML library package (a process stated as an `action def` whose parameters are the information it needs) follows the path OQ6 takes for instance-data shapes, keeps the intent in the authoring language of the model, and depends on that derivation.
+- How a query is matched to the shape it serves. A query authored with each intent is checkable against the shape (decision 0010 asserts satisfiability per intent); a query derived from the shape avoids writing both, and a shape does not state which source a property comes from.
+- What a Warning-severity property in an intent shape means for completeness. Under membrane validation a run with only warnings conforms, so a Warning marks data the process can proceed without.
+- How a consumer that has no intent discovers what exists to collect. The model holon's `cga:IconPortal`s advertise each version and source without transferring data, and holonic's `resolve` walks portals with a class predicate; whether that is enough for an agent to choose an intent, or to compose one, is untested.
+
+Current leaning: author the first intents in SHACL with their queries alongside, on the examples in [docs/plans/intent-examples.md](plans/intent-examples.md), and revisit derivation from SysML once OQ6 settles. Enforcement of an intent at tier 1 is a separate question, taken up by [docs/plans/intent-enforcement-spike.md](plans/intent-enforcement-spike.md).

@@ -1,0 +1,38 @@
+# Example intents for model-based systems engineering
+
+Decision 0010, proposed, makes an intent a SHACL shape graph of what a consumer must hold to carry out one process, with one CONSTRUCT query per input. An intent is checkable only against a process someone carries out, so Weft ships example intents for processes in model-based systems engineering, and each one is a requirement on the derivation, the projection, and the adapters (AGENTS.md rule 8). This brief states the first set and what each one exercises.
+
+## Candidate intents
+
+| Intent | What the consumer must hold | Inputs | Tier |
+|---|---|---|---|
+| Verification status of a requirement | The requirement, its `satisfy` claims, the verification cases that verify it, and the latest result of each case's test | Version holon; CI test results | 0 |
+| Interface change impact | An interface definition, the parts its usages connect, the requirements that constrain those parts, and the decision records linked to any of them | Version holon; decision records in the checkout | 0 |
+| Baseline review readiness | Every requirement at a tag, its check and lint findings, and the tickets that track it with their state | Version holon of the tag; toolkit findings; issue tracker | 1 |
+| Rationale of an element | An element, the decision records linked to it, and the commits that changed its text | Version holon; git history | 0 |
+
+The first intent is verification status of a requirement, on the public stand-in data under `data/fprime-comccsds/`. SVC-COMQUEUE-013 is the one requirement there with unit tests tagged by its identifier (5 of the 31 in `trace/tests.csv`), so it is the requirement the first run targets. The stand-in holds no SysML model, which [zwelz3/weft#22](https://github.com/zwelz3/weft/issues/22) writes, and no test results, so the fixture adds a test report for those 5 tests. Every input is in the checkout, so the intent runs at tier 0. It exercises `proj:verifiedBy` and `proj:VerificationCase`, which no CONSTRUCT query in spike 1 produces, and the trace link from a verification case to a test.
+
+## Deliverables
+
+| Path | Content |
+|---|---|
+| `intents/verification-status/shape.ttl` | The intent shape, with the severity of each property |
+| `intents/verification-status/*.rq` | One CONSTRUCT query per input |
+| `intents/verification-status/fixture/` | Inputs on which the intent conforms, and one input set per missing kind of data on which it does not |
+| Tests | The acceptance criteria below |
+
+The paths are proposals; the first intent fixes them, and later intents follow it.
+
+## Acceptance criteria
+
+1. A run on the complete fixture conforms.
+2. A run with any one input removed reports a Violation that names the missing property.
+3. Every property the shape requires at Violation severity is produced by one of the intent's queries (decision 0010).
+4. A test asserts that every intent Weft ships is run against a model in this repository.
+
+## Inputs
+
+- Decision 0010 and OQ17 for the intent's structure; OQ6 for the derived shapes an intent may reuse.
+- The projection vocabulary in [docs/graph-contract.md](../graph-contract.md), whose namespace waits on [zwelz3/weft#15](https://github.com/zwelz3/weft/issues/15) and [zwelz3/weft#18](https://github.com/zwelz3/weft/issues/18). The first intent is written against the spike's `proj:` terms and moves with them.
+- The profile's trace metadata ([zwelz3/weft#21](https://github.com/zwelz3/weft/issues/21)) for the link from a verification case to a test.
