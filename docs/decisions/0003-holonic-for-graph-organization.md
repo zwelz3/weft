@@ -24,6 +24,8 @@ Until holonic 0.9.0 is released, Weft pins holonic `main` at commit `067f5ea2bde
 
 Each source that an adapter covers is its own holon, and portals carry data between source holons and version holons.
 
+Each version holon is `cga:memberOf` the model holon of its model, which describes the model and the paths to its versions and sources ([decision 0010](0010-model-holon.md)).
+
 ## Consequences
 
 Tier 0 (decision 0001) runs on the rdflib backend and needs no server. A deployment with Fuseki uses the Fuseki backend with the same holon structure.
@@ -38,6 +40,8 @@ holonic requires enhancements before this design works end to end. Both projects
 - a holon subtype for identity assertions ([#51](https://github.com/zwelz3/holonic/issues/51));
 - a query helper that requires a version scope ([#52](https://github.com/zwelz3/holonic/issues/52));
 - a backend that reads model versions from Flexo MMS ([#53](https://github.com/zwelz3/holonic/issues/53)).
+
+Decision 0010 adds four more, [#57](https://github.com/zwelz3/holonic/issues/57) to [#60](https://github.com/zwelz3/holonic/issues/60).
 
 ## Alternatives considered
 

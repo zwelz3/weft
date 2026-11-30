@@ -32,6 +32,8 @@ Each ref (a branch head or a baseline) is a holon whose interior holds that vers
 
 A holon per commit was considered and rejected, because it materializes every commit, which Flexo avoids by materializing only referenced commits. Inferring the latest version from the newest provenance timestamp was rejected, because with more than one branch it selects whichever branch changed last. The current version is a recorded ref.
 
+Decision 0010 settles how the model is addressed across versions. Version holons are minted per recorded ref and are members of one model holon per model, which records the current ref and reaches each version holon through an icon portal.
+
 Two versions cannot share a holon. holonic validates the union of a holon's interior graphs against the union of its boundary graphs, and `traverse()` injects into the first registered interior, so a holon holding two versions would be validated as one merged model.
 
 Open is how a holon's interior refers to a Flexo snapshot when the mirror is in use. A holonic backend that reads through Flexo's per-ref endpoints is the leading option, with holonic's own registry, boundary, and context graphs kept outside the graphs Flexo manages.
@@ -138,7 +140,7 @@ Current leaning, chosen in the decision brief and supported by the survey: split
 
 ## OQ17. Intents and directed collection
 
-Decision 0010, proposed, states an intent as a SHACL shape graph of what a consumer must hold to carry out one process, defined in git with one CONSTRUCT query per input, and run by assembling an ephemeral working holon whose membrane validation decides whether the collection is complete. A process on a model needs data from sources other than the model, and the intent is what keeps a consumer from collecting everything a trace link reaches.
+Decision 0010 states an intent as a SHACL shape graph of what a consumer must hold to carry out one process, defined in git with one CONSTRUCT query per input, and run by assembling an ephemeral working holon whose membrane validation decides whether the collection is complete. A process on a model needs data from sources other than the model, and the intent is what keeps a consumer from collecting everything a trace link reaches.
 
 Open are four parts of that design:
 
@@ -147,4 +149,4 @@ Open are four parts of that design:
 - What a Warning-severity property in an intent shape means for completeness. Under membrane validation a run with only warnings conforms, so a Warning marks data the process can proceed without.
 - How a consumer that has no intent discovers what exists to collect. The model holon's `cga:IconPortal`s advertise each version and source without transferring data, and holonic's `resolve` walks portals with a class predicate; whether that is enough for an agent to choose an intent, or to compose one, is untested.
 
-Current leaning: author the first intents in SHACL with their queries alongside, on the examples in [docs/plans/intent-examples.md](plans/intent-examples.md), and revisit derivation from SysML once OQ6 settles. Enforcement of an intent at tier 1 is a separate question, taken up by [docs/plans/intent-enforcement-spike.md](plans/intent-enforcement-spike.md).
+The current leaning, chosen on 2026-11-30, is to author the first intents in SHACL with their queries alongside, on the examples in [docs/plans/intent-examples.md](plans/intent-examples.md), and revisit derivation from SysML once OQ6 settles. Enforcement of an intent at tier 1 is a separate question, taken up by [docs/plans/intent-enforcement-spike.md](plans/intent-enforcement-spike.md).

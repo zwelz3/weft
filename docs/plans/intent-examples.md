@@ -1,6 +1,6 @@
 # Example intents for model-based systems engineering
 
-Decision 0010, proposed, makes an intent a SHACL shape graph of what a consumer must hold to carry out one process, with one CONSTRUCT query per input. An intent is checkable only against a process someone carries out, so Weft ships example intents for processes in model-based systems engineering, and each one is a requirement on the derivation, the projection, and the adapters (AGENTS.md rule 8). This brief states the first set and what each one exercises.
+Decision 0010 makes an intent a SHACL shape graph of what a consumer must hold to carry out one process, with one CONSTRUCT query per input. An intent is checkable only against a process someone carries out, so Weft ships example intents for processes in model-based systems engineering, and each one is a requirement on the derivation, the projection, and the adapters (AGENTS.md rule 8). This brief states the first set and what each one exercises.
 
 ## Candidate intents
 
@@ -11,7 +11,7 @@ Decision 0010, proposed, makes an intent a SHACL shape graph of what a consumer 
 | Baseline review readiness | Every requirement at a tag, its check and lint findings, and the tickets that track it with their state | Version holon of the tag; toolkit findings; issue tracker | 1 |
 | Rationale of an element | An element, the decision records linked to it, and the commits that changed its text | Version holon; git history | 0 |
 
-The first intent is verification status of a requirement, on the public stand-in data under `data/fprime-comccsds/`. SVC-COMQUEUE-013 is the one requirement there with unit tests tagged by its identifier (5 of the 31 in `trace/tests.csv`), so it is the requirement the first run targets. The stand-in holds no SysML model, which [zwelz3/weft#22](https://github.com/zwelz3/weft/issues/22) writes, and no test results, so the fixture adds a test report for those 5 tests. Every input is in the checkout, so the intent runs at tier 0. It exercises `proj:verifiedBy` and `proj:VerificationCase`, which no CONSTRUCT query in spike 1 produces, and the trace link from a verification case to a test.
+The first intent, chosen on 2026-11-30 and kept until a better first case is found, is verification status of a requirement, on the public stand-in data under `data/fprime-comccsds/`. SVC-COMQUEUE-013 is the one requirement there with unit tests tagged by its identifier (5 of the 31 in `trace/tests.csv`), so it is the requirement the first run targets. The stand-in holds no SysML model, which [zwelz3/weft#22](https://github.com/zwelz3/weft/issues/22) writes, and no test results, so the fixture adds a test report for those 5 tests. Every input is in the checkout, so the intent runs at tier 0. It exercises `proj:verifiedBy` and `proj:VerificationCase`, which no CONSTRUCT query in spike 1 produces, and the trace link from a verification case to a test.
 
 ## Deliverables
 

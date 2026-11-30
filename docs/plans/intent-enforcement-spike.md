@@ -1,6 +1,6 @@
 # Research spike on enforcing intents at tier 1
 
-At tier 0 an intent directs a consumer and does not control it (decision 0010, proposed); a reader of the checkout can open any source directly. Enforcement means that a consumer obtains a source's data only through a portal its intent names, and only the part the intent's query selects. That requires a service between the consumer and the source, which makes it a tier 1 addition under decision 0001. This brief states the questions the spike answers before any decision on enforcement is drafted.
+At tier 0 an intent directs a consumer and does not control it (decision 0010); a reader of the checkout can open any source directly. Enforcement means that a consumer obtains a source's data only through a portal its intent names, and only the part the intent's query selects. That requires a service between the consumer and the source, which makes it a tier 1 addition under decision 0001. This brief states the questions the spike answers before any decision on enforcement is drafted.
 
 ## Questions
 

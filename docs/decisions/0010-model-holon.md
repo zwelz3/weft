@@ -1,7 +1,7 @@
 # 0010. The model holon describes a model and the paths to the data its processes need
 
-- Status: proposed
-- Date: 2026-11-27, revised 2026-11-30
+- Status: accepted
+- Date: 2026-11-27, revised and accepted 2026-11-30
 
 ## Context
 
@@ -89,16 +89,16 @@ An intent whose inputs are in the checkout (the version holons, the git history,
 
 The model holon holds no copy of a version, so the replace-mode traversal, the boundary replacement, the empty window during a refresh, and the second copy of the current ref that the first revision of this record required do not arise.
 
-holonic gains four issues, none filed yet:
+holonic requires four enhancements, each a holonic issue:
 
-- a term that links a portal, or a capability's input, to the capability it serves;
-- `find_path` and `traverse` that respect `cga:SealedPortal` and `cga:isTraversable`, and an `cga:IconPortal` traversal that returns an empty projection as the ontology states;
-- a `remove_holon` that keeps the contents of a graph another holon also registers, which pruning old version holons also needs;
-- a capability input stated as a portal template whose target is bound per run, so a run registers no portals on the source holons' boundaries.
+- a term that links a portal, or a capability's input, to the capability it serves ([zwelz3/holonic#57](https://github.com/zwelz3/holonic/issues/57));
+- `find_path` and `traverse` that respect `cga:SealedPortal` and `cga:isTraversable`, and an `cga:IconPortal` traversal that returns an empty projection as the ontology states ([#58](https://github.com/zwelz3/holonic/issues/58));
+- a `remove_holon` that keeps the contents of a graph another holon also registers, which pruning old version holons also needs ([#59](https://github.com/zwelz3/holonic/issues/59));
+- a capability input stated as a portal template whose target is bound per run, so a run registers no portals on the source holons' boundaries ([#60](https://github.com/zwelz3/holonic/issues/60)).
 
 Until the second exists, Weft checks the portal type and `cga:isTraversable` itself. Until the fourth exists, each run writes portals into the source holons' boundary graphs and removes them after the run, so two concurrent runs against one store see each other's portals.
 
-The IRIs of the model holon, the version holons, the portals the model holon owns, the capabilities, and the intent shape graphs join the graph contract ([docs/graph-contract.md](../graph-contract.md)), so a change to how they are minted is a data migration (AGENTS.md rule 3); the graph contract states the patterns when this record is accepted. Working holons and their portals exist for one run, so their IRIs stay outside the graph contract and thread links do not point at them. Provenance activities carry IRIs that holonic mints under `urn:prov:traversal:`, a namespace Weft does not control, so they stay outside the graph contract too (rule 4).
+The IRIs of the model holon, the version holons, the portals the model holon owns, the capabilities, and the intent shape graphs join the graph contract ([docs/graph-contract.md](../graph-contract.md)), so a change to how they are minted is a data migration (AGENTS.md rule 3); the graph contract states the patterns, and the Weft terms among them wait on [zwelz3/weft#15](https://github.com/zwelz3/weft/issues/15). Working holons and their portals exist for one run, so their IRIs stay outside the graph contract and thread links do not point at them. Provenance activities carry IRIs that holonic mints under `urn:prov:traversal:`, a namespace Weft does not control, so they stay outside the graph contract too (rule 4).
 
 The statements that name the current ref, label a portal with its ref, and record a ref's resolved commit need terms in Weft's own vocabulary, whose domain waits on [zwelz3/weft#15](https://github.com/zwelz3/weft/issues/15).
 
@@ -106,7 +106,7 @@ On a persistent store (the Fuseki backend), re-deriving a version holon in place
 
 A version holon's IRI identifies a ref, and its content is the state of the commit recorded in its context. Renaming a branch changes the IRI of its version holon, which is a data migration for anything that links to it (AGENTS.md rule 3), so a link that must survive a rename points at the model holon or at a baseline tag. Removing a ref from the configuration removes its version holon, which deletes the boundary graphs it shares with the other version holons (behavior 8) until holonic's removal is fixed.
 
-Decision 0003's layer table and OQ3 gain the model holon when this record is accepted. Portals that carry a source's records into a version holon for validation against derived shapes (decision 0003, OQ6, spike step 7) are unchanged by this record.
+Decision 0003 and OQ3 refer to the model holon this record defines. Portals that carry a source's records into a version holon for validation against derived shapes (decision 0003, OQ6, spike step 7) are unchanged by this record.
 
 ## Open points
 
