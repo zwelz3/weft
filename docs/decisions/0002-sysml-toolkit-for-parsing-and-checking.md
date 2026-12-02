@@ -1,7 +1,7 @@
 # 0002. sysml-toolkit for parsing, checking, and interchange
 
 - Status: accepted
-- Date: 2026-10-08
+- Date: 2026-10-08, pin moved to 0.13.0 on 2026-12-02
 
 ## Context
 
@@ -21,12 +21,12 @@ The pins are the following.
 
 | Dependency | Pin |
 |---|---|
-| sysml-toolkit | Commit `821221767c3c56cb1ebe7da22666197a47c9c645`, release 0.10.2 |
+| sysml-toolkit | Commit `c8d256bdf6638d3f867e61850df332da43a0f9e9`, release 0.13.0 |
 | SysML-v2-Release, the standard library the toolkit vendors as the `spec-refs/SysML-v2-Release` submodule | Commit `de1070ae8e79c21532b8004fc663d47b35d0e9fa` |
 
-Changing either pin is a change to this decision, and the versions table in STATUS.md records the new hash.
+Changing either pin is a change to this decision, and the versions table in STATUS.md records the new hash. Decision 0011 carries Weft's changes to the toolkit as a patch series applied to the pinned commit.
 
-Weft consumes element identifiers under scheme 2, the toolkit's legacy lowering (`GraphFormat::LegacyV2`). The toolkit's `IDS.md` at the pinned commit defines scheme 2 as the default for every existing constructor, and scheme 3 (`GraphFormat::CanonicalV3`, canonical lowering) as an opt-in. A Rust client selects scheme 3 with `Model::with_graph_format` or `Session::from_sources_with_graph_format` before it loads sources. The Python bindings in `crates/sysmlv2-py` expose no graph-format selection at the pinned commit, so a Weft process that uses them receives scheme 2 identifiers. A move to scheme 3 changes the identifiers of the operands that canonical lowering wraps and of their descendants, and is a graph-contract migration under AGENTS.md rule 3.
+Weft consumes element identifiers under scheme 2, the toolkit's legacy lowering (`GraphFormat::LegacyV2`). The toolkit's `IDS.md` at the pinned commit defines scheme 2 as the default for every existing constructor, and scheme 3 (`GraphFormat::CanonicalV3`, canonical lowering) as an opt-in. A Rust client selects scheme 3 with `Model::with_graph_format` or `Session::from_sources_with_graph_format` before it loads sources. From 0.13.0 the Python bindings' `Session.from_files` and `Session.from_sources` take `graph_format="legacy"` (the default, scheme 2) or `"canonical"` (scheme 3). Weft uses the default. At 0.10.2, the first pinned release, the bindings exposed no graph-format selection. A move to scheme 3 changes the identifiers of the operands that canonical lowering wraps and of their descendants, and is a graph-contract migration under AGENTS.md rule 3.
 
 ## Consequences
 
@@ -36,7 +36,7 @@ Weft inherits the toolkit's derivation of element identifiers from model structu
 
 Behavioral execution is unavailable (open question OQ8).
 
-The bindings are built from source. Their package name, `sysmlv2`, is already registered on PyPI by an unrelated placeholder project, so Weft cannot declare a PyPI dependency on the toolkit and resolves it from the pinned source or from a wheel built in CI. Building from source requires Rust 1.97 or later, as stated in the toolkit's workspace manifest.
+The bindings are built from source. Their package name, `sysmlv2`, is already registered on PyPI by an unrelated placeholder project, so Weft cannot declare a PyPI dependency on the toolkit and resolves it from the pinned source or from a wheel built in CI. Building from source requires Rust 1.97 or later, as stated in the toolkit's workspace manifest; the toolkit's own gates run under the toolchain its `rust-toolchain.toml` names (1.98.1 at 0.13.0).
 
 ## Alternatives considered
 
