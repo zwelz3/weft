@@ -1,0 +1,170 @@
+# OpenMBEE Workshop 2027 submission proposal
+
+> Proposal for a submission to the OpenMBEE Workshop 2027, not yet submitted. The maintainer submits it; this copy records the plan and the abstract that were reviewed. Repository state is read from `STATUS.md` dated 2026-12-02, holonic at commit `067f5ea`, and specl 1.0.0.
+
+## The call as read
+
+The EasyChair call (`https://easychair.org/cfp/openmbee2027`) was read from a saved copy of the page on 2026-12-01. Rows marked "Website" come from the workshop website's source (the public repository `Open-MBEE/openmbee-workshops.github.io` at commit `a3123dc`) and its wiki.
+
+| Item | Value | Source |
+|---|---|---|
+| Event | OMBEE27, OpenMBEE Workshop 2027, "Leveraging Open Source in Systems Engineering", Caltech, Pasadena, February 3 to 5, 2027 | Call |
+| Venues | OpenMBEE sessions at INCOSE IW 2027 (Torrance, January 30 and February 1); in-person workshop at Caltech (February 4 and 5); reception at JPL (February 3, separate registration and visitor clearance by January 7) | Website |
+| Abstract registration deadline | December 15, 2026 | Call |
+| Submission deadline | January 22, 2027 | Call |
+| Submission link | `https://easychair.org/conferences/?conf=ombee27` | Call |
+| Contribution types | Technical presentations (new technologies, methods, implementations, integrations, and demonstrations) and industrial case studies | Call |
+| What is submitted | A concise abstract describing the contribution, its relevance to open-source systems engineering, and the key outcomes or lessons to be shared | Call |
+| Scope | Submissions use or directly relate to open-source technology, preferably from the OpenMBEE and OpenSysML communities; integrations between open-source and commercial technologies are allowed | Call |
+| Topics this submission addresses | SysML v2 and KerML implementations and applications; open-source modeling tools, libraries, and infrastructure; AI-assisted systems engineering; model collaboration, version control, and digital engineering | Call |
+| Publication | Accepted contributions are presented and made publicly available through the workshop's published materials | Call |
+| Slot length | Draft Caltech agenda shows 40-minute "TBA" slots | Wiki, marked draft |
+| Not stated | Abstract word limit, review criteria, whether anything beyond the abstract is due on January 22 | Call |
+
+An industrial case study would identify the adopter, which is excluded, so the submission is a technical presentation, which the call defines to include demonstrations. Everything accepted is published, so the abstract, slides, and demonstration use only the public F Prime stand-in under `data/fprime-comccsds/` and repository content.
+
+## Framing
+
+| Title | Type | Format |
+|---|---|---|
+| "Systems engineering as the specification for agentic development: SysML v2 in git, served over MCP" | Technical presentation with a demonstration | A short talk followed by a demonstration, in one slot |
+
+Spec-driven development gives AI coding agents a written specification to work from. specl, an open-source specification language at 1.0.0 by the same maintainer, does this for software with Markdown specifications that are translated to RDF and validated with SHACL. Systems engineering already produces richer specifications (requirements decomposed with a verification method each, interface definitions, allocation of function to components, and the instance data that realizes them). SysML v2 textual notation in git makes those specifications reviewable and checkable like code. Weft carries specl's approach (an RDF graph contract, SHACL validation, decision records instead of stored prompts) to SysML v2, links the model to the tests, commits, and instance data around it, and serves it to agents in two directions through one MCP service ([docs/plans/mcp-service.md](../plans/mcp-service.md)):
+
+- **Capture.** An agent writes requirements and interfaces as SysML v2. sysml-toolkit's checks and Weft's policy shapes are its repair loop, and a pull request is the review gate.
+- **Serve.** A development agent asks the service for what one task needs. The service runs an intent (decision 0010), assembles the answer from the model and the linked sources in an ephemeral holonic working holon, and returns it with its validation report and the provenance of the run.
+
+holonic is what separates serving the model from exposing it. An MCP wrapper around the SysML v2 API or a SPARQL endpoint answers whatever an agent asks of what it can reach. holonic places the model and its sources behind portals and membranes, which gives the service three properties an open endpoint lacks:
+
+- **Directed access.** The model holon states the intents an agent may request and reaches the model's versions and the linked sources through icon portals. At tier 0 this directs an agent and does not restrict it (decision 0010); in the demonstration and the measurement, the development agent's only tool is the service.
+- **A completeness gate.** The working holon's membrane validation decides whether the agent has what its task needs before the service returns anything.
+- **An audit trail.** Each portal traversal is recorded with PROV-O, naming the MCP client the agent identified itself as and the commit it read. The client's identity is self-reported; authenticating it is a tier 1 question ([docs/plans/intent-enforcement-spike.md](../plans/intent-enforcement-spike.md)).
+
+The thesis the audience can test is that a SysML v2 model linked to its tests and instance data gives an agent scoped, validated, and attributable context that a Markdown specification does not, and that an MCP service lets any agent use it.
+
+## What the demonstration shows Weft contributes
+
+The demonstration runs on four open-source projects besides Weft, so each claim is attributed to the component that delivers it. A step that shows only sysml-toolkit, holonic, MCP, or the language model at work is not evidence for Weft.
+
+| Claim | Evidence | sysml-toolkit | holonic | Weft |
+|---|---|---|---|---|
+| An agent can write a specification that is checked as it writes | Steps 3 and 4 | Metamodel well-formedness | Membrane validation | Policy shapes (every requirement has a short name and a verification method); the capture tools |
+| The model is linked to tests, commits, and instance data, and the links show gaps | Steps 2 and 5 | Parsing | Source holons, portals | Derivation, projection, trace links, the dictionary and test adapters, the gap query |
+| Versions are refs in git, compared without a server | Step 5 | | Version holons | Version holons per ref (decision 0010), git as the record (decision 0001) |
+| An agent receives what a task needs, complete or not at all | Steps 6 and 7 | | Working holon, membrane | The intent definition, the model holon, the serve tools |
+| Agent-written work traces back to the specification state it was given | Step 8 | | PROV-O records | Recording the agent and the resolved commit (decision 0010) |
+| Scoped context improves agent output over a Markdown specification | The measurement | | | The intent's content and the measurement |
+
+## Abstract
+
+About 300 words; the call asks for a concise abstract and states no limit.
+
+> Spec-driven development gives AI coding agents a written specification to work from, usually in Markdown that nothing checks. Systems engineering already produces structured specifications (requirements decomposed with verification methods, interface definitions, allocation to components), and SysML v2 textual notation in git makes them reviewable and checkable like code. Weft is an open-source design that carries the graph contract and SHACL validation of specl, a specification language for agent-driven software development, to SysML v2. Built on sysml-toolkit and holonic, it links the model to the tests, commits, and instance data around it, and serves it to agents through one MCP service. A capture agent writes requirements as SysML v2, with sysml-toolkit's checks and Weft's policy shapes as its repair loop and a pull request as the review gate. A development agent requests what a task needs through an intent, a SHACL shape of what the task requires; holonic assembles the answer from the model and its linked sources, validates it, and records which agent read which model commit. The demonstration replays a real change from NASA's F Prime flight software framework, the pull request that added requirement SVC-COMQUEUE-013 with its drop-count telemetry and five unit tests. An agent captures the requirement, the thread shows the new verification gap, and a development agent given the intent's result proposes the tests, compared with the ones F Prime's developers wrote. A measurement compares agents recovering F Prime's own requirement-to-test links from the intent's result, from F Prime's Markdown design document, and from the raw source tree. The talk also reports lessons from building toward this: element identifiers that change under ordinary edits to the model, and SHACL validation that passed while checking nothing.
+
+Short version (about 90 words):
+
+> SysML v2 in git is a structured, checkable specification that AI agents can both write and read. Weft, an open-source design built on sysml-toolkit and holonic, links the model to its tests and instance data and serves it through one MCP service. Agents capture requirements with checks as their repair loop and a pull request as the review gate; development agents request what a task needs through intents that holonic assembles, validates, and records. The demonstration replays a real F Prime change, with a measurement against F Prime's Markdown design document.
+
+The abstract commits to the full demonstration. The January 22 submission is the last point to narrow it to a level of the fallback ladder below.
+
+## Talk outline
+
+The 40-minute slot is divided into about 12 minutes of talk, 18 of demonstration, and 10 of questions.
+
+1. Spec-driven development and what it lacks. Agents work better from a written specification; Markdown specifications are unchecked and unstructured. specl as the first step: stable identifiers, an RDF graph contract, SHACL tiers, and a maturity score.
+2. What systems engineering adds. Requirement decomposition with verification methods, interface definitions, allocation, instance data, and traceability, all as SysML v2 text in git (decision 0001: git is the record; Flexo MMS an optional mirror).
+3. The two directions and the MCP service. The tool surface, the review gate, and why prompts are not stored (decision records hold the reasons). sysml-toolkit checks metamodel well-formedness, and SHACL checks project policy (AGENTS.md rule 6).
+4. Intents and portals. One slide: RDF lets a client describe and reference resources and gives no means of collecting by purpose; an intent states what a task needs, and holonic's portals, membranes, and provenance assemble it, gate it, and record it. The slide uses only the terms holon, portal, and validation.
+5. Why not F Prime's own code generation. FPP generates component and port code from its own model; requirements, verification, rationale, and traceability are outside it, and the gap between requirements and implementation is where the agents work. In a project that starts from SysML, the model precedes the FPP; the stand-in model was written from the FPP because F Prime publishes no SysML.
+6. Lessons. Identifier churn under edits (spike M1 and M2), the vacuous SHACL pass that holonic's untargeted-node report exposed, and the graph contract as a data migration surface.
+
+## Demonstration: replaying F Prime pull request 6174
+
+F Prime commit `fa2fe56` (pull request 6174) added SVC-COMQUEUE-013 ("`Svc::ComQueue` shall report cumulative, per-port message drops caused by async ingress and managed queue overflow separately, including both overflow policies and disabled queues"), four drop-count telemetry channels in the dictionary (`comIngressDropped`, `buffIngressDropped`, `comManagedDropped`, `buffManagedDropped`), and five unit tests tagged with the requirement (`data/fprime-comccsds/trace/commits.csv`). The demonstration replays that change. The stand-in model ([zwelz3/weft#22](https://github.com/zwelz3/weft/issues/22)) is committed in two steps, a base ref without SVC-COMQUEUE-013 and the capture that adds it, so the live capture recreates a change with a known answer. The stand-in is extracted at F Prime commit `433db6e`, after pull request 6174, so its dictionary already holds the four channels and its test inventory already holds the five tests. The demonstration therefore pairs the base ref with a dictionary and test inventory extracted at `fa2fe56`'s parent, and the captured ref with the dictionary at `fa2fe56` and the test inventory at its parent. That second pairing is constructed (in F Prime the channels and the tests landed in one commit), and the talk says so; it models the state in which a requirement and its telemetry are designed and its tests are not yet written. The five real tests are held out of every input the development agent receives, and appear only in step 8's comparison.
+
+The Weft steps (checks, derivation, gap queries, intent runs, validation) run without network access. The language model is remote, so the demonstration as a whole is not offline. Agent steps run live with a recorded fallback, because a language model's output varies between runs.
+
+| Step | Minutes | What the audience sees | Component shown |
+|---|---|---|---|
+| 1 | 1 | The requirement text, the four telemetry rows, and the five tests from pull request 6174 | Context |
+| 2 | 2 | The thread on the base ref: each ComQueue requirement with its verification method, its satisfying component, its dictionary rows, and the tests that trace to it by tag | Weft derivation, adapters, gap query |
+| 3 | 3 | A capture agent, connected to the MCP service, adds SVC-COMQUEUE-013 and its `satisfy` claim; `check` reports a reference to an element that does not exist, and the agent corrects it | sysml-toolkit through Weft's capture tools |
+| 4 | 1 | `validate` reports the new requirement without a verification method, which sysml-toolkit's checks accept; the agent adds "Unit test"; the pull request diff touches only the added elements | Weft policy shapes in a holonic membrane |
+| 5 | 1 | The gap query on the captured ref: SVC-COMQUEUE-013 is verified by unit test and has no traced test, and the comparison with the base ref shows the requirement is new | Weft version holons per ref |
+| 6 | 3 | A development agent, whose only tool is the service, calls `list_intents` and the verification-task intent for SVC-COMQUEUE-013. The screen shows the portals the run crossed (the ref's version holon, the dictionary source holon, the test inventory source holon) and the result: the requirement, its satisfying component, the four drop-count channels, and ComQueue's existing tests | Weft intent and serve tools on holonic |
+| 7 | 1 | The same call with the dictionary source withheld: membrane validation names the missing telemetry property, and the service returns no content | holonic membrane on Weft's intent shape |
+| 8 | 4 | The development agent proposes test cases for SVC-COMQUEUE-013, shown beside the five tests F Prime's developers wrote; the trace is followed back from a proposed test to the provenance record of the run (the client and the commit it read) and to the requirement at that commit | Weft and holonic provenance |
+| 9 | 2 | The measurement slide | The measurement |
+
+Step 8 shows proposed test cases (names and the assertion each makes) rather than compiled tests, because building F Prime's unit tests on stage adds a toolchain the demonstration does not otherwise need. Whether the proposals cover the five real tests' behaviors (async ingress drops for each buffer type, concurrent drops, and drop accounting under both overflow policies) is judged on the slide, and the measurement carries the quantitative claim.
+
+## Measurement
+
+The measurement is fixed before any run, and its result is reported whatever it shows.
+
+| Item | Value |
+|---|---|
+| Task | For each ComQueue requirement, list the unit tests that verify it, from the 31 ComQueue unit tests with every `REQUIREMENT(...)` tag removed from the source |
+| Ground truth | 9 links from F Prime's own history: SVC-COMQUEUE-011 to 2 tests and SVC-COMQUEUE-012 to 2 tests (from the commits that added each requirement row with its tests), and SVC-COMQUEUE-013 to its 5 tagged tests (`data/fprime-comccsds/trace/`) |
+| Arm A | The development agent's only tool is the MCP service; it receives the verification-task intent's result for each requirement |
+| Arm B | The agent receives F Prime's Markdown design document for ComQueue (`sdd.md`, which holds the requirements table) and the test source |
+| Arm C | The agent receives the stand-in's source tree with file search, without the `trace/` tables |
+| Controls | The same language model, harness, and prompt in every arm, and a stated number of runs per arm. In arm A the test inventory and the thread are derived from the stripped source, so the intent's result carries no link the tags would have supplied |
+| Metrics | Recall of the 9 links; links proposed for SVC-COMQUEUE-011 to 013 that are not in the ground truth, reviewed by hand and reported as confirmed or unconfirmed; context consumed; tool calls |
+
+Recall is the primary metric because the ground truth is partial; a test outside it can verify one of the three requirements without having been added in the same commit, so a proposed link outside the ground truth is not scored as an error until it is reviewed. The three requirements are the only ComQueue requirements with links in F Prime's history, so the other eight are excluded from scoring.
+
+## Work the demonstration depends on
+
+Effort is stated by dependency order and risk only. The work forms three chains. The thread chain is the floor every level of the fallback ladder stands on; the capture chain depends only on the model; the serve chain carries the risk.
+
+| Chain | Order | Work item | Tracked by | Risk |
+|---|---|---|---|---|
+| Thread | 1 | SysML v2 model of ComCcsds and ComQueue with short names and verification methods, committed as a base ref without SVC-COMQUEUE-013 and a second commit adding it | [zwelz3/weft#22](https://github.com/zwelz3/weft/issues/22) | Medium; FPP ports and telemetry map to SysML constructs Weft has not written |
+| Thread | 2 | Derivation of the normative graph and projection into version holons for two refs, under the spike namespace with draft labels | Adopter plan, step 3 | High; the package has no derivation; the spike's scripts cover the pump model only |
+| Thread | 3 | Source holons for the dictionary and for the test inventory (test names, files, and bodies), and a second extraction of both at `fa2fe56`'s parent with the stand-in's `generate.py` | [zwelz3/weft#22](https://github.com/zwelz3/weft/issues/22) step 3 | Medium; spike step 7 loaded a stand-in table, not this dictionary, and `generate.py` has run only at `433db6e` |
+| Thread | 4 | The gap query: requirement, verification method, satisfying component, dictionary rows, traced tests, per ref | `queries/` | Low once 2 and 3 exist |
+| Capture | 5 | Decision record for the MCP service: tool contract, transport, write scope, packaging | [docs/plans/mcp-service.md](../plans/mcp-service.md) | Low |
+| Capture | 6 | Capture tools wrapping sysml-toolkit | [docs/plans/mcp-service.md](../plans/mcp-service.md) | Medium; whether the toolkit's Python bindings expose the transformation API at the pinned commit is unverified |
+| Capture | 7 | Policy shapes for the stand-in and the `validate` tool | [docs/plans/mcp-service.md](../plans/mcp-service.md), [zwelz3/weft#21](https://github.com/zwelz3/weft/issues/21) | Medium; needs item 2 |
+| Serve | 8 | Model holon and the intent run, with Weft checking portal types itself and registering per-run portals | Decision 0010; holonic [#58](https://github.com/zwelz3/holonic/issues/58), [#60](https://github.com/zwelz3/holonic/issues/60) | High; new code, and the IRI patterns are not yet in the graph contract |
+| Serve | 9 | Verification-task intent: shape, queries, and acceptance tests | [docs/plans/intent-examples.md](../plans/intent-examples.md) | Medium once 3 and 8 exist |
+| Serve | 10 | Serve tools (`list_intents`, `run_intent`) | [docs/plans/mcp-service.md](../plans/mcp-service.md) | Low once 6 and 9 exist |
+| Outcome | 11 | The measurement harness and its runs | This document | Medium; agent output varies, so the number of runs is fixed before the first run |
+| Outcome | 12 | Re-run the identity measurements on the current toolkit release; release holonic 0.9.0 so the demonstration installs from PyPI | OQ2, decision 0003 | Low |
+
+## Fallback ladder
+
+| Level | Demonstration steps | Measurement arm A | Work required |
+|---|---|---|---|
+| Full | 1 to 9 | The intent's result | All items |
+| Without serve | 1 to 5, and step 8 with the agent given the gap query's output through `describe_element` | The gap query's output for each requirement | Items 1 to 7, 11 |
+| Floor | 1, 2, and 5 run on refs committed by hand, with capture shown as a recording | None; the measurement is described as planned | Items 1 to 4 |
+
+The floor still shows Weft's own contribution (the derived thread across the model, the dictionary, and the tests, compared across refs). A floor that showed only the capture tools would show sysml-toolkit through an MCP wrapper.
+
+## Where Kotar fits
+
+Starforge Kotar is a commercial browser-based SysML v2 environment whose public support repository describes a graphical and textual editor that commits textual notation to GitLab, with a remote Flexo instance marked optional ([docs/plans/adopter-capabilities.md](../plans/adopter-capabilities.md)). In this talk it belongs in one sentence of the capture segment, as an example of the call's commercial-integration topic: a graphical edit that reaches git as text passes through the same checks and review gate as an agent's edit. Whether Kotar keeps short names and metadata across an edit is unverified (OQ11, [zwelz3/weft#13](https://github.com/zwelz3/weft/issues/13)), so the talk makes no claim about it.
+
+## Risks and open questions for the maintainer
+
+1. **Deadline before evidence.** The abstract registration deadline (December 15, 2026) precedes every work item. The registered abstract commits to the full demonstration; the January 22 submission is the last point to narrow it.
+2. **A null or negative result.** Arm A may not outperform arm B. The measurement is reported either way, and the abstract describes a comparison rather than a finding.
+3. **Agent variability.** Live agent steps can fail on stage. Deterministic steps run live, and agent steps have a recorded fallback.
+4. **How F Prime's traceability is described.** Most ComQueue requirements have no test tagged with their identifier, and F Prime tags tests selectively. The talk presents this as what a tag-based trace recovers, not as a defect in F Prime, at a workshop held at Caltech with a reception at JPL.
+5. **F Prime attribution.** F Prime's notice restricts use of the names Caltech and the Jet Propulsion Laboratory to endorse derived products. Slides credit F Prime as Apache-2.0 source data at the recorded commit and state no endorsement.
+6. **The model duplicates FPP.** The stand-in model restates structure FPP already holds. The talk states why (F Prime publishes no SysML) and that the intended order is the reverse.
+7. **Open-source scope.** sysml-toolkit, holonic, specl, Weft, and the MCP protocol and SDK are open source; the language model is not. The talk presents the model as a commercial technology integrated with open-source tooling, which the call allows.
+8. **The review gate.** An agent writes the model and another reads it. The pull request on the model and the intent's shape are where a person and a check intervene, and the demonstration shows both.
+9. **Self-reference.** Weft, holonic, and specl have one maintainer, so three of the projects the talk presents are the presenter's own. The first slide states it.
+10. **The identity report.** The lessons segment presents the identifier measurements. The drafted report to the sysml-toolkit maintainers ([sysml-toolkit-rename-stable-identity.md](sysml-toolkit-rename-stable-identity.md)) is unfiled and recorded as blocked on OQ14, although its content does not depend on OQ14. Filing it before the talk keeps the maintainers from first hearing of it on stage.
+11. **The adopter.** The talk names neither the adopter nor its data, and describes Kotar only by its public documentation.
+12. **Draft IRIs.** The graph contract is a draft and Weft's vocabulary domain is undecided ([zwelz3/weft#15](https://github.com/zwelz3/weft/issues/15)). Any IRI shown carries a draft label (AGENTS.md rule 3).
+13. **holonic in the demonstration.** The audience installs holonic from PyPI only after 0.9.0 is released. Until holonic #58 and #60 are fixed, Weft checks portal types itself and registers each run's portals on the source holons; the demonstration code shows those workarounds unless the fixes land first.
+
+## Framings not chosen
+
+- **Measurements of SysML v2 identity and validation.** Rests entirely on reproducible results, but reads as a report on sysml-toolkit and does not present what Weft is for. Its results move into the lessons segment.
+- **Git as the record with Flexo as an optional mirror.** OQ14 is undecided, so this fits an Open Space or Fishbowl discussion better than a presentation.
+- **Intents on their own.** Intents are the serve direction of the chosen framing.

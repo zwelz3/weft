@@ -7,11 +7,14 @@ Decision 0010 makes an intent a SHACL shape graph of what a consumer must hold t
 | Intent | What the consumer must hold | Inputs | Tier |
 |---|---|---|---|
 | Verification status of a requirement | The requirement, its `satisfy` claims, the verification cases that verify it, and the latest result of each case's test | Version holon; CI test results | 0 |
+| Verification task for a requirement | The requirement, its verification method, the component that satisfies it, the dictionary rows that component defines, and the component's existing tests | Version holon; dictionary; test inventory | 0 |
 | Interface change impact | An interface definition, the parts its usages connect, the requirements that constrain those parts, and the decision records linked to any of them | Version holon; decision records in the checkout | 0 |
 | Baseline review readiness | Every requirement at a tag, its check and lint findings, and the tickets that track it with their state | Version holon of the tag; toolkit findings; issue tracker | 1 |
 | Rationale of an element | An element, the decision records linked to it, and the commits that changed its text | Version holon; git history | 0 |
 
 The first intent, chosen on 2026-11-30 and kept until a better first case is found, is verification status of a requirement, on the public stand-in data under `data/fprime-comccsds/`. SVC-COMQUEUE-013 is the one requirement there with unit tests tagged by its identifier (5 of the 31 in `trace/tests.csv`), so it is the requirement the first run targets. The stand-in holds no SysML model, which [zwelz3/weft#22](https://github.com/zwelz3/weft/issues/22) writes, and no test results, so the fixture adds a test report for those 5 tests. Every input is in the checkout, so the intent runs at tier 0. It exercises `proj:verifiedBy` and `proj:VerificationCase`, which no CONSTRUCT query in spike 1 produces, and the trace link from a verification case to a test.
+
+The verification task for a requirement serves an agent that writes the tests for a requirement with none traced to it, so it needs no test results. The OpenMBEE Workshop 2027 proposal ([docs/outreach/openmbee-2027-proposal.md](../outreach/openmbee-2027-proposal.md)) demonstrates it on SVC-COMQUEUE-013, whose satisfying component defines four drop-count telemetry channels in the dictionary. It exercises the dictionary and test inventory adapters, which verification status does not. Whether it replaces verification status as the first intent is undecided.
 
 ## Deliverables
 
