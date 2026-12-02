@@ -1,10 +1,10 @@
 # Status
 
-State of the project as of 2026-11-30. The session that changes the project's state updates this file before it ends; [AGENTS.md](AGENTS.md) holds the rules that do not change from session to session.
+State of the project as of 2026-12-02. The session that changes the project's state updates this file before it ends; [AGENTS.md](AGENTS.md) holds the rules that do not change from session to session.
 
 ## Phase
 
-Design, with a package skeleton and spike evidence. The repository holds decision records 0001 to 0010, open questions OQ1 to OQ17, plans for the profile, the adopter's capabilities, the 1.0 release, example intents, and a tier 1 enforcement spike, five thread queries, a draft graph contract, the results of spikes 1 and 2 under `spike/`, public stand-in data under `data/fprime-comccsds/`, and a `weft` package with no functionality beyond its version. CI builds the sysml-toolkit wheel at the pinned commit and runs the tests on Linux and Windows for Python 3.11 to 3.13.
+Design, with a package skeleton and spike evidence. The repository holds decision records 0001 to 0010, open questions OQ1 to OQ17, plans for the profile, the adopter's capabilities, the 1.0 release, example intents, a tier 1 enforcement spike, and an MCP service, five thread queries, a draft graph contract, the results of spikes 1 and 2 under `spike/`, public stand-in data under `data/fprime-comccsds/`, and a `weft` package with no functionality beyond its version. CI builds the sysml-toolkit wheel at the pinned commit and runs the tests on Linux and Windows for Python 3.11 to 3.13.
 
 ## Blockers
 
@@ -38,6 +38,7 @@ Issues labeled `blocker` stop the next step of work; `blocked` marks work waitin
 |---|---|---|---|
 | Graph contract for holons | [docs/graph-contract.md](docs/graph-contract.md), [decision 0010](docs/decisions/0010-model-holon.md) | Decision 0010 accepted 2026-11-30; the IRI patterns for the model holon, version holons (per ref, with ref names escaped), the model holon's portals, capabilities, and intent shape graphs are not yet stated | State the patterns; the Weft terms for the current ref, a portal's ref name, and a ref's resolved commit wait on [zwelz3/weft#15](https://github.com/zwelz3/weft/issues/15) |
 | Intents | [OQ17](docs/OPEN-QUESTIONS.md), [docs/plans/intent-examples.md](docs/plans/intent-examples.md) | Planned: four candidate intents for model-based systems engineering; the first is verification status of SVC-COMQUEUE-013 on the F Prime stand-in | Waits on the SysML model of the stand-in from [zwelz3/weft#22](https://github.com/zwelz3/weft/issues/22) |
+| MCP service | [docs/plans/mcp-service.md](docs/plans/mcp-service.md) | Planned: one local MCP service for capture (check, lint, policy validation, describe, transform) and serving (run an intent, with its validation report and provenance) | A decision record for the tool contract, transport, write scope, and packaging; the capture tools wait only on the stand-in model from [zwelz3/weft#22](https://github.com/zwelz3/weft/issues/22) |
 | Enforcing intents at tier 1 | [docs/plans/intent-enforcement-spike.md](docs/plans/intent-enforcement-spike.md) | Research spike planned | Starts once the first example intent runs at tier 0 and [zwelz3/weft#16](https://github.com/zwelz3/weft/issues/16) is settled |
 | Adopter capabilities | [docs/plans/adopter-capabilities.md](docs/plans/adopter-capabilities.md) | Drafted; four of five questions answered | User stories are requirements or concerns with a stakeholder (decision 0008). Link types: [zwelz3/weft#17](https://github.com/zwelz3/weft/issues/17). Kotar check: [zwelz3/weft#13](https://github.com/zwelz3/weft/issues/13) |
 | Data for the spike | [zwelz3/weft#1](https://github.com/zwelz3/weft/issues/1) | Public stand-in merged in [zwelz3/weft#10](https://github.com/zwelz3/weft/pull/10) under `data/fprime-comccsds/`; the issue stays open for the adopter's own component | Use the stand-in in [zwelz3/weft#22](https://github.com/zwelz3/weft/issues/22) |
