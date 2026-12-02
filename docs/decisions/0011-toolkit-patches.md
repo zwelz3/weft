@@ -1,7 +1,7 @@
 # 0011. Changes to sysml-toolkit are carried in Weft as a patch series for upstream
 
-- Status: proposed
-- Date: 2026-12-02
+- Status: accepted
+- Date: 2026-12-02, accepted 2026-12-02
 
 ## Context
 
