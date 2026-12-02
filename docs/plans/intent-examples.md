@@ -12,9 +12,9 @@ Decision 0010 makes an intent a SHACL shape graph of what a consumer must hold t
 | Baseline review readiness | Every requirement at a tag, its check and lint findings, and the tickets that track it with their state | Version holon of the tag; toolkit findings; issue tracker | 1 |
 | Rationale of an element | An element, the decision records linked to it, and the commits that changed its text | Version holon; git history | 0 |
 
-The first intent, chosen on 2026-11-30 and kept until a better first case is found, is verification status of a requirement, on the public stand-in data under `data/fprime-comccsds/`. SVC-COMQUEUE-013 is the one requirement there with unit tests tagged by its identifier (5 of the 31 in `trace/tests.csv`), so it is the requirement the first run targets. The stand-in holds no SysML model, which [zwelz3/weft#22](https://github.com/zwelz3/weft/issues/22) writes, and no test results, so the fixture adds a test report for those 5 tests. Every input is in the checkout, so the intent runs at tier 0. It exercises `proj:verifiedBy` and `proj:VerificationCase`, which no CONSTRUCT query in spike 1 produces, and the trace link from a verification case to a test.
+The first two intents, chosen on 2026-12-02 and kept until a better first case is found, are verification status of a requirement and the verification task for a requirement, on the public stand-in data under `data/fprime-comccsds/`. SVC-COMQUEUE-013 is the one requirement there with unit tests tagged by its identifier (5 of the 31 in `trace/tests.csv`), so it is the requirement both first runs target. The stand-in holds no SysML model, which [zwelz3/weft#22](https://github.com/zwelz3/weft/issues/22) writes, and no test results, so the verification status fixture adds a test report for those 5 tests. Every input of either intent is in the checkout, so both run at tier 0. Verification status exercises `proj:verifiedBy` and `proj:VerificationCase`, which no CONSTRUCT query in spike 1 produces, and the trace link from a verification case to a test.
 
-The verification task for a requirement serves an agent that writes the tests for a requirement with none traced to it, so it needs no test results. The OpenMBEE Workshop 2027 proposal ([docs/outreach/openmbee-2027-proposal.md](../outreach/openmbee-2027-proposal.md)) demonstrates it on SVC-COMQUEUE-013, whose satisfying component defines four drop-count telemetry channels in the dictionary. It exercises the dictionary and test inventory adapters, which verification status does not. Whether it replaces verification status as the first intent is undecided.
+The verification task for a requirement serves an agent that writes the tests for a requirement with none traced to it, so it needs no test results. The OpenMBEE Workshop 2027 proposal ([docs/outreach/openmbee-2027-proposal.md](../outreach/openmbee-2027-proposal.md)) demonstrates it on SVC-COMQUEUE-013, whose satisfying component defines four drop-count telemetry channels in the dictionary. It exercises the dictionary and test inventory adapters, which verification status does not. The two intents share the version holon and the query for a requirement's `satisfy` claims and differ in one input each (test results, the dictionary), so building both tests that an intent reuses another intent's queries rather than restating them.
 
 ## Deliverables
 
@@ -25,7 +25,7 @@ The verification task for a requirement serves an agent that writes the tests fo
 | `intents/verification-status/fixture/` | Inputs on which the intent conforms, and one input set per missing kind of data on which it does not |
 | Tests | The acceptance criteria below |
 
-The paths are proposals; the first intent fixes them, and later intents follow it.
+The paths are proposals, shown for verification status; the first two intents fix them, each in its own directory, and later intents follow them.
 
 ## Acceptance criteria
 

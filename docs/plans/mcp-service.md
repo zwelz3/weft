@@ -38,7 +38,7 @@ The capture tools other than `validate` depend on sysml-toolkit and the stand-in
 
 1. A decision record that fixes the tool contract, the transport, the write scope, and the packaging.
 2. The capture tools other than `validate`.
-3. The serve tools, once the first intent passes its acceptance criteria.
+3. The serve tools, once the first two intents pass their acceptance criteria.
 4. `validate`, once the derivation and the policy shapes exist.
 
 Whether the toolkit's Python bindings expose the transformation API at the commit decision 0002 pins is unverified, and the decision record states how `apply_transformation` reaches it.
