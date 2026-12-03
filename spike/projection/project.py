@@ -38,10 +38,11 @@ def attach_verdicts(normative, projection, verify_text):
     # Match each verify report line to its SatisfyClaim on two keys: the
     # requirement's declaredName and the satisfying element's name. The
     # report names the satisfying element by its textual reference (for
-    # example `pumpSystemUnderTest.pump`), not by elementId, because verify
-    # works over the textual model directly. tk:satisfyingFeature points at
-    # the feature the reference resolves to, which for a feature chain is
-    # the chain's last feature, so the reference's last segment is compared
+    # example `pumpSystemUnderTest.pump` or `ComCcsds::comQueue`), not by
+    # elementId, because verify works over the textual model directly.
+    # tk:satisfyingFeature points at the feature the reference resolves to,
+    # which for a feature chain is the chain's last feature and for a
+    # qualified name the named feature, so the reference's last segment is compared
     # with that feature's declaredName. A line that matches no claim, or
     # more than one, attaches no verdict and is reported, so two satisfy
     # claims on one requirement never receive each other's verdicts.
@@ -65,7 +66,7 @@ def attach_verdicts(normative, projection, verify_text):
         m = VERIFY_LINE.search(line)
         if not m:
             continue
-        key = (m.group("req"), m.group("elem").rsplit(".", 1)[-1])
+        key = (m.group("req"), re.split(r"\.|::", m.group("elem"))[-1])
         matches = claims.get(key, [])
         if len(matches) != 1:
             unmatched.append((line, len(matches)))
