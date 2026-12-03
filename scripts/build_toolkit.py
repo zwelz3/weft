@@ -17,6 +17,7 @@ maturin.
 from __future__ import annotations
 
 import argparse
+import shlex
 import subprocess
 import sys
 import tomllib
@@ -28,10 +29,19 @@ LIBRARY_SUBMODULE = "spec-refs/SysML-v2-Release"
 
 
 def run(*args: str | Path, cwd: Path | None = None) -> str:
-    """Run a command, fail on a non-zero exit, and return its standard output."""
-    result = subprocess.run(
-        [str(a) for a in args], cwd=cwd, check=True, capture_output=True, text=True
-    )
+    """Run a command and return its standard output.
+
+    Raises:
+        SystemExit: The command exited with a non-zero status. The message names
+            the command and carries its standard error.
+    """
+    command = [str(a) for a in args]
+    result = subprocess.run(command, cwd=cwd, check=False, capture_output=True, text=True)
+    if result.returncode:
+        sys.exit(
+            f"{shlex.join(command)} exited with status {result.returncode}:\n"
+            f"{result.stderr.strip()}"
+        )
     return result.stdout.strip()
 
 
