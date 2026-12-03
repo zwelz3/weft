@@ -172,7 +172,7 @@ jobs:
 
   deploy-docs:
     name: Deploy docs to GitHub Pages
-    needs: [test, docs]
+    needs: [test, spec, docs]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:

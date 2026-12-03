@@ -11,7 +11,7 @@ Open an issue on [zwelz3/weft](https://github.com/zwelz3/weft/issues) with the P
 1. Install [pixi](https://pixi.sh).
 2. Run `pixi run -e dev first`.
 
-`first` creates the `dev` environment with an editable install of Weft, builds the sysml-toolkit bindings (`pixi run -e dev toolkit`), and runs the lint checks, the tests, and the documentation build. Report any error it produces as an issue.
+`first` creates the `dev` environment with an editable install of Weft, builds the sysml-toolkit bindings (`pixi run -e dev toolkit`), and runs the lint checks, the tests, the translation and validation of `docs/SPEC.md` (`spec-validate`), and the documentation build. Report any error it produces as an issue.
 
 The bindings are built from source because their package name, `sysmlv2`, belongs to an unrelated project on PyPI (decision 0002). `scripts/build_toolkit.py` clones sysml-toolkit at the commit in `toolkit/pins.toml`, applies the patch series in `toolkit/patches/` (decision 0011), and builds the wheel with maturin; the `dev` environment supplies git, Rust, and maturin.
 
@@ -26,7 +26,7 @@ Without pixi, a virtual environment works too: build the bindings with `python s
 | `pixi run -e dev test` | Runs the test suite, with coverage and reports under `build/reports/` |
 | `pixi run -e dev spec-validate` | Translates `docs/SPEC.md` with specl, failing on any parser warning, and validates the graph against specl's shapes |
 | `pixi run -e dev spec-score` | Reports the specification's maturity and implementation progress |
-| `pixi run -e dev build_html_docs` | Generates the API reference and builds the documentation into `build/docs/` |
+| `pixi run -e dev build_html_docs` | Stages the specification graph (`spec-publish`), generates the API reference, and builds the documentation into `build/docs/` |
 | `pixi run -e dev toolkit` | Rebuilds and reinstalls the toolkit bindings after a pin or a patch changes |
 
 The tools are [pyproject-fmt](https://pyproject-fmt.readthedocs.io/), [ssort](https://github.com/bwhmather/ssort), [ruff](https://docs.astral.sh/ruff/), and [mypy](https://mypy-lang.org/). Tests live in `src/weft/test/` and run as part of the installed package (`pytest --pyargs weft`); a test that reads repository files marks itself with `needs_checkout` from `weft.test._checkout`, so it skips against an installed wheel.
@@ -43,4 +43,4 @@ A change to holonic goes to [zwelz3/holonic](https://github.com/zwelz3/holonic) 
 
 ## Versioning
 
-`__version__` in `src/weft/__init__.py` is the only place the version is written; flit reads it into the package metadata, and `docs/conf.py` reads it back from there. It changes only in a release commit, together with the release's entry in `CHANGELOG.md`, and a test fails when the newest release heading in the changelog names a different version (AGENTS.md rules 10 and 16). Between releases the changelog opens with `## [Unreleased]`, which the test skips.
+The version is written in two places: `__version__` in `src/weft/__init__.py` and `version:` in the front matter of `docs/SPEC.md`. Flit reads `__version__` into the package metadata, and `docs/conf.py` reads it back from there. A test fails when the two places differ. Both change only in a release commit, together with the release's entry in `CHANGELOG.md`, and a test fails when the newest release heading in the changelog names a different version (AGENTS.md rules 10 and 16). Between releases the changelog opens with `## [Unreleased]`, which the test skips.
