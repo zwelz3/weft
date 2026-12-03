@@ -3,6 +3,7 @@
 ```{include} ../README.md
 :start-line: 1
 :end-before: "## Related projects"
+:relative-docs: docs/
 ```
 
 ```{toctree}

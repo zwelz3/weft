@@ -2,6 +2,8 @@
 
 import importlib.metadata
 
+from pygments.lexers.special import TextLexer
+
 project = "weft"
 author = "zwelz3"
 copyright = "2026, zwelz3"
@@ -37,3 +39,8 @@ intersphinx_mapping = {
 
 napoleon_google_docstrings = True
 napoleon_numpy_docstrings = False
+
+
+def setup(app):
+    """Register the ``sysml`` code-fence language, rendered as plain text."""
+    app.add_lexer("sysml", TextLexer)
