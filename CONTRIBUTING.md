@@ -24,6 +24,8 @@ Without pixi, a virtual environment works too: build the bindings with `python s
 | `pixi run -e dev lint-fix` | Formats `pyproject.toml`, sorts and formats the Python sources, and applies ruff's fixes |
 | `pixi run -e dev lint-check` | Checks the same without changing files, and runs mypy |
 | `pixi run -e dev test` | Runs the test suite, with coverage and reports under `build/reports/` |
+| `pixi run -e dev spec-validate` | Translates `docs/SPEC.md` with specl, failing on any parser warning, and validates the graph against specl's shapes |
+| `pixi run -e dev spec-score` | Reports the specification's maturity and implementation progress |
 | `pixi run -e dev build_html_docs` | Generates the API reference and builds the documentation into `build/docs/` |
 | `pixi run -e dev toolkit` | Rebuilds and reinstalls the toolkit bindings after a pin or a patch changes |
 

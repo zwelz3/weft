@@ -1,6 +1,6 @@
 # Working rules
 
-Invariants for any session on this repository. Read the project status issue, [zwelz3/weft#32](https://github.com/zwelz3/weft/issues/32), first for the current state and open work, then [README.md](README.md), the records in [docs/decisions/](docs/decisions/), and [docs/OPEN-QUESTIONS.md](docs/OPEN-QUESTIONS.md) before proposing a design change. [CONTRIBUTING.md](CONTRIBUTING.md) describes the development environment and the checks a change passes.
+Invariants for any session on this repository. Read the project status issue, [zwelz3/weft#32](https://github.com/zwelz3/weft/issues/32), first for the current state and open work, then [README.md](README.md), the records in [docs/decisions/](docs/decisions/), and [docs/OPEN-QUESTIONS.md](docs/OPEN-QUESTIONS.md) before proposing a design change. [docs/SPEC.md](docs/SPEC.md) states what Weft builds as requirements with acceptance criteria; a build issue cites the items it implements, and the pull request that implements one updates its `implementation:` and `verifiedBy:` annotations. [CONTRIBUTING.md](CONTRIBUTING.md) describes the development environment and the checks a change passes.
 
 ## Invariants
 
