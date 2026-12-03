@@ -22,7 +22,7 @@ rdflib = ">=7,<8"
 
 [pypi-dependencies]
 weft = { path = ".", editable = true }
-holonic = { git = "https://github.com/zwelz3/holonic", rev = "067f5ea2bdeeb2f7415593def90188b213d029f3" }
+holonic = { git = "https://github.com/zwelz3/holonic", rev = "455071071bc574e434ddf49f1289ad6410d96038" }
 
 [tasks.lint-fix]
 description = "Run all lint fixers"

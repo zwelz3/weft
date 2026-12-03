@@ -2,7 +2,7 @@
 
 Run with holonic installed from the commit decision 0003 pins:
 
-    pip install "git+https://github.com/zwelz3/holonic@067f5ea2bdeeb2f7415593def90188b213d029f3"
+    pip install "git+https://github.com/zwelz3/holonic@455071071bc574e434ddf49f1289ad6410d96038"
     python spike/holons/model_holon_probe.py
 
 Uses the in-memory rdflib backend. Prints one labeled result per behavior;
@@ -34,6 +34,17 @@ def activity(ds, source, target):
     rows = ds.query(f"""PREFIX prov: <http://www.w3.org/ns/prov#>
         SELECT ?a WHERE {{ GRAPH ?g {{ ?a a prov:Activity ; prov:used <{source}> ; prov:generated <{target}> }} }}""")
     return str(rows[0]["a"]) if rows else None
+
+
+def path(ds, source, target):
+    """The IRIs of the portals on the path find_path returns, without the probe prefix."""
+    found = ds.find_path(source, target)
+    return None if found is None else [str(p.iri).removeprefix(E) for p in found]
+
+
+def serving(ds, capability):
+    """The templates that serve a capability, without the probe prefix."""
+    return sorted(str(t.iri).removeprefix(E) for t in ds.find_portal_templates(capability=capability))
 
 
 def setup(versions, source_layer=None):
@@ -121,10 +132,36 @@ def main():
                   extra_ttl=f"<{E}closed> <urn:holonic:ontology:isTraversable> false .")
     ds.add_portal(f"{E}sealed", f"{E}v1", hop, portal_type="cga:SealedPortal")
     ds.add_portal(f"{E}onward", hop, work, ALL)
-    print("12 find_path v1 to work:", [str(p.iri).removeprefix(E) for p in ds.find_path(f"{E}v1", work)],
-          "v1 to hop:", [str(p.iri).removeprefix(E) for p in ds.find_path(f"{E}v1", hop)])
-    ds.traverse(f"{E}v1", work, agent_iri=AGENT)
-    print("13 traverse a portal with isTraversable false:", interior(ds, work))
+    print("12 find_path v1 to work:", path(ds, f"{E}v1", work),
+          "v1 to hop:", path(ds, f"{E}v1", hop))
+    try:
+        ds.traverse(f"{E}v1", work, agent_iri=AGENT)
+        print("13 traverse a portal with isTraversable false:", interior(ds, work))
+    except Exception as error:
+        print("13 traverse a portal with isTraversable false raises:", type(error).__name__)
+
+    ds, model = setup([("v1", 10), ("v2", 20)])
+    capability = f"{E}status-intent"
+    for version in ("v1", "v2"):
+        ds.add_portal_template(f"{E}{version}-status", model, f"{E}{version}", ALL,
+                               capabilities=[capability])
+    v1_boundary = f"SELECT * WHERE {{ GRAPH <{E}v1/boundary> {{ ?s ?p ?o }} }}"
+    boundary_before = len(ds.query(v1_boundary))
+    work = ds.add_holon(f"{E}work", "work", holon_type="cga:EphemeralHolon")
+    ds.add_interior(work, "", graph_iri=f"{work}/interior")
+    ds.traverse_template(f"{E}v1-status", work, agent_iri=AGENT)
+    plans = ds.query("""PREFIX prov: <http://www.w3.org/ns/prov#>
+        SELECT ?plan WHERE { GRAPH ?g { ?a prov:qualifiedAssociation/prov:hadPlan ?plan } }""")
+    boundary_after = len(ds.query(v1_boundary))
+    print("14 traverse_template v1 into work:", interior(ds, work),
+          "plan:", [str(r["plan"]).removeprefix(E) for r in plans],
+          "v1 boundary triples before, after:", boundary_before, boundary_after)
+    ds.remove_holon(work)
+    print("15 templates serving the intent after remove_holon(work):",
+          serving(ds, capability))
+    ds.remove_holon(f"{E}v1")
+    print("16 templates serving the intent after remove_holon(v1):",
+          serving(ds, capability))
 
 
 if __name__ == "__main__":

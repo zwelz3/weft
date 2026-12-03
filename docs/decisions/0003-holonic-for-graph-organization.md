@@ -13,7 +13,7 @@ Weft produces several graphs from each model version (normative graph, projectio
 
 Weft organizes its graphs as holons using holonic.
 
-Until holonic 0.9.0 is released, Weft pins holonic `main` at commit `067f5ea2bdeeb2f7415593def90188b213d029f3`, the merge of [zwelz3/holonic#56](https://github.com/zwelz3/holonic/pull/56). It carries the fixes for #30 and #50 from [zwelz3/holonic#54](https://github.com/zwelz3/holonic/pull/54) (merged at `25d1c84`) and #56's change that makes `validate_membrane` and `dry_run` agree on `conforms`. Commit `d8d1758`, at which holonic was first reviewed, precedes both merges. Weft moves to the 0.9.0 release from PyPI once it is published, and the pin is removed from this record then.
+Until holonic 0.9.0 is released, Weft pins holonic `main` at commit `455071071bc574e434ddf49f1289ad6410d96038`, the merge of [zwelz3/holonic#62](https://github.com/zwelz3/holonic/pull/62). It carries the fixes for #30 and #50 from [zwelz3/holonic#54](https://github.com/zwelz3/holonic/pull/54) (merged at `25d1c84`), the change in [zwelz3/holonic#56](https://github.com/zwelz3/holonic/pull/56) that makes `validate_membrane` and `dry_run` agree on `conforms`, and the four enhancements decision 0010 requires, from [zwelz3/holonic#61](https://github.com/zwelz3/holonic/pull/61), [zwelz3/holonic#63](https://github.com/zwelz3/holonic/pull/63) (merged through #64), [zwelz3/holonic#64](https://github.com/zwelz3/holonic/pull/64), and #62. Commit `d8d1758`, at which holonic was first reviewed, precedes all of these merges. Weft moves to the 0.9.0 release from PyPI once it is published, and the pin is removed from this record then.
 
 | Holon layer | Content for one model version |
 |---|---|
@@ -41,7 +41,7 @@ holonic requires enhancements before this design works end to end. Both projects
 - a query helper that requires a version scope ([#52](https://github.com/zwelz3/holonic/issues/52));
 - a backend that reads model versions from Flexo MMS ([#53](https://github.com/zwelz3/holonic/issues/53)).
 
-Decision 0010 adds four more, [#57](https://github.com/zwelz3/holonic/issues/57) to [#60](https://github.com/zwelz3/holonic/issues/60).
+Decision 0010 adds four more, [#57](https://github.com/zwelz3/holonic/issues/57) to [#60](https://github.com/zwelz3/holonic/issues/60), all merged at the pinned commit.
 
 ## Alternatives considered
 
