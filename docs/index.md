@@ -20,6 +20,7 @@ VERSIONS
 :caption: Design
 :glob:
 
+SPEC
 decisions/*
 OPEN-QUESTIONS
 plans/*

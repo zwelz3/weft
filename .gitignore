@@ -3,6 +3,7 @@ __pycache__/
 build/
 .pixi/
 docs/auto/
+docs/_extra/
 dist/
 .venv/
 .pytest_cache/

@@ -1,6 +1,7 @@
 """Sphinx configuration for the Weft documentation."""
 
 import importlib.metadata
+from pathlib import Path
 
 from pygments.lexers.special import TextLexer
 
@@ -27,6 +28,7 @@ exclude_patterns = ["_build", "_extra"]
 myst_heading_anchors = 3
 
 html_theme = "sphinx_rtd_theme"
+html_extra_path = [path for path in ["_extra"] if (Path(__file__).parent / path).is_dir()]
 
 autodoc_member_order = "bysource"
 autodoc_typehints = "description"

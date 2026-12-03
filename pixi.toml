@@ -7,7 +7,8 @@ platforms = ["linux-64", "win-64"]
 #
 #   dev    everything for day-to-day work: library, lint, test, docs, and
 #          the Rust toolchain that builds the sysml-toolkit bindings.
-#   py3xx  one per supported Python, used by the CI test matrix.
+#   py3xx  one per supported Python, used by the CI test matrix; py312 also
+#          builds the documentation and checks docs/SPEC.md with specl.
 #
 # The bindings (`sysmlv2`) are not on PyPI or conda-forge under that name
 # (decision 0002); `pixi run -e dev toolkit` builds them from toolkit/pins.toml
@@ -78,11 +79,32 @@ cmd = "sphinx-apidoc -f -e -o docs/auto src/weft src/weft/test"
 [feature.tasks-docs.tasks.build_html_docs]
 description = "Build the documentation into build/docs"
 cmd = "sphinx-build -a -E -b html docs build/docs"
-depends-on = ["autogen"]
+depends-on = ["autogen", "spec-publish"]
+
+[feature.tasks-spec.tasks.spec-translate]
+description = "Translate docs/SPEC.md to build/SPEC.ttl, failing on any parser warning"
+cmd = "mkdir -p build && specl-translate docs/SPEC.md build/SPEC.ttl --fail-on-warning"
+inputs = ["docs/SPEC.md"]
+outputs = ["build/SPEC.ttl"]
+
+[feature.tasks-spec.tasks.spec-validate]
+description = "Validate the specification graph against specl's shapes"
+cmd = "specl-validate validate build/SPEC.ttl --explain"
+depends-on = ["spec-translate"]
+
+[feature.tasks-spec.tasks.spec-score]
+description = "Report the specification's maturity and implementation progress"
+cmd = "specl-validate score build/SPEC.ttl"
+depends-on = ["spec-translate"]
+
+[feature.tasks-spec.tasks.spec-publish]
+description = "Stage the specification graph so the docs site serves it at the spec_base namespace"
+cmd = "mkdir -p docs/_extra && cp build/SPEC.ttl docs/_extra/spec.ttl"
+depends-on = ["spec-translate"]
 
 [feature.tasks-start.tasks.first]
 description = "Set up, check, test, and build the documentation"
-depends-on = ["toolkit", "lint-check", "test", "build_html_docs"]
+depends-on = ["toolkit", "lint-check", "test", "spec-validate", "build_html_docs"]
 
 [feature.deps-lint.dependencies]
 mypy = "*"
@@ -103,6 +125,9 @@ sphinx = ">=7"
 sphinx-autodoc-typehints = "*"
 sphinx_rtd_theme = "*"
 
+[feature.deps-spec.pypi-dependencies]
+specl = ">=1.0,<2"
+
 [feature.deps-toolkit.dependencies]
 git = "*"
 maturin = ">=1.5,<2"
@@ -122,10 +147,12 @@ features = [
   "deps-lint",
   "deps-test",
   "deps-docs",
+  "deps-spec",
   "deps-toolkit",
   "tasks-lint",
   "tasks-test",
   "tasks-docs",
+  "tasks-spec",
   "tasks-toolkit",
   "tasks-start",
 ]
@@ -134,7 +161,17 @@ features = [
 features = ["py311", "deps-lint", "deps-test", "tasks-lint", "tasks-test"]
 
 [environments.py312]
-features = ["py312", "deps-lint", "deps-test", "deps-docs", "tasks-lint", "tasks-test", "tasks-docs"]
+features = [
+  "py312",
+  "deps-lint",
+  "deps-test",
+  "deps-docs",
+  "deps-spec",
+  "tasks-lint",
+  "tasks-test",
+  "tasks-docs",
+  "tasks-spec",
+]
 
 [environments.py313]
 features = ["py313", "deps-lint", "deps-test", "tasks-lint", "tasks-test"]
