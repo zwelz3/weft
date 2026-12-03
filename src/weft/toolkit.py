@@ -1,0 +1,64 @@
+"""Run sysml-toolkit's Python bindings over a project's sources.
+
+Requires the bindings (import name ``sysmlv2``), which ``scripts/build_toolkit.py``
+builds from the pinned commit (decision 0002).
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Iterable
+from pathlib import Path
+from typing import Any
+
+import sysmlv2
+
+
+class ToolkitError(RuntimeError):
+    """The toolkit cannot produce a project's full interchange JSON."""
+
+
+def source_name(root: Path, path: Path) -> str:
+    """Return the name a source is given to the toolkit: its path relative to ``root``, with ``/``.
+
+    Raises:
+        ValueError: ``path`` is not under ``root``.
+    """
+    return path.resolve().relative_to(root.resolve()).as_posix()
+
+
+def full_json(root: Path, paths: Iterable[Path], library: Path) -> list[dict[str, Any]]:
+    """Return the toolkit's full interchange JSON for a project's sources.
+
+    Each source is read as UTF-8 with its line ends folded to LF and named by
+    :func:`source_name`, so a project derives the same element identifiers from
+    any checkout location.
+
+    Args:
+        root: The project's root directory.
+        paths: The project's ``.sysml`` and ``.kerml`` files, each under ``root``.
+        library: The standard library directory (``sysml.library``) to resolve against.
+
+    Returns:
+        One object per element of the project's sources.
+
+    Raises:
+        ValueError: A path is not under ``root``.
+        ToolkitError: A source does not parse, the toolkit reports a reference
+            it cannot resolve, or the toolkit fails.
+    """
+    sources = sorted((source_name(root, path), path.read_text(encoding="utf-8")) for path in paths)
+    try:
+        unresolved = [
+            f"{finding.unit}:{finding.line}:{finding.col}: {finding.message}"
+            for finding in sysmlv2.check(sources, lib=str(library))
+            if finding.stage == "referential"
+        ]
+        if unresolved:
+            raise ToolkitError("unresolved references:\n" + "\n".join(unresolved))
+        session = sysmlv2.Session.from_sources(sources)
+        session.load_library(str(library))
+        elements: list[dict[str, Any]] = json.loads(session.to_full_json())
+    except sysmlv2.Error as error:
+        raise ToolkitError(str(error)) from error
+    return elements

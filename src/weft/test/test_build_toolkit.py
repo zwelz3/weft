@@ -3,6 +3,7 @@
 import importlib.util
 import subprocess
 import sys
+import tomllib
 
 import pytest
 
@@ -50,3 +51,15 @@ def test_a_stale_patch_is_named_with_gits_message(build_toolkit, tmp_path, monke
     message = str(exit_info.value.code)
     assert "0001-stale.patch" in message
     assert "absent.txt" in message
+
+
+def test_library_checks_out_only_the_pinned_standard_library(build_toolkit, tmp_path, monkeypatch):
+    commands = []
+    monkeypatch.setattr(build_toolkit, "run", lambda *args, cwd=None: commands.append(args) or "")
+    monkeypatch.setattr(build_toolkit.subprocess, "run", None)
+    assert build_toolkit.main(["--library", str(tmp_path / "library")]) == 0
+    pins = tomllib.loads((ROOT / "toolkit" / "pins.toml").read_text(encoding="utf-8"))
+    assert ("git", "sparse-checkout", "set", "sysml.library") in commands
+    assert any(
+        command[:2] == ("git", "fetch") and pins["library"] in command for command in commands
+    )

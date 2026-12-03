@@ -1,0 +1,157 @@
+"""A project's Weft configuration: the IRI bases of decision 0009.
+
+A configuration file is TOML. A project's file names the project's base, and
+the file shipped with a library package names that package's base::
+
+    [project]
+    base = "https://example.org/pump-system/"
+
+    [library-package.PumpLibrary]
+    base = "https://example.org/pump-library/"
+
+A library package is keyed by its qualified name. Weft has no default base.
+"""
+
+from __future__ import annotations
+
+import tomllib
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlsplit
+
+CONFIGURATION_FILE = "weft.toml"
+"""The name of a project's configuration file in its root directory."""
+
+PROJECT_TABLE = "project"
+LIBRARY_TABLE = "library-package"
+BASE_KEY = "base"
+
+
+class ConfigurationError(ValueError):
+    """A configuration file is malformed, or a setting a derivation needs is missing."""
+
+
+def project_setting() -> str:
+    """Return the dotted TOML key of the project's base."""
+    return f"{PROJECT_TABLE}.{BASE_KEY}"
+
+
+def library_setting(package: str) -> str:
+    """Return the dotted TOML key of a library package's base."""
+    return f'{LIBRARY_TABLE}."{package}".{BASE_KEY}'
+
+
+@dataclass(frozen=True)
+class Configuration:
+    """The IRI bases configured for one project and the library packages it uses."""
+
+    base: str | None = None
+    """The project's base, or ``None`` when no file sets it."""
+
+    library_bases: Mapping[str, str] = field(default_factory=dict)
+    """The base of each library package, keyed by qualified name."""
+
+    def project_base(self) -> str:
+        """Return the project's base.
+
+        Raises:
+            ConfigurationError: No base is configured; the message names the setting.
+        """
+        if self.base is None:
+            raise ConfigurationError(f"{project_setting()} is not set; Weft has no default base")
+        return self.base
+
+    def library_base(self, package: str) -> str:
+        """Return the base of the library package with qualified name ``package``.
+
+        Raises:
+            ConfigurationError: No base is configured for the package; the message
+                names the setting.
+        """
+        try:
+            return self.library_bases[package]
+        except KeyError:
+            raise ConfigurationError(
+                f"{library_setting(package)} is not set; library package {package} has no "
+                "base, and Weft has no default base"
+            ) from None
+
+
+def checked_base(value: Any, setting: str, path: Path) -> str:
+    """Return ``value`` if it is an absolute IRI that ends in ``/`` or ``#``.
+
+    Raises:
+        ConfigurationError: The value is not such an IRI.
+    """
+    if (
+        not isinstance(value, str)
+        or not urlsplit(value).scheme
+        or not value.endswith(("/", "#"))
+        or any(character.isspace() for character in value)
+    ):
+        raise ConfigurationError(
+            f"{path}: {setting} must be an absolute IRI ending in '/' or '#', not {value!r}"
+        )
+    return value
+
+
+def table_base(table: Any, setting: str, path: Path) -> str:
+    """Return the base a configuration table holds.
+
+    Raises:
+        ConfigurationError: The table is not a table, holds a key other than
+            ``base``, or holds no valid base.
+    """
+    prefix = setting.rsplit(".", 1)[0]
+    if not isinstance(table, dict):
+        raise ConfigurationError(f"{path}: {prefix} must be a table")
+    unknown = sorted(set(table) - {BASE_KEY})
+    if unknown:
+        raise ConfigurationError(f"{path}: {prefix} has unknown keys {unknown}")
+    if BASE_KEY not in table:
+        raise ConfigurationError(f"{path}: {setting} is not set")
+    return checked_base(table[BASE_KEY], setting, path)
+
+
+def read_configuration(*paths: Path) -> Configuration:
+    """Read and combine configuration files.
+
+    Args:
+        paths: A project's configuration file and the files shipped with the
+            library packages it uses, in any order.
+
+    Returns:
+        The combined configuration.
+
+    Raises:
+        ConfigurationError: A file is not valid TOML, holds a table or key this
+            format does not define, or holds an invalid base; more than one file
+            sets the project's base; or two files set different bases for one
+            library package.
+    """
+    base: str | None = None
+    libraries: dict[str, str] = {}
+    for path in paths:
+        try:
+            document = tomllib.loads(path.read_text(encoding="utf-8"))
+        except tomllib.TOMLDecodeError as error:
+            raise ConfigurationError(f"{path}: {error}") from error
+        unknown = sorted(set(document) - {PROJECT_TABLE, LIBRARY_TABLE})
+        if unknown:
+            raise ConfigurationError(f"{path}: unknown tables {unknown}")
+        if PROJECT_TABLE in document:
+            if base is not None:
+                raise ConfigurationError(f"{path}: {project_setting()} is set in another file")
+            base = table_base(document[PROJECT_TABLE], project_setting(), path)
+        packages = document.get(LIBRARY_TABLE, {})
+        if not isinstance(packages, dict):
+            raise ConfigurationError(f"{path}: {LIBRARY_TABLE} must be a table")
+        for package, table in packages.items():
+            package_base = table_base(table, library_setting(package), path)
+            if libraries.setdefault(package, package_base) != package_base:
+                raise ConfigurationError(
+                    f"{path}: {library_setting(package)} differs from its value in another file"
+                )
+    return Configuration(base, libraries)

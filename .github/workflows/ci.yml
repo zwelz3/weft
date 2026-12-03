@@ -91,7 +91,12 @@ jobs:
       - name: Install the toolkit wheel
         run: pixi run -e py${{ matrix.python }} python -m pip install --no-index --find-links wheelhouse sysmlv2
 
+      - name: Check out the pinned standard library
+        run: pixi run -e py${{ matrix.python }} python scripts/build_toolkit.py --library build/sysml-v2-release
+
       - name: Run the tests
+        env:
+          WEFT_SYSML_LIBRARY: ${{ github.workspace }}/build/sysml-v2-release/sysml.library
         run: pixi run -e py${{ matrix.python }} test
 
       - name: Upload test reports
@@ -127,7 +132,12 @@ jobs:
           pip install --no-index --find-links wheelhouse sysmlv2
           pip install ".[dev]"
 
+      - name: Check out the pinned standard library
+        run: python scripts/build_toolkit.py --library build/sysml-v2-release
+
       - name: Run the documented test command
+        env:
+          WEFT_SYSML_LIBRARY: ${{ github.workspace }}/build/sysml-v2-release/sysml.library
         run: |
           . .venv/bin/activate
           pytest

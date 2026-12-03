@@ -1,0 +1,173 @@
+"""The normative graph derivation (docs/SPEC.md R2.1 to R2.3 and R2.5)."""
+
+import uuid
+
+import pytest
+from rdflib import RDF, BNode, Literal, URIRef
+from rdflib.collection import Collection
+
+from weft.configuration import Configuration, ConfigurationError
+from weft.metamodel import load_metamodel
+from weft.normative import (
+    STANDARD_LIBRARY,
+    DerivationError,
+    derive,
+    escape_name,
+    mint,
+)
+from weft.vocabulary import TOOLKIT_PROPERTY
+
+SYSML = "https://www.omg.org/spec/SysML/20250201/"
+BASE = "https://example.org/test/"
+
+
+def element(metaclass, **properties):
+    identifier = str(uuid.uuid4())
+    return {"@id": identifier, "@type": metaclass, "elementId": identifier, **properties}
+
+
+def ref(target):
+    return {"@id": target["@id"]}
+
+
+def test_every_element_is_typed_by_its_metaclass_schema_id(model_elements, model_graph):
+    base = "https://example.org/pump-system/"
+    metaclasses = load_metamodel().metaclasses
+    subjects = set(model_graph.subjects(RDF.type, None))
+    assert len(subjects) == len(model_elements)
+    for item in model_elements:
+        types = set(model_graph.objects(mint(item, base), RDF.type))
+        assert types == {metaclasses[item["@type"]].iri} == {URIRef(SYSML + item["@type"])}
+
+
+def test_no_reference_valued_property_is_emitted_as_a_literal(model_elements, model_graph):
+    base = "https://example.org/pump-system/"
+    metaclasses = load_metamodel().metaclasses
+    checked = 0
+    for item in model_elements:
+        references = metaclasses[item["@type"]].references
+        for key, value in item.items():
+            objects = list(model_graph.objects(mint(item, base), TOOLKIT_PROPERTY[key]))
+            if key in references:
+                assert not any(isinstance(node, Literal) for node in objects), key
+                checked += bool(value)
+            elif objects:
+                assert all(isinstance(node, Literal) for node in objects), key
+    assert checked > 0
+
+
+@pytest.mark.parametrize("key", ["declaredName", "notAProperty"])
+def test_a_reference_with_no_schema_range_fails_naming_metaclass_and_property(key):
+    target = element("PartUsage")
+    source = element("PartUsage", **{key: ref(target)})
+    with pytest.raises(DerivationError, match=rf"PartUsage\.{key}\b"):
+        derive([source, target], Configuration(BASE))
+
+
+def test_a_literal_where_the_schema_declares_a_reference_fails():
+    with pytest.raises(DerivationError, match=r"PartUsage\.owner holds a literal"):
+        derive([element("PartUsage", owner="not a reference")], Configuration(BASE))
+
+
+def test_a_metaclass_outside_the_schema_fails():
+    with pytest.raises(DerivationError, match="NotAMetaclass"):
+        derive([element("NotAMetaclass")], Configuration(BASE))
+
+
+def test_every_project_element_is_minted_under_the_configured_base(model_graph, configuration):
+    base = configuration.project_base()
+    for subject in set(model_graph.subjects(RDF.type, None)):
+        assert str(subject).startswith(base)
+    outside = {
+        node
+        for node in model_graph.objects()
+        if isinstance(node, URIRef) and not str(node).startswith((base, SYSML, str(RDF)))
+    }
+    assert outside
+    assert all(str(node).startswith(STANDARD_LIBRARY) for node in outside)
+
+
+def test_requirements_are_minted_from_declared_short_names(model_elements, model_graph):
+    base = "https://example.org/pump-system/"
+    requirements = [
+        item
+        for item in model_elements
+        if item["@type"] in {"RequirementUsage", "RequirementDefinition"}
+        and item.get("declaredShortName")
+    ]
+    assert {item["declaredShortName"] for item in requirements} == {
+        f"REQ-00{number}" for number in range(1, 7)
+    }
+    for item in requirements:
+        iri = URIRef(f"{base}requirement/{item['declaredShortName']}")
+        assert (iri, RDF.type, URIRef(SYSML + item["@type"])) in model_graph
+        assert (iri, TOOLKIT_PROPERTY.declaredName, Literal(item["declaredName"])) in model_graph
+
+
+def test_a_standard_library_reference_keeps_omgs_identifier(library, model_graph):
+    import sysmlv2
+
+    session = sysmlv2.Session.from_sources([("probe.sysml", "package Probe;")])
+    session.load_library(str(library))
+    real = session.resolve("ScalarValues::Real")
+    assert session.is_library_element(real)
+    assert URIRef(STANDARD_LIBRARY + session.element_id(real)) in set(model_graph.objects())
+
+
+def test_a_project_without_a_configured_base_fails_and_mints_nothing(model_elements):
+    with pytest.raises(ConfigurationError, match=r"project\.base is not set"):
+        derive(model_elements, Configuration(None, {"PumpLibrary": BASE, "StandInProfile": BASE}))
+
+
+def test_two_requirements_with_one_short_name_fail():
+    first = element("RequirementUsage", declaredShortName="REQ-1", qualifiedName="P::a")
+    second = element("RequirementUsage", declaredShortName="REQ-1", qualifiedName="P::b")
+    with pytest.raises(DerivationError, match=r"P::a and P::b would both be minted"):
+        derive([first, second], Configuration(BASE))
+
+
+def test_a_short_name_is_escaped_outside_letters_digits_hyphen_and_underscore():
+    assert escape_name("REQ-0_1") == "REQ-0_1"
+    assert escape_name("a.b~c d/é") == "a%2Eb%7Ec%20d%2F%C3%A9"
+
+
+def test_owned_relationships_are_an_rdf_list_in_source_order(library, tmp_path):
+    from weft.toolkit import full_json
+
+    source = tmp_path / "ordered.sysml"
+    source.write_text("package Ordered { part gamma; part alpha; part beta; }", encoding="utf-8")
+    graph = derive(full_json(tmp_path, [source], library), Configuration(BASE))
+    rows = graph.query(
+        """
+        SELECT ?name (COUNT(?step) AS ?position) WHERE {
+          ?package a sysml:Package ; tk:ownedRelationship ?list .
+          ?list rdf:rest* ?step .
+          ?step rdf:rest* ?node .
+          ?node rdf:first ?membership .
+          ?membership tk:ownedMemberElement/tk:declaredName ?name .
+        }
+        GROUP BY ?node ?name
+        ORDER BY ?position
+        """,
+        initNs={"sysml": SYSML, "tk": TOOLKIT_PROPERTY, "rdf": RDF},
+    )
+    assert [str(row[0]) for row in rows] == ["gamma", "alpha", "beta"]
+
+
+def test_only_owned_relationship_is_an_rdf_list():
+    first = element("FeatureMembership")
+    second = element("FeatureMembership")
+    feature = element(
+        "Feature",
+        ownedRelationship=[ref(first), ref(second)],
+        chainingFeature=[ref(first), ref(second)],
+    )
+    graph = derive([feature, first, second], Configuration(BASE))
+    subject = URIRef(f"{BASE}element/{feature['elementId']}")
+    (head,) = graph.objects(subject, TOOLKIT_PROPERTY.ownedRelationship)
+    assert isinstance(head, BNode)
+    assert list(Collection(graph, head)) == [
+        URIRef(f"{BASE}element/{first['elementId']}"),
+        URIRef(f"{BASE}element/{second['elementId']}"),
+    ]
+    assert len(list(graph.objects(subject, TOOLKIT_PROPERTY.chainingFeature))) == 2
