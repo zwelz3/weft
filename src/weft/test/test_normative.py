@@ -69,6 +69,27 @@ def test_a_literal_where_the_schema_declares_a_reference_fails():
         derive([element("PartUsage", owner="not a reference")], Configuration(BASE))
 
 
+def test_a_property_mixing_references_and_literals_fails():
+    target = element("Feature")
+    source = element("Feature", chainingFeature=[ref(target), "not a reference"])
+    with pytest.raises(DerivationError, match=r"Feature\.chainingFeature mixes references"):
+        derive([source, target], Configuration(BASE))
+
+
+@pytest.mark.parametrize("value", [{"key": "value"}, [["nested"]], None])
+def test_a_value_that_is_no_json_scalar_fails(value):
+    item = element("PartUsage", declaredName=[value, value] if value is None else value)
+    with pytest.raises(DerivationError, match=r"PartUsage\.declaredName holds .*no JSON scalar"):
+        derive([item], Configuration(BASE))
+
+
+def test_two_elements_with_one_id_fail():
+    first = element("PartUsage")
+    second = {**element("PartUsage"), "@id": first["@id"]}
+    with pytest.raises(DerivationError, match=rf"two elements have the @id {first['@id']}"):
+        derive([first, second], Configuration(BASE))
+
+
 def test_a_metaclass_outside_the_schema_fails():
     with pytest.raises(DerivationError, match="NotAMetaclass"):
         derive([element("NotAMetaclass")], Configuration(BASE))
@@ -102,6 +123,30 @@ def test_requirements_are_minted_from_declared_short_names(model_elements, model
         iri = URIRef(f"{base}requirement/{item['declaredShortName']}")
         assert (iri, RDF.type, URIRef(SYSML + item["@type"])) in model_graph
         assert (iri, TOOLKIT_PROPERTY.declaredName, Literal(item["declaredName"])) in model_graph
+
+
+def test_concerns_are_minted_from_declared_short_names(library, tmp_path):
+    from weft.toolkit import full_json
+
+    source = tmp_path / "concerns.sysml"
+    source.write_text(
+        "package C { concern def <'CON-1'> Safety; concern <'CON-2'> safety : Safety; }",
+        encoding="utf-8",
+    )
+    graph = derive(full_json(tmp_path, [source], library), Configuration(BASE))
+    for short_name, metaclass in (("CON-1", "ConcernDefinition"), ("CON-2", "ConcernUsage")):
+        assert (
+            URIRef(f"{BASE}requirement/{short_name}"),
+            RDF.type,
+            URIRef(SYSML + metaclass),
+        ) in graph
+
+
+@pytest.mark.parametrize("metaclass", ["SatisfyRequirementUsage", "ViewpointUsage", "PartUsage"])
+def test_other_elements_with_a_short_name_are_minted_from_their_element_id(metaclass):
+    item = element(metaclass, declaredShortName="X-1")
+    graph = derive([item], Configuration(BASE))
+    assert set(graph.subjects()) == {URIRef(f"{BASE}element/{item['elementId']}")}
 
 
 def test_a_standard_library_reference_keeps_omgs_identifier(library, model_graph):

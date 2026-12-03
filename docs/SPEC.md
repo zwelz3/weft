@@ -90,6 +90,7 @@ This specification states what Weft builds, as requirements with acceptance crit
   - acceptance: Given a project with no configured base, when the derivation runs, then it fails and mints nothing.
   - verifiedBy: src/weft/test/test_normative.py::test_every_project_element_is_minted_under_the_configured_base
   - verifiedBy: src/weft/test/test_normative.py::test_requirements_are_minted_from_declared_short_names
+  - verifiedBy: src/weft/test/test_normative.py::test_concerns_are_minted_from_declared_short_names
   - verifiedBy: src/weft/test/test_normative.py::test_a_standard_library_reference_keeps_omgs_identifier
   - verifiedBy: src/weft/test/test_normative.py::test_a_project_without_a_configured_base_fails_and_mints_nothing
 
@@ -99,7 +100,7 @@ This specification states what Weft builds, as requirements with acceptance crit
   - constrains: Derivation
   - acceptance: Given one project checked out at two absolute paths, when each is derived, then the two graphs are isomorphic.
   - verifiedBy: src/weft/test/test_toolkit.py::test_one_project_at_two_checkout_locations_derives_isomorphic_graphs
-  - verifiedBy: src/weft/test/test_toolkit.py::test_line_ends_do_not_change_element_identifiers
+  - verifiedBy: src/weft/test/test_toolkit.py::test_line_ends_and_a_byte_order_mark_do_not_change_the_derived_graph
 
 - R2.5 The derivation MUST represent `ownedRelationship` as an `rdf:List` in the metamodel's order, and SHOULD decide the representation of every other ordered property from the KerML metamodel rather than an allowlist (OQ7).
   - priority: MUST
@@ -127,7 +128,7 @@ This specification states what Weft builds, as requirements with acceptance crit
   - acceptance: Given the normative graph of the stand-in model, when the projection runs, then every requirement, component, satisfy claim, and verification link in the model appears in the projection.
   - acceptance: Given a satisfy claim that sysml-toolkit's `verify` decides, when the projection runs, then the claim carries that verdict as `proj:verdict`, and a verdict that matches no claim or several claims is attached to none and is reported.
 
-- R3.2 Every term of Weft's own vocabulary (the projection terms, the profile terms, the adapter terms, and the model holon's terms) MUST take its namespace from one definition in the repository and MUST be labeled draft until the namespace is chosen (decision 0009, decision 0010, OQ15). The namespace is undecided, and this requirement is blocked on zwelz3/weft#15, which records the choice. The namespaces spike 1 used are not part of the contract and are not that choice (`docs/graph-contract.md`, IRI minting).
+- R3.2 Every term of Weft's own vocabulary (the projection terms, the profile terms, the adapter terms, and the model holon's terms) MUST take its namespace from one definition in the repository and MUST be labeled draft until the namespace is chosen (decision 0009, decision 0010, OQ15). The namespace is undecided, and this requirement is blocked on zwelz3/weft#15, which records the choice. The namespaces spike 1 used are not part of the contract and are not that choice (`docs/graph-contract.md`, Projection vocabulary).
   - priority: MUST
   - implementation: not-started
   - constrains: Projection, Profile, Holons, DictionaryAdapter, TestInventoryAdapter, TestResultAdapter, IssueAdapter

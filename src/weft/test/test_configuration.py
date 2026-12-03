@@ -39,6 +39,10 @@ def test_with_no_file_no_base_is_configured():
     ("text", "message"),
     [
         ('[project]\nbase = "pump-system/"\n', "must be an absolute IRI"),
+        ('[project]\nbase = "C:/models/"\n', "must be an absolute IRI"),
+        ('[project]\nbase = "https:/"\n', "must be an absolute IRI"),
+        ('[project]\nbase = "https://example.org/<x>/"\n', "must be an absolute IRI"),
+        ('[project]\nbase = "https://example.org/a b/"\n', "must be an absolute IRI"),
         ('[project]\nbase = "https://example.org/p"\n', "ending in '/' or '#'"),
         ("[project]\n", r"project\.base is not set"),
         (

@@ -1,10 +1,11 @@
 """Export the classes and properties of a library package as OWL (OQ4, decision 0009).
 
-A named definition the package owns, directly or through nested namespaces,
-becomes an ``owl:Class``. A subclassification between two exported classes
-becomes ``rdfs:subClassOf``. A part, port, interface, reference, or attribute
-usage that an exported class owns, and whose first type is an exported class,
-becomes an ``owl:ObjectProperty`` with the owner as domain and the type as range.
+A named definition the package owns, directly or through nested namespaces
+other than a nested library package, becomes an ``owl:Class``. A
+subclassification between two exported classes becomes ``rdfs:subClassOf``. A
+part, port, interface, reference, or attribute usage that an exported class
+owns, and whose first type is an exported class, becomes an
+``owl:ObjectProperty`` with the owner as domain and the type as range.
 Every IRI is minted under the package's configured base.
 """
 
@@ -29,12 +30,19 @@ def reference(element: Element, key: str) -> str | None:
 
 
 def owned_by(element: Element, package_id: str, by_id: Mapping[str, Element]) -> bool:
-    """Return whether ``element`` is in the namespace ``package_id`` at any depth."""
+    """Return whether ``element`` is in the library package ``package_id``.
+
+    An element is in the package at any depth of nesting, except inside a nested
+    library package, which exports its own elements.
+    """
     owner = reference(element, "owningNamespace")
     while owner is not None:
         if owner == package_id:
             return True
-        owner = reference(by_id[owner], "owningNamespace") if owner in by_id else None
+        namespace = by_id.get(owner)
+        if namespace is None or namespace["@type"] == "LibraryPackage":
+            return False
+        owner = reference(namespace, "owningNamespace")
     return False
 
 

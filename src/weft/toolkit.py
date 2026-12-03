@@ -7,6 +7,7 @@ builds from the pinned commit (decision 0002).
 from __future__ import annotations
 
 import json
+import os
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
@@ -21,18 +22,22 @@ class ToolkitError(RuntimeError):
 def source_name(root: Path, path: Path) -> str:
     """Return the name a source is given to the toolkit: its path relative to ``root``, with ``/``.
 
+    Both paths are made absolute and normalized without following symbolic links,
+    and the name keeps the case ``path`` is spelled in.
+
     Raises:
         ValueError: ``path`` is not under ``root``.
     """
-    return path.resolve().relative_to(root.resolve()).as_posix()
+    absolute = Path(os.path.normpath(path.absolute()))
+    return absolute.relative_to(os.path.normpath(root.absolute())).as_posix()
 
 
 def full_json(root: Path, paths: Iterable[Path], library: Path) -> list[dict[str, Any]]:
     """Return the toolkit's full interchange JSON for a project's sources.
 
-    Each source is read as UTF-8 with its line ends folded to LF and named by
-    :func:`source_name`, so a project derives the same element identifiers from
-    any checkout location.
+    Each source is read as UTF-8, without a leading byte order mark and with its
+    line ends folded to LF, and named by :func:`source_name`, so a project
+    derives the same element identifiers from any checkout location.
 
     Args:
         root: The project's root directory.
@@ -47,7 +52,9 @@ def full_json(root: Path, paths: Iterable[Path], library: Path) -> list[dict[str
         ToolkitError: A source does not parse, the toolkit reports a reference
             it cannot resolve, or the toolkit fails.
     """
-    sources = sorted((source_name(root, path), path.read_text(encoding="utf-8")) for path in paths)
+    sources = sorted(
+        (source_name(root, path), path.read_text(encoding="utf-8-sig")) for path in paths
+    )
     try:
         unresolved = [
             f"{finding.unit}:{finding.line}:{finding.col}: {finding.message}"

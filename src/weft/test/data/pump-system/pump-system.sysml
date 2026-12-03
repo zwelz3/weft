@@ -1,9 +1,8 @@
 // Spike 1 model: a small pump system, exercising 3 to 5 part definitions,
 // 2 port/interface definitions, 1 action definition, 6 requirements each
 // with a short name, satisfy and verify relationships, and one verification
-// case. Disposable spike code (AGENTS.md rule 8 applies to the real `weft`
-// corpus, not to this package). Definitions live in pump-library.sysml
-// (step 5); this package holds the usages.
+// case. Definitions live in pump-library.sysml; this package holds the
+// usages.
 package PumpSystemModel {
 	private import PumpLibrary::*;
 	private import StandInProfile::*;

@@ -23,7 +23,9 @@ Element = Mapping[str, Any]
 STANDARD_LIBRARY = "urn:uuid:"
 """The IRI prefix of a standard-library element, whose UUID is OMG's identifier."""
 
-REQUIREMENT_METACLASSES = frozenset({"RequirementUsage", "RequirementDefinition"})
+REQUIREMENT_METACLASSES = frozenset(
+    {"RequirementUsage", "RequirementDefinition", "ConcernUsage", "ConcernDefinition"}
+)
 ORDERED_PROPERTIES = frozenset({"ownedRelationship"})
 UNMAPPED_KEYS = frozenset({"@id", "@type", "elementId", "aliasIds"})
 NAME_CHARACTERS = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-")

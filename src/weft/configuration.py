@@ -27,6 +27,8 @@ CONFIGURATION_FILE = "weft.toml"
 PROJECT_TABLE = "project"
 LIBRARY_TABLE = "library-package"
 BASE_KEY = "base"
+EXCLUDED_IRI_CHARACTERS = frozenset('<>"{}|\\^`')
+HOST_SCHEMES = frozenset({"http", "https"})
 
 
 class ConfigurationError(ValueError):
@@ -79,18 +81,32 @@ class Configuration:
             ) from None
 
 
+def is_absolute_iri(value: str) -> bool:
+    """Return whether ``value`` is an absolute IRI.
+
+    A one-letter scheme is refused, because it is a Windows drive letter, and an
+    ``http`` or ``https`` IRI needs a host.
+    """
+    parts = urlsplit(value)
+    return (
+        len(parts.scheme) > 1
+        and (parts.scheme not in HOST_SCHEMES or bool(parts.netloc))
+        and not any(
+            character.isspace()
+            or character in EXCLUDED_IRI_CHARACTERS
+            or not character.isprintable()
+            for character in value
+        )
+    )
+
+
 def checked_base(value: Any, setting: str, path: Path) -> str:
     """Return ``value`` if it is an absolute IRI that ends in ``/`` or ``#``.
 
     Raises:
         ConfigurationError: The value is not such an IRI.
     """
-    if (
-        not isinstance(value, str)
-        or not urlsplit(value).scheme
-        or not value.endswith(("/", "#"))
-        or any(character.isspace() for character in value)
-    ):
+    if not isinstance(value, str) or not is_absolute_iri(value) or not value.endswith(("/", "#")):
         raise ConfigurationError(
             f"{path}: {setting} must be an absolute IRI ending in '/' or '#', not {value!r}"
         )
