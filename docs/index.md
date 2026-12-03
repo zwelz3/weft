@@ -1,0 +1,36 @@
+# Weft
+
+```{include} ../README.md
+:start-line: 1
+:end-before: "## Related projects"
+:relative-docs: docs/
+```
+
+```{toctree}
+:maxdepth: 1
+:caption: Reference
+
+api
+graph-contract
+VERSIONS
+```
+
+```{toctree}
+:maxdepth: 1
+:caption: Design
+:glob:
+
+decisions/*
+OPEN-QUESTIONS
+plans/*
+```
+
+```{toctree}
+:maxdepth: 1
+:caption: Project
+:glob:
+
+project/*
+outreach/*
+reviews/*
+```

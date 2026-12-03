@@ -13,7 +13,7 @@ The toolkit's source tree without history is about 30 MB, and its standard libra
 
 ## Decision
 
-Weft carries its changes to sysml-toolkit as a patch series in `toolkit/patches/`, produced with `git format-patch` against the commit decision 0002 pins and applied in order with `git apply` before the bindings are built. The CI cache key for the built wheel includes the patches, so a changed patch rebuilds the wheel.
+Weft carries its changes to sysml-toolkit as a patch series in `toolkit/patches/`, produced with `git format-patch` against the commit decision 0002 pins and applied in order with `git apply` by `scripts/build_toolkit.py` before it builds the bindings, in CI and in a contributor's environment alike. The CI cache key for the built wheel includes the patches, so a changed patch rebuilds the wheel.
 
 Each patch is written as an upstream contribution: it follows the toolkit's conventions (its `rust-toolchain.toml`, `rustfmt.toml`, and clippy gate), adds tests in the toolkit's own suite, and updates the toolkit's documentation (`IDS.md`, the bindings' README, `CHANGELOG.md` under Unreleased) where its behavior changes. The series holds only changes intended for upstream. Weft-specific behavior stays in Weft's code.
 

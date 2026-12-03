@@ -62,4 +62,4 @@ Element IRIs that Weft mints from toolkit ids change for any element whose ident
 5. Patch 4 and criterion 6, after the toolkit's maintainers have accepted the design.
 6. Weft's use of the series (source names, the sidecar check) once patch 3 exists.
 
-The design is posted to the toolkit's issue tracker before the first patch is submitted. `IDS.md` asks for the identity-lifecycle design to be compared with the alternatives it lists, so a patch submitted without that comparison would ask the maintainers to accept the design and the code at once.
+The series is not submitted upstream until the maintainer decides to (2026-12-02, AGENTS.md rule 20). When it is, the design goes to the toolkit's issue tracker before the first patch, because `IDS.md` asks for the identity-lifecycle design to be compared with the alternatives it lists, and a patch submitted without that comparison would ask the maintainers to accept the design and the code at once.

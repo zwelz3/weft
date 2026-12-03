@@ -1,34 +1,143 @@
 [build-system]
-requires = ["setuptools>=68"]
-build-backend = "setuptools.build_meta"
+build-backend = "flit_core.buildapi"
+requires = [
+  "flit-core>=3.7.1,<4",
+]
 
 [project]
 name = "weft"
 description = "Digital-thread derivation and validation for SysML v2 models kept in git"
 readme = "README.md"
-license = { text = "Apache-2.0" }
+license = { file = "LICENSE" }
+authors = [
+  { name = "zwelz3" },
+]
 requires-python = ">=3.11"
-dynamic = ["version"]
-# sysml-toolkit's Python bindings (import name `sysmlv2`) are deliberately not
-# declared here. The name `sysmlv2` on PyPI belongs to an unrelated placeholder
-# project (decision 0002), so a declared dependency would resolve to the wrong
-# package. The bindings are built from sysml-toolkit at the commit pinned in
-# decision 0002 (`crates/sysmlv2-py`, built with maturin) and installed before
-# weft; CI does this in the `toolkit-wheel` job of .github/workflows/ci.yml.
-dependencies = []
+classifiers = [
+  "Development Status :: 2 - Pre-Alpha",
+  "Intended Audience :: Developers",
+  "Intended Audience :: Science/Research",
+  "License :: OSI Approved :: Apache Software License",
+  "Natural Language :: English",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Scientific/Engineering",
+  "Topic :: Software Development :: Libraries :: Python Modules",
+]
+dynamic = [
+  "version",
+]
+# sysml-toolkit's bindings (import name `sysmlv2`) are not declared: the name
+# on PyPI belongs to an unrelated project (decision 0002). scripts/build_toolkit.py
+# builds them from the pinned commit and Weft's patch series (decision 0011).
+dependencies = [
+  "holonic @ git+https://github.com/zwelz3/holonic@067f5ea2bdeeb2f7415593def90188b213d029f3",
+  "pyshacl>=0.25",
+  "rdflib>=7,<8",
+]
+optional-dependencies.dev = [
+  "weft[docs,lint,test]",
+]
+optional-dependencies.docs = [
+  "myst-parser",
+  "sphinx>=7",
+  "sphinx-autodoc-typehints",
+  "sphinx-rtd-theme",
+]
+optional-dependencies.lint = [
+  "mypy",
+  "pyproject-fmt>=2.5",
+  "ruff>=0.6",
+  "ssort>=0.12",
+]
+optional-dependencies.test = [
+  "pytest>=8",
+  "pytest-cov",
+  "pytest-html",
+  "pytest-json-report",
+  "pytest-xdist",
+]
 
-[project.optional-dependencies]
-test = ["pytest>=8"]
+[tool.flit]
+sdist.exclude = [
+  ".gitignore",
+]
 
-[tool.setuptools.dynamic]
-version = { attr = "weft.__version__" }
+[tool.ruff]
+line-length = 100
+cache-dir = "build/.ruff_cache"
+format.docstring-code-line-length = 100
+lint.select = [
+  "D",
+  "E",
+  "F",
+  "I",
+  "PLE",
+  "PLW",
+  "UP",
+]
+lint.ignore = [
+  "D105",
+  "D107",
+  "D205",
+]
+lint.per-file-ignores."src/weft/test/*.py" = [
+  "D",
+]
+lint.pydocstyle.convention = "google"
 
-[tool.setuptools.packages.find]
-where = ["src"]
+[tool.pyproject-fmt]
+max_supported_python = "3.13"
 
-[tool.pytest.ini_options]
-testpaths = ["tests"]
-# The package lives under src/. Putting src on the test path lets a bare
-# checkout run the suite without installing weft first (the merge gate runs
-# pytest on an uninstalled worktree).
-pythonpath = ["src"]
+[tool.mypy]
+python_version = "3.11"
+disallow_untyped_defs = true
+check_untyped_defs = true
+warn_unused_ignores = true
+warn_return_any = true
+cache_dir = "build/.mypy_cache"
+sqlite_cache = true
+no_implicit_optional = true
+show_error_codes = true
+
+[[tool.mypy.overrides]]
+module = [
+  "weft.test.*",
+]
+disallow_untyped_defs = false
+
+[tool.pytest]
+# A bare checkout runs the suite without installing weft first.
+ini_options.pythonpath = [
+  "src",
+]
+ini_options.addopts = [
+  "--pyargs",
+  "weft",
+  "--cov=weft",
+  "--cov-report=term-missing:skip-covered",
+  "--cov-report=html:build/reports/htmlcov",
+  "--cov-report=xml:build/reports/coverage.xml",
+  "--no-cov-on-fail",
+  "--html=build/reports/pytest.html",
+  "--self-contained-html",
+  "--junitxml=build/reports/pytest.xunit.xml",
+  "--json-report",
+  "--json-report-file=build/reports/pytest.json",
+  "--color=yes",
+]
+ini_options.junit_family = "xunit2"
+ini_options.cache_dir = "build/.pytest_cache"
+
+[tool.coverage]
+run.omit = [
+  "*/test/*.py",
+]
+run.data_file = "build/reports/.coverage"
+paths.weft = [
+  "src/weft",
+  "*/src/weft",
+]

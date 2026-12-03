@@ -15,9 +15,10 @@ checkout (AGENTS.md rule 9).
 """
 
 import re
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+from weft.test._checkout import ROOT, needs_checkout
+
+pytestmark = needs_checkout
 ICE = re.compile(r"information content entit", re.IGNORECASE)
 BEAR = re.compile(r"\b(bear|bears|bearing|borne|bearer)\b", re.IGNORECASE)
 ROLE = re.compile(r"\brole\b", re.IGNORECASE)
@@ -26,7 +27,7 @@ SENTENCE = re.compile(r"(?<=[.!?])\s+")
 
 
 def documents():
-    paths = [ROOT / "README.md", ROOT / "STATUS.md", ROOT / "AGENTS.md"]
+    paths = [ROOT / "README.md", ROOT / "AGENTS.md", ROOT / "CONTRIBUTING.md"]
     paths += sorted((ROOT / "docs").rglob("*.md"))
     return [p for p in paths if p.is_file()]
 
@@ -42,7 +43,10 @@ def offending_sentences(text):
 
 
 def test_detector_flags_the_antipattern():
-    claim = "Treat Component as a role borne by either a material artifact or an information content entity."
+    claim = (
+        "Treat Component as a role borne by either a material artifact "
+        "or an information content entity."
+    )
     assert list(offending_sentences(claim)) == [claim]
 
 
@@ -74,6 +78,11 @@ def test_concretization_axioms_route_through_inherence():
     for path in documents():
         for line in path.read_text(encoding="utf-8").splitlines():
             # Axioms are stated in table rows; prose may name both relations to explain them.
-            if line.startswith("|") and CONCRETIZED_BY in line and BEARER_OF in line and INHERES_IN not in line:
+            if (
+                line.startswith("|")
+                and CONCRETIZED_BY in line
+                and BEARER_OF in line
+                and INHERES_IN not in line
+            ):
                 found.append(f"{path.relative_to(ROOT)}: {line[:120]}")
     assert not found, "\n".join(found)
