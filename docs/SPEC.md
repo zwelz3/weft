@@ -66,42 +66,57 @@ This specification states what Weft builds, as requirements with acceptance crit
 
 - R2.1 Weft MUST derive the normative graph from sysml-toolkit's JSON for a project, typing each element by the class IRI the toolkit's own JSON Schema gives its metaclass.
   - priority: MUST
-  - implementation: not-started
+  - implementation: verified
   - constrains: Derivation
   - acceptance: Given the stand-in model, when the derivation runs, then every element in the toolkit's JSON appears once in the graph with an `rdf:type` equal to its metaclass's schema `$id`.
+  - verifiedBy: src/weft/test/test_normative.py::test_every_element_is_typed_by_its_metaclass_schema_id
+  - verifiedBy: src/weft/test/test_metamodel.py::test_every_metaclass_is_typed_in_the_sysml_namespace
 
 - R2.2 The derivation MUST decide each reference-valued property's range from the toolkit's JSON Schema before emitting it, emit references only as IRIs, and fail on a property whose range it cannot decide (AGENTS.md rule 5).
   - priority: MUST
-  - implementation: not-started
+  - implementation: verified
   - constrains: Derivation
   - acceptance: Given the stand-in model, when the derivation runs, then no reference-valued property is emitted as a literal and the range-gap report is empty.
   - acceptance: Given a JSON element whose property has no schema range, when the derivation runs, then it fails and names the metaclass and property.
+  - verifiedBy: src/weft/test/test_normative.py::test_no_reference_valued_property_is_emitted_as_a_literal
+  - verifiedBy: src/weft/test/test_normative.py::test_a_reference_with_no_schema_range_fails_naming_metaclass_and_property
+  - verifiedBy: src/weft/test/test_normative.py::test_a_literal_where_the_schema_declares_a_reference_fails
 
 - R2.3 The derivation MUST mint element IRIs under the base the project's configuration names, mint requirement IRIs from declared short names, keep OMG's identifiers for standard-library elements, and never invent a base (decision 0009, AGENTS.md rule 4).
   - priority: MUST
-  - implementation: not-started
+  - implementation: verified
   - constrains: Derivation
   - acceptance: Given a configuration naming a base, when the derivation runs, then every project element's IRI starts with that base and every requirement with a declared short name is minted from it.
   - acceptance: Given a project with no configured base, when the derivation runs, then it fails and mints nothing.
+  - verifiedBy: src/weft/test/test_normative.py::test_every_project_element_is_minted_under_the_configured_base
+  - verifiedBy: src/weft/test/test_normative.py::test_requirements_are_minted_from_declared_short_names
+  - verifiedBy: src/weft/test/test_normative.py::test_a_standard_library_reference_keeps_omgs_identifier
+  - verifiedBy: src/weft/test/test_normative.py::test_a_project_without_a_configured_base_fails_and_mints_nothing
 
-- R2.4 The derivation SHOULD pass the toolkit a project-relative source name for each file, so that the same project checked out at two paths derives the same element IRIs (`docs/plans/toolkit-identity-patch.md`, What changes in Weft). How Weft fixes the source name it passes to the toolkit is undecided (OQ2).
+- R2.4 The derivation SHOULD pass the toolkit a project-relative source name for each file, so that the same project checked out at two paths derives the same element IRIs (`docs/plans/toolkit-identity-patch.md`, What changes in Weft). The source name is the file's path relative to the project root with `/` separators, and the file is read with LF line ends (`docs/graph-contract.md`, IRI minting; OQ2).
   - priority: SHOULD
-  - implementation: not-started
+  - implementation: verified
   - constrains: Derivation
   - acceptance: Given one project checked out at two absolute paths, when each is derived, then the two graphs are isomorphic.
+  - verifiedBy: src/weft/test/test_toolkit.py::test_one_project_at_two_checkout_locations_derives_isomorphic_graphs
+  - verifiedBy: src/weft/test/test_toolkit.py::test_line_ends_do_not_change_element_identifiers
 
 - R2.5 The derivation MUST represent `ownedRelationship` as an `rdf:List` in the metamodel's order, and SHOULD decide the representation of every other ordered property from the KerML metamodel rather than an allowlist (OQ7).
   - priority: MUST
-  - implementation: not-started
+  - implementation: in-progress
   - constrains: Derivation
   - acceptance: Given an element with three owned relationships, when the derivation runs, then a SPARQL query over `rdf:rest*/rdf:first` returns them in source order.
+  - verifiedBy: src/weft/test/test_normative.py::test_owned_relationships_are_an_rdf_list_in_source_order
+  - verifiedBy: src/weft/test/test_normative.py::test_only_owned_relationship_is_an_rdf_list
 
 - R2.6 The derivation MUST mint each class or property exported from a library package under the base configured for that library package, in the configuration shipped with the package, and MUST fail on a library package with no configured base with an error that names the missing setting (decision 0009).
   - priority: MUST
-  - implementation: not-started
+  - implementation: verified
   - constrains: Derivation, OntologyExport
   - acceptance: Given a library package whose configuration names a base, when its classes and properties are exported, then every exported IRI starts with that base.
   - acceptance: Given a library package with no configured base, when the derivation runs, then it fails and the error names the missing setting.
+  - verifiedBy: src/weft/test/test_ontology.py::test_every_exported_iri_starts_with_the_library_packages_base
+  - verifiedBy: src/weft/test/test_ontology.py::test_a_library_package_with_no_base_fails_naming_the_setting
 
 ## R3 Projection
 

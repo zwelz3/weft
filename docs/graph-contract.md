@@ -1,49 +1,91 @@
 # Graph contract
 
-Status: draft from spike 1
+Status: draft. The sections on configuration, IRI minting, the element and relationship mapping, ordered properties, and the library package export describe the `weft` package (`weft.configuration`, `weft.toolkit`, `weft.normative`, `weft.ontology`). The projection section describes spike 1, which R3 of [docs/SPEC.md](SPEC.md) replaces.
 
 This document states what Weft emits from a model: the IRIs it mints, the triples it derives, and the range of each property. Every change to it is a data migration for every user (AGENTS.md rule 3).
 
+## Configuration
+
+A project's configuration is a TOML file named `weft.toml` in the project's root directory. Its `[project]` table's `base` key names the project's base. A `[library-package."<qualified name>"]` table's `base` key names the base of one library package, and the file shipped with a library package holds that table. `weft.configuration.read_configuration` reads a project's file together with the files of the library packages it uses.
+
+```toml
+[project]
+base = "https://example.org/pump-system/"
+
+[library-package.PumpLibrary]
+base = "https://example.org/pump-library/"
+```
+
+A base is an absolute IRI that ends in `/` or `#`. Weft has no default base (decision 0009, AGENTS.md rule 4). A derivation that needs a base the configuration does not set fails, and its error names the setting (`project.base`, or `library-package."PumpLibrary".base`). A file is refused when it holds a table or key outside this format, sets the project's base a second time, or gives one library package two different bases. Spike 1's `spike/namespace.toml` held several projects in one file and carried the minting patterns as keys; neither is part of this format, and the patterns are fixed by the next section.
+
 ## IRI minting
 
-Decision 0009 replaces the spike's single base: standard-library elements keep OMG's identifiers, and each project and library package mints under its own configured base. The `weft.ghostsystems.ai` IRIs below are the spike's and are not part of the contract. Open questions OQ15 (projection namespace) and OQ16 (keys that hold both references and literals) are settled before 1.0 ([docs/plans/release-1.0.md](plans/release-1.0.md)).
+| Element | IRI |
+|---|---|
+| A `RequirementUsage` or `RequirementDefinition` with a declared short name | `{project base}requirement/{short name}` |
+| Any other element of the project's sources | `{project base}element/{elementId}` |
+| An element of the OMG standard library | `urn:uuid:{elementId}` |
+| A class exported from a library package | `{package base}class/{declared name}` |
+| An object property exported from a library package | `{package base}property/{owner's declared name}/{feature name}` |
 
-Elements are minted under a namespace that the project's configuration names (`spike/namespace.toml` in the spike), and Weft never invents a base on a project's behalf (AGENTS.md rule 4).
+A name in an IRI has every character outside `[A-Za-z0-9_-]` percent-escaped as UTF-8 bytes (`weft.normative.escape_name`).
 
-Two patterns, chosen per element kind:
+A requirement is the only element kind minted from a name, because it is the only kind the thread links to by short name (OQ2, decision 0008). Two elements that would receive one IRI, such as two requirements with one short name, fail the derivation, and the error names both.
 
-- A `RequirementUsage` or `RequirementDefinition` with a declared short name mints `{base}requirement/{short_name}`, the short name percent-escaped the way `IDS.md` escapes an id-name (characters outside `[A-Za-z0-9_-]` percent-escaped). This is the only element kind the thread links to by short name today (OQ2), so it is the only kind minted from a name rather than from the toolkit's derived id.
-- Every other element mints `{base}element/{elementId}`, where `elementId` is the scheme 2 identifier `sysmlv2 convert --to full-json` assigns (decision 0002 pins the toolkit commit this scheme is observed at). Neither the CLI nor the Python bindings expose a flag to select scheme 3 (`GraphFormat::CanonicalV3`); it is a Rust-API-only option (`spike/ENVIRONMENT.md`), so this spike mints from scheme 2 only.
-- A reference that resolves to no element in the converted document (a standard-library element, resolved only when `--lib` is given and not expanded into the output array) mints `https://weft.ghostsystems.ai/spike1/library-element/{elementId}`, a namespace distinct from any project's, so a library reference is never minted into a project's namespace and a project's namespace never collides with the library's (AGENTS.md rule 4).
+`elementId` is the scheme 2 identifier the toolkit's Python bindings assign (`Session.to_full_json` on a session opened with the default `graph_format="legacy"`; decision 0002 pins the toolkit commit).
 
-Element IRIs minted from `elementId` depend on the source name the toolkit is given for each file. `IDS.md` roots each document's ids in `"$root/" + source_name`, where `source_name` is the path as passed on the command line, and the toolkit does not normalize it. Spike 1 measured the effect (M2 in `spike/RESULTS.md`): the same project converted from two checkout locations with absolute paths shares no element id, and two projects converted with the same relative file names share every id their identical content produces. How Weft normalizes the source name it passes to the toolkit (project-relative path, separator, case) is not specified by this draft and is open.
+An element of the standard library keeps OMG's normative identifier as the toolkit resolves it, and Weft mints no IRI of its own for it (decision 0009). The derivation writes the identifier, a UUID, as a `urn:uuid:` URN (RFC 9562), so two projects that reference `ScalarValues::Real` reference the same IRI. A reference to an element absent from the project's JSON is a reference into the standard library, because `weft.toolkit.full_json` refuses sources in which the toolkit's check reports an unresolved reference.
 
-An IRI minted from `elementId` is also only as stable as the id. M1 in `spike/RESULTS.md` measured that the ids of positional elements, which include the model's `satisfy` usages, change when a member is added or removed above them in their package, and that some surviving ids then denote different elements. `proj:SatisfyClaim` nodes are minted this way (below).
+The elements of a library package in a project's sources are elements of the project in the normative graph, so they are minted under the project's base. The package's own base governs the classes and properties the export mints from it. The derivation of the normative graph still fails when a library package among its elements has no configured base (R2.6).
+
+### Source names
+
+`IDS.md` roots each document's identifiers in the source name the toolkit is given, and the toolkit does not normalize it. `weft.toolkit.full_json` passes each file's path relative to the project root, with `/` separators and the case the file system reports, and passes the file's text read as UTF-8 with its line ends folded to LF (R2.4). One project checked out at two locations therefore derives isomorphic graphs. Spike 1 passed repository-relative names (`spike/model/pump-system.sysml`), so the package's identifiers for the same model differ from the spike's.
+
+An IRI minted from `elementId` is only as stable as the identifier. M1 in `spike/RESULTS.md` measured that the identifiers of positional elements, which include the model's `satisfy` usages, change when a member is added or removed above them in their package, and that some surviving identifiers then denote different elements. `proj:SatisfyClaim` nodes are minted this way (below).
 
 ## Element mapping from toolkit JSON
 
-Each element in the SysML v2 API JSON that sysml-toolkit emits at the commit pinned in decision 0002 maps to a node typed `rdf:type <class IRI>`, where the class IRI is the metaclass's `$id` in the toolkit's own published JSON Schema (`SysML.schema.json` for a SysML metaclass, else `KerML.schema.json`), both read from the toolkit source clone at the pinned commit. Using the toolkit's own schema `$id`s as class IRIs means the exported graph's classes are the toolkit's own metaclass identifiers, not an IRI spike 1 invents; the library package export in step 5 mints Weft's own class IRIs for user-defined definitions, which is a different mapping from this one.
+The derivation reads the toolkit's full interchange JSON, as `weft.toolkit.full_json` returns it from the bindings at the commit decision 0002 pins (`Session.to_full_json` with its default arguments, after `load_library` on the standard library directory). The standard library directory is a local path, and no step makes a network request (AGENTS.md rule 9).
 
-A property whose JSON value is `null` or an empty array is not asserted; a property with no value in a given element asserts nothing rather than an empty or a blank-valued triple.
+Each element maps to one node typed `rdf:type <class IRI>`, where the class IRI is the `$id` of the element's metaclass in the `SysML.schema.json` the toolkit pins (`https://www.omg.org/spec/SysML/20250201/<Metaclass>`). The SysML schema's `$defs` include every KerML metaclass, so no element is typed in the KerML namespace. Only the most specific metaclass is asserted.
+
+OMG publishes the schema under terms that do not allow reposting it, and the toolkit fetches it rather than carrying it (the toolkit's `spec-refs/README.md`). The package therefore carries a table generated from it, `src/weft/data/sysml-metaclasses.json`, which holds each metaclass's `$id` and the range of each of its reference-valued properties. `scripts/schema_table.py` generates the table from the schema in the toolkit checkout `scripts/build_toolkit.py` makes, after `python3 tools/fetch-spec-refs` in that checkout places the schema, and refuses a schema whose SHA-256 differs from the toolkit's `tools/fetch-spec-refs.pins`. The table records the toolkit commit and the schema's SHA-256. `src/weft/test/test_pins.py` compares the commit with `toolkit/pins.toml`, and `src/weft/test/test_metamodel.py` regenerates the table and compares it wherever the schema is present. At commit `c8d256b` the table holds 175 metaclasses and 10,032 reference-valued (metaclass, property) pairs.
+
+The keys `@id`, `@type`, `elementId`, and `aliasIds` produce no triple. A property whose value is `null` or an empty array asserts nothing. An element whose metaclass is not in the table fails the derivation.
 
 ## Relationship mapping and property ranges
 
-Every object property's range is decided from the toolkit's JSON Schema before it is emitted (AGENTS.md rule 5), not inferred from what a particular model happens to contain. `spike/normative/ranges.py` reads both schema files' `$defs` and, for every `(metaclass, property)` pair, follows the property's `$ref`/`$comment` chain to the metaclass the schema declares as that reference's target; `spike/normative/convert.py` looks up this map for every reference-valued property before emitting its triples and records a gap file for any pair missing a range. Converting both spike models (`pump-system`, 507 elements and 12,068 triples in spike 1's model and 630 elements and 14,928 triples after spike 2's additions; `quadcopter`, 4,061 elements, 98,433 triples) produced zero `(metaclass, property)` range gaps: every object property the two models exercise has a schema-declared range. Three property names (of several thousand pairs) have a range that varies by owning metaclass; the per-class lookup resolves these before falling back to a by-name lookup, so this did not produce a gap either.
+Each JSON key is emitted as the property `https://example.org/weft/toolkit-vocab#<key>`, prefix `tk:`. The namespace is a draft defined once, in `weft.vocabulary`, until zwelz3/weft#15 chooses the domain of Weft's own vocabulary (R3.2).
 
-A property whose value is a single `{"@id": ...}` reference or a list of such references is an object property, range as looked up above, emitted as one triple per reference; a property whose value is a string, number, or boolean is a datatype property, which needs no range decision because `rdfs:Literal` subtypes carry no object-property traceability concern (AGENTS.md rule 5 concerns object properties specifically). No property in either model is emitted as a literal where the schema declares it a reference, and no reference is emitted as a literal.
+A value that is a `{"@id": ...}` reference, or an array of them, is an object property value, emitted as one triple per reference. Before emitting it, the derivation looks up the element's metaclass and the key in the table (AGENTS.md rule 5). A pair with no range fails the derivation, and the error names the metaclass and the property (R2.2). The derivation writes no gap file, and it has no fallback that looks a range up by property name alone.
+
+A string, number, or boolean is emitted as a literal, typed as rdflib types the Python value (`xsd:string` as a plain literal, `xsd:integer`, `xsd:double`, `xsd:boolean`). A literal under a key the table declares a reference fails the derivation, as does an array that mixes references and literals. The lookup is per metaclass, so `tk:value` remains an object property in a `FeatureValue` and a datatype property in a `LiteralString` (OQ16).
+
+The stand-in model (`src/weft/test/data/pump-system/`, a copy of `spike/model/` as spike 2 left it) has 663 elements in the toolkit's JSON and derives to 15,649 triples with no failure. Spike 2's graph of the same model has 630 elements and 14,928 triples, from toolkit 0.10.2. The 0.13.0 export adds 33 elements, among them seven `Multiplicity` elements and their memberships, and emits the `ownedMetadata` and `nestedMetadata` properties, which the 0.10.2 export did not.
 
 ## Ordered-property representation
 
-Multi-valued properties whose order the metamodel defines keep that order in the graph in a form a SPARQL query can read (OQ7). Spike 1 narrows this to one concrete decision and one open gap:
+Multi-valued properties whose order the metamodel defines keep that order in the graph in a form a SPARQL query can read (OQ7).
 
-- `ownedRelationship` is represented as an `rdf:List` (`rdf:first`/`rdf:rest` on a blank node chained from the owner), because it is the one property the toolkit's own id derivation depends on positionally (`IDS.md`'s `r{i}`/`e{j}` positional segments count this array's order), so it is the property this spike's measurements (M1) exercise directly. `rdflib`'s `Collection` helper reads and writes it, and a SPARQL query walks it with the property path `rdf:rest*/rdf:first`.
-- Every other multi-valued property observed in the two models (`feature`, `member`, `nestedPart`, and the rest) is emitted as a plain set of triples, unordered. The KerML metamodel does distinguish ordered from unordered features through a `Feature::isOrdered` facet, but the toolkit's JSON Schema does not carry that facet per property name the way it carries ranges; determining it in general means reading the KerML specification's OCL-stated semantics for each property, which this spike did not do for every property, only for the one the id scheme already forced a decision on. A production derivation decides the remaining properties' order representation from the metamodel rather than this spike's one-property allowlist; this is left as a narrowed form of OQ7, not closed by it.
+- `ownedRelationship` is an `rdf:List` (`rdf:first` and `rdf:rest` on blank nodes chained from the owner) in the JSON's order, which is the metamodel's (R2.5). `IDS.md`'s positional segments count this array's order, so the toolkit's identifier derivation depends on it. `src/weft/test/test_normative.py` reads the list back with `rdf:rest*/rdf:first` and orders the rows by each node's position.
+- Every other multi-valued property (`feature`, `member`, `nestedPart`, and the rest) is a plain set of triples. The KerML metamodel marks ordered features with `isOrdered`, and the toolkit's JSON Schema does not carry that facet. Deciding each property's representation from the metamodel, which R2.5 states as a SHOULD, remains open (OQ7).
 
-An index-property representation (`sysml:index` on a reified link) and holonic's own ordering mechanism were considered for `ownedRelationship` and not used, because `rdf:List` needed no additional vocabulary beyond what `rdflib` already ships. No query or measurement in the spike reads the list back: M1 compares the element ids in the toolkit's full-json export directly, and the only reader is the regression test `spike/normative/test_convert.py`, which checks that the list exists and has the right length. The property-path cost of `rdf:List` against an index property is therefore unmeasured.
+An index property (`sysml:index` on a reified link) and holonic's ordering mechanism were considered for `ownedRelationship` in spike 1 and not used. The property-path cost of `rdf:List` against an index property is unmeasured.
+
+## Library package export
+
+`weft.ontology.export_library_package` exports one library package, named by its qualified name, as OWL under the package's configured base (R2.6, OQ4). It ports spike 1's step 5 export (`spike/export/owl_export.py`) and keeps its selection rules.
+
+- A definition with a declared name that the package owns, directly or through nested namespaces, is an `owl:Class`.
+- A `Subclassification` between two exported classes is `rdfs:subClassOf`.
+- A part, port, interface, reference, or attribute usage that an exported class owns through a `FeatureMembership`, and whose first type is an exported class, is an `owl:ObjectProperty` with the owner as `rdfs:domain` and the type as `rdfs:range`.
+
+A feature typed by a scalar such as `Real` exports no property, which is the gap M4 in `spike/RESULTS.md` records. Two exported classes with one declared name fail the export. A definition outside the package exports nothing, so the profile's classes are not minted under the base of a package that imports the profile.
 
 ## Projection vocabulary
 
-The projection's terms and namespace are fixed here, and the placeholder `proj:` terms in [queries/](../queries/) are replaced by them (OQ10). Namespace: `https://weft.ghostsystems.ai/thread/0.1.0/`, prefix `proj:`. The full term table, with each term's range and the normative-graph pattern it derives from, is in `spike/projection/vocabulary.md`; it is reproduced here because this section is the deliverable the thread queries depend on.
+This section is spike 1's; the package does not implement the projection yet (R3.1). The projection's terms and namespace are fixed here, and the placeholder `proj:` terms in [queries/](../queries/) are replaced by them (OQ10). Namespace: `https://weft.ghostsystems.ai/thread/0.1.0/`, prefix `proj:`. The full term table, with each term's range and the normative-graph pattern it derives from, is in `spike/projection/vocabulary.md`; it is reproduced here because this section is the deliverable the thread queries depend on.
 
 | Term | Kind | Range |
 |---|---|---|
@@ -66,11 +108,21 @@ Running the five queries in [queries/](../queries/) against the pump system's pr
 flexo-mms-sysmlv2 (at the commit OQ7 cites) also maps SysML v2 API JSON to RDF. The two mappings differ in these respects, which matter to a consumer that reads both (OQ7, `docs/outreach/flexo-sysmlv2-rdf.md`):
 
 - Class IRIs. This contract types each element with `https://www.omg.org/spec/SysML/20250201/<Metaclass>`, the `$id` in the toolkit's JSON Schema; the SysML schema's `$defs` include every KerML metaclass, so no element is typed in the KerML namespace. Flexo types elements with `https://www.omg.org/spec/SysML#<key>`, the API JSON `@type` value.
-- Property IRIs. This contract emits properties in a Weft namespace, `https://weft.ghostsystems.ai/spike1/toolkit-vocab#<key>` in the spike. Flexo emits them as `https://www.omg.org/spec/SysML#<key>`.
-- Element IRIs. This contract mints elements under the project's own base. Flexo mints `urn:sysmlv2:element:<id>` on every deployment.
+- Property IRIs. This contract emits properties in Weft's draft namespace, `https://example.org/weft/toolkit-vocab#<key>`. Flexo emits them as `https://www.omg.org/spec/SysML#<key>`.
+- Element IRIs. This contract mints a project's elements under the project's own base and writes a standard-library element's identifier as `urn:uuid:<id>`. Flexo mints `urn:sysmlv2:element:<id>` for every element on every deployment.
 - Order. This contract keeps `ownedRelationship` order as an `rdf:List` and emits other multi-valued properties unordered. Flexo emits multi-valued properties unordered and keeps order only in a serialized JSON string.
 - Types. Both emit only the element's most specific metaclass as `rdf:type`, with no class hierarchy, so neither graph answers `?x a sysml:Feature` for a `PartUsage` without one.
 
 ## Versioning of the contract
 
-The contract carries its own version, and a change to emitted triples increments it regardless of the package version (AGENTS.md rule 3). Version: **0.1.0**, this spike's draft. 0.1.0 covers the IRI minting scheme, the toolkit-JSON-to-RDF mapping, the ordered-property representation for `ownedRelationship`, and the nine-term projection vocabulary above; it does not yet cover the ontology export (step 5) or shape derivation (step 6) mappings, which are recorded separately in `spike/export/` and `spike/shapes/` until a later revision folds them into a numbered contract section.
+The contract carries its own version, and a change to emitted triples increments it regardless of the package version (AGENTS.md rule 3). Version: **0.2.0**, the first version the package implements. It covers the configuration format, the IRI minting rules, the toolkit-JSON-to-RDF mapping, the ordered-property representation, and the library package export. The projection vocabulary is still spike 1's, and shape derivation (`spike/shapes/`) is not yet covered.
+
+Changes from 0.1.0, spike 1's draft:
+
+- Properties moved from `https://weft.ghostsystems.ai/spike1/toolkit-vocab#` to the draft namespace `https://example.org/weft/toolkit-vocab#`.
+- A project's elements are minted under the base its `weft.toml` names, in place of a base from `spike/namespace.toml`.
+- A standard-library element's IRI changed from `https://weft.ghostsystems.ai/spike1/library-element/{id}` to `urn:uuid:{id}`.
+- Source names are project-relative, so every element IRI minted from `elementId` changed.
+- Short-name escaping now escapes `.` and `~`, which spike 1 left unescaped.
+- A range is looked up only per metaclass, and a missing range fails the derivation instead of being written to a gap file.
+- The library package export exports one package under that package's base. An exported property's IRI is `property/{owner}/{name}`, in place of spike 1's `property/{owner}_{name}`, and class names are escaped.
