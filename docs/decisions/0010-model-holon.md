@@ -1,7 +1,7 @@
 # 0010. The model holon describes a model and the paths to the data its processes need
 
 - Status: accepted
-- Date: 2026-11-27, revised and accepted 2026-11-30
+- Date: 2026-11-27, revised and accepted 2026-11-30, revised and accepted 2026-12-03 for holonic `4550710`
 
 ## Context
 
@@ -9,7 +9,7 @@ Decision 0003 makes each model version a holon, and OQ3 makes each ref (a branch
 
 A process carried out on a model (a verification status review, an interface change assessment, a baseline review) needs model data and data held elsewhere: test results from CI, ticket state from an issue tracker, a margin from a workbook. Trace links (decision 0001, the profile brief) state that an element relates to an external artifact. They do not state how the artifact's data is obtained, how it is reshaped into terms the process uses, or which of it the process needs. A consumer that dereferences every link collects by reachability, which gathers more than a process needs and gives no test of when enough has been gathered. Hydra, VoID, and TREE describe how to fetch linked data, and ODRL's purpose constraints govern access by stated purpose; none of them states what a process requires.
 
-holonic, at the commit decision 0003 pins, supplies most of the parts for describing collection and none for tying it to a purpose:
+holonic, at `067f5ea`, the commit decision 0003 pinned when this record was accepted, supplied most of the parts for describing collection and none for tying it to a purpose:
 
 - A portal is stored in its source holon's boundary graph and in the registry. `cga:TransformPortal` carries a CONSTRUCT query, `cga:IconPortal` declares a relationship for navigation without carrying data, and `cga:SealedPortal` declares a relationship whose traversal is blocked. `cga:isTraversable` records whether a portal is open.
 - `cga:Capability` is a service a holon offers, with `cga:requiresInput` and `cga:producesOutput` whose range is left open for a SHACL shape or a class.
@@ -32,6 +32,14 @@ A probe on holonic `067f5ea`, [spike/holons/model_holon_probe.py](../../spike/ho
 12. `find_path` returns paths through a `cga:SealedPortal` and through a portal with `cga:isTraversable false`.
 13. `traverse` injects through a portal with `cga:isTraversable false`.
 
+At `4550710`, the commit decision 0003 pins since 2026-12-03, holonic carries the four enhancements this record requires. The probe, run again there with three behaviors added, records that behaviors 8 and 11 to 13 no longer hold, that the others still do, and that:
+
+14. `traverse_template` binds the target of a `cga:PortalTemplate` per call, records the template as the plan of the traversal activity (`prov:qualifiedAssociation` with `prov:hadPlan`), and writes nothing to the source holon's boundary graph.
+15. Removing the holon a template was traversed into leaves the template, and `find_portal_templates` finds it by the capability it serves (`cga:servesCapability`).
+16. Removing a template's source holon removes the template.
+
+At that commit, `find_path` and `traverse` honor a blocking declaration only on the exact type `cga:SealedPortal` and on an `xsd:boolean` false, and `traverse_template` reads neither declaration on a template.
+
 ## Decision
 
 ### The model and its holon
@@ -41,7 +49,7 @@ One model is one Weft project configuration, the configuration decision 0009 pla
 | Holon layer | Content of the model holon |
 |---|---|
 | Interior | The model's description: its project and repository, its recorded refs with the commit each resolved to at the last derivation, which ref is current, and one `cga:Capability` per intent the model offers |
-| Boundary | Shapes for that description, and the portals whose source is the model holon, written to the registered boundary graph by IRI (behavior 10) |
+| Boundary | Shapes for that description, the portals whose source is the model holon, written to the registered boundary graph by IRI (behavior 10), and the portal templates of the intents the model offers |
 | Projection | A summary for consumers: the model's name, the current ref, and the intents it offers |
 | Context | Membership of the version holons and the provenance of each derivation |
 
@@ -63,19 +71,20 @@ Each source an adapter covers is a holon of its own (decision 0003), and the pro
 
 An intent is a SHACL shape graph stating what a consumer must hold to carry out one process. Its definition is kept in git, in the project or in a library Weft ships, and consists of the shape graph and one CONSTRUCT query per input. The inputs are the version holon of the ref the consumer selects and the source holons the intent names. The model holon states each intent as a `cga:Capability` whose `cga:producesOutput` is the shape graph and whose `cga:requiresInput` values are the source holons.
 
-A run of an intent proceeds in five steps.
+The model holon's boundary offers each input as a `cga:PortalTemplate` that carries the intent's query for that input and serves the intent's capability through `cga:servesCapability`. A template's source is fixed when it is declared, so an intent has one template per source holon it names and one per recorded ref, whose source is that ref's version holon. The templates derive from the project configuration and the intent definitions, and removing a ref's version holon removes the templates whose source it is (behavior 16).
+
+A run of an intent proceeds in four steps.
 
 1. The consumer selects an intent and a ref.
 2. Weft creates a working holon typed `cga:EphemeralHolon` and `cga:AggregateHolon`, and registers a copy of the intent's shape graph as its boundary.
-3. Weft registers one `cga:TransformPortal` per input, from the input holon to the working holon, carrying the intent's query for that input.
-4. Weft traverses each portal with an agent IRI minted under the project's base, so each traversal has a provenance record (behavior 5).
-5. Weft validates the working holon's membrane, and conformance means the collection is complete for that intent.
+3. Weft traverses into the working holon the intent's template for the selected ref and its template for each source holon, with `traverse_template` and an agent IRI minted under the project's base, so each traversal has a provenance record that names its template as the plan (behaviors 5 and 14).
+4. Weft validates the working holon's membrane, and conformance means the collection is complete for that intent.
 
-The working holon is created for one run and removed after it, together with the portals registered for it. It receives one traversal per input and is never refreshed, so the additive traversal and the rollback behaviors (2, 3, 6, 9) do not arise. The shape graph is copied rather than registered by IRI because removing the working holon would otherwise delete the shared intent shape (behavior 8).
+The working holon is created for one run and removed after it. A run registers no portal and writes to no source holon's boundary, so concurrent runs against one store do not see each other's state, and removing the working holon leaves the templates (behaviors 14 and 15). The working holon receives one traversal per input and is never refreshed, so the additive traversal and the rollback behaviors (2, 3, 6, 9) do not arise. The shape graph is copied rather than registered by IRI because no other holon registers the intent's shape graph, and `remove_holon` deletes a layer graph that only the removed holon registers (behavior 8).
 
 ### Guidance, not enforcement
 
-At tier 0, portals and intents direct a consumer and do not control it; nothing prevents a reader of the checkout from opening a source directly. `cga:SealedPortal` and `cga:isTraversable` are declarations, and Weft checks both before it traverses, because holonic does not (behaviors 12 and 13). Enforcement by a service that mediates access is a tier 1 question, and [docs/plans/intent-enforcement-spike.md](../plans/intent-enforcement-spike.md) states the research spike that precedes any decision on it.
+At tier 0, portals and intents direct a consumer and do not control it; nothing prevents a reader of the checkout from opening a source directly. `cga:SealedPortal` and `cga:isTraversable` are declarations. holonic's `find_path` skips a portal that either declaration closes and `traverse` refuses it (behaviors 12 and 13), so Weft writes both declarations in the form holonic reads: the exact type `cga:SealedPortal`, and `cga:isTraversable` as an `xsd:boolean`. Whether a process may read an input is stated by whether the model holon offers a template for it, because `traverse_template` reads neither declaration on a template. Enforcement by a service that mediates access is a tier 1 question, and [docs/plans/intent-enforcement-spike.md](../plans/intent-enforcement-spike.md) states the research spike that precedes any decision on it.
 
 ## Consequences
 
@@ -89,22 +98,20 @@ An intent whose inputs are in the checkout (the version holons, the git history,
 
 The model holon holds no copy of a version, so the replace-mode traversal, the boundary replacement, the empty window during a refresh, and the second copy of the current ref that the first revision of this record required do not arise.
 
-holonic requires four enhancements, each a holonic issue:
+holonic required four enhancements, each a holonic issue, and the commit decision 0003 pins carries all four:
 
 - a term that links a portal, or a capability's input, to the capability it serves ([zwelz3/holonic#57](https://github.com/zwelz3/holonic/issues/57));
 - `find_path` and `traverse` that respect `cga:SealedPortal` and `cga:isTraversable`, and an `cga:IconPortal` traversal that returns an empty projection as the ontology states ([#58](https://github.com/zwelz3/holonic/issues/58));
 - a `remove_holon` that keeps the contents of a graph another holon also registers, which pruning old version holons also needs ([#59](https://github.com/zwelz3/holonic/issues/59));
 - a capability input stated as a portal template whose target is bound per run, so a run registers no portals on the source holons' boundaries ([#60](https://github.com/zwelz3/holonic/issues/60)).
 
-Until the second exists, Weft checks the portal type and `cga:isTraversable` itself. Until the fourth exists, each run writes portals into the source holons' boundary graphs and removes them after the run, so two concurrent runs against one store see each other's portals.
-
-The IRIs of the model holon, the version holons, the portals the model holon owns, the capabilities, and the intent shape graphs join the graph contract ([docs/graph-contract.md](../graph-contract.md)), so a change to how they are minted is a data migration (AGENTS.md rule 3); the graph contract states the patterns, and the Weft terms among them wait on [zwelz3/weft#15](https://github.com/zwelz3/weft/issues/15). Working holons and their portals exist for one run, so their IRIs stay outside the graph contract and thread links do not point at them. Provenance activities carry IRIs that holonic mints under `urn:prov:traversal:`, a namespace Weft does not control, so they stay outside the graph contract too (rule 4).
+The IRIs of the model holon, the version holons, the portals the model holon owns, the portal templates, the capabilities, and the intent shape graphs join the graph contract ([docs/graph-contract.md](../graph-contract.md)), so a change to how they are minted is a data migration (AGENTS.md rule 3); the graph contract states the patterns, and the Weft terms among them wait on [zwelz3/weft#15](https://github.com/zwelz3/weft/issues/15). Working holons exist for one run, so their IRIs stay outside the graph contract and thread links do not point at them. Provenance activities and their associations carry IRIs that holonic mints under `urn:prov:traversal:` and `urn:prov:association:`, namespaces Weft does not control, so they stay outside the graph contract too (rule 4).
 
 The statements that name the current ref, label a portal with its ref, and record a ref's resolved commit need terms in Weft's own vocabulary, whose domain waits on [zwelz3/weft#15](https://github.com/zwelz3/weft/issues/15).
 
 On a persistent store (the Fuseki backend), re-deriving a version holon in place replaces its interior graphs by graph replacement, not by traversal. Data a portal had carried into the version holon from a source is removed by the replacement and is traversed again, after the stored projection hash is deleted (behavior 6). A reader sees a partial version holon during the replacement unless the replacement is one SPARQL update. At tier 0 the rdflib store is built for each run, so neither condition arises.
 
-A version holon's IRI identifies a ref, and its content is the state of the commit recorded in its context. Renaming a branch changes the IRI of its version holon, which is a data migration for anything that links to it (AGENTS.md rule 3), so a link that must survive a rename points at the model holon or at a baseline tag. Removing a ref from the configuration removes its version holon, which deletes the boundary graphs it shares with the other version holons (behavior 8) until holonic's removal is fixed.
+A version holon's IRI identifies a ref, and its content is the state of the commit recorded in its context. Renaming a branch changes the IRI of its version holon, which is a data migration for anything that links to it (AGENTS.md rule 3), so a link that must survive a rename points at the model holon or at a baseline tag. Removing a ref from the configuration removes its version holon and the templates whose source it is (behavior 16), and the boundary graphs it shares with the other version holons stay (behavior 8).
 
 Decision 0003 and OQ3 refer to the model holon this record defines. Portals that carry a source's records into a version holon for validation against derived shapes (decision 0003, OQ6, spike step 7) are unchanged by this record.
 
@@ -130,8 +137,16 @@ A current-ref pointer in configuration with no model holon. Rejected for the sam
 
 A model holon holding every version. Rejected because it is the merged validation OQ3 rules out; in the probe the target failed its membrane as soon as it held two versions (behavior 2).
 
-A version holon minted per resolved commit. Its content never changes, so a link to it always denotes one state, and it needs no re-derivation in place. Rejected because every move of a ref mints a new holon and repoints a portal, old version holons accumulate until holonic's removal stops deleting shared boundary graphs (behavior 8), and the state a run read is already named by the commit recorded in its provenance.
+A version holon minted per resolved commit. Its content never changes, so a link to it always denotes one state, and it needs no re-derivation in place. Rejected because every move of a ref mints a new holon, repoints a portal, and declares the ref's templates again, and the state a run read is already named by the commit recorded in its provenance.
 
 An intent as a named process, a `cga:BusinessProcess` with a `cga:gateCondition`. Rejected because a gate condition is free text that holonic does not evaluate, so it gives no test of when a collection is complete, while a shape gives that test through membrane validation.
 
 Collection by following every trace link from the model. Rejected because it gathers what is reachable rather than what a process needs, and nothing in it states when the collection is complete.
+
+A per-run portal for the version-holon input, with templates for the source holons only. It needs no template per recorded ref. Rejected because the run writes a portal into the version holon's boundary, so concurrent runs on one ref see each other's portals and a run that fails before its cleanup leaves a portal behind.
+
+A template whose source is also bound per call, so that one template per intent input serves every ref. Rejected because it needs a holonic change that makes `cga:sourceHolon` optional on a template, against the design of [zwelz3/holonic#60](https://github.com/zwelz3/holonic/issues/60), and the number of recorded refs is set by the project configuration, which keeps one template per ref small.
+
+A holon per intent whose boundary registers the intent's shape graph, so that a working holon registers the same graph by IRI and `remove_holon` keeps it. It would make an intent addressable as a holon and let a validation report name the intent's own shape graph. Not chosen while OQ17 leaves open how intents are discovered, because each such holon's IRI joins the graph contract. The copy costs one graph per run, which is removed with the working holon.
+
+Registering the intent's shape graph on the model holon instead of copying it. Rejected because every intent's shape would then join the model holon's validation, and a shape that targets a class the model holon's description uses, or names a node with `sh:targetNode`, would report on the model holon.

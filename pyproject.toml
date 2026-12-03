@@ -34,7 +34,7 @@ dynamic = [
 # on PyPI belongs to an unrelated project (decision 0002). scripts/build_toolkit.py
 # builds them from the pinned commit and Weft's patch series (decision 0011).
 dependencies = [
-  "holonic @ git+https://github.com/zwelz3/holonic@067f5ea2bdeeb2f7415593def90188b213d029f3",
+  "holonic @ git+https://github.com/zwelz3/holonic@455071071bc574e434ddf49f1289ad6410d96038",
   "pyshacl>=0.25",
   "rdflib>=7,<8",
 ]

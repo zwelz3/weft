@@ -218,7 +218,7 @@ This specification states what Weft builds, as requirements with acceptance crit
   - constrains: Derivation, Holons
   - acceptance: Given a configuration that records a baseline tag's commit and a checkout in which the tag resolves to another commit, when the derivation runs, then it fails.
 
-- R6.5 Weft MUST check whether a portal is a `cga:SealedPortal` and whether it has `cga:isTraversable false` before it traverses the portal, and MUST NOT traverse a portal that either declaration closes (decision 0010, Guidance, not enforcement). Weft makes the check itself until holonic honors both declarations (zwelz3/holonic#58).
+- R6.5 Weft MUST NOT traverse a portal that is a `cga:SealedPortal` or has `cga:isTraversable false`, and MUST write both declarations in the form holonic honors: the exact type `cga:SealedPortal`, and `cga:isTraversable` as an `xsd:boolean` (decision 0010, Guidance, not enforcement).
   - priority: MUST
   - implementation: not-started
   - constrains: Holons, IntentRunner
@@ -232,12 +232,12 @@ This specification states what Weft builds, as requirements with acceptance crit
 
 ## R7 Intents
 
-- R7.1 The intent runner MUST run an intent on a recorded ref and a focus element in an ephemeral working holon: it registers a copy of the intent's shape graph as the holon's boundary, traverses one transform portal per input with an agent IRI minted under the project's base, validates the holon's membrane, and removes the holon and its portals after the run (decision 0010, Intents). The run's result MUST carry the provenance record that names the agent and the commit the ref resolved to (`docs/plans/mcp-service.md`, Tools).
+- R7.1 The intent runner MUST run an intent on a recorded ref and a focus element in an ephemeral working holon: it registers a copy of the intent's shape graph as the holon's boundary, traverses the intent's portal template for each input into the holon with an agent IRI minted under the project's base, validates the holon's membrane, and removes the holon after the run, registering no portal (decision 0010, Intents). The run's result MUST carry the provenance record that names the agent and the commit the ref resolved to (`docs/plans/mcp-service.md`, Tools).
   - priority: MUST
   - implementation: not-started
   - constrains: IntentRunner
   - acceptance: Given an intent and a ref, when the runner runs it, then the provenance record in the result holds a `prov:Activity` associated with the agent and names the commit the ref resolved to.
-  - acceptance: Given a completed run, when the store is read, then the working holon and the portals registered for it are absent.
+  - acceptance: Given a completed run, when the store is read, then the working holon is absent and the store holds the same portals and templates as before the run.
 
 - R7.2 Weft MUST ship the verification status intent for a requirement, which holds the requirement, its satisfy claims, the verification cases that verify it, and the latest result of each case's tests.
   - priority: MUST
@@ -264,6 +264,13 @@ This specification states what Weft builds, as requirements with acceptance crit
   - implementation: not-started
   - constrains: IntentRunner
   - acceptance: Given the intents directory, when the coverage test runs, then it fails if an intent has no fixture run.
+
+- R7.6 The model holon's boundary MUST offer, for each intent, one `cga:PortalTemplate` per source holon the intent names and one per recorded ref whose source is that ref's version holon, each carrying the intent's query for that input and serving the intent's `cga:Capability` through `cga:servesCapability` (decision 0010, Intents).
+  - priority: MUST
+  - implementation: not-started
+  - constrains: Holons, IntentRunner
+  - acceptance: Given a project with two recorded refs and an intent that names one source holon, when the model holon is built, then three templates serve the intent's capability, one from each version holon and one from the source holon.
+  - acceptance: Given a recorded ref removed from the configuration, when the model holon is rebuilt, then no template's source is that ref's version holon.
 
 ## R8 Reports
 
