@@ -83,7 +83,7 @@ depends-on = ["autogen"]
 
 [feature.tasks-spec.tasks.spec-translate]
 description = "Translate docs/SPEC.md to build/SPEC.ttl, failing on any parser warning"
-cmd = "specl-translate docs/SPEC.md build/SPEC.ttl --fail-on-warning"
+cmd = "mkdir -p build && specl-translate docs/SPEC.md build/SPEC.ttl --fail-on-warning"
 inputs = ["docs/SPEC.md"]
 outputs = ["build/SPEC.ttl"]
 
