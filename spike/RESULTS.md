@@ -608,8 +608,8 @@ The other 16 requirements have no test, commit, or issue. 9 of the 31 tests reac
 | No issue | 17 |
 | Component no requirement concerns | 6: `aggregator`, `apidManager`, `comStub`, `commsBufferManager`, `spacePacketDeframer`, `tcDeframer` |
 | Satisfy claim `verify` reports as violated | 0 |
-| Derived requirement with no original | not exercised: the model has no derivation |
-| Issue key in the model with no synchronized issue | not exercised: the model holds no issue keys ([zwelz3/weft#17](https://github.com/zwelz3/weft/issues/17)) |
+| Derived requirement with no original | not exercised (the model has no derivation) |
+| Issue key in the model with no synchronized issue | not exercised (the model holds no issue keys; [zwelz3/weft#17](https://github.com/zwelz3/weft/issues/17)) |
 
 Two rows of the gap analysis need a decision. "No verification case" lists all 20 requirements,
 including SVC-COMQUEUE-011 to 013, which have linked tests, because the projection counts only
