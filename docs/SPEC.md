@@ -175,11 +175,12 @@ This specification states what Weft builds, as requirements with acceptance crit
 
 ## R6 Holons
 
-- R6.1 Weft MUST mint one version holon per recorded ref, holding that ref's normative graph and projection as interior graphs and naming the commit the ref resolved to.
+- R6.1 Weft MUST mint one version holon per recorded ref, holding that ref's normative graph as an interior graph and its projection in the holon's projection layer (decision 0003), and naming the commit the ref resolved to.
   - priority: MUST
   - implementation: not-started
   - constrains: Holons
   - acceptance: Given two tags of the stand-in model, when the holons are built, then each tag has its own version holon and each names its commit.
+  - acceptance: Given a version holon, when its layers are read, then the normative graph is registered by `cga:hasInterior` and the projection by `cga:hasProjection`.
 
 - R6.2 Weft MUST build one model holon per project configuration that reaches each version holon and each source holon through a portal.
   - priority: MUST
@@ -187,7 +188,7 @@ This specification states what Weft builds, as requirements with acceptance crit
   - constrains: Holons
   - acceptance: Given a project with two refs and two source holons, when the model holon is built, then a portal query from it reaches all four.
 
-- R6.3 Membrane validation of a version holon MUST apply the project's policy shapes to the projection and report each violation with the focus node's IRI.
+- R6.3 Membrane validation of a version holon MUST apply the project's policy shapes from its boundary to its interior and report each violation with the focus node's IRI.
   - priority: MUST
   - implementation: not-started
   - constrains: Holons, Validation
@@ -326,7 +327,7 @@ This specification states what Weft builds, as requirements with acceptance crit
 # Design Considerations
 
 - DN1 Normative graph (R2). The normative graph is the model's content as RDF, derived from the SysML v2 API JSON that sysml-toolkit emits. `docs/graph-contract.md` states its IRIs and triples; spike 1 prototyped the derivation in `spike/normative/`.
-- DN2 Projection (R3). The projection restates the normative graph in the thread's own vocabulary, which the queries and reports read. Spike 1 prototyped it in `spike/projection/`.
+- DN2 Projection (R3). The projection restates the normative graph in the thread's own vocabulary, which the queries and reports read. It occupies the version holon's projection layer, which holonic defines as the data a holon offers to other holons, and a portal without `cga:sourceLayer` reads it (decision 0010). Spike 1 prototyped it in `spike/projection/`.
 - DN3 Profile (R4). The profile is the SysML v2 library package that marks the element kinds the thread tracks and carries trace links (`docs/plans/profile-brief.md`, zwelz3/weft#21).
 - DN4 Adapters (R5). An adapter turns a source outside the model into a source holon. The stand-in data is under `data/fprime-comccsds/`.
 - DN5 Holons (R6). Decision 0010 places each recorded ref's derived graphs in a version holon and the project's description in one model holon, which reaches the version and source holons through portals.
