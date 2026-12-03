@@ -11,11 +11,13 @@ from pathlib import Path
 
 import pytest
 
+CHECKOUT_MARKERS = ("pyproject.toml", "AGENTS.md", "src/weft/__init__.py")
 
-def find_checkout() -> Path | None:
-    """Return the repository root above this file, or ``None`` outside a checkout."""
-    for parent in Path(__file__).resolve().parents:
-        if (parent / "pyproject.toml").is_file() and (parent / "AGENTS.md").is_file():
+
+def find_checkout(module: Path = Path(__file__)) -> Path | None:
+    """Return the Weft repository root above ``module``, or ``None`` outside a checkout."""
+    for parent in module.resolve().parents:
+        if all((parent / marker).is_file() for marker in CHECKOUT_MARKERS):
             return parent
     return None
 

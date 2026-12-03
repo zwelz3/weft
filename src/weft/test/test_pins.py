@@ -32,6 +32,15 @@ def decision_hash(rel, row_marker):
     raise AssertionError(f"no pinned hash on a line containing {row_marker!r} in {rel}")
 
 
+def versions_row_hashes(project):
+    """The hashes in the Version cell and in the review cell of a project's row."""
+    for row in read("docs/VERSIONS.md").splitlines():
+        if row.startswith(f"| [{project}]"):
+            _, _, version, review, _ = row.split("|")
+            return HASH.findall(version), HASH.findall(review)
+    raise AssertionError(f"docs/VERSIONS.md has no row for {project}")
+
+
 def holonic_pin():
     text = read("docs/decisions/0003-holonic-for-graph-organization.md")
     match = re.search(r"pins holonic `main` at commit `([0-9a-f]{40})`", text)
@@ -45,8 +54,9 @@ def test_toolkit_and_library_pins_agree():
     library = decision_hash(decision, "| SysML-v2-Release")
     pins = tomllib.loads(read("toolkit/pins.toml"))
     assert pins == {"toolkit": toolkit, "library": library}
-    versions = read("docs/VERSIONS.md")
-    assert toolkit in versions and library in versions
+    pinned, reviewed = versions_row_hashes("sysml-toolkit")
+    assert pinned == [toolkit, library]
+    assert {toolkit, library} <= set(reviewed)
 
 
 def test_ci_and_the_build_script_read_the_pin_file():
