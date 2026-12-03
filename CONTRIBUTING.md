@@ -15,7 +15,7 @@ Open an issue on [zwelz3/weft](https://github.com/zwelz3/weft/issues) with the P
 
 The bindings are built from source because their package name, `sysmlv2`, belongs to an unrelated project on PyPI (decision 0002). `scripts/build_toolkit.py` clones sysml-toolkit at the commit in `toolkit/pins.toml`, applies the patch series in `toolkit/patches/` (decision 0011), and builds the wheel with maturin; the `dev` environment supplies git, Rust, and maturin.
 
-Without pixi, a virtual environment works too: build the bindings with `python scripts/build_toolkit.py --install` (git, a Rust toolchain at the version the toolkit's workspace manifest names, and maturin on the path), then run `pip install -e ".[dev]"` and `pytest`. CI runs this path in its `pip-install` job.
+Without pixi, a virtual environment works too: build the bindings with `python scripts/build_toolkit.py --install` (git, a Rust toolchain at the version the toolkit's workspace manifest names, and maturin on the path), then run `pip install -e ".[dev]"` and `pytest`. CI does not run `--install`. Its `toolkit-wheel` job builds the bindings wheel with `python scripts/build_toolkit.py --out wheelhouse`, and its `pip-install` job installs that wheel into a clean virtual environment, then runs `pip install ".[dev]"` without `-e` and `pytest`.
 
 ## Checks
 
