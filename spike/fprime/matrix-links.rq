@@ -1,0 +1,47 @@
+# Issue #22: the trace links of each requirement in the traceability matrix,
+# over the projection graph and the trace graph matrix.py builds from
+# data/fprime-comccsds/trace/. One row per link; ?basis says how the link
+# was established:
+#   tag              a test carries REQUIREMENT("<short name>")
+#   commit           the commit adds or changes the requirement's row in the
+#                    component's design document
+#   commit-test      a test the same commit added (co-occurrence, not a tag)
+#   closing-commit   an issue closed by such a commit
+#   inferred         an issue whose link to the requirement trace/issues.csv
+#                    states as inferred from content
+PREFIX proj: <https://weft.ghostsystems.ai/thread/0.1.0/>
+PREFIX oslc_rm: <http://open-services.net/ns/rm#>
+PREFIX trace: <https://weft.ghostsystems.ai/spike1/fprime-trace/vocab#>
+
+SELECT ?shortName ?kind ?basis ?target
+WHERE {
+  ?requirement a proj:Requirement ;
+               proj:shortName ?shortName .
+  {
+    ?requirement oslc_rm:validatedBy ?target .
+    BIND("test" AS ?kind) BIND("tag" AS ?basis)
+  }
+  UNION
+  {
+    ?target trace:changesRequirement ?requirement .
+    BIND("commit" AS ?kind) BIND("commit" AS ?basis)
+  }
+  UNION
+  {
+    ?commit trace:changesRequirement ?requirement ;
+            trace:addsTest ?target .
+    BIND("test" AS ?kind) BIND("commit-test" AS ?basis)
+  }
+  UNION
+  {
+    ?commit trace:changesRequirement ?requirement .
+    ?target trace:closedBy ?commit .
+    BIND("issue" AS ?kind) BIND("closing-commit" AS ?basis)
+  }
+  UNION
+  {
+    ?target trace:inferredRequirement ?requirement .
+    BIND("issue" AS ?kind) BIND("inferred" AS ?basis)
+  }
+}
+ORDER BY ?shortName ?kind ?basis ?target

@@ -1,0 +1,655 @@
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/shape/ApidManager> a sh:NodeShape ;
+    sh:targetClass <https://weft.ghostsystems.ai/spike1/fprime-library/class/ApidManager> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/shape/BearerKind> a sh:NodeShape ;
+    sh:targetClass <https://weft.ghostsystems.ai/spike1/fprime-library/class/BearerKind> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/shape/BufferManager> a sh:NodeShape ;
+    sh:targetClass <https://weft.ghostsystems.ai/spike1/fprime-library/class/BufferManager> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/shape/BufferSend> a sh:NodeShape ;
+    sh:targetClass <https://weft.ghostsystems.ai/spike1/fprime-library/class/BufferSend> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/shape/Com> a sh:NodeShape ;
+    sh:targetClass <https://weft.ghostsystems.ai/spike1/fprime-library/class/Com> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/shape/ComAggregator> a sh:NodeShape ;
+    sh:targetClass <https://weft.ghostsystems.ai/spike1/fprime-library/class/ComAggregator> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/shape/ComCcsdsConfiguration> a sh:NodeShape ;
+    sh:property <https://weft.ghostsystems.ai/spike1/fprime-library/property/ComCcsdsConfiguration_aggregatorPriority-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/ComCcsdsConfiguration_aggregatorQueueSize-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/ComCcsdsConfiguration_aggregatorStackSize-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/ComCcsdsConfiguration_baseId-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/ComCcsdsConfiguration_comQueuePriority-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/ComCcsdsConfiguration_comQueueQueueSize-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/ComCcsdsConfiguration_comQueueStackSize-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/ComCcsdsConfiguration_enablePacketSpanning-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/ComCcsdsConfiguration_eventsQueueDepth-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/ComCcsdsConfiguration_eventsQueuePriority-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/ComCcsdsConfiguration_fileQueueDepth-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/ComCcsdsConfiguration_fileQueuePriority-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/ComCcsdsConfiguration_tlmQueueDepth-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/ComCcsdsConfiguration_tlmQueuePriority-shape> ;
+    sh:targetClass <https://weft.ghostsystems.ai/spike1/fprime-library/class/ComCcsdsConfiguration> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/shape/ComDataWithContext> a sh:NodeShape ;
+    sh:targetClass <https://weft.ghostsystems.ai/spike1/fprime-library/class/ComDataWithContext> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/shape/ComQueue> a sh:NodeShape ;
+    sh:property <https://weft.ghostsystems.ai/spike1/fprime-library/property/ComQueue_bufferQueueIn-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/ComQueue_bufferReturnOut-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/ComQueue_comPacketQueueIn-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/ComQueue_comStatusIn-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/ComQueue_dataOut-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/ComQueue_dataReturnIn-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/ComQueue_run-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/shape/ComQueue-FLUSH_ALL_QUEUES>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/shape/ComQueue-FLUSH_QUEUE>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/shape/ComQueue-QueueOverflow>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/shape/ComQueue-QueuePriorityChanged>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/shape/ComQueue-SET_QUEUE_PRIORITY>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/shape/ComQueue-buffIngressDropped>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/shape/ComQueue-buffManagedDropped>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/shape/ComQueue-buffQueueDepth>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/shape/ComQueue-comIngressDropped>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/shape/ComQueue-comManagedDropped>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/shape/ComQueue-comQueueDepth>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/shape/ComQueue-entries> ;
+    sh:targetClass <https://weft.ghostsystems.ai/spike1/fprime-library/class/ComQueue> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/shape/ComStub> a sh:NodeShape ;
+    sh:targetClass <https://weft.ghostsystems.ai/spike1/fprime-library/class/ComStub> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/shape/Command> a sh:NodeShape ;
+    sh:property <https://weft.ghostsystems.ai/spike1/fprime-library/property/Command_commandKind-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/Command_formalParams-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/Command_opcode-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/Command_priority-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/Command_queueFullBehavior-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/DictionaryEntry_annotation-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/DictionaryEntry_component-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/DictionaryEntry_entryName-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/DictionaryEntry_name-shape> ;
+    sh:targetClass <https://weft.ghostsystems.ai/spike1/fprime-library/class/Command> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/shape/CommandKind> a sh:NodeShape ;
+    sh:targetClass <https://weft.ghostsystems.ai/spike1/fprime-library/class/CommandKind> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/shape/Component> a sh:NodeShape ;
+    sh:property <https://weft.ghostsystems.ai/spike1/fprime-library/property/Component_bearer-shape> ;
+    sh:targetClass <https://weft.ghostsystems.ai/spike1/fprime-library/class/Component> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/shape/DictionaryEntry> a sh:NodeShape ;
+    sh:property <https://weft.ghostsystems.ai/spike1/fprime-library/property/DictionaryEntry_annotation-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/DictionaryEntry_component-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/DictionaryEntry_entryName-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/DictionaryEntry_name-shape> ;
+    sh:targetClass <https://weft.ghostsystems.ai/spike1/fprime-library/class/DictionaryEntry> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/shape/Event> a sh:NodeShape ;
+    sh:property <https://weft.ghostsystems.ai/spike1/fprime-library/property/DictionaryEntry_annotation-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/DictionaryEntry_component-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/DictionaryEntry_entryName-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/DictionaryEntry_name-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/Event_formalParams-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/Event_format-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/Event_id-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/Event_severity-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/Event_throttle-shape> ;
+    sh:targetClass <https://weft.ghostsystems.ai/spike1/fprime-library/class/Event> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/shape/EventSeverity> a sh:NodeShape ;
+    sh:targetClass <https://weft.ghostsystems.ai/spike1/fprime-library/class/EventSeverity> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/shape/FormalParameter> a sh:NodeShape ;
+    sh:property <https://weft.ghostsystems.ai/spike1/fprime-library/property/FormalParameter_annotation-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/FormalParameter_byReference-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/FormalParameter_name-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/FormalParameter_typeName-shape> ;
+    sh:targetClass <https://weft.ghostsystems.ai/spike1/fprime-library/class/FormalParameter> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/shape/FprimeComponent> a sh:NodeShape ;
+    sh:targetClass <https://weft.ghostsystems.ai/spike1/fprime-library/class/FprimeComponent> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/shape/FprimeRouter> a sh:NodeShape ;
+    sh:targetClass <https://weft.ghostsystems.ai/spike1/fprime-library/class/FprimeRouter> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/shape/FrameAccumulator> a sh:NodeShape ;
+    sh:targetClass <https://weft.ghostsystems.ai/spike1/fprime-library/class/FrameAccumulator> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/shape/FramingSubtopology> a sh:NodeShape ;
+    sh:property <https://weft.ghostsystems.ai/spike1/fprime-library/property/SpacePacketFraming_aggregator-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/SpacePacketFraming_apidManager-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/SpacePacketFraming_comQueue-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/SpacePacketFraming_commsBufferManager-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/SpacePacketFraming_fprimeRouter-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/SpacePacketFraming_spacePacketDeframer-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/SpacePacketFraming_spacePacketFramer-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/TmTcFraming_frameAccumulator-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/TmTcFraming_framer-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/TmTcFraming_tcDeframer-shape> ;
+    sh:targetClass <https://weft.ghostsystems.ai/spike1/fprime-library/class/FramingSubtopology> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/shape/Interface> a sh:NodeShape ;
+    sh:targetClass <https://weft.ghostsystems.ai/spike1/fprime-library/class/Interface> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/shape/Process> a sh:NodeShape ;
+    sh:targetClass <https://weft.ghostsystems.ai/spike1/fprime-library/class/Process> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/shape/QueueFullBehavior> a sh:NodeShape ;
+    sh:targetClass <https://weft.ghostsystems.ai/spike1/fprime-library/class/QueueFullBehavior> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/shape/Sched> a sh:NodeShape ;
+    sh:targetClass <https://weft.ghostsystems.ai/spike1/fprime-library/class/Sched> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/shape/SpacePacket> a sh:NodeShape ;
+    sh:property <https://weft.ghostsystems.ai/spike1/fprime-library/property/SpacePacketFraming_aggregator-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/SpacePacketFraming_apidManager-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/SpacePacketFraming_comQueue-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/SpacePacketFraming_commsBufferManager-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/SpacePacketFraming_fprimeRouter-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/SpacePacketFraming_spacePacketDeframer-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/SpacePacketFraming_spacePacketFramer-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/SpacePacket_comStub-shape> ;
+    sh:targetClass <https://weft.ghostsystems.ai/spike1/fprime-library/class/SpacePacket> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/shape/SpacePacketDeframer> a sh:NodeShape ;
+    sh:targetClass <https://weft.ghostsystems.ai/spike1/fprime-library/class/SpacePacketDeframer> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/shape/SpacePacketFramer> a sh:NodeShape ;
+    sh:targetClass <https://weft.ghostsystems.ai/spike1/fprime-library/class/SpacePacketFramer> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/shape/SpacePacketFraming> a sh:NodeShape ;
+    sh:property <https://weft.ghostsystems.ai/spike1/fprime-library/property/SpacePacketFraming_aggregator-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/SpacePacketFraming_apidManager-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/SpacePacketFraming_comQueue-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/SpacePacketFraming_commsBufferManager-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/SpacePacketFraming_fprimeRouter-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/SpacePacketFraming_spacePacketDeframer-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/SpacePacketFraming_spacePacketFramer-shape> ;
+    sh:targetClass <https://weft.ghostsystems.ai/spike1/fprime-library/class/SpacePacketFraming> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/shape/Subtopology> a sh:NodeShape ;
+    sh:property <https://weft.ghostsystems.ai/spike1/fprime-library/property/SpacePacketFraming_aggregator-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/SpacePacketFraming_apidManager-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/SpacePacketFraming_comQueue-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/SpacePacketFraming_commsBufferManager-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/SpacePacketFraming_fprimeRouter-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/SpacePacketFraming_spacePacketDeframer-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/SpacePacketFraming_spacePacketFramer-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/Subtopology_comStub-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/TmTcFraming_frameAccumulator-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/TmTcFraming_framer-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/TmTcFraming_tcDeframer-shape> ;
+    sh:targetClass <https://weft.ghostsystems.ai/spike1/fprime-library/class/Subtopology> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/shape/SuccessCondition> a sh:NodeShape ;
+    sh:targetClass <https://weft.ghostsystems.ai/spike1/fprime-library/class/SuccessCondition> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/shape/TcDeframer> a sh:NodeShape ;
+    sh:targetClass <https://weft.ghostsystems.ai/spike1/fprime-library/class/TcDeframer> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/shape/TelemetryChannel> a sh:NodeShape ;
+    sh:property <https://weft.ghostsystems.ai/spike1/fprime-library/property/DictionaryEntry_annotation-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/DictionaryEntry_component-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/DictionaryEntry_entryName-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/DictionaryEntry_name-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/TelemetryChannel_format-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/TelemetryChannel_id-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/TelemetryChannel_limit-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/TelemetryChannel_telemetryUpdate-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/TelemetryChannel_typeName-shape> ;
+    sh:targetClass <https://weft.ghostsystems.ai/spike1/fprime-library/class/TelemetryChannel> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/shape/TelemetryUpdateKind> a sh:NodeShape ;
+    sh:targetClass <https://weft.ghostsystems.ai/spike1/fprime-library/class/TelemetryUpdateKind> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/shape/TmFramer> a sh:NodeShape ;
+    sh:targetClass <https://weft.ghostsystems.ai/spike1/fprime-library/class/TmFramer> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/shape/TmTcFraming> a sh:NodeShape ;
+    sh:property <https://weft.ghostsystems.ai/spike1/fprime-library/property/TmTcFraming_frameAccumulator-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/TmTcFraming_framer-shape>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/property/TmTcFraming_tcDeframer-shape> ;
+    sh:targetClass <https://weft.ghostsystems.ai/spike1/fprime-library/class/TmTcFraming> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/shape/~BufferSend> a sh:NodeShape ;
+    sh:targetClass <https://weft.ghostsystems.ai/spike1/fprime-library/class/~BufferSend> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/shape/~Com> a sh:NodeShape ;
+    sh:targetClass <https://weft.ghostsystems.ai/spike1/fprime-library/class/~Com> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/shape/~ComDataWithContext> a sh:NodeShape ;
+    sh:targetClass <https://weft.ghostsystems.ai/spike1/fprime-library/class/~ComDataWithContext> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/shape/~Sched> a sh:NodeShape ;
+    sh:targetClass <https://weft.ghostsystems.ai/spike1/fprime-library/class/~Sched> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/shape/~SuccessCondition> a sh:NodeShape ;
+    sh:targetClass <https://weft.ghostsystems.ai/spike1/fprime-library/class/~SuccessCondition> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/ComCcsdsConfiguration_aggregatorPriority-shape> sh:datatype xsd:integer ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path <https://weft.ghostsystems.ai/spike1/fprime-library/property/ComCcsdsConfiguration_aggregatorPriority> ;
+    sh:severity sh:Violation .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/ComCcsdsConfiguration_aggregatorQueueSize-shape> sh:datatype xsd:integer ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path <https://weft.ghostsystems.ai/spike1/fprime-library/property/ComCcsdsConfiguration_aggregatorQueueSize> ;
+    sh:severity sh:Violation .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/ComCcsdsConfiguration_aggregatorStackSize-shape> sh:datatype xsd:integer ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path <https://weft.ghostsystems.ai/spike1/fprime-library/property/ComCcsdsConfiguration_aggregatorStackSize> ;
+    sh:severity sh:Violation .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/ComCcsdsConfiguration_baseId-shape> sh:datatype xsd:integer ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path <https://weft.ghostsystems.ai/spike1/fprime-library/property/ComCcsdsConfiguration_baseId> ;
+    sh:severity sh:Violation .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/ComCcsdsConfiguration_comQueuePriority-shape> sh:datatype xsd:integer ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path <https://weft.ghostsystems.ai/spike1/fprime-library/property/ComCcsdsConfiguration_comQueuePriority> ;
+    sh:severity sh:Violation .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/ComCcsdsConfiguration_comQueueQueueSize-shape> sh:datatype xsd:integer ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path <https://weft.ghostsystems.ai/spike1/fprime-library/property/ComCcsdsConfiguration_comQueueQueueSize> ;
+    sh:severity sh:Violation .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/ComCcsdsConfiguration_comQueueStackSize-shape> sh:datatype xsd:integer ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path <https://weft.ghostsystems.ai/spike1/fprime-library/property/ComCcsdsConfiguration_comQueueStackSize> ;
+    sh:severity sh:Violation .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/ComCcsdsConfiguration_enablePacketSpanning-shape> sh:datatype xsd:boolean ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path <https://weft.ghostsystems.ai/spike1/fprime-library/property/ComCcsdsConfiguration_enablePacketSpanning> ;
+    sh:severity sh:Violation .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/ComCcsdsConfiguration_eventsQueueDepth-shape> sh:datatype xsd:integer ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path <https://weft.ghostsystems.ai/spike1/fprime-library/property/ComCcsdsConfiguration_eventsQueueDepth> ;
+    sh:severity sh:Violation .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/ComCcsdsConfiguration_eventsQueuePriority-shape> sh:datatype xsd:integer ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path <https://weft.ghostsystems.ai/spike1/fprime-library/property/ComCcsdsConfiguration_eventsQueuePriority> ;
+    sh:severity sh:Violation .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/ComCcsdsConfiguration_fileQueueDepth-shape> sh:datatype xsd:integer ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path <https://weft.ghostsystems.ai/spike1/fprime-library/property/ComCcsdsConfiguration_fileQueueDepth> ;
+    sh:severity sh:Violation .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/ComCcsdsConfiguration_fileQueuePriority-shape> sh:datatype xsd:integer ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path <https://weft.ghostsystems.ai/spike1/fprime-library/property/ComCcsdsConfiguration_fileQueuePriority> ;
+    sh:severity sh:Violation .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/ComCcsdsConfiguration_tlmQueueDepth-shape> sh:datatype xsd:integer ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path <https://weft.ghostsystems.ai/spike1/fprime-library/property/ComCcsdsConfiguration_tlmQueueDepth> ;
+    sh:severity sh:Violation .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/ComCcsdsConfiguration_tlmQueuePriority-shape> sh:datatype xsd:integer ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path <https://weft.ghostsystems.ai/spike1/fprime-library/property/ComCcsdsConfiguration_tlmQueuePriority> ;
+    sh:severity sh:Violation .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/ComQueue_bufferQueueIn-shape> sh:class <https://weft.ghostsystems.ai/spike1/fprime-library/class/BufferSend> ;
+    sh:minCount 1 ;
+    sh:path <https://weft.ghostsystems.ai/spike1/fprime-library/property/ComQueue_bufferQueueIn> ;
+    sh:severity sh:Violation .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/ComQueue_bufferReturnOut-shape> sh:class <https://weft.ghostsystems.ai/spike1/fprime-library/class/BufferSend> ;
+    sh:minCount 1 ;
+    sh:path <https://weft.ghostsystems.ai/spike1/fprime-library/property/ComQueue_bufferReturnOut> ;
+    sh:severity sh:Violation .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/ComQueue_comPacketQueueIn-shape> sh:class <https://weft.ghostsystems.ai/spike1/fprime-library/class/Com> ;
+    sh:minCount 1 ;
+    sh:path <https://weft.ghostsystems.ai/spike1/fprime-library/property/ComQueue_comPacketQueueIn> ;
+    sh:severity sh:Violation .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/ComQueue_comStatusIn-shape> sh:class <https://weft.ghostsystems.ai/spike1/fprime-library/class/SuccessCondition> ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path <https://weft.ghostsystems.ai/spike1/fprime-library/property/ComQueue_comStatusIn> ;
+    sh:severity sh:Violation .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/ComQueue_dataOut-shape> sh:class <https://weft.ghostsystems.ai/spike1/fprime-library/class/ComDataWithContext> ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path <https://weft.ghostsystems.ai/spike1/fprime-library/property/ComQueue_dataOut> ;
+    sh:severity sh:Violation .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/ComQueue_dataReturnIn-shape> sh:class <https://weft.ghostsystems.ai/spike1/fprime-library/class/ComDataWithContext> ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path <https://weft.ghostsystems.ai/spike1/fprime-library/property/ComQueue_dataReturnIn> ;
+    sh:severity sh:Violation .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/ComQueue_run-shape> sh:class <https://weft.ghostsystems.ai/spike1/fprime-library/class/Sched> ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path <https://weft.ghostsystems.ai/spike1/fprime-library/property/ComQueue_run> ;
+    sh:severity sh:Violation .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/Command_commandKind-shape> sh:in ( <https://weft.ghostsystems.ai/spike1/fprime-library/individual/CommandKind/async> <https://weft.ghostsystems.ai/spike1/fprime-library/individual/CommandKind/guarded> <https://weft.ghostsystems.ai/spike1/fprime-library/individual/CommandKind/sync> <https://weft.ghostsystems.ai/spike1/fprime-library/individual/CommandKind/set> <https://weft.ghostsystems.ai/spike1/fprime-library/individual/CommandKind/save> ) ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path <https://weft.ghostsystems.ai/spike1/fprime-library/property/Command_commandKind> ;
+    sh:severity sh:Violation .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/Command_formalParams-shape> sh:class <https://weft.ghostsystems.ai/spike1/fprime-library/class/FormalParameter> ;
+    sh:path <https://weft.ghostsystems.ai/spike1/fprime-library/property/Command_formalParams> ;
+    sh:severity sh:Violation .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/Command_opcode-shape> sh:datatype xsd:integer ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path <https://weft.ghostsystems.ai/spike1/fprime-library/property/Command_opcode> ;
+    sh:severity sh:Violation .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/Command_priority-shape> sh:datatype xsd:integer ;
+    sh:maxCount 1 ;
+    sh:path <https://weft.ghostsystems.ai/spike1/fprime-library/property/Command_priority> ;
+    sh:severity sh:Violation .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/Command_queueFullBehavior-shape> sh:in ( <https://weft.ghostsystems.ai/spike1/fprime-library/individual/QueueFullBehavior/assert> <https://weft.ghostsystems.ai/spike1/fprime-library/individual/QueueFullBehavior/block> <https://weft.ghostsystems.ai/spike1/fprime-library/individual/QueueFullBehavior/drop> ) ;
+    sh:maxCount 1 ;
+    sh:path <https://weft.ghostsystems.ai/spike1/fprime-library/property/Command_queueFullBehavior> ;
+    sh:severity sh:Violation .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/Component_bearer-shape> sh:class <https://weft.ghostsystems.ai/spike1/fprime-library/class/BearerKind> ;
+    sh:minCount 1 ;
+    sh:path <https://weft.ghostsystems.ai/spike1/fprime-library/property/Component_bearer> ;
+    sh:severity sh:Violation .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/Event_formalParams-shape> sh:class <https://weft.ghostsystems.ai/spike1/fprime-library/class/FormalParameter> ;
+    sh:path <https://weft.ghostsystems.ai/spike1/fprime-library/property/Event_formalParams> ;
+    sh:severity sh:Violation .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/Event_format-shape> sh:datatype xsd:string ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path <https://weft.ghostsystems.ai/spike1/fprime-library/property/Event_format> ;
+    sh:severity sh:Violation .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/Event_id-shape> sh:datatype xsd:integer ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path <https://weft.ghostsystems.ai/spike1/fprime-library/property/Event_id> ;
+    sh:severity sh:Violation .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/Event_severity-shape> sh:in ( <https://weft.ghostsystems.ai/spike1/fprime-library/individual/EventSeverity/ACTIVITY_HI> <https://weft.ghostsystems.ai/spike1/fprime-library/individual/EventSeverity/ACTIVITY_LO> <https://weft.ghostsystems.ai/spike1/fprime-library/individual/EventSeverity/COMMAND> <https://weft.ghostsystems.ai/spike1/fprime-library/individual/EventSeverity/DIAGNOSTIC> <https://weft.ghostsystems.ai/spike1/fprime-library/individual/EventSeverity/FATAL> <https://weft.ghostsystems.ai/spike1/fprime-library/individual/EventSeverity/WARNING_HI> <https://weft.ghostsystems.ai/spike1/fprime-library/individual/EventSeverity/WARNING_LO> ) ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path <https://weft.ghostsystems.ai/spike1/fprime-library/property/Event_severity> ;
+    sh:severity sh:Violation .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/Event_throttle-shape> sh:datatype xsd:integer ;
+    sh:maxCount 1 ;
+    sh:path <https://weft.ghostsystems.ai/spike1/fprime-library/property/Event_throttle> ;
+    sh:severity sh:Violation .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/FormalParameter_annotation-shape> sh:datatype xsd:string ;
+    sh:maxCount 1 ;
+    sh:path <https://weft.ghostsystems.ai/spike1/fprime-library/property/FormalParameter_annotation> ;
+    sh:severity sh:Violation .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/FormalParameter_byReference-shape> sh:datatype xsd:boolean ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path <https://weft.ghostsystems.ai/spike1/fprime-library/property/FormalParameter_byReference> ;
+    sh:severity sh:Violation .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/FormalParameter_name-shape> sh:datatype xsd:string ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path <https://weft.ghostsystems.ai/spike1/fprime-library/property/FormalParameter_name> ;
+    sh:severity sh:Violation .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/FormalParameter_typeName-shape> sh:datatype xsd:string ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path <https://weft.ghostsystems.ai/spike1/fprime-library/property/FormalParameter_typeName> ;
+    sh:severity sh:Violation .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/SpacePacket_comStub-shape> sh:class <https://weft.ghostsystems.ai/spike1/fprime-library/class/ComStub> ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path <https://weft.ghostsystems.ai/spike1/fprime-library/property/SpacePacket_comStub> ;
+    sh:severity sh:Violation .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/Subtopology_comStub-shape> sh:class <https://weft.ghostsystems.ai/spike1/fprime-library/class/ComStub> ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path <https://weft.ghostsystems.ai/spike1/fprime-library/property/Subtopology_comStub> ;
+    sh:severity sh:Violation .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/TelemetryChannel_format-shape> sh:datatype xsd:string ;
+    sh:maxCount 1 ;
+    sh:path <https://weft.ghostsystems.ai/spike1/fprime-library/property/TelemetryChannel_format> ;
+    sh:severity sh:Violation .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/TelemetryChannel_id-shape> sh:datatype xsd:integer ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path <https://weft.ghostsystems.ai/spike1/fprime-library/property/TelemetryChannel_id> ;
+    sh:severity sh:Violation .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/TelemetryChannel_limit-shape> sh:datatype xsd:string ;
+    sh:maxCount 1 ;
+    sh:path <https://weft.ghostsystems.ai/spike1/fprime-library/property/TelemetryChannel_limit> ;
+    sh:severity sh:Violation .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/TelemetryChannel_telemetryUpdate-shape> sh:in ( <https://weft.ghostsystems.ai/spike1/fprime-library/individual/TelemetryUpdateKind/always> <https://weft.ghostsystems.ai/spike1/fprime-library/individual/TelemetryUpdateKind/on_change> ) ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path <https://weft.ghostsystems.ai/spike1/fprime-library/property/TelemetryChannel_telemetryUpdate> ;
+    sh:severity sh:Violation .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/TelemetryChannel_typeName-shape> sh:datatype xsd:string ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path <https://weft.ghostsystems.ai/spike1/fprime-library/property/TelemetryChannel_typeName> ;
+    sh:severity sh:Violation .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/shape/ComQueue-FLUSH_ALL_QUEUES> sh:path [ sh:inversePath <https://weft.ghostsystems.ai/spike1/fprime-library/property/DictionaryEntry_component> ] ;
+    sh:qualifiedMaxCount 1 ;
+    sh:qualifiedMinCount 1 ;
+    sh:qualifiedValueShape [ sh:class <https://weft.ghostsystems.ai/spike1/fprime-library/class/Command> ;
+            sh:property [ sh:hasValue "FLUSH_ALL_QUEUES" ;
+                    sh:path <https://weft.ghostsystems.ai/spike1/fprime-library/property/DictionaryEntry_entryName> ] ] ;
+    sh:severity sh:Violation .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/shape/ComQueue-FLUSH_QUEUE> sh:path [ sh:inversePath <https://weft.ghostsystems.ai/spike1/fprime-library/property/DictionaryEntry_component> ] ;
+    sh:qualifiedMaxCount 1 ;
+    sh:qualifiedMinCount 1 ;
+    sh:qualifiedValueShape [ sh:class <https://weft.ghostsystems.ai/spike1/fprime-library/class/Command> ;
+            sh:property [ sh:hasValue "FLUSH_QUEUE" ;
+                    sh:path <https://weft.ghostsystems.ai/spike1/fprime-library/property/DictionaryEntry_entryName> ] ] ;
+    sh:severity sh:Violation .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/shape/ComQueue-QueueOverflow> sh:path [ sh:inversePath <https://weft.ghostsystems.ai/spike1/fprime-library/property/DictionaryEntry_component> ] ;
+    sh:qualifiedMaxCount 1 ;
+    sh:qualifiedMinCount 1 ;
+    sh:qualifiedValueShape [ sh:class <https://weft.ghostsystems.ai/spike1/fprime-library/class/Event> ;
+            sh:property [ sh:hasValue "QueueOverflow" ;
+                    sh:path <https://weft.ghostsystems.ai/spike1/fprime-library/property/DictionaryEntry_entryName> ] ] ;
+    sh:severity sh:Violation .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/shape/ComQueue-QueuePriorityChanged> sh:path [ sh:inversePath <https://weft.ghostsystems.ai/spike1/fprime-library/property/DictionaryEntry_component> ] ;
+    sh:qualifiedMaxCount 1 ;
+    sh:qualifiedMinCount 1 ;
+    sh:qualifiedValueShape [ sh:class <https://weft.ghostsystems.ai/spike1/fprime-library/class/Event> ;
+            sh:property [ sh:hasValue "QueuePriorityChanged" ;
+                    sh:path <https://weft.ghostsystems.ai/spike1/fprime-library/property/DictionaryEntry_entryName> ] ] ;
+    sh:severity sh:Violation .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/shape/ComQueue-SET_QUEUE_PRIORITY> sh:path [ sh:inversePath <https://weft.ghostsystems.ai/spike1/fprime-library/property/DictionaryEntry_component> ] ;
+    sh:qualifiedMaxCount 1 ;
+    sh:qualifiedMinCount 1 ;
+    sh:qualifiedValueShape [ sh:class <https://weft.ghostsystems.ai/spike1/fprime-library/class/Command> ;
+            sh:property [ sh:hasValue "SET_QUEUE_PRIORITY" ;
+                    sh:path <https://weft.ghostsystems.ai/spike1/fprime-library/property/DictionaryEntry_entryName> ] ] ;
+    sh:severity sh:Violation .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/shape/ComQueue-buffIngressDropped> sh:path [ sh:inversePath <https://weft.ghostsystems.ai/spike1/fprime-library/property/DictionaryEntry_component> ] ;
+    sh:qualifiedMaxCount 1 ;
+    sh:qualifiedMinCount 1 ;
+    sh:qualifiedValueShape [ sh:class <https://weft.ghostsystems.ai/spike1/fprime-library/class/TelemetryChannel> ;
+            sh:property [ sh:hasValue "buffIngressDropped" ;
+                    sh:path <https://weft.ghostsystems.ai/spike1/fprime-library/property/DictionaryEntry_entryName> ] ] ;
+    sh:severity sh:Violation .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/shape/ComQueue-buffManagedDropped> sh:path [ sh:inversePath <https://weft.ghostsystems.ai/spike1/fprime-library/property/DictionaryEntry_component> ] ;
+    sh:qualifiedMaxCount 1 ;
+    sh:qualifiedMinCount 1 ;
+    sh:qualifiedValueShape [ sh:class <https://weft.ghostsystems.ai/spike1/fprime-library/class/TelemetryChannel> ;
+            sh:property [ sh:hasValue "buffManagedDropped" ;
+                    sh:path <https://weft.ghostsystems.ai/spike1/fprime-library/property/DictionaryEntry_entryName> ] ] ;
+    sh:severity sh:Violation .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/shape/ComQueue-buffQueueDepth> sh:path [ sh:inversePath <https://weft.ghostsystems.ai/spike1/fprime-library/property/DictionaryEntry_component> ] ;
+    sh:qualifiedMaxCount 1 ;
+    sh:qualifiedMinCount 1 ;
+    sh:qualifiedValueShape [ sh:class <https://weft.ghostsystems.ai/spike1/fprime-library/class/TelemetryChannel> ;
+            sh:property [ sh:hasValue "buffQueueDepth" ;
+                    sh:path <https://weft.ghostsystems.ai/spike1/fprime-library/property/DictionaryEntry_entryName> ] ] ;
+    sh:severity sh:Violation .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/shape/ComQueue-comIngressDropped> sh:path [ sh:inversePath <https://weft.ghostsystems.ai/spike1/fprime-library/property/DictionaryEntry_component> ] ;
+    sh:qualifiedMaxCount 1 ;
+    sh:qualifiedMinCount 1 ;
+    sh:qualifiedValueShape [ sh:class <https://weft.ghostsystems.ai/spike1/fprime-library/class/TelemetryChannel> ;
+            sh:property [ sh:hasValue "comIngressDropped" ;
+                    sh:path <https://weft.ghostsystems.ai/spike1/fprime-library/property/DictionaryEntry_entryName> ] ] ;
+    sh:severity sh:Violation .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/shape/ComQueue-comManagedDropped> sh:path [ sh:inversePath <https://weft.ghostsystems.ai/spike1/fprime-library/property/DictionaryEntry_component> ] ;
+    sh:qualifiedMaxCount 1 ;
+    sh:qualifiedMinCount 1 ;
+    sh:qualifiedValueShape [ sh:class <https://weft.ghostsystems.ai/spike1/fprime-library/class/TelemetryChannel> ;
+            sh:property [ sh:hasValue "comManagedDropped" ;
+                    sh:path <https://weft.ghostsystems.ai/spike1/fprime-library/property/DictionaryEntry_entryName> ] ] ;
+    sh:severity sh:Violation .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/shape/ComQueue-comQueueDepth> sh:path [ sh:inversePath <https://weft.ghostsystems.ai/spike1/fprime-library/property/DictionaryEntry_component> ] ;
+    sh:qualifiedMaxCount 1 ;
+    sh:qualifiedMinCount 1 ;
+    sh:qualifiedValueShape [ sh:class <https://weft.ghostsystems.ai/spike1/fprime-library/class/TelemetryChannel> ;
+            sh:property [ sh:hasValue "comQueueDepth" ;
+                    sh:path <https://weft.ghostsystems.ai/spike1/fprime-library/property/DictionaryEntry_entryName> ] ] ;
+    sh:severity sh:Violation .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/shape/ComQueue-entries> sh:node [ sh:property [ sh:in ( "FLUSH_QUEUE" "FLUSH_ALL_QUEUES" "SET_QUEUE_PRIORITY" "QueueOverflow" "QueuePriorityChanged" "comQueueDepth" "buffQueueDepth" "comIngressDropped" "buffIngressDropped" "comManagedDropped" "buffManagedDropped" ) ;
+                    sh:path <https://weft.ghostsystems.ai/spike1/fprime-library/property/DictionaryEntry_entryName> ] ] ;
+    sh:path [ sh:inversePath <https://weft.ghostsystems.ai/spike1/fprime-library/property/DictionaryEntry_component> ] ;
+    sh:severity sh:Violation .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/TmTcFraming_frameAccumulator-shape> sh:class <https://weft.ghostsystems.ai/spike1/fprime-library/class/FrameAccumulator> ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path <https://weft.ghostsystems.ai/spike1/fprime-library/property/TmTcFraming_frameAccumulator> ;
+    sh:severity sh:Violation .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/TmTcFraming_framer-shape> sh:class <https://weft.ghostsystems.ai/spike1/fprime-library/class/TmFramer> ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path <https://weft.ghostsystems.ai/spike1/fprime-library/property/TmTcFraming_framer> ;
+    sh:severity sh:Violation .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/TmTcFraming_tcDeframer-shape> sh:class <https://weft.ghostsystems.ai/spike1/fprime-library/class/TcDeframer> ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path <https://weft.ghostsystems.ai/spike1/fprime-library/property/TmTcFraming_tcDeframer> ;
+    sh:severity sh:Violation .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/DictionaryEntry_annotation-shape> sh:datatype xsd:string ;
+    sh:maxCount 1 ;
+    sh:path <https://weft.ghostsystems.ai/spike1/fprime-library/property/DictionaryEntry_annotation> ;
+    sh:severity sh:Violation .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/DictionaryEntry_component-shape> sh:class <https://weft.ghostsystems.ai/spike1/fprime-library/class/FprimeComponent> ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path <https://weft.ghostsystems.ai/spike1/fprime-library/property/DictionaryEntry_component> ;
+    sh:severity sh:Violation .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/DictionaryEntry_entryName-shape> sh:datatype xsd:string ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path <https://weft.ghostsystems.ai/spike1/fprime-library/property/DictionaryEntry_entryName> ;
+    sh:severity sh:Violation .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/DictionaryEntry_name-shape> sh:datatype xsd:string ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path <https://weft.ghostsystems.ai/spike1/fprime-library/property/DictionaryEntry_name> ;
+    sh:severity sh:Violation .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/SpacePacketFraming_aggregator-shape> sh:class <https://weft.ghostsystems.ai/spike1/fprime-library/class/ComAggregator> ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path <https://weft.ghostsystems.ai/spike1/fprime-library/property/SpacePacketFraming_aggregator> ;
+    sh:severity sh:Violation .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/SpacePacketFraming_apidManager-shape> sh:class <https://weft.ghostsystems.ai/spike1/fprime-library/class/ApidManager> ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path <https://weft.ghostsystems.ai/spike1/fprime-library/property/SpacePacketFraming_apidManager> ;
+    sh:severity sh:Violation .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/SpacePacketFraming_comQueue-shape> sh:class <https://weft.ghostsystems.ai/spike1/fprime-library/class/ComQueue> ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path <https://weft.ghostsystems.ai/spike1/fprime-library/property/SpacePacketFraming_comQueue> ;
+    sh:severity sh:Violation .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/SpacePacketFraming_commsBufferManager-shape> sh:class <https://weft.ghostsystems.ai/spike1/fprime-library/class/BufferManager> ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path <https://weft.ghostsystems.ai/spike1/fprime-library/property/SpacePacketFraming_commsBufferManager> ;
+    sh:severity sh:Violation .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/SpacePacketFraming_fprimeRouter-shape> sh:class <https://weft.ghostsystems.ai/spike1/fprime-library/class/FprimeRouter> ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path <https://weft.ghostsystems.ai/spike1/fprime-library/property/SpacePacketFraming_fprimeRouter> ;
+    sh:severity sh:Violation .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/SpacePacketFraming_spacePacketDeframer-shape> sh:class <https://weft.ghostsystems.ai/spike1/fprime-library/class/SpacePacketDeframer> ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path <https://weft.ghostsystems.ai/spike1/fprime-library/property/SpacePacketFraming_spacePacketDeframer> ;
+    sh:severity sh:Violation .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/SpacePacketFraming_spacePacketFramer-shape> sh:class <https://weft.ghostsystems.ai/spike1/fprime-library/class/SpacePacketFramer> ;
+    sh:maxCount 1 ;
+    sh:minCount 1 ;
+    sh:path <https://weft.ghostsystems.ai/spike1/fprime-library/property/SpacePacketFraming_spacePacketFramer> ;
+    sh:severity sh:Violation .
+

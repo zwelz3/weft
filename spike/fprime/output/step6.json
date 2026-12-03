@@ -1,0 +1,269 @@
+{
+  "published": {
+    "conforms": false,
+    "results": 33,
+    "rows": 35,
+    "rows_flagged": 14,
+    "flagged_rows": {
+      "command/ComCcsds.comQueue.FLUSH_QUEUE": [
+        "FormalParameter_byReference"
+      ],
+      "command/ComCcsds.comQueue.SET_QUEUE_PRIORITY": [
+        "FormalParameter_byReference"
+      ],
+      "event/ComCcsds.apidManager.UnexpectedSequenceCount": [
+        "FormalParameter_byReference"
+      ],
+      "event/ComCcsds.comQueue.QueueOverflow": [
+        "FormalParameter_byReference"
+      ],
+      "event/ComCcsds.comQueue.QueuePriorityChanged": [
+        "FormalParameter_byReference"
+      ],
+      "event/ComCcsds.commsBufferManager.NoBuffsAvailable": [
+        "FormalParameter_byReference"
+      ],
+      "event/ComCcsds.fprimeRouter.DeserializationError": [
+        "FormalParameter_byReference"
+      ],
+      "event/ComCcsds.fprimeRouter.SerializationError": [
+        "FormalParameter_byReference"
+      ],
+      "event/ComCcsds.frameAccumulator.FrameDetectionSizeError": [
+        "FormalParameter_byReference"
+      ],
+      "event/ComCcsds.spacePacketDeframer.InvalidLength": [
+        "FormalParameter_byReference"
+      ],
+      "event/ComCcsds.tcDeframer.InvalidCrc": [
+        "FormalParameter_byReference"
+      ],
+      "event/ComCcsds.tcDeframer.InvalidFrameLength": [
+        "FormalParameter_byReference"
+      ],
+      "event/ComCcsds.tcDeframer.InvalidSpacecraftId": [
+        "FormalParameter_byReference"
+      ],
+      "event/ComCcsds.tcDeframer.InvalidVcId": [
+        "FormalParameter_byReference"
+      ]
+    },
+    "component_results": {
+      "component:ComCcsds.comQueue": [
+        "ComQueue_bufferQueueIn",
+        "ComQueue_bufferReturnOut",
+        "ComQueue_comPacketQueueIn",
+        "ComQueue_comStatusIn",
+        "ComQueue_dataOut",
+        "ComQueue_dataReturnIn",
+        "ComQueue_run"
+      ]
+    },
+    "checks_on_rows": [
+      "FormalParameter_byReference"
+    ]
+  },
+  "faulted": {
+    "conforms": false,
+    "results": 47,
+    "rows": 24,
+    "rows_flagged": 11,
+    "flagged_rows": {
+      "command/ComCcsds.comQueue.FLUSH_QUEUE": [
+        "FormalParameter_byReference"
+      ],
+      "command/ComCcsds.comQueue.SET_QUEUE_PRIORITY": [
+        "FormalParameter_byReference"
+      ],
+      "event/ComCcsds.comQueue.QueueOverflow": [
+        "FormalParameter_byReference"
+      ],
+      "event/ComCcsds.comQueue.QueuePriorityChanged": [
+        "FormalParameter_byReference"
+      ],
+      "event/ComCcsds.commsBufferManager.NoBuffsAvailable": [
+        "FormalParameter_byReference"
+      ],
+      "event/ComCcsds.fprimeRouter.DeserializationError": [
+        "FormalParameter_byReference"
+      ],
+      "event/ComCcsds.frameAccumulator.FrameDetectionSizeError": [
+        "FormalParameter_byReference"
+      ],
+      "event/ComCcsds.spacePacketDeframer.InvalidLength": [
+        "FormalParameter_byReference"
+      ],
+      "event/ComCcsds.tcDeframer.InvalidFrameLength": [
+        "FormalParameter_byReference"
+      ],
+      "event/ComCcsds.tcDeframer.InvalidSpacecraftId": [
+        "FormalParameter_byReference"
+      ],
+      "event/ComCcsds.tcDeframer.InvalidVcId": [
+        "FormalParameter_byReference"
+      ]
+    },
+    "component_results": {
+      "component:ComCcsds.comQueue": [
+        "ComQueue-buffManagedDropped",
+        "ComQueue-comQueueDepth",
+        "ComQueue-entries",
+        "ComQueue_bufferQueueIn",
+        "ComQueue_bufferReturnOut",
+        "ComQueue_comPacketQueueIn",
+        "ComQueue_comStatusIn",
+        "ComQueue_dataOut",
+        "ComQueue_dataReturnIn",
+        "ComQueue_run"
+      ]
+    },
+    "checks_on_rows": [
+      "FormalParameter_byReference"
+    ],
+    "faults": 13,
+    "caught": 10,
+    "fault_rows": [
+      {
+        "fault_id": "F01",
+        "fault": "dangling component",
+        "focus": "event/ComCcsds.tmFramer.NoBufferAvailable",
+        "check": "DictionaryEntry_component",
+        "caught": true,
+        "other_checks_on_focus": []
+      },
+      {
+        "fault_id": "F02",
+        "fault": "missing required value",
+        "focus": "event/ComCcsds.tcDeframer.InvalidCrc",
+        "check": "Event_format",
+        "caught": true,
+        "other_checks_on_focus": [
+          "FormalParameter_byReference"
+        ]
+      },
+      {
+        "fault_id": "F03",
+        "fault": "missing required value",
+        "focus": "telemetry/ComCcsds.commsBufferManager.HiBuffs",
+        "check": "TelemetryChannel_telemetryUpdate",
+        "caught": true,
+        "other_checks_on_focus": []
+      },
+      {
+        "fault_id": "F04",
+        "fault": "wrong value type",
+        "focus": "telemetry/ComCcsds.commsBufferManager.CurrBuffs",
+        "check": "TelemetryChannel_id",
+        "caught": true,
+        "other_checks_on_focus": []
+      },
+      {
+        "fault_id": "F05",
+        "fault": "value outside the enumeration",
+        "focus": "event/ComCcsds.fprimeRouter.SerializationError",
+        "check": "Event_severity",
+        "caught": true,
+        "other_checks_on_focus": [
+          "FormalParameter_byReference"
+        ]
+      },
+      {
+        "fault_id": "F06",
+        "fault": "value outside the enumeration",
+        "focus": "command/ComCcsds.comQueue.FLUSH_ALL_QUEUES",
+        "check": "Command_commandKind",
+        "caught": true,
+        "other_checks_on_focus": []
+      },
+      {
+        "fault_id": "F07",
+        "fault": "duplicate entry",
+        "focus": "event/ComCcsds.apidManager.UnexpectedSequenceCount",
+        "check": "Event_id",
+        "caught": true,
+        "other_checks_on_focus": [
+          "FormalParameter_byReference"
+        ]
+      },
+      {
+        "fault_id": "F08",
+        "fault": "wrong kind",
+        "focus": "component:ComCcsds.comQueue",
+        "check": "ComQueue-comQueueDepth",
+        "caught": true,
+        "other_checks_on_focus": [
+          "ComQueue-buffManagedDropped",
+          "ComQueue-entries",
+          "ComQueue_bufferQueueIn",
+          "ComQueue_bufferReturnOut",
+          "ComQueue_comPacketQueueIn",
+          "ComQueue_comStatusIn",
+          "ComQueue_dataOut",
+          "ComQueue_dataReturnIn",
+          "ComQueue_run"
+        ]
+      },
+      {
+        "fault_id": "F09",
+        "fault": "kind the model does not define",
+        "focus": "parameter/ComCcsds.commsBufferManager.EmptyBuffs",
+        "check": "untargeted",
+        "caught": false,
+        "other_checks_on_focus": []
+      },
+      {
+        "fault_id": "F10",
+        "fault": "entry missing from the dictionary",
+        "focus": "component:ComCcsds.comQueue",
+        "check": "ComQueue-buffManagedDropped",
+        "caught": true,
+        "other_checks_on_focus": [
+          "ComQueue-comQueueDepth",
+          "ComQueue-entries",
+          "ComQueue_bufferQueueIn",
+          "ComQueue_bufferReturnOut",
+          "ComQueue_comPacketQueueIn",
+          "ComQueue_comStatusIn",
+          "ComQueue_dataOut",
+          "ComQueue_dataReturnIn",
+          "ComQueue_run"
+        ]
+      },
+      {
+        "fault_id": "F11",
+        "fault": "entry the model does not declare",
+        "focus": "component:ComCcsds.comQueue",
+        "check": "ComQueue-entries",
+        "caught": true,
+        "other_checks_on_focus": [
+          "ComQueue-buffManagedDropped",
+          "ComQueue-comQueueDepth",
+          "ComQueue_bufferQueueIn",
+          "ComQueue_bufferReturnOut",
+          "ComQueue_comPacketQueueIn",
+          "ComQueue_comStatusIn",
+          "ComQueue_dataOut",
+          "ComQueue_dataReturnIn",
+          "ComQueue_run"
+        ]
+      },
+      {
+        "fault_id": "F12",
+        "fault": "entry the model does not declare",
+        "focus": "component:ComCcsds.frameAccumulator",
+        "check": "FrameAccumulator-entries",
+        "caught": false,
+        "other_checks_on_focus": []
+      },
+      {
+        "fault_id": "F13",
+        "fault": "type disagrees with the FPP model",
+        "focus": "telemetry/ComCcsds.comQueue.buffQueueDepth",
+        "check": "TelemetryChannel_typeName",
+        "caught": false,
+        "other_checks_on_focus": []
+      }
+    ]
+  },
+  "source_triples": 313
+}

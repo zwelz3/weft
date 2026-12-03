@@ -1,0 +1,73 @@
+@prefix ns1: <https://weft.ghostsystems.ai/spike1/fprime-library/property/> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/individual/ComCcsds.FramingSubtopology> a <https://weft.ghostsystems.ai/spike1/fprime-library/class/FramingSubtopology> ;
+    ns1:SpacePacketFraming_aggregator <https://weft.ghostsystems.ai/spike1/fprime-comccsds/individual/ComCcsds.aggregator> ;
+    ns1:SpacePacketFraming_apidManager <https://weft.ghostsystems.ai/spike1/fprime-comccsds/individual/ComCcsds.apidManager> ;
+    ns1:SpacePacketFraming_comQueue <https://weft.ghostsystems.ai/spike1/fprime-comccsds/individual/ComCcsds.comQueue> ;
+    ns1:SpacePacketFraming_commsBufferManager <https://weft.ghostsystems.ai/spike1/fprime-comccsds/individual/ComCcsds.commsBufferManager> ;
+    ns1:SpacePacketFraming_fprimeRouter <https://weft.ghostsystems.ai/spike1/fprime-comccsds/individual/ComCcsds.fprimeRouter> ;
+    ns1:SpacePacketFraming_spacePacketDeframer <https://weft.ghostsystems.ai/spike1/fprime-comccsds/individual/ComCcsds.spacePacketDeframer> ;
+    ns1:SpacePacketFraming_spacePacketFramer <https://weft.ghostsystems.ai/spike1/fprime-comccsds/individual/ComCcsds.spacePacketFramer> ;
+    ns1:TmTcFraming_frameAccumulator <https://weft.ghostsystems.ai/spike1/fprime-comccsds/individual/ComCcsds.frameAccumulator> ;
+    ns1:TmTcFraming_framer <https://weft.ghostsystems.ai/spike1/fprime-comccsds/individual/ComCcsds.framer> ;
+    ns1:TmTcFraming_tcDeframer <https://weft.ghostsystems.ai/spike1/fprime-comccsds/individual/ComCcsds.tcDeframer> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/individual/ComCcsds.SpacePacket> a <https://weft.ghostsystems.ai/spike1/fprime-library/class/SpacePacket> ;
+    ns1:SpacePacketFraming_aggregator <https://weft.ghostsystems.ai/spike1/fprime-comccsds/individual/ComCcsds.aggregator> ;
+    ns1:SpacePacketFraming_apidManager <https://weft.ghostsystems.ai/spike1/fprime-comccsds/individual/ComCcsds.apidManager> ;
+    ns1:SpacePacketFraming_comQueue <https://weft.ghostsystems.ai/spike1/fprime-comccsds/individual/ComCcsds.comQueue> ;
+    ns1:SpacePacketFraming_commsBufferManager <https://weft.ghostsystems.ai/spike1/fprime-comccsds/individual/ComCcsds.commsBufferManager> ;
+    ns1:SpacePacketFraming_fprimeRouter <https://weft.ghostsystems.ai/spike1/fprime-comccsds/individual/ComCcsds.fprimeRouter> ;
+    ns1:SpacePacketFraming_spacePacketDeframer <https://weft.ghostsystems.ai/spike1/fprime-comccsds/individual/ComCcsds.spacePacketDeframer> ;
+    ns1:SpacePacketFraming_spacePacketFramer <https://weft.ghostsystems.ai/spike1/fprime-comccsds/individual/ComCcsds.spacePacketFramer> ;
+    ns1:SpacePacket_comStub <https://weft.ghostsystems.ai/spike1/fprime-comccsds/individual/ComCcsds.comStub> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/individual/ComCcsds.SpacePacketFraming> a <https://weft.ghostsystems.ai/spike1/fprime-library/class/SpacePacketFraming> ;
+    ns1:SpacePacketFraming_aggregator <https://weft.ghostsystems.ai/spike1/fprime-comccsds/individual/ComCcsds.aggregator> ;
+    ns1:SpacePacketFraming_apidManager <https://weft.ghostsystems.ai/spike1/fprime-comccsds/individual/ComCcsds.apidManager> ;
+    ns1:SpacePacketFraming_comQueue <https://weft.ghostsystems.ai/spike1/fprime-comccsds/individual/ComCcsds.comQueue> ;
+    ns1:SpacePacketFraming_commsBufferManager <https://weft.ghostsystems.ai/spike1/fprime-comccsds/individual/ComCcsds.commsBufferManager> ;
+    ns1:SpacePacketFraming_fprimeRouter <https://weft.ghostsystems.ai/spike1/fprime-comccsds/individual/ComCcsds.fprimeRouter> ;
+    ns1:SpacePacketFraming_spacePacketDeframer <https://weft.ghostsystems.ai/spike1/fprime-comccsds/individual/ComCcsds.spacePacketDeframer> ;
+    ns1:SpacePacketFraming_spacePacketFramer <https://weft.ghostsystems.ai/spike1/fprime-comccsds/individual/ComCcsds.spacePacketFramer> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/individual/ComCcsds.Subtopology> a <https://weft.ghostsystems.ai/spike1/fprime-library/class/Subtopology> ;
+    ns1:SpacePacketFraming_aggregator <https://weft.ghostsystems.ai/spike1/fprime-comccsds/individual/ComCcsds.aggregator> ;
+    ns1:SpacePacketFraming_apidManager <https://weft.ghostsystems.ai/spike1/fprime-comccsds/individual/ComCcsds.apidManager> ;
+    ns1:SpacePacketFraming_comQueue <https://weft.ghostsystems.ai/spike1/fprime-comccsds/individual/ComCcsds.comQueue> ;
+    ns1:SpacePacketFraming_commsBufferManager <https://weft.ghostsystems.ai/spike1/fprime-comccsds/individual/ComCcsds.commsBufferManager> ;
+    ns1:SpacePacketFraming_fprimeRouter <https://weft.ghostsystems.ai/spike1/fprime-comccsds/individual/ComCcsds.fprimeRouter> ;
+    ns1:SpacePacketFraming_spacePacketDeframer <https://weft.ghostsystems.ai/spike1/fprime-comccsds/individual/ComCcsds.spacePacketDeframer> ;
+    ns1:SpacePacketFraming_spacePacketFramer <https://weft.ghostsystems.ai/spike1/fprime-comccsds/individual/ComCcsds.spacePacketFramer> ;
+    ns1:Subtopology_comStub <https://weft.ghostsystems.ai/spike1/fprime-comccsds/individual/ComCcsds.comStub> ;
+    ns1:TmTcFraming_frameAccumulator <https://weft.ghostsystems.ai/spike1/fprime-comccsds/individual/ComCcsds.frameAccumulator> ;
+    ns1:TmTcFraming_framer <https://weft.ghostsystems.ai/spike1/fprime-comccsds/individual/ComCcsds.framer> ;
+    ns1:TmTcFraming_tcDeframer <https://weft.ghostsystems.ai/spike1/fprime-comccsds/individual/ComCcsds.tcDeframer> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/individual/ComCcsds.TmTcFraming> a <https://weft.ghostsystems.ai/spike1/fprime-library/class/TmTcFraming> ;
+    ns1:TmTcFraming_frameAccumulator <https://weft.ghostsystems.ai/spike1/fprime-comccsds/individual/ComCcsds.frameAccumulator> ;
+    ns1:TmTcFraming_framer <https://weft.ghostsystems.ai/spike1/fprime-comccsds/individual/ComCcsds.framer> ;
+    ns1:TmTcFraming_tcDeframer <https://weft.ghostsystems.ai/spike1/fprime-comccsds/individual/ComCcsds.tcDeframer> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/individual/ComCcsds.comStub> a <https://weft.ghostsystems.ai/spike1/fprime-library/class/ComStub> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/individual/ComCcsds.frameAccumulator> a <https://weft.ghostsystems.ai/spike1/fprime-library/class/FrameAccumulator> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/individual/ComCcsds.framer> a <https://weft.ghostsystems.ai/spike1/fprime-library/class/TmFramer> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/individual/ComCcsds.tcDeframer> a <https://weft.ghostsystems.ai/spike1/fprime-library/class/TcDeframer> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/individual/ComCcsds.aggregator> a <https://weft.ghostsystems.ai/spike1/fprime-library/class/ComAggregator> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/individual/ComCcsds.apidManager> a <https://weft.ghostsystems.ai/spike1/fprime-library/class/ApidManager> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/individual/ComCcsds.comQueue> a <https://weft.ghostsystems.ai/spike1/fprime-library/class/ComQueue> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/individual/ComCcsds.commsBufferManager> a <https://weft.ghostsystems.ai/spike1/fprime-library/class/BufferManager> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/individual/ComCcsds.fprimeRouter> a <https://weft.ghostsystems.ai/spike1/fprime-library/class/FprimeRouter> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/individual/ComCcsds.spacePacketDeframer> a <https://weft.ghostsystems.ai/spike1/fprime-library/class/SpacePacketDeframer> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/individual/ComCcsds.spacePacketFramer> a <https://weft.ghostsystems.ai/spike1/fprime-library/class/SpacePacketFramer> .
+

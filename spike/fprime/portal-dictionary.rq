@@ -1,0 +1,89 @@
+# Issue #22: the portal from the dictionary source holon to the model's
+# version holon. Maps each dictionary record (spike/fprime/dictionary.py's
+# vocabulary) onto the class and property IRIs spike/fprime/derive.py derives
+# from FprimeDictionary, and carries the record's source type alongside, so a
+# record of a kind the model does not define arrives typed only by its source
+# class. The component a record belongs to is minted from the instance part of
+# its name under the project base, the IRI derive.py gives the part usage
+# whose short name is that instance name.
+PREFIX dict: <https://weft.ghostsystems.ai/spike1/fprime-dictionary/vocab#>
+PREFIX lib: <https://weft.ghostsystems.ai/spike1/fprime-library/>
+PREFIX class: <https://weft.ghostsystems.ai/spike1/fprime-library/class/>
+PREFIX prop: <https://weft.ghostsystems.ai/spike1/fprime-library/property/>
+
+CONSTRUCT {
+  ?record a ?sourceKind , ?class ;
+          prop:DictionaryEntry_name ?name ;
+          prop:DictionaryEntry_entryName ?entryName ;
+          prop:DictionaryEntry_component ?component ;
+          prop:DictionaryEntry_annotation ?annotation ;
+          ?idProperty ?id ;
+          prop:TelemetryChannel_typeName ?typeName ;
+          prop:TelemetryChannel_telemetryUpdate ?update ;
+          prop:TelemetryChannel_limit ?limit ;
+          prop:Event_severity ?severity ;
+          prop:Command_commandKind ?commandKind ;
+          ?formatProperty ?format ;
+          ?paramsProperty ?param .
+  ?param a class:FormalParameter ;
+         prop:FormalParameter_name ?paramName ;
+         prop:FormalParameter_typeName ?paramType .
+}
+WHERE {
+  {
+    ?record a ?sourceKind .
+    FILTER(STRSTARTS(STR(?sourceKind), STR(dict:)))
+  }
+  UNION
+  {
+    VALUES (?sourceKind ?class ?idProperty) {
+      (dict:Command class:Command prop:Command_opcode)
+      (dict:TelemetryChannel class:TelemetryChannel prop:TelemetryChannel_id)
+      (dict:Event class:Event prop:Event_id)
+    }
+    ?record a ?sourceKind ;
+            dict:name ?name .
+    OPTIONAL { ?record dict:id ?id }
+    OPTIONAL { ?record dict:annotation ?annotation }
+    BIND(REPLACE(?name, "^.*\\.", "") AS ?entryName)
+    BIND(IRI(CONCAT("https://weft.ghostsystems.ai/spike1/fprime-comccsds/individual/",
+                    REPLACE(?name, "\\.[^.]*$", ""))) AS ?component)
+  }
+  UNION
+  {
+    ?record a dict:TelemetryChannel .
+    OPTIONAL { ?record dict:type ?typeName }
+    OPTIONAL { ?record dict:limits ?limit }
+    OPTIONAL {
+      ?record dict:telemetryUpdate ?updateText .
+      BIND(IRI(CONCAT(STR(lib:), "individual/TelemetryUpdateKind/", REPLACE(?updateText, " ", "_"))) AS ?update)
+    }
+    OPTIONAL { ?record dict:format ?format BIND(prop:TelemetryChannel_format AS ?formatProperty) }
+  }
+  UNION
+  {
+    ?record a dict:Event .
+    OPTIONAL {
+      ?record dict:severity ?severityText .
+      BIND(IRI(CONCAT(STR(lib:), "individual/EventSeverity/", REPLACE(?severityText, " ", "_"))) AS ?severity)
+    }
+    OPTIONAL { ?record dict:format ?format BIND(prop:Event_format AS ?formatProperty) }
+  }
+  UNION
+  {
+    ?record a dict:Command ;
+            dict:commandKind ?kindText .
+    BIND(IRI(CONCAT(STR(lib:), "individual/CommandKind/", REPLACE(?kindText, " ", "_"))) AS ?commandKind)
+  }
+  UNION
+  {
+    VALUES (?sourceKind ?paramsProperty) {
+      (dict:Command prop:Command_formalParams)
+      (dict:Event prop:Event_formalParams)
+    }
+    ?record a ?sourceKind ;
+            dict:formalParam ?param .
+    ?param dict:paramName ?paramName .
+    OPTIONAL { ?param dict:paramType ?paramType FILTER(?paramType != "") }
+  }
+}
