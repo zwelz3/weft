@@ -1,0 +1,140 @@
+[workspace]
+name = "weft"
+channels = ["conda-forge"]
+platforms = ["linux-64", "win-64"]
+
+# Environments:
+#
+#   dev    everything for day-to-day work: library, lint, test, docs, and
+#          the Rust toolchain that builds the sysml-toolkit bindings.
+#   py3xx  one per supported Python, used by the CI test matrix.
+#
+# The bindings (`sysmlv2`) are not on PyPI or conda-forge under that name
+# (decision 0002); `pixi run -e dev toolkit` builds them from toolkit/pins.toml
+# and toolkit/patches/ and installs them into the environment.
+
+[dependencies]
+python = ">=3.11"
+pip = ">=25"
+pyshacl = ">=0.25"
+rdflib = ">=7,<8"
+
+[pypi-dependencies]
+weft = { path = ".", editable = true }
+holonic = { git = "https://github.com/zwelz3/holonic", rev = "067f5ea2bdeeb2f7415593def90188b213d029f3" }
+
+[tasks.lint-fix]
+description = "Run all lint fixers"
+depends-on = ["fix-pyproject", "fix-ssort", "format-ruff", "fix-ruff"]
+cmd = "echo fixed"
+
+[tasks.lint-check]
+description = "Run all lint checkers"
+depends-on = ["check-pyproject", "check-ssort", "check-format", "check-ruff", "check-mypy"]
+cmd = "echo checked"
+
+[feature.tasks-lint.tasks.fix-pyproject]
+cmd = "pyproject-fmt pyproject.toml"
+inputs = ["pyproject.toml"]
+
+[feature.tasks-lint.tasks.fix-ssort]
+cmd = "ssort src scripts"
+
+[feature.tasks-lint.tasks.format-ruff]
+cmd = "ruff format src scripts docs/conf.py"
+
+[feature.tasks-lint.tasks.fix-ruff]
+cmd = "ruff check src scripts docs/conf.py --fix"
+
+[feature.tasks-lint.tasks.check-pyproject]
+cmd = "pyproject-fmt pyproject.toml --check"
+inputs = ["pyproject.toml"]
+
+[feature.tasks-lint.tasks.check-ssort]
+cmd = "ssort --check src scripts"
+
+[feature.tasks-lint.tasks.check-format]
+cmd = "ruff format --check src scripts docs/conf.py"
+
+[feature.tasks-lint.tasks.check-ruff]
+cmd = "ruff check src scripts docs/conf.py"
+
+[feature.tasks-lint.tasks.check-mypy]
+cmd = "mypy -p weft && mypy scripts"
+
+[feature.tasks-test.tasks.test]
+description = "Run the pytest suite"
+cmd = "pytest"
+
+[feature.tasks-toolkit.tasks.toolkit]
+description = "Build the sysml-toolkit bindings at the pinned commit with Weft's patch series and install them"
+cmd = "python scripts/build_toolkit.py --install"
+inputs = ["toolkit/pins.toml", "toolkit/patches/*.patch", "scripts/build_toolkit.py"]
+
+[feature.tasks-docs.tasks.autogen]
+description = "Generate the API reference pages"
+cmd = "sphinx-apidoc -f -e -o docs/auto src/weft src/weft/test"
+
+[feature.tasks-docs.tasks.build_html_docs]
+description = "Build the documentation into build/docs"
+cmd = "sphinx-build -a -E -b html docs build/docs"
+depends-on = ["autogen"]
+
+[feature.tasks-start.tasks.first]
+description = "Set up, check, test, and build the documentation"
+depends-on = ["toolkit", "lint-check", "test", "build_html_docs"]
+
+[feature.deps-lint.dependencies]
+mypy = "*"
+pyproject-fmt = ">=2.5"
+ruff = ">=0.6"
+ssort = ">=0.12"
+
+[feature.deps-test.dependencies]
+pytest = ">=8"
+pytest-cov = "*"
+pytest-html = "*"
+pytest-json-report = "*"
+pytest-xdist = "*"
+
+[feature.deps-docs.dependencies]
+myst-parser = "*"
+sphinx = ">=7"
+sphinx-autodoc-typehints = "*"
+sphinx_rtd_theme = "*"
+
+[feature.deps-toolkit.dependencies]
+git = "*"
+maturin = ">=1.5,<2"
+rust = ">=1.97"
+
+[feature.py311.dependencies]
+python = "3.11.*"
+
+[feature.py312.dependencies]
+python = "3.12.*"
+
+[feature.py313.dependencies]
+python = "3.13.*"
+
+[environments.dev]
+features = [
+  "deps-lint",
+  "deps-test",
+  "deps-docs",
+  "deps-toolkit",
+  "tasks-lint",
+  "tasks-test",
+  "tasks-docs",
+  "tasks-toolkit",
+  "tasks-start",
+]
+
+[environments.py311]
+features = ["py311", "deps-lint", "deps-test", "tasks-lint", "tasks-test"]
+
+[environments.py312]
+features = ["py312", "deps-lint", "deps-test", "deps-docs", "tasks-lint", "tasks-test", "tasks-docs"]
+
+[environments.py313]
+features = ["py313", "deps-lint", "deps-test", "tasks-lint", "tasks-test"]

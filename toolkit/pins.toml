@@ -1,0 +1,4 @@
+# The sysml-toolkit commit and the SysML-v2-Release commit its
+# spec-refs/SysML-v2-Release submodule must resolve to (decision 0002).
+toolkit = "c8d256bdf6638d3f867e61850df332da43a0f9e9"
+library = "de1070ae8e79c21532b8004fc663d47b35d0e9fa"

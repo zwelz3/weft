@@ -53,10 +53,14 @@ In a harness that runs none of these hooks, the agent runs `python .claude/hooks
 
 ## Documents
 
-- [STATUS.md](STATUS.md) records the current state and open work.
-- [docs/decisions/](docs/decisions/) holds the decision records.
+- [zwelz3/weft#32](https://github.com/zwelz3/weft/issues/32), the project status issue, records the current state and open work.
+- [docs/decisions/](docs/decisions/) holds the decision records, summarized in its README.
 - [docs/plans/](docs/plans/) holds briefs for work that has not started.
 - [docs/OPEN-QUESTIONS.md](docs/OPEN-QUESTIONS.md) lists the design questions that are not yet decided, with the current leaning for each.
+- [docs/VERSIONS.md](docs/VERSIONS.md) records the version of each dependency and the commit it is pinned at.
+- [CONTRIBUTING.md](CONTRIBUTING.md) describes the development environment, checks, and pull requests; [STYLE_GUIDE.md](STYLE_GUIDE.md) the code and prose style.
+
+The documentation, with an API reference generated from the package, builds with `pixi run -e dev build_html_docs` and is published from `main` to GitHub Pages.
 
 ## License
 

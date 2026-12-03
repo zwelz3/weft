@@ -1,0 +1,44 @@
+# Contributing
+
+Weft is in design and moving to construction. Work is planned in issues, and the current state is in the project status issue, [zwelz3/weft#32](https://github.com/zwelz3/weft/issues/32). [AGENTS.md](AGENTS.md) holds the rules every change follows, whether a person or an agent makes it.
+
+## Reporting an issue
+
+Open an issue on [zwelz3/weft](https://github.com/zwelz3/weft/issues) with the Python version and environment, how Weft and the toolkit bindings were installed, and a minimal model or command that shows the problem with its output.
+
+## Development environment
+
+1. Install [pixi](https://pixi.sh).
+2. Run `pixi run -e dev first`.
+
+`first` creates the `dev` environment with an editable install of Weft, builds the sysml-toolkit bindings (`pixi run -e dev toolkit`), and runs the lint checks, the tests, and the documentation build. Report any error it produces as an issue.
+
+The bindings are built from source because their package name, `sysmlv2`, belongs to an unrelated project on PyPI (decision 0002). `scripts/build_toolkit.py` clones sysml-toolkit at the commit in `toolkit/pins.toml`, applies the patch series in `toolkit/patches/` (decision 0011), and builds the wheel with maturin; the `dev` environment supplies git, Rust, and maturin.
+
+Without pixi, a virtual environment works too: build the bindings with `python scripts/build_toolkit.py --install` (git, a Rust toolchain at the version the toolkit's workspace manifest names, and maturin on the path), then run `pip install -e ".[dev]"` and `pytest`. CI runs this path in its `pip-install` job.
+
+## Checks
+
+| Command | What it does |
+|---|---|
+| `pixi run -e dev lint-fix` | Formats `pyproject.toml`, sorts and formats the Python sources, and applies ruff's fixes |
+| `pixi run -e dev lint-check` | Checks the same without changing files, and runs mypy |
+| `pixi run -e dev test` | Runs the test suite, with coverage and reports under `build/reports/` |
+| `pixi run -e dev build_html_docs` | Generates the API reference and builds the documentation into `build/docs/` |
+| `pixi run -e dev toolkit` | Rebuilds and reinstalls the toolkit bindings after a pin or a patch changes |
+
+The tools are [pyproject-fmt](https://pyproject-fmt.readthedocs.io/), [ssort](https://github.com/bwhmather/ssort), [ruff](https://docs.astral.sh/ruff/), and [mypy](https://mypy-lang.org/). Tests live in `src/weft/test/` and run as part of the installed package (`pytest --pyargs weft`); a test that reads repository files marks itself with `needs_checkout` from `weft.test._checkout`, so it skips against an installed wheel.
+
+## Documentation
+
+The documentation is built with Sphinx and MyST from `docs/`: every decision record, plan, review, and outreach draft is a page, and the API reference is generated from the package's docstrings into `docs/auto/`, which is not committed. Docstrings follow the Google convention and state a public interface's contract (AGENTS.md rule 14). CI builds the documentation on every pull request and publishes it to GitHub Pages from `main`.
+
+## Pull requests
+
+A pull request targets `main`, or the branch of the pull request it depends on. It links the issue it addresses, describes what it changes and why, and passes CI. AGENTS.md rule 19 states how it is merged.
+
+A change to holonic goes to [zwelz3/holonic](https://github.com/zwelz3/holonic) as a pull request of its own, and a change to sysml-toolkit goes into `toolkit/patches/` as a `git format-patch` file against the pinned commit (AGENTS.md rule 20).
+
+## Versioning
+
+`__version__` in `src/weft/__init__.py` is the only place the version is written; flit reads it into the package metadata, and `docs/conf.py` reads it back from there. It changes only in a release commit, together with the release's entry in `CHANGELOG.md`, and a test fails when the newest release heading in the changelog names a different version (AGENTS.md rules 10 and 16). Between releases the changelog opens with `## [Unreleased]`, which the test skips.

@@ -5,61 +5,46 @@ on:
     branches: [main]
   pull_request:
 
-env:
-  # Pins from decision 0002. Changing either is a change to that decision.
-  TOOLKIT_COMMIT: c8d256bdf6638d3f867e61850df332da43a0f9e9
-  LIBRARY_COMMIT: de1070ae8e79c21532b8004fc663d47b35d0e9fa
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
 
 jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: prefix-dev/setup-pixi@v0.8.1
+        with:
+          environments: py312
+
+      - name: Check formatting, lint, and types
+        run: pixi run -e py312 lint-check
+
   toolkit-wheel:
-    # Builds the sysml-toolkit Python bindings (`sysmlv2`) once per pinned
-    # commit and patch series. The wheel targets the abi3 stable ABI (pyo3 feature abi3-py39),
-    # so one Linux and one Windows wheel serve every Python version below.
+    # The sysml-toolkit bindings (`sysmlv2`), built once per pin and patch
+    # series by the script contributors run (decisions 0002 and 0011). The
+    # wheel targets the abi3 stable ABI, so one Linux and one Windows wheel
+    # serve every Python version in the test matrix.
+    name: Toolkit wheel (${{ matrix.os }})
     strategy:
       matrix:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          path: weft
-          sparse-checkout: toolkit
 
       - name: Restore the cached wheel
         id: cache
         uses: actions/cache@v4
         with:
           path: wheelhouse
-          key: sysmlv2-wheel-${{ runner.os }}-${{ env.TOOLKIT_COMMIT }}-${{ env.LIBRARY_COMMIT }}-${{ hashFiles('weft/toolkit/patches/*.patch') }}
-
-      - name: Check out sysml-toolkit at the pinned commit
-        if: steps.cache.outputs.cache-hit != 'true'
-        uses: actions/checkout@v4
-        with:
-          repository: Open-MBEE/sysml-toolkit
-          ref: ${{ env.TOOLKIT_COMMIT }}
-          path: sysml-toolkit
-
-      - name: Fetch the standard library and verify its pin
-        if: steps.cache.outputs.cache-hit != 'true'
-        shell: bash
-        working-directory: sysml-toolkit
-        run: |
-          git submodule update --init spec-refs/SysML-v2-Release
-          actual="$(git -C spec-refs/SysML-v2-Release rev-parse HEAD)"
-          if [ "$actual" != "$LIBRARY_COMMIT" ]; then
-            echo "library at $actual, decision 0002 pins $LIBRARY_COMMIT" >&2
-            exit 1
-          fi
-
-      - name: Apply Weft's patch series (decision 0011)
-        if: steps.cache.outputs.cache-hit != 'true'
-        shell: bash
-        run: |
-          shopt -s nullglob
-          for patch in weft/toolkit/patches/*.patch; do
-            git -C sysml-toolkit apply --index "../$patch"
-          done
+          key: sysmlv2-wheel-${{ runner.os }}-${{ hashFiles('toolkit/pins.toml', 'toolkit/patches/*.patch', 'scripts/build_toolkit.py') }}
 
       - name: Install Rust
         if: steps.cache.outputs.cache-hit != 'true'
@@ -68,14 +53,14 @@ jobs:
       - uses: actions/setup-python@v5
         if: steps.cache.outputs.cache-hit != 'true'
         with:
-          python-version: "3.11"
+          python-version: "3.12"
 
-      - name: Build the abi3 wheel with maturin
+      - name: Build the patched bindings
         if: steps.cache.outputs.cache-hit != 'true'
         shell: bash
         run: |
           python -m pip install "maturin>=1.5,<2"
-          maturin build --release --manifest-path sysml-toolkit/crates/sysmlv2-py/Cargo.toml --out wheelhouse
+          python scripts/build_toolkit.py --out wheelhouse
 
       - uses: actions/upload-artifact@v4
         with:
@@ -83,31 +68,135 @@ jobs:
           path: wheelhouse/*.whl
 
   test:
-    needs: toolkit-wheel
+    name: Test (Python ${{ matrix.python }}, ${{ matrix.os }})
+    needs: [lint, toolkit-wheel]
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
-        python-version: ["3.11", "3.12", "3.13"]
+        python: ["311", "312", "313"]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-python@v5
+      - uses: prefix-dev/setup-pixi@v0.8.1
         with:
-          python-version: ${{ matrix.python-version }}
+          environments: py${{ matrix.python }}
 
       - uses: actions/download-artifact@v4
         with:
           name: sysmlv2-wheel-${{ runner.os }}
           path: wheelhouse
 
-      - name: Install the toolkit wheel and weft
-        shell: bash
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install --no-index --find-links wheelhouse sysmlv2
-          python -m pip install -e ".[test]"
+      - name: Install the toolkit wheel
+        run: pixi run -e py${{ matrix.python }} python -m pip install --no-index --find-links wheelhouse sysmlv2
 
       - name: Run the tests
-        run: python -m pytest
+        run: pixi run -e py${{ matrix.python }} test
+
+      - name: Upload test reports
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-reports-py${{ matrix.python }}-${{ matrix.os }}
+          path: build/reports/
+          retention-days: 14
+
+  pip-install:
+    # The onboarding path CONTRIBUTING.md documents for contributors without pixi.
+    name: pip install .[dev] and pytest
+    needs: [lint, toolkit-wheel]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: sysmlv2-wheel-Linux
+          path: wheelhouse
+
+      - name: Install into a clean virtual environment
+        run: |
+          python -m venv .venv
+          . .venv/bin/activate
+          python -m pip install --upgrade pip
+          pip install --no-index --find-links wheelhouse sysmlv2
+          pip install ".[dev]"
+
+      - name: Run the documented test command
+        run: |
+          . .venv/bin/activate
+          pytest
+
+  docs:
+    name: Docs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: prefix-dev/setup-pixi@v0.8.1
+        with:
+          environments: py312
+
+      - name: Build the documentation
+        run: pixi run -e py312 build_html_docs
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: docs
+          path: build/docs/
+          retention-days: 14
+
+  deploy-docs:
+    name: Deploy docs to GitHub Pages
+    needs: [test, docs]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: docs
+          path: build/docs/
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/docs/
+
+      - name: Deploy
+        id: deploy
+        uses: actions/deploy-pages@v4
+
+  build:
+    name: Build package
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build the sdist and wheel and check their metadata
+        run: |
+          python -m pip install build twine
+          python -m build
+          twine check dist/*
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+          retention-days: 30

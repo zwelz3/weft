@@ -1,6 +1,6 @@
 # Stable element identity across renames for text-authored models
 
-> Draft issue for [Open-MBEE/sysml-toolkit](https://github.com/Open-MBEE/sysml-toolkit), not filed. On 2026-12-02 the maintainer chose to write the change in Weft as a patch series for upstream (decision 0011), so this question is replaced by the design in [docs/plans/toolkit-identity-patch.md](../plans/toolkit-identity-patch.md), which is posted to the toolkit's issue tracker before the first patch. This copy records the text that was reviewed.
+> Draft issue for [Open-MBEE/sysml-toolkit](https://github.com/Open-MBEE/sysml-toolkit), not filed. On 2026-12-02 the maintainer chose to write the change in Weft as a patch series for upstream (decision 0011), so this question is replaced by the design in [docs/plans/toolkit-identity-patch.md](../plans/toolkit-identity-patch.md), which is not submitted upstream for now (AGENTS.md rule 20). This copy records the text that was reviewed.
 
 ## Context
 

@@ -1,6 +1,8 @@
 __pycache__/
 *.egg-info/
 build/
+.pixi/
+docs/auto/
 dist/
 .venv/
 .pytest_cache/
