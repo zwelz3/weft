@@ -1,7 +1,7 @@
 # 0010. The model holon describes a model and the paths to the data its processes need
 
 - Status: accepted
-- Date: 2026-11-27, revised and accepted 2026-11-30, revised 2026-12-03 for holonic `4550710`
+- Date: 2026-11-27, revised and accepted 2026-11-30, revised and accepted 2026-12-03 for holonic `4550710`
 
 ## Context
 
@@ -142,3 +142,11 @@ A version holon minted per resolved commit. Its content never changes, so a link
 An intent as a named process, a `cga:BusinessProcess` with a `cga:gateCondition`. Rejected because a gate condition is free text that holonic does not evaluate, so it gives no test of when a collection is complete, while a shape gives that test through membrane validation.
 
 Collection by following every trace link from the model. Rejected because it gathers what is reachable rather than what a process needs, and nothing in it states when the collection is complete.
+
+A per-run portal for the version-holon input, with templates for the source holons only. It needs no template per recorded ref. Rejected because the run writes a portal into the version holon's boundary, so concurrent runs on one ref see each other's portals and a run that fails before its cleanup leaves a portal behind.
+
+A template whose source is also bound per call, so that one template per intent input serves every ref. Rejected because it needs a holonic change that makes `cga:sourceHolon` optional on a template, against the design of [zwelz3/holonic#60](https://github.com/zwelz3/holonic/issues/60), and the number of recorded refs is set by the project configuration, which keeps one template per ref small.
+
+A holon per intent whose boundary registers the intent's shape graph, so that a working holon registers the same graph by IRI and `remove_holon` keeps it. It would make an intent addressable as a holon and let a validation report name the intent's own shape graph. Not chosen while OQ17 leaves open how intents are discovered, because each such holon's IRI joins the graph contract. The copy costs one graph per run, which is removed with the working holon.
+
+Registering the intent's shape graph on the model holon instead of copying it. Rejected because every intent's shape would then join the model holon's validation, and a shape that targets a class the model holon's description uses, or names a node with `sh:targetNode`, would report on the model holon.
