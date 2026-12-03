@@ -38,6 +38,7 @@ This specification states what Weft builds, as requirements with acceptance crit
   - constrains: ToolkitBuild
   - acceptance: Given the pin file and an empty patch series, when `scripts/build_toolkit.py` runs, then it produces a wheel of the toolkit at the pinned commit.
   - acceptance: Given a patch that does not apply, when the script runs, then it exits non-zero and names the patch.
+  - verifiedBy: src/weft/test/test_build_toolkit.py::test_a_stale_patch_is_named_with_gits_message
 
 - R1.3 The handoff hook MUST rewrite the generated repository-state block of `.claude/handoff.md` from git and keep every other line (AGENTS.md rule 17).
   - priority: MUST
@@ -83,8 +84,8 @@ This specification states what Weft builds, as requirements with acceptance crit
   - acceptance: Given a configuration naming a base, when the derivation runs, then every project element's IRI starts with that base and every requirement with a declared short name is minted from it.
   - acceptance: Given a project with no configured base, when the derivation runs, then it fails and mints nothing.
 
-- R2.4 The derivation MUST pass the toolkit a project-relative source name for each file, so that the same project checked out at two paths derives the same element IRIs.
-  - priority: MUST
+- R2.4 The derivation SHOULD pass the toolkit a project-relative source name for each file, so that the same project checked out at two paths derives the same element IRIs (`docs/plans/toolkit-identity-patch.md`, What changes in Weft). How Weft fixes the source name it passes to the toolkit is undecided (OQ2).
+  - priority: SHOULD
   - implementation: not-started
   - constrains: Derivation
   - acceptance: Given one project checked out at two absolute paths, when each is derived, then the two graphs are isomorphic.
@@ -95,21 +96,30 @@ This specification states what Weft builds, as requirements with acceptance crit
   - constrains: Derivation
   - acceptance: Given an element with three owned relationships, when the derivation runs, then a SPARQL query over `rdf:rest*/rdf:first` returns them in source order.
 
+- R2.6 The derivation MUST mint each class or property exported from a library package under the base configured for that library package, in the configuration shipped with the package, and MUST fail on a library package with no configured base with an error that names the missing setting (decision 0009).
+  - priority: MUST
+  - implementation: not-started
+  - constrains: Derivation, OntologyExport
+  - acceptance: Given a library package whose configuration names a base, when its classes and properties are exported, then every exported IRI starts with that base.
+  - acceptance: Given a library package with no configured base, when the derivation runs, then it fails and the error names the missing setting.
+
 ## R3 Projection
 
-- R3.1 Weft MUST derive the projection from the normative graph by CONSTRUCT queries kept as `.rq` files, one per projection class or link.
+- R3.1 Weft MUST derive the projection terms that are graph patterns over the normative graph by CONSTRUCT queries kept as `.rq` files, one per term group, and MUST take `proj:verdict` from sysml-toolkit's `verify` result for each satisfy claim; the verdict is not derived by a query (`docs/graph-contract.md`, Projection vocabulary).
   - priority: MUST
   - implementation: not-started
   - constrains: Projection
   - acceptance: Given the normative graph of the stand-in model, when the projection runs, then every requirement, component, satisfy claim, and verification link in the model appears in the projection.
+  - acceptance: Given a satisfy claim that sysml-toolkit's `verify` decides, when the projection runs, then the claim carries that verdict as `proj:verdict`, and a verdict that matches no claim or several claims is attached to none and is reported.
 
-- R3.2 The projection vocabulary MUST be minted under the example namespace chosen for Weft's own terms until zwelz3/weft#15 chooses the domain, and each term MUST be labeled draft until then.
+- R3.2 Every term of Weft's own vocabulary (the projection terms, the profile terms, the adapter terms, and the model holon's terms) MUST take its namespace from one definition in the repository and MUST be labeled draft until the namespace is chosen (decision 0009, decision 0010, OQ15). The namespace is undecided, and this requirement is blocked on zwelz3/weft#15, which records the choice. The namespaces spike 1 used are not part of the contract and are not that choice (`docs/graph-contract.md`, IRI minting).
   - priority: MUST
   - implementation: not-started
-  - constrains: Projection
-  - acceptance: Given the projection vocabulary file, when its terms are read, then every term is under the example namespace and carries a draft status annotation.
+  - constrains: Projection, Profile, Holons, DictionaryAdapter, TestInventoryAdapter, TestResultAdapter, IssueAdapter
+  - acceptance: Given every vocabulary file Weft ships, when its terms are read, then every term in Weft's own vocabulary carries a draft status annotation.
+  - acceptance: Given the one definition of the namespace and every vocabulary, shape, and query file Weft ships, when the namespace test runs, then it fails if a file states a namespace for Weft's own terms that differs from the definition.
 
-- R3.3 The projection MUST emit `proj:verifiedBy` from a requirement to each verification case that verifies it, typed `proj:VerificationCase`.
+- R3.3 The projection MUST emit `proj:verifiedBy` from a requirement to each verification case that verifies it (`docs/plans/intent-examples.md`, Candidate intents). Typing the case `proj:VerificationCase` adds a triple that `docs/graph-contract.md` states the projection does not contain, so the typing is emitted only after the graph contract is revised to include it (AGENTS.md rule 3).
   - priority: MUST
   - implementation: not-started
   - constrains: Projection
@@ -117,11 +127,12 @@ This specification states what Weft builds, as requirements with acceptance crit
 
 ## R4 Profile
 
-- R4.1 Weft MUST ship `library/WeftProfile.sysml` defining the Component, Interface, Process, and Material artifact stereotypes and the trace metadata, and `sysmlv2 check --strict` MUST pass on it.
+- R4.1 Weft MUST ship `library/WeftProfile.sysml` defining the Component, Interface, and Process stereotypes (decisions 0005 to 0007) and the trace metadata, and `sysmlv2 check --strict` MUST pass on the profile and on the corpus model in `models/profile-corpus/` (`docs/plans/profile-brief.md`, Acceptance criteria). The Material artifact stereotype is a candidate in that brief and is defined when its row is decided.
   - priority: MUST
   - implementation: not-started
   - constrains: Profile
   - acceptance: Given the profile package, when `sysmlv2 check --strict` runs on it, then it reports no error.
+  - acceptance: Given the corpus model, when `sysmlv2 check --strict` runs on it, then it reports no error.
 
 - R4.2 The trace metadata MUST hold external keys (an issue key, a commit hash, a test identifier), and the derivation MUST resolve each key to an IRI through the project's key configuration and emit the OSLC property as an object property.
   - priority: MUST
@@ -147,6 +158,13 @@ This specification states what Weft builds, as requirements with acceptance crit
   - constrains: Profile, Derivation
   - acceptance: Given every shape shipped with Weft, when the satisfiability test runs, then each property required at Violation severity appears in the derivation of the corpus models.
 
+- R4.6 Weft MUST ship `shapes/weft-profile.ttl` holding the SHACL shapes for the profile's rules, with the severity of each (`docs/plans/profile-brief.md`, Deliverables). The file includes the policy shapes that require every requirement to have a declared short name and a verification method (`docs/plans/mcp-service.md`, Order of work).
+  - priority: MUST
+  - implementation: not-started
+  - constrains: Profile, Validation
+  - acceptance: Given `shapes/weft-profile.ttl`, when its shapes are read, then every shape states a severity.
+  - acceptance: Given a derived graph with a requirement that has no verification method, when the shapes validate it, then the report names that requirement.
+
 ## R5 Adapters
 
 - R5.1 A dictionary adapter MUST turn the F Prime dictionary into a source holon whose channels, events, and commands are linked to the component that defines them.
@@ -161,11 +179,11 @@ This specification states what Weft builds, as requirements with acceptance crit
   - constrains: TestInventoryAdapter
   - acceptance: Given `trace/tests.csv` from the stand-in data, when the adapter runs, then five tests are linked to SVC-COMQUEUE-013.
 
-- R5.3 A test result adapter MUST turn a JUnit report into a source holon recording each test's latest outcome and the commit it ran at.
+- R5.3 A test result adapter MUST turn CI test results into a source holon recording each test's latest outcome and the commit it ran at (`docs/plans/intent-examples.md`, Candidate intents).
   - priority: MUST
   - implementation: not-started
   - constrains: TestResultAdapter
-  - acceptance: Given a JUnit report for the five tests of SVC-COMQUEUE-013, when the adapter runs, then each test's outcome and commit are in the source holon.
+  - acceptance: Given a test report for the five tests of SVC-COMQUEUE-013, when the adapter runs, then each test's outcome and commit are in the source holon.
 
 - R5.4 An issue adapter SHOULD read issue state from an issue system as a separate step that writes a source holon with its synchronization time, and validation and reports MUST NOT call it (OQ13).
   - priority: SHOULD
@@ -194,13 +212,32 @@ This specification states what Weft builds, as requirements with acceptance crit
   - constrains: Holons, Validation
   - acceptance: Given a model with a requirement that has no verification method, when the version holon is validated, then the report names that requirement.
 
+- R6.4 The project configuration MUST record the commit of each baseline tag, and the derivation MUST fail when a baseline tag resolves to another commit (decision 0010, References to versions).
+  - priority: MUST
+  - implementation: not-started
+  - constrains: Derivation, Holons
+  - acceptance: Given a configuration that records a baseline tag's commit and a checkout in which the tag resolves to another commit, when the derivation runs, then it fails.
+
+- R6.5 Weft MUST check whether a portal is a `cga:SealedPortal` and whether it has `cga:isTraversable false` before it traverses the portal, and MUST NOT traverse a portal that either declaration closes (decision 0010, Guidance, not enforcement). Weft makes the check itself until holonic honors both declarations (zwelz3/holonic#58).
+  - priority: MUST
+  - implementation: not-started
+  - constrains: Holons, IntentRunner
+  - acceptance: Given a sealed portal and a portal with `cga:isTraversable false`, when Weft is asked to traverse each, then it traverses neither.
+
+- R6.6 The model holon's interior MUST hold the model's description: its project and repository, its recorded refs with the commit each resolved to at the last derivation, which ref is current, and one `cga:Capability` per intent the model offers, whose `cga:producesOutput` is the intent's shape graph and whose `cga:requiresInput` values are the source holons (decision 0010, The model and its holon; Intents).
+  - priority: MUST
+  - implementation: not-started
+  - constrains: Holons
+  - acceptance: Given a project configuration with two recorded refs and two intents, when the model holon is built, then its interior names both refs with their commits, marks one ref current, and holds one `cga:Capability` per intent.
+
 ## R7 Intents
 
-- R7.1 The intent runner MUST run an intent on a recorded ref and a focus element, build a working holon from the intent's queries, validate it against the intent's shape, and record the run's provenance with the agent and the commit.
+- R7.1 The intent runner MUST run an intent on a recorded ref and a focus element in an ephemeral working holon: it registers a copy of the intent's shape graph as the holon's boundary, traverses one transform portal per input with an agent IRI minted under the project's base, validates the holon's membrane, and removes the holon and its portals after the run (decision 0010, Intents). The run's result MUST carry the provenance record that names the agent and the commit the ref resolved to (`docs/plans/mcp-service.md`, Tools).
   - priority: MUST
   - implementation: not-started
   - constrains: IntentRunner
-  - acceptance: Given an intent and a ref, when the runner runs it, then the working holon's context graph holds a `prov:Activity` associated with the agent that used the commit the ref resolved to.
+  - acceptance: Given an intent and a ref, when the runner runs it, then the provenance record in the result holds a `prov:Activity` associated with the agent and names the commit the ref resolved to.
+  - acceptance: Given a completed run, when the store is read, then the working holon and the portals registered for it are absent.
 
 - R7.2 Weft MUST ship the verification status intent for a requirement, which holds the requirement, its satisfy claims, the verification cases that verify it, and the latest result of each case's tests.
   - priority: MUST
@@ -236,11 +273,11 @@ This specification states what Weft builds, as requirements with acceptance crit
   - constrains: Reports
   - acceptance: Given the stand-in model and its adapters, when the matrix is rendered, then SVC-COMQUEUE-013's row lists its satisfying component and its five tests.
 
-- R8.2 Weft MUST render a gap analysis listing requirements with no satisfying element, no verification, or no issue, components no requirement concerns, and satisfy claims the toolkit reports as violated.
+- R8.2 Weft MUST render a gap analysis listing requirements with no satisfying element, no verification, or no issue; elements stereotyped as components that no requirement concerns; derived requirements with no original; issue keys in the model that resolve to no synchronized issue; and satisfy claims that `verify` reports as violated (`docs/plans/adopter-capabilities.md`, C4).
   - priority: MUST
   - implementation: not-started
   - constrains: Reports
-  - acceptance: Given a model with one unverified requirement and one violated satisfy claim, when the gap analysis is rendered, then both appear and nothing else does.
+  - acceptance: Given a model with exactly one gap of each of the seven kinds, when the gap analysis is rendered, then each gap appears under its kind and no other entry appears.
 
 - R8.3 Weft SHOULD measure architecture maturity with a registry of query files, each with an identifier, a description, and the element kinds it applies to, and a test MUST run every registered query against the corpus.
   - priority: SHOULD
@@ -278,11 +315,12 @@ This specification states what Weft builds, as requirements with acceptance crit
 
 ## R10 Command line
 
-- R10.1 Weft MUST provide a `weft` command that derives the graphs, validates them, runs an intent, and renders each report on a git checkout, exiting non-zero on a Violation.
+- R10.1 Weft MUST expose the agent's tool surface (check, lint, describe an element, list members, apply a transformation, render a view) as a CLI, and MUST render each report by a command that runs on a git checkout (`docs/plans/adopter-capabilities.md`, C1 and C4).
   - priority: MUST
   - implementation: not-started
   - constrains: Cli
-  - acceptance: Given the stand-in project, when `weft validate` runs on a model with a Violation, then it exits non-zero and prints the focus node.
+  - acceptance: Given the stand-in project in a git checkout, when the CLI's check runs on a file with a known error, then it reports the finding with its source span.
+  - acceptance: Given the stand-in project in a git checkout with network access disabled, when each report's command runs, then it renders the report.
 
 ## R11 Toolkit identity patch series
 
@@ -292,7 +330,7 @@ This specification states what Weft builds, as requirements with acceptance crit
   - constrains: IdentityPatches
   - acceptance: Given a package with three positional `satisfy` usages, when a member is inserted above them through the transformation API, then each usage keeps its id.
 
-- R11.2 Patch 2 MUST record only the ids that diverge from the derived ones in a sidecar file beside the source.
+- R11.2 Patch 2 MUST persist only the ids that diverge from the derived ones in a sidecar, which records, per source name, each divergent element's derived key, identifier, and metaclass (`docs/plans/toolkit-identity-patch.md`, Design).
   - priority: MUST
   - implementation: not-started
   - constrains: IdentityPatches
