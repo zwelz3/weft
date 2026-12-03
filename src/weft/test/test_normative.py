@@ -3,7 +3,7 @@
 import uuid
 
 import pytest
-from rdflib import RDF, BNode, Literal, URIRef
+from rdflib import RDF, BNode, Literal, URIRef, Variable
 from rdflib.collection import Collection
 
 from weft.configuration import Configuration, ConfigurationError
@@ -151,7 +151,8 @@ def test_owned_relationships_are_an_rdf_list_in_source_order(library, tmp_path):
         """,
         initNs={"sysml": SYSML, "tk": TOOLKIT_PROPERTY, "rdf": RDF},
     )
-    assert [str(row[0]) for row in rows] == ["gamma", "alpha", "beta"]
+    names = [str(binding[Variable("name")]) for binding in rows.bindings]
+    assert names == ["gamma", "alpha", "beta"]
 
 
 def test_only_owned_relationship_is_an_rdf_list():

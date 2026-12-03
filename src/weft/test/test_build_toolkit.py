@@ -55,7 +55,12 @@ def test_a_stale_patch_is_named_with_gits_message(build_toolkit, tmp_path, monke
 
 def test_library_checks_out_only_the_pinned_standard_library(build_toolkit, tmp_path, monkeypatch):
     commands = []
-    monkeypatch.setattr(build_toolkit, "run", lambda *args, cwd=None: commands.append(args) or "")
+
+    def record(*args, cwd=None):
+        commands.append(args)
+        return ""
+
+    monkeypatch.setattr(build_toolkit, "run", record)
     monkeypatch.setattr(build_toolkit.subprocess, "run", None)
     assert build_toolkit.main(["--library", str(tmp_path / "library")]) == 0
     pins = tomllib.loads((ROOT / "toolkit" / "pins.toml").read_text(encoding="utf-8"))
