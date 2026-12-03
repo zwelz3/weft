@@ -7,7 +7,7 @@ A SysML v2 model of F Prime's `ComCcsds` communications subtopology and its `Svc
 | `fprime-dictionary.sysml` | `FprimeDictionary`: the command, telemetry channel, and event entries of an F Prime JSON dictionary, with multiplicities from the dictionary specification's Required column |
 | `fprime-framework.sysml` | `Fw` and `Svc`: the port definitions `Svc::ComQueue` uses, `Svc::ComQueue` with its ports and dictionary entries, and the other component definitions `ComCcsds` instantiates |
 | `comccsds.sysml` | `ComCcsds`: the eleven component instances, the five topologies, the configuration, and requirements SVC-COMCCSDS-001 to 007 with the `satisfy` claims of F Prime's traceability matrix |
-| `comqueue-requirements.sysml` | `ComQueueRequirements`: requirements SVC-COMQUEUE-001 to 012, each satisfied by `ComCcsds::comQueue` |
+| `comqueue-requirements.sysml` | `ComQueueRequirements`: requirements SVC-COMQUEUE-001 to 013, each satisfied by `ComCcsds::comQueue` |
 
 The model imports the spike's stand-in profile for the Component and Interface stereotypes. With the standard library of the pinned toolkit, the check passes with no finding:
 
