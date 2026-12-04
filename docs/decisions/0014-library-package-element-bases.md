@@ -12,7 +12,7 @@ The profile (decision 0013) is a library package that every project imports as t
 
 ## Decision
 
-The maintainer decided on 2026-12-04 that an element owned by a library package, directly or through intermediate owners, is minted under the base configured for the nearest library package that owns it. The minting patterns are unchanged: `{package base}requirement/{short name}` for a requirement or concern with a declared short name, and `{package base}element/{elementId}` for any other element. The library package itself is minted under its own base. A source whose root namespace holds only one library package belongs to that package as a whole, so its root namespace and the membership that holds the package are minted under the package's base (maintainer, 2026-12-04). Every other element of a project's sources is minted under the project's base.
+The maintainer decided on 2026-12-04 that an element owned by a library package, directly or through intermediate owners, is minted under the base configured for the nearest library package that owns it. The minting patterns are unchanged: `{package base}requirement/{short name}` for a requirement or concern with a declared short name, and `{package base}element/{elementId}` for any other element. The library package itself is minted under its own base. A source belongs to a library package as a whole when the owned relationships of its root namespace, other than imports and the memberships of comments and documentation, are exactly one membership, whose owned member is a library package. The root namespace of such a source, and the elements it owns outside the package (the membership that holds the package, the imports, and the comments and documentation with their memberships), are minted under the package's base (maintainer, 2026-12-04). A root namespace that also owns another member, such as a part definition, a second package, a package that is not a library package, or an alias, is minted under the project's base. Every other element of a project's sources is minted under the project's base.
 
 Ownership is read from each element's `owner` and each relationship's `owningRelatedElement` in the toolkit's JSON.
 
@@ -21,7 +21,7 @@ Ownership is read from each element's `owner` and each relationship's `owningRel
 | An element of the OMG standard library | OMG's normative element identifier, as decision 0009 states |
 | A class or property exported from a library package | The base configured for that library package, as decision 0009 states |
 | An element owned by a library package in a project's sources | The base configured for the nearest owning library package |
-| The root namespace of a source that holds only one library package, and the membership that holds the package | The base configured for that library package |
+| The root namespace of a source that belongs to a library package as a whole, and the elements it owns outside the package | The base configured for that library package |
 | Any other element of a project | The base configured for the project |
 
 ## Consequences

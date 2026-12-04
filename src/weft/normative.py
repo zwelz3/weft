@@ -28,6 +28,8 @@ REQUIREMENT_METACLASSES = frozenset(
     {"RequirementUsage", "RequirementDefinition", "ConcernUsage", "ConcernDefinition"}
 )
 ORDERED_PROPERTIES = frozenset({"ownedRelationship"})
+IMPORT_METACLASSES = frozenset({"NamespaceImport", "MembershipImport"})
+COMMENTS = (["Comment"], ["Documentation"])
 UNMAPPED_KEYS = frozenset({"@id", "@type", "elementId", "aliasIds"})
 NAME_CHARACTERS = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-")
 
@@ -89,18 +91,29 @@ def reference(element: Element, key: str) -> str | None:
 def sole_library_package(element: Element, by_id: Mapping[str, Element]) -> str | None:
     """Return the qualified name of the one library package a root namespace holds.
 
-    Returns ``None`` unless ``element`` is a namespace with no owner whose only
-    owned relationship owns exactly one element, a library package.
+    Returns ``None`` unless ``element`` is a namespace with no owner whose owned
+    relationships, other than imports and the memberships of owned comments
+    and documentation, are exactly one membership that owns exactly one
+    element, a library package.
     """
     if element["@type"] != "Namespace" or reference(element, "owner") is not None:
         return None
-    relationships = element.get("ownedRelationship") or []
-    if len(relationships) != 1 or relationships[0]["@id"] not in by_id:
+    held: list[list[Element | None]] = []
+    for owned in element.get("ownedRelationship") or []:
+        relationship = by_id.get(owned["@id"])
+        if relationship is None:
+            return None
+        if relationship["@type"] in IMPORT_METACLASSES:
+            continue
+        members = [by_id.get(item["@id"]) for item in relationship.get("ownedRelatedElement") or []]
+        if [member and member["@type"] for member in members] in COMMENTS:
+            continue
+        held.append(members)
+    if len(held) != 1 or len(held[0]) != 1:
         return None
-    related = by_id[relationships[0]["@id"]].get("ownedRelatedElement") or []
-    if len(related) != 1 or related[0]["@id"] not in by_id:
+    package = held[0][0]
+    if package is None:
         return None
-    package = by_id[related[0]["@id"]]
     return package["qualifiedName"] if package["@type"] == "LibraryPackage" else None
 
 
@@ -109,8 +122,9 @@ def library_package_members(elements: Sequence[Element]) -> dict[str, str]:
 
     A library package is its own nearest library package. Ownership is read from
     ``owner`` and, for a relationship, ``owningRelatedElement``. A root namespace
-    that holds only one library package, and the membership that holds it, belong
-    to that package. Other elements outside every library package are absent.
+    for which ``sole_library_package`` names a package, and every element it
+    owns, belong to that package. Other elements outside every library package
+    are absent.
     """
     by_id = {element["@id"]: element for element in elements}
     found: dict[str, str | None] = {}

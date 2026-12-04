@@ -15,11 +15,13 @@ from weft.normative import (
     element_bases,
     escape_name,
     mint,
+    sole_library_package,
 )
 from weft.vocabulary import TOOLKIT_PROPERTY
 
 SYSML = "https://www.omg.org/spec/SysML/20250201/"
 BASE = "https://example.org/test/"
+LIBRARY_BASE = "https://example.org/library/"
 
 
 def element(metaclass, **properties):
@@ -144,6 +146,67 @@ def test_every_element_is_minted_under_its_project_or_library_packages_base(
     }
     assert outside
     assert all(str(node).startswith(STANDARD_LIBRARY) for node in outside)
+
+
+def derive_source(tmp_path, library, text, configuration):
+    from weft.toolkit import full_json
+
+    source = tmp_path / "source.sysml"
+    source.write_text(text, encoding="utf-8")
+    elements = full_json(tmp_path, [source], library)
+    root = next(item for item in elements if item["@type"] == "Namespace" and not item["owner"])
+    return elements, element_bases(elements, configuration), root
+
+
+@pytest.mark.parametrize(
+    "before",
+    [
+        "private import ScalarValues::*;",
+        "private import ScalarValues::Real;",
+        "/* A comment. */",
+        "comment Note /* A named comment. */",
+        "doc /* Documentation. */",
+    ],
+    ids=["namespace import", "membership import", "comment", "named comment", "documentation"],
+)
+def test_a_source_holding_one_library_package_with_imports_or_comments_belongs_to_it(
+    library, tmp_path, before
+):
+    text = f"{before}\nlibrary package L {{ attribute a; }}"
+    configuration = Configuration(BASE, {"L": LIBRARY_BASE})
+    elements, bases, root = derive_source(tmp_path, library, text, configuration)
+    assert len(root["ownedRelationship"]) == 2
+    assert set(bases.values()) == {LIBRARY_BASE}
+    graph = derive(elements, configuration)
+    assert (URIRef(f"{LIBRARY_BASE}element/{root['elementId']}"), RDF.type, None) in graph
+
+
+@pytest.mark.parametrize(
+    "beside",
+    ["part def P;", "package Q;", "library package M;", "alias A for L::a;"],
+    ids=["part definition", "package", "library package", "alias"],
+)
+def test_a_source_holding_a_library_package_and_another_member_belongs_to_the_project(
+    library, tmp_path, beside
+):
+    text = f"library package L {{ attribute a; }}\n{beside}"
+    configuration = Configuration(BASE, {"L": LIBRARY_BASE, "M": LIBRARY_BASE})
+    elements, bases, root = derive_source(tmp_path, library, text, configuration)
+    assert bases[root["@id"]] == BASE
+    for item in root["ownedRelationship"]:
+        assert bases[item["@id"]] == BASE
+    package = next(item for item in elements if item.get("qualifiedName") == "L")
+    assert bases[package["@id"]] == LIBRARY_BASE
+
+
+def test_a_membership_owning_a_library_package_and_another_element_holds_no_sole_package():
+    package = element("LibraryPackage", qualifiedName="L")
+    part = element("PartDefinition")
+    for owned, expected in (([package], "L"), ([package, part], None)):
+        membership = element("OwningMembership", ownedRelatedElement=[ref(item) for item in owned])
+        root = element("Namespace", owner=None, ownedRelationship=[ref(membership)])
+        index = {item["@id"]: item for item in (package, part, membership, root)}
+        assert sole_library_package(root, index) == expected
 
 
 def test_requirements_are_minted_from_declared_short_names(model_elements, model_graph):
