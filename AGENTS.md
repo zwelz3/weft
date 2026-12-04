@@ -24,7 +24,7 @@ Invariants for any session on this repository. Read the project status issue, [z
 
 10. **A record written before the work is a plan.** Changelog entries are written at release time, from what shipped.
 
-11. Retired.
+11. **Retired.**
 
 12. **Dependencies off PyPI are pinned by commit.** Every dependency resolved from source (sysml-toolkit, its vendored standard library, and holonic until a release carries the fixes Weft needs) is pinned by commit hash in the repository, and every row of the versions table in [docs/VERSIONS.md](docs/VERSIONS.md) records the hash it was reviewed at. A test compares the pins across the decisions, `toolkit/pins.toml`, `pyproject.toml`, `pixi.toml`, and that table.
 
