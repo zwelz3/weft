@@ -112,6 +112,13 @@ module = [
 ]
 disallow_untyped_defs = false
 
+[[tool.mypy.overrides]]
+module = [
+  "sysmlv2",
+  "sysmlv2.*",
+]
+ignore_missing_imports = true
+
 [tool.pytest]
 # A bare checkout runs the suite without installing weft first.
 ini_options.pythonpath = [

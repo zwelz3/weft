@@ -33,6 +33,7 @@ html_extra_path = [path for path in ["_extra"] if (Path(__file__).parent / path)
 autodoc_member_order = "bysource"
 autodoc_typehints = "description"
 autodoc_default_options = {"members": True, "undoc-members": True, "show-inheritance": True}
+autodoc_mock_imports = ["sysmlv2"]
 
 intersphinx_mapping = {
     "python": ("https://docs.python.org/3", None),

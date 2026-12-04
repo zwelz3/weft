@@ -8,10 +8,15 @@ abi3 wheel with maturin into ``build/toolkit/wheelhouse``.
 Usage::
 
     python scripts/build_toolkit.py [--install] [--out DIR]
+    python scripts/build_toolkit.py --library DIR
 
 ``--install`` installs the wheel into the running interpreter. Requires git,
 a Rust toolchain at the version the toolkit's workspace manifest names, and
 maturin.
+
+``--library`` builds nothing: it checks out only the ``sysml.library``
+directory of SysML-v2-Release at the pinned library commit into ``DIR`` and
+prints the library's path. Requires git.
 """
 
 from __future__ import annotations
@@ -26,6 +31,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 REPOSITORY = "https://github.com/Open-MBEE/sysml-toolkit"
 LIBRARY_SUBMODULE = "spec-refs/SysML-v2-Release"
+LIBRARY_REPOSITORY = "https://github.com/Systems-Modeling/SysML-v2-Release"
+LIBRARY_DIRECTORY = "sysml.library"
 
 
 def run(*args: str | Path, cwd: Path | None = None) -> str:
@@ -60,6 +67,28 @@ def checkout(source: Path, commit: str, library: str) -> None:
         sys.exit(f"{LIBRARY_SUBMODULE} is at {actual}; toolkit/pins.toml pins {library}")
 
 
+def fetch_library(destination: Path, library: str) -> Path:
+    """Check out the pinned standard library into ``destination`` and return its directory."""
+    if not (destination / ".git").is_dir():
+        destination.mkdir(parents=True, exist_ok=True)
+        run("git", "init", "-q", cwd=destination)
+        run("git", "remote", "add", "origin", LIBRARY_REPOSITORY, cwd=destination)
+        run("git", "sparse-checkout", "set", LIBRARY_DIRECTORY, cwd=destination)
+    run(
+        "git",
+        "fetch",
+        "-q",
+        "--depth",
+        "1",
+        "--filter=blob:none",
+        "origin",
+        library,
+        cwd=destination,
+    )
+    run("git", "checkout", "-q", "--force", "FETCH_HEAD", cwd=destination)
+    return destination / LIBRARY_DIRECTORY
+
+
 def apply_patches(source: Path) -> list[Path]:
     """Apply every patch in ``toolkit/patches`` in name order and return them."""
     patches = sorted((ROOT / "toolkit" / "patches").glob("*.patch"))
@@ -73,9 +102,13 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out", type=Path, default=ROOT / "build" / "toolkit" / "wheelhouse")
     parser.add_argument("--install", action="store_true")
+    parser.add_argument("--library", type=Path, metavar="DIR")
     args = parser.parse_args(argv)
 
     pins = tomllib.loads((ROOT / "toolkit" / "pins.toml").read_text(encoding="utf-8"))
+    if args.library:
+        print(fetch_library(args.library, pins["library"]))
+        return 0
     source = ROOT / "build" / "toolkit" / "sysml-toolkit"
     checkout(source, pins["toolkit"], pins["library"])
     patches = apply_patches(source)

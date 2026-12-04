@@ -3,7 +3,8 @@
 Decision 0002 pins sysml-toolkit and the standard library, decision 0003 pins
 holonic, and docs/VERSIONS.md records all three. ``toolkit/pins.toml`` is the
 file CI and ``scripts/build_toolkit.py`` read the toolkit pins from, and
-``pyproject.toml`` and ``pixi.toml`` install holonic at its pin. Each pin is
+``pyproject.toml`` and ``pixi.toml`` install holonic at its pin. The packaged
+metaclass table records the toolkit commit it was generated at. Each pin is
 read from its decision and compared with the other artifacts, so a change to
 one without the others fails here. The check reads only the checkout
 (AGENTS.md rule 9).
@@ -12,6 +13,7 @@ one without the others fails here. The check reads only the checkout
 import re
 import tomllib
 
+from weft.metamodel import load_metamodel
 from weft.test._checkout import ROOT, needs_checkout
 
 pytestmark = needs_checkout
@@ -57,6 +59,11 @@ def test_toolkit_and_library_pins_agree():
     pinned, reviewed = versions_row_hashes("sysml-toolkit")
     assert pinned == [toolkit, library]
     assert {toolkit, library} <= set(reviewed)
+
+
+def test_the_metaclass_table_was_generated_at_the_toolkit_pin():
+    pins = tomllib.loads(read("toolkit/pins.toml"))
+    assert load_metamodel().toolkit == pins["toolkit"]
 
 
 def test_ci_and_the_build_script_read_the_pin_file():

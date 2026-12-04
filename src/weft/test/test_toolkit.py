@@ -1,0 +1,97 @@
+"""Running the toolkit over a project's sources (docs/SPEC.md R2.4)."""
+
+import os
+import shutil
+from pathlib import Path
+
+import pytest
+from rdflib.compare import isomorphic
+
+from weft.normative import derive
+from weft.test._model import MODEL, model_sources
+
+toolkit = pytest.importorskip("weft.toolkit")
+
+
+def copy_model(destination):
+    shutil.copytree(MODEL, destination)
+    return destination
+
+
+def test_one_project_at_two_checkout_locations_derives_isomorphic_graphs(
+    library, configuration, tmp_path
+):
+    first = copy_model(tmp_path / "checkout" / "model")
+    second = copy_model(tmp_path / "elsewhere" / "deeper" / "copy")
+    graphs = [
+        derive(toolkit.full_json(root, model_sources(root), library), configuration)
+        for root in (first, second)
+    ]
+    assert len(graphs[0]) > 0
+    assert isomorphic(*graphs)
+
+
+REPRESENTATION = """package Represented {
+    part def Pump {
+        rep l language "txt" /* first line
+         second line */
+    }
+}
+"""
+
+
+def test_line_ends_and_a_byte_order_mark_do_not_change_the_derived_graph(
+    library, configuration, tmp_path
+):
+    roots = [copy_model(tmp_path / name) for name in ("lf", "crlf", "bom")]
+    for root in roots:
+        (root / "represented.sysml").write_text(REPRESENTATION, encoding="utf-8", newline="\n")
+    for path in model_sources(roots[1]):
+        path.write_bytes(path.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
+    for path in model_sources(roots[2]):
+        path.write_bytes(b"\xef\xbb\xbf" + path.read_bytes())
+    elements = [toolkit.full_json(root, model_sources(root), library) for root in roots]
+    bodies = [item["body"] for item in elements[1] if item["@type"] == "TextualRepresentation"]
+    assert bodies and not any("\r" in body for body in bodies)
+    graphs = [derive(items, configuration) for items in elements]
+    assert isomorphic(graphs[0], graphs[1])
+    assert isomorphic(graphs[0], graphs[2])
+
+
+def test_a_source_is_named_by_its_path_relative_to_the_project_root(tmp_path):
+    assert toolkit.source_name(tmp_path, tmp_path / "sub" / "model.sysml") == "sub/model.sysml"
+
+
+def test_a_source_is_named_by_its_link_not_its_target(tmp_path):
+    root = tmp_path / "project"
+    root.mkdir()
+    (tmp_path / "shared").mkdir()
+    target = tmp_path / "shared" / "library.sysml"
+    target.write_text("package L;", encoding="utf-8")
+    link = root / "library.sysml"
+    try:
+        os.symlink(target, link)
+    except OSError:
+        pytest.skip("this platform does not let the test create a symbolic link")
+    assert toolkit.source_name(root, link) == "library.sysml"
+
+
+def test_a_source_outside_the_project_root_is_refused(tmp_path):
+    with pytest.raises(ValueError):
+        toolkit.source_name(tmp_path / "project", tmp_path / "other" / "model.sysml")
+
+
+def test_an_unresolved_reference_fails(library, tmp_path):
+    source = Path(tmp_path / "model.sysml")
+    source.write_text("package P { part a : Missing; }", encoding="utf-8")
+    with pytest.raises(
+        toolkit.ToolkitError, match=r"model\.sysml:1:\d+: unresolved reference `Missing`"
+    ):
+        toolkit.full_json(tmp_path, [source], library)
+
+
+def test_a_source_that_does_not_parse_fails(library, tmp_path):
+    source = tmp_path / "model.sysml"
+    source.write_text("package P { part first; }", encoding="utf-8")
+    with pytest.raises(toolkit.ToolkitError, match=r"model\.sysml does not parse"):
+        toolkit.full_json(tmp_path, [source], library)

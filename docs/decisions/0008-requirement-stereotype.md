@@ -15,7 +15,7 @@ Decision 0006 ruled that Weft adds no metadata tag where SysML notation already 
 
 ## Decision
 
-The Requirement stereotype applies to `RequirementDefinition` and `RequirementUsage` elements, which includes `concern def` and `concern` because SysML specializes them from requirements. It does not apply to `SatisfyRequirementUsage` (a `satisfy` claim), which the derivation exports as a claim between a requirement and its satisfying element. Weft adds no metadata tag; the metaclass is the stereotype.
+The Requirement stereotype applies to `RequirementDefinition` and `RequirementUsage` elements, which includes `concern def` and `concern` because SysML specializes them from requirements. It does not apply to `SatisfyRequirementUsage` (a `satisfy` claim), which the derivation exports as a claim between a requirement and its satisfying element. It does not apply to `viewpoint def` and `viewpoint`, which SysML also specializes from requirements, until a model in this repository uses one. Weft adds no metadata tag; the metaclass is the stereotype.
 
 | Element | Instances of the exported class | Alignment |
 |---|---|---|
