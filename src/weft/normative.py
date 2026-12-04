@@ -86,12 +86,31 @@ def reference(element: Element, key: str) -> str | None:
     return value["@id"] if isinstance(value, dict) else None
 
 
+def sole_library_package(element: Element, by_id: Mapping[str, Element]) -> str | None:
+    """Return the qualified name of the one library package a root namespace holds.
+
+    Returns ``None`` unless ``element`` is a namespace with no owner whose only
+    owned relationship owns exactly one element, a library package.
+    """
+    if element["@type"] != "Namespace" or reference(element, "owner") is not None:
+        return None
+    relationships = element.get("ownedRelationship") or []
+    if len(relationships) != 1 or relationships[0]["@id"] not in by_id:
+        return None
+    related = by_id[relationships[0]["@id"]].get("ownedRelatedElement") or []
+    if len(related) != 1 or related[0]["@id"] not in by_id:
+        return None
+    package = by_id[related[0]["@id"]]
+    return package["qualifiedName"] if package["@type"] == "LibraryPackage" else None
+
+
 def library_package_members(elements: Sequence[Element]) -> dict[str, str]:
     """Return, by ``@id``, the qualified name of the nearest library package that owns each element.
 
     A library package is its own nearest library package. Ownership is read from
-    ``owner`` and, for a relationship, ``owningRelatedElement``. Elements outside
-    every library package are absent.
+    ``owner`` and, for a relationship, ``owningRelatedElement``. A root namespace
+    that holds only one library package, and the membership that holds it, belong
+    to that package. Other elements outside every library package are absent.
     """
     by_id = {element["@id"]: element for element in elements}
     found: dict[str, str | None] = {}
@@ -103,6 +122,8 @@ def library_package_members(elements: Sequence[Element]) -> dict[str, str]:
             element = by_id[identifier]
             if element["@type"] == "LibraryPackage":
                 found[identifier] = element["qualifiedName"]
+            elif (package := sole_library_package(element, by_id)) is not None:
+                found[identifier] = package
             else:
                 owner = reference(element, "owner") or reference(element, "owningRelatedElement")
                 found[identifier] = nearest(owner)

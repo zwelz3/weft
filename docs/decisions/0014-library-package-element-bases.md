@@ -12,7 +12,7 @@ The profile (decision 0013) is a library package that every project imports as t
 
 ## Decision
 
-The maintainer decided on 2026-12-04 that an element owned by a library package, directly or through intermediate owners, is minted under the base configured for the nearest library package that owns it. The minting patterns are unchanged: `{package base}requirement/{short name}` for a requirement or concern with a declared short name, and `{package base}element/{elementId}` for any other element. The library package itself is minted under its own base. Every other element of a project's sources is minted under the project's base.
+The maintainer decided on 2026-12-04 that an element owned by a library package, directly or through intermediate owners, is minted under the base configured for the nearest library package that owns it. The minting patterns are unchanged: `{package base}requirement/{short name}` for a requirement or concern with a declared short name, and `{package base}element/{elementId}` for any other element. The library package itself is minted under its own base. A source whose root namespace holds only one library package belongs to that package as a whole, so its root namespace and the membership that holds the package are minted under the package's base (maintainer, 2026-12-04). Every other element of a project's sources is minted under the project's base.
 
 Ownership is read from each element's `owner` and each relationship's `owningRelatedElement` in the toolkit's JSON.
 
@@ -21,11 +21,12 @@ Ownership is read from each element's `owner` and each relationship's `owningRel
 | An element of the OMG standard library | OMG's normative element identifier, as decision 0009 states |
 | A class or property exported from a library package | The base configured for that library package, as decision 0009 states |
 | An element owned by a library package in a project's sources | The base configured for the nearest owning library package |
+| The root namespace of a source that holds only one library package, and the membership that holds the package | The base configured for that library package |
 | Any other element of a project | The base configured for the project |
 
 ## Consequences
 
-The profile's elements have one IRI in every project, because the profile's base is fixed by the configuration shipped with it and its element identifiers are rooted in the fixed source name. A query across projects joins on those IRIs.
+The profile's elements have one IRI in every project, because the profile's base is fixed by the configuration shipped with it and its element identifiers are rooted in the fixed source name. A query across projects joins on those IRIs. The profile's source holds only `WeftProfile`, so no element of it is minted under a project's base (AGENTS.md rule 4).
 
 The rule covers every library package, not only the profile. The stand-in model's `PumpLibrary` and `StandInProfile` elements move from the project's base to the bases their configuration names, and so do the elements of the F Prime model's `FprimeDictionary`, `Fw`, `Svc`, and `Svc::Ccsds`. An element of `Svc::Ccsds` takes the base of `Svc::Ccsds`, the nearest library package that owns it. A library package that a project keeps among its own sources has element identifiers rooted in that project's source name, so two projects that copy the same library file to different paths still mint different `elementId`s. Stable identity across such copies needs a fixed source name, as the profile has, or the identity scheme the toolkit patch plan describes ([docs/plans/toolkit-identity-patch.md](../plans/toolkit-identity-patch.md)).
 
@@ -38,3 +39,5 @@ This is a change to emitted IRIs (AGENTS.md rule 3), recorded in graph contract 
 The project's base for every element of a project's sources, as contract 0.2.0 had it. Rejected by the maintainer because one profile element would have a different IRI in every project, which makes the IRIs ambiguous.
 
 The package's base for the profile only. Rejected because the ambiguity applies to any library package that several projects import, and one rule for every library package is simpler to state and to test.
+
+For the root namespace of the profile's source, the base of every packaged source rather than of the library package it holds. Rejected because the toolkit's JSON does not record the source an element came from, so the derivation would need that information passed beside the elements, while the root namespace's single library package is in the JSON already.

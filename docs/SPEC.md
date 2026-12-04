@@ -82,13 +82,14 @@ This specification states what Weft builds, as requirements with acceptance crit
   - verifiedBy: src/weft/test/test_normative.py::test_a_reference_with_no_schema_range_fails_naming_metaclass_and_property
   - verifiedBy: src/weft/test/test_normative.py::test_a_literal_where_the_schema_declares_a_reference_fails
 
-- R2.3 The derivation MUST mint an element's IRI under the base the configuration names for the library package that owns it, or for the project when no library package owns it, mint requirement IRIs from declared short names, keep OMG's identifiers for standard-library elements, and never invent a base (decision 0009, AGENTS.md rule 4).
+- R2.3 The derivation MUST mint an element's IRI under the base the configuration names for the library package that owns it (or that a source's root namespace holds as its only member), or for the project when no library package owns it, mint requirement IRIs from declared short names, keep OMG's identifiers for standard-library elements, and never invent a base (decision 0009, AGENTS.md rule 4).
   - priority: MUST
   - implementation: verified
   - constrains: Derivation
   - acceptance: Given a configuration naming a project base and a library package base, when the derivation runs, then every element of the library package has an IRI starting with the package's base, every other project element's IRI starts with the project's base, and every requirement with a declared short name is minted from it.
   - acceptance: Given a project with no configured base, when the derivation runs, then it fails and mints nothing.
   - verifiedBy: src/weft/test/test_normative.py::test_every_element_is_minted_under_its_project_or_library_packages_base
+  - verifiedBy: src/weft/test/test_profile.py::test_the_profiles_elements_have_one_iri_in_every_project
   - verifiedBy: src/weft/test/test_normative.py::test_requirements_are_minted_from_declared_short_names
   - verifiedBy: src/weft/test/test_normative.py::test_concerns_are_minted_from_declared_short_names
   - verifiedBy: src/weft/test/test_normative.py::test_a_standard_library_reference_keeps_omgs_identifier

@@ -360,6 +360,23 @@ def test_the_corpus_emits_every_trace_property_as_an_object_property(corpus_grap
     ) in corpus_graph
 
 
+def profile_holders(graph):
+    owner_properties = (
+        vocabulary.TOOLKIT_PROPERTY.owningRelationship,
+        vocabulary.TOOLKIT_PROPERTY.owningRelatedElement,
+    )
+    node = graph.value(None, vocabulary.TOOLKIT_PROPERTY.qualifiedName, Literal(profile.PACKAGE))
+    holders = set()
+    while node is not None:
+        node = next(
+            (owner for predicate in owner_properties for owner in graph.objects(node, predicate)),
+            None,
+        )
+        if node is not None:
+            holders.add(node)
+    return holders
+
+
 def test_the_profiles_elements_have_one_iri_in_every_project(library, tmp_path):
     profile_bases = read_configuration(profile.CONFIGURATION).library_bases
     graphs = []
@@ -375,6 +392,13 @@ def test_the_profiles_elements_have_one_iri_in_every_project(library, tmp_path):
     assert definitions[0] == definitions[1]
     assert len(definitions[0]) == 1
     assert str(next(iter(definitions[0]))).startswith(vocabulary.PROFILE_BASE)
+    holders = [profile_holders(graph) for graph in graphs]
+    assert holders[0] == holders[1]
+    assert {graphs[0].value(node, RDF.type) for node in holders[0]} == {
+        URIRef(f"{SYSML}Namespace"),
+        URIRef(f"{SYSML}OwningMembership"),
+    }
+    assert all(str(node).startswith(vocabulary.PROFILE_BASE) for node in holders[0])
 
 
 def test_a_key_of_an_unconfigured_kind_names_the_setting(library, tmp_path):
