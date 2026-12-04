@@ -185,7 +185,7 @@ This specification states what Weft builds, as requirements with acceptance crit
   - acceptance: Given every shape shipped with Weft, when the satisfiability test runs, then each property required at Violation severity appears in the derivation of the corpus models.
   - verifiedBy: src/weft/test/test_profile.py::test_every_violation_shape_targets_the_corpus_and_the_corpus_conforms
 
-- R4.6 Weft MUST ship `src/weft/shapes/weft-profile.ttl` holding the SHACL shapes for the profile's rules, with the severity of each (`docs/plans/profile-brief.md`, Deliverables). The file includes the policy shapes that require a requirement the thread links to to have a declared short name, at Violation severity (decision 0008), and every thread requirement (a requirement other than a verification objective, the requirement a `verify` creates, and a requirement owned by another) to have a declared short name, a verification method, and a verification case that verifies it, each at Warning severity (`docs/plans/profile-brief.md`, Policy shapes).
+- R4.6 Weft MUST ship `src/weft/shapes/weft-profile.ttl` holding the SHACL shapes for the profile's rules, with the severity of each (`docs/plans/profile-brief.md`, Deliverables). The file includes the policy shapes that require a requirement the thread links to to have a declared short name, at Violation severity (decision 0008), and every thread requirement (a requirement other than a verification objective, the requirement a `verify` creates, and a requirement owned by another that has no declared short name of its own) to have a declared short name, a verification method, and a verification case that verifies it, each at Warning severity (`docs/plans/profile-brief.md`, Policy shapes).
   - priority: MUST
   - implementation: verified
   - constrains: Profile, Validation
@@ -197,7 +197,7 @@ This specification states what Weft builds, as requirements with acceptance crit
   - verifiedBy: src/weft/test/test_profile.py::test_a_method_on_the_definition_the_objective_or_a_case_usage_counts
   - verifiedBy: src/weft/test/test_profile.py::test_a_requirement_no_case_verifies_is_named
   - verifiedBy: src/weft/test/test_profile.py::test_a_requirement_without_a_short_name_is_warned_of
-  - verifiedBy: src/weft/test/test_profile.py::test_a_requirement_owned_by_a_requirement_is_part_of_its_statement
+  - verifiedBy: src/weft/test/test_profile.py::test_a_nested_requirement_without_a_short_name_is_part_of_its_owners_statement
 
 ## R5 Adapters
 

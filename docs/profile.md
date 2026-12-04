@@ -125,6 +125,8 @@ requirement <'SYS-001'> pumpMass : MassLimit {
 }
 ```
 
+A specialization of `TraceLinks` cannot add a trace feature of its own; a feature the profile does not define fails the derivation ([zwelz3/weft#64](https://github.com/zwelz3/weft/issues/64)).
+
 ## Shapes
 
 The shapes in `src/weft/shapes/weft-profile.ttl` validate the normative graph. They select their focus nodes with SPARQL targets, so a validator runs them with SHACL Advanced Features enabled (pyshacl's `advanced=True`). The shapes match a metadata definition that specializes `Component`, `Interface`, `Process`, `Trace`, or `TraceLinks` as the definition it specializes, and the derivation reads a specialization of `TraceLinks` as `TraceLinks`, together with the keys the specialization binds. A key a usage gives replaces the key of the same feature in its definition.
@@ -139,6 +141,6 @@ The shapes in `src/weft/shapes/weft-profile.ttl` validate the normative graph. T
 | `wsh:RequirementVerificationMethodShape` | Thread requirements | `VerificationCases::VerificationMethod` metadata on the requirement, on its definition, or on a verification case whose objective verifies it, on that objective, or on a usage of the case | Warning | [zwelz3/weft#49](https://github.com/zwelz3/weft/issues/49), profile brief |
 | `wsh:RequirementVerificationCaseShape` | Thread requirements | A `verify` naming the requirement in the objective of a verification case | Warning | [zwelz3/weft#49](https://github.com/zwelz3/weft/issues/49), profile brief |
 
-The three shapes on thread requirements select the same focus nodes: thread requirements (requirement and concern usages, except verification objectives, the requirements a `verify` creates, and requirements owned by another requirement or concern). A requirement owned by another is part of its owner's statement (decision 0008), so its owner's short name, method, and verification cover it.
+The three shapes on thread requirements select the same focus nodes: thread requirements (requirement and concern usages, except verification objectives, the requirements a `verify` creates, and requirements owned by another requirement or concern that have no declared short name of their own). Decision 0008 treats such a nested anonymous requirement as part of its owner's statement, so its owner's short name, method, and verification cover it. A nested requirement with its own short name is identified on its own and is a thread requirement (maintainer, 2026-12-04). The identity of a nested requirement that a definition declares and its usages inherit is open ([zwelz3/weft#65](https://github.com/zwelz3/weft/issues/65)).
 
 Every property a Violation shape requires is written in textual notation, and `src/weft/test/test_profile.py` checks that each Violation shape has a focus node in the corpus model's derivation and that the corpus conforms (AGENTS.md rule 7, R4.5).

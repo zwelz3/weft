@@ -166,7 +166,7 @@ wsh:RequirementDocumentationShape
 wsh:RequirementVerificationMethodShape
     a sh:NodeShape ;
     vs:term_status "draft" ;
-    rdfs:comment "zwelz3/weft#49: every thread requirement (a requirement or concern usage that is not a verification objective, not the requirement a verify creates, and not owned by another requirement or concern) has a verification method, given by VerificationCases::VerificationMethod (sl:0066c1c7-55af-52b8-8197-37c386a91db1) on the requirement, on its definition, or on a verification case whose objective verifies it, on that objective, or on a usage of the case." ;
+    rdfs:comment "zwelz3/weft#49: every thread requirement (a requirement or concern usage that is not a verification objective, not the requirement a verify creates, and not a requirement without a declared short name owned by another requirement or concern) has a verification method, given by VerificationCases::VerificationMethod (sl:0066c1c7-55af-52b8-8197-37c386a91db1) on the requirement, on its definition, or on a verification case whose objective verifies it, on that objective, or on a usage of the case." ;
     sh:severity sh:Warning ;
     sh:message "A requirement has no verification method." ;
     sh:target [
@@ -190,6 +190,7 @@ wsh:RequirementVerificationMethodShape
                     }
                     ?this tk:owningNamespace ?owner .
                     ?owner a ?ownerKind .
+                    FILTER NOT EXISTS { ?this tk:declaredShortName ?shortName }
                 }
             }
         """ ;
@@ -240,6 +241,7 @@ wsh:RequirementVerificationCaseShape
                     }
                     ?this tk:owningNamespace ?owner .
                     ?owner a ?ownerKind .
+                    FILTER NOT EXISTS { ?this tk:declaredShortName ?shortName }
                 }
             }
         """ ;
@@ -277,6 +279,7 @@ wsh:RequirementShortNameShape
                     }
                     ?this tk:owningNamespace ?owner .
                     ?owner a ?ownerKind .
+                    FILTER NOT EXISTS { ?this tk:declaredShortName ?shortName }
                 }
             }
         """ ;

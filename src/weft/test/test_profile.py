@@ -134,6 +134,11 @@ package Nested {
         doc /* The total budget. */
         requirement inUsage;
         concern inUsageConcern;
+        requirement <'N-3'> identified { doc /* The pump's share. */ }
+    }
+    concern <'N-2'> noise {
+        doc /* Noise. */
+        requirement inConcern;
     }
 }
 """
@@ -691,19 +696,27 @@ def test_a_requirement_without_a_short_name_is_warned_of(library, tmp_path):
     }
 
 
-def test_a_requirement_owned_by_a_requirement_is_part_of_its_statement(library, tmp_path):
+def test_a_nested_requirement_without_a_short_name_is_part_of_its_owners_statement(
+    library, tmp_path
+):
     elements, graph = derive_text(tmp_path, library, NESTED, project_configuration())
     _, report = shape_validation(graph)
     nested = {
         element_iri(elements, f"Nested::{name}")
-        for name in ("Budget::inDefinition", "total::inUsage", "total::inUsageConcern")
+        for name in (
+            "Budget::inDefinition",
+            "total::inUsage",
+            "total::inUsageConcern",
+            "noise::inConcern",
+        )
     }
-    assert len(nested) == 3
-    named = {
-        str(report.value(result, SH.focusNode))
-        for result in report.subjects(RDF.type, SH.ValidationResult)
+    assert len(nested) == 4
+    thread = {f"{BASE}requirement/{name}" for name in ("N-1", "N-2", "N-3")}
+    assert results(report) == {
+        (SH.Warning, focus, message)
+        for focus in thread
+        for message in (METHOD_MESSAGE, CASE_MESSAGE)
     }
-    assert named == {f"{BASE}requirement/N-1"}
 
 
 def test_the_thread_requirement_shapes_select_the_same_requirements():
