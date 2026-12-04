@@ -16,7 +16,8 @@ from rdflib.term import Node
 
 from weft.configuration import Configuration
 from weft.metamodel import Metaclass, Metamodel, load_metamodel
-from weft.vocabulary import TOOLKIT_PROPERTY
+from weft.profile import TRACE_LINKS, TRACE_PROPERTIES
+from weft.vocabulary import OSLC_RM, PROFILE_PROPERTY, TOOLKIT_PROPERTY
 
 Element = Mapping[str, Any]
 
@@ -174,6 +175,109 @@ def emit(
             graph.add((subject, predicate, item))
 
 
+def reference(element: Element, key: str) -> str | None:
+    """Return the ``@id`` a single-valued reference property holds, or ``None``."""
+    value = element.get(key)
+    return value["@id"] if isinstance(value, dict) else None
+
+
+def describe(element: Element) -> str:
+    """Return an element's qualified name, or its metaclass and ``@id`` when it has none."""
+    return element.get("qualifiedName") or f"{element['@type']} {element['@id']}"
+
+
+def value_expression(feature: Element, by_id: Mapping[str, Element]) -> Element | None:
+    """Return the expression a feature's ``FeatureValue`` holds, or ``None`` if it has none."""
+    for relationship in feature.get("ownedRelationship") or []:
+        membership = by_id.get(relationship["@id"])
+        if membership is not None and membership["@type"] == "FeatureValue":
+            return by_id.get(reference(membership, "value") or "")
+    return None
+
+
+def string_values(expression: Element, by_id: Mapping[str, Element], where: str) -> list[str]:
+    """Return the strings a string literal or a parenthesized list of them holds, in order.
+
+    The operands of a list are read from its parameter memberships, because the
+    toolkit's ``argument`` property holds only the first two operands of a
+    longer list.
+
+    Raises:
+        DerivationError: The expression holds anything other than string literals.
+    """
+    if expression["@type"] == "LiteralString":
+        return [expression["value"]]
+    if expression["@type"] == "OperatorExpression" and expression.get("operator") == ",":
+        strings = []
+        for relationship in expression.get("ownedRelationship") or []:
+            membership = by_id[relationship["@id"]]
+            if membership["@type"] != "ParameterMembership":
+                continue
+            operand = value_expression(by_id[membership["ownedMemberElement"]["@id"]], by_id)
+            if operand is None:
+                raise DerivationError(f"{where} has a list operand with no value")
+            strings.extend(string_values(operand, by_id, where))
+        return strings
+    raise DerivationError(
+        f"{where} holds a {expression['@type']}, not a string or a list of strings"
+    )
+
+
+def resolve_key(key: str, configuration: Configuration, where: str) -> URIRef:
+    """Return the IRI a trace key ``kind:identifier`` resolves to.
+
+    Raises:
+        DerivationError: The key is not of the form ``kind:identifier``.
+        weft.configuration.ConfigurationError: The key's kind has no configured base.
+    """
+    kind, separator, identifier = key.partition(":")
+    if not (kind and separator and identifier):
+        raise DerivationError(f"{where} holds {key!r}, which is not of the form kind:identifier")
+    return URIRef(configuration.key_base(kind) + escape_name(identifier))
+
+
+def trace_links(
+    elements: Sequence[Element],
+    minted: Mapping[str, URIRef],
+    configuration: Configuration,
+) -> list[tuple[URIRef, URIRef, URIRef]]:
+    """Return the trace link triples of every ``WeftProfile::TraceLinks`` metadata usage.
+
+    Each key a feature of the usage holds becomes one triple from each annotated
+    element to the key's IRI, under the feature's property in
+    ``weft.profile.TRACE_PROPERTIES``.
+
+    Raises:
+        DerivationError: A feature has a name the profile does not define, or
+            holds a value that is not a key or a list of keys.
+        weft.configuration.ConfigurationError: A key's kind has no configured base.
+    """
+    by_id = {element["@id"]: element for element in elements}
+    triples: list[tuple[URIRef, URIRef, URIRef]] = []
+    for usage in elements:
+        definition = by_id.get(reference(usage, "metadataDefinition") or "")
+        if usage["@type"] != "MetadataUsage" or definition is None:
+            continue
+        if definition.get("qualifiedName") != TRACE_LINKS:
+            continue
+        subjects = [
+            minted.get(item["@id"]) or standard_library_iri(item["@id"])
+            for item in usage.get("annotatedElement") or []
+        ]
+        for owned in usage.get("ownedFeature") or []:
+            feature = by_id[owned["@id"]]
+            where = f"{TRACE_LINKS}.{feature.get('name')} on {describe(usage)}"
+            predicate = TRACE_PROPERTIES.get(feature.get("name") or "")
+            if predicate is None:
+                raise DerivationError(f"{where} is not a feature of {TRACE_LINKS}")
+            expression = value_expression(feature, by_id)
+            keys = [] if expression is None else string_values(expression, by_id, where)
+            for key in keys:
+                iri = resolve_key(key, configuration, where)
+                triples.extend((subject, predicate, iri) for subject in subjects)
+    return triples
+
+
 def derive(
     elements: Sequence[Element],
     configuration: Configuration,
@@ -185,18 +289,20 @@ def derive(
         elements: The toolkit's full interchange JSON for the project's sources,
             one object per element, with every reference that is not to one of
             these elements resolved into the standard library.
-        configuration: The project's configuration. It names the project's base
-            and the base of every library package among ``elements``.
+        configuration: The project's configuration. It names the project's base,
+            the base of every library package among ``elements``, and the base
+            of every key kind the trace metadata uses.
         metamodel: The metaclass table; the one shipped in the package by default.
 
     Returns:
         The graph. Nothing is minted when an error is raised.
 
     Raises:
-        weft.configuration.ConfigurationError: The project's base, or a library
-            package's base, is not configured.
+        weft.configuration.ConfigurationError: The project's base, a library
+            package's base, or a trace key kind's base is not configured.
         DerivationError: An element's metaclass is not in the schema, a property's
-            range cannot be decided from the schema, or two elements would share an IRI.
+            range cannot be decided from the schema, two elements would share an
+            IRI, or the trace metadata holds a value that is not a key.
     """
     base = configuration.project_base()
     for package in library_packages(elements):
@@ -206,6 +312,9 @@ def derive(
     graph = Graph()
     graph.bind("sysml", "https://www.omg.org/spec/SysML/20250201/")
     graph.bind("tk", TOOLKIT_PROPERTY)
+    graph.bind("oslc_rm", OSLC_RM)
+    graph.bind("wp", PROFILE_PROPERTY)
+    links = trace_links(elements, minted, configuration)
     for element in elements:
         metaclass = metamodel.metaclasses.get(element["@type"])
         if metaclass is None:
@@ -216,4 +325,6 @@ def derive(
             if key in UNMAPPED_KEYS or value is None or value == []:
                 continue
             emit(graph, subject, metaclass, key, value, minted)
+    for triple in links:
+        graph.add(triple)
     return graph

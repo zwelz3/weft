@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 from rdflib.compare import isomorphic
 
+from weft import profile
 from weft.normative import derive
 from weft.test._model import MODEL, model_sources
 
@@ -95,3 +96,11 @@ def test_a_source_that_does_not_parse_fails(library, tmp_path):
     source.write_text("package P { part first; }", encoding="utf-8")
     with pytest.raises(toolkit.ToolkitError, match=r"model\.sysml does not parse"):
         toolkit.full_json(tmp_path, [source], library)
+
+
+def test_a_project_source_with_a_packaged_sources_name_is_refused(tmp_path):
+    path = tmp_path / "weft" / "library" / "WeftProfile.sysml"
+    path.parent.mkdir(parents=True)
+    path.write_text("package P;", encoding="utf-8")
+    with pytest.raises(ValueError, match="names of packaged sources"):
+        toolkit.full_json(tmp_path, [path], tmp_path, [profile.source()])

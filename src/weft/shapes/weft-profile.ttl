@@ -1,0 +1,165 @@
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix sysml: <https://www.omg.org/spec/SysML/20250201/> .
+@prefix tk: <https://example.org/weft/toolkit-vocab#> .
+@prefix vs: <http://www.w3.org/2003/06/sw-vocab-status/ns#> .
+@prefix wsh: <https://example.org/weft/shapes#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+wsh:
+    a owl:Ontology ;
+    rdfs:label "Weft profile shapes" ;
+    rdfs:comment "SHACL shapes for the rules of the WeftProfile library package, over the normative graph (docs/profile.md). SPARQL targets require SHACL Advanced Features." ;
+    vs:term_status "draft" ;
+    sh:declare
+        [ sh:prefix "sysml" ; sh:namespace "https://www.omg.org/spec/SysML/20250201/"^^xsd:anyURI ] ,
+        [ sh:prefix "tk" ; sh:namespace "https://example.org/weft/toolkit-vocab#"^^xsd:anyURI ] .
+
+wsh:ComponentBearerShape
+    a sh:NodeShape ;
+    vs:term_status "draft" ;
+    rdfs:comment "Decision 0005: a Component metadata usage gives at least one bearer value." ;
+    sh:severity sh:Violation ;
+    sh:target [
+        a sh:SPARQLTarget ;
+        sh:prefixes wsh: ;
+        sh:select """
+            SELECT ?this WHERE {
+                ?this a sysml:MetadataUsage ;
+                    tk:metadataDefinition/tk:qualifiedName "WeftProfile::Component" .
+            }
+        """ ;
+    ] ;
+    sh:property [
+        sh:path tk:ownedFeature ;
+        sh:severity sh:Violation ;
+        sh:message "A Component metadata usage gives no bearer value." ;
+        sh:qualifiedMinCount 1 ;
+        sh:qualifiedValueShape [
+            sh:severity sh:Violation ;
+            sh:property [ sh:path tk:name ; sh:hasValue "bearer" ; sh:severity sh:Violation ] ;
+            sh:property [ sh:path tk:ownedMember ; sh:minCount 1 ; sh:severity sh:Violation ] ;
+        ] ;
+    ] .
+
+wsh:StereotypedElementShortNameShape
+    a sh:NodeShape ;
+    vs:term_status "draft" ;
+    rdfs:comment "Decisions 0005 to 0007 and OQ2: an element carrying the Component, Interface, or Process stereotype has a declared short name." ;
+    sh:severity sh:Violation ;
+    sh:target [
+        a sh:SPARQLTarget ;
+        sh:prefixes wsh: ;
+        sh:select """
+            SELECT DISTINCT ?this WHERE {
+                ?usage a sysml:MetadataUsage ;
+                    tk:annotatedElement ?this ;
+                    tk:metadataDefinition/tk:qualifiedName ?stereotype .
+                VALUES ?stereotype {
+                    "WeftProfile::Component" "WeftProfile::Interface" "WeftProfile::Process"
+                }
+            }
+        """ ;
+    ] ;
+    sh:property [
+        sh:path tk:declaredShortName ;
+        sh:minCount 1 ;
+        sh:severity sh:Violation ;
+        sh:message "An element carrying a Weft stereotype has no declared short name." ;
+    ] .
+
+wsh:LinkedRequirementShortNameShape
+    a sh:NodeShape ;
+    vs:term_status "draft" ;
+    rdfs:comment "Decision 0008: a requirement usage that a satisfy claim, a verification objective, a connection, a dependency, or trace metadata links to has a declared short name." ;
+    sh:severity sh:Violation ;
+    sh:target [
+        a sh:SPARQLTarget ;
+        sh:prefixes wsh: ;
+        sh:select """
+            SELECT DISTINCT ?this WHERE {
+                VALUES ?metaclass { sysml:RequirementUsage sysml:ConcernUsage }
+                ?this a ?metaclass .
+                {
+                    ?link tk:satisfiedRequirement|tk:verifiedRequirement|tk:relatedFeature|tk:client|tk:supplier ?this .
+                } UNION {
+                    ?usage tk:annotatedElement ?this ;
+                        tk:metadataDefinition/tk:qualifiedName "WeftProfile::TraceLinks" .
+                }
+            }
+        """ ;
+    ] ;
+    sh:property [
+        sh:path tk:declaredShortName ;
+        sh:minCount 1 ;
+        sh:severity sh:Violation ;
+        sh:message "A requirement the thread links to has no declared short name." ;
+    ] .
+
+wsh:RequirementDocumentationShape
+    a sh:NodeShape ;
+    vs:term_status "draft" ;
+    rdfs:comment "Decision 0008: a requirement usage with a declared short name has documentation text." ;
+    sh:severity sh:Warning ;
+    sh:target [
+        a sh:SPARQLTarget ;
+        sh:prefixes wsh: ;
+        sh:select """
+            SELECT ?this WHERE {
+                VALUES ?metaclass { sysml:RequirementUsage sysml:ConcernUsage }
+                ?this a ?metaclass ;
+                    tk:declaredShortName ?shortName .
+            }
+        """ ;
+    ] ;
+    sh:property [
+        sh:path tk:documentation ;
+        sh:minCount 1 ;
+        sh:severity sh:Warning ;
+        sh:message "A requirement with a declared short name has no documentation text." ;
+    ] .
+
+wsh:RequirementVerificationMethodShape
+    a sh:NodeShape ;
+    vs:term_status "draft" ;
+    rdfs:comment "zwelz3/weft#49: a requirement usage with a declared short name has a verification method, given by VerificationCases::VerificationMethod metadata on the requirement or on a verification case whose objective verifies it." ;
+    sh:severity sh:Warning ;
+    sh:message "A requirement with a declared short name has no verification method." ;
+    sh:target [
+        a sh:SPARQLTarget ;
+        sh:prefixes wsh: ;
+        sh:select """
+            SELECT ?this WHERE {
+                VALUES ?metaclass { sysml:RequirementUsage sysml:ConcernUsage }
+                ?this a ?metaclass ;
+                    tk:declaredShortName ?shortName .
+            }
+        """ ;
+    ] ;
+    sh:or (
+        [
+            sh:path [ sh:inversePath tk:annotatedElement ] ;
+            sh:severity sh:Warning ;
+            sh:qualifiedMinCount 1 ;
+            sh:qualifiedValueShape [
+                sh:severity sh:Warning ;
+                sh:property [
+                    sh:path tk:metadataDefinition ;
+                    sh:hasValue <urn:uuid:0066c1c7-55af-52b8-8197-37c386a91db1> ;
+                    sh:severity sh:Warning ;
+                ] ;
+            ] ;
+        ]
+        [
+            sh:path (
+                [ sh:inversePath tk:verifiedRequirement ]
+                tk:membershipOwningNamespace
+                tk:owningNamespace
+                [ sh:inversePath tk:annotatedElement ]
+                tk:metadataDefinition
+            ) ;
+            sh:hasValue <urn:uuid:0066c1c7-55af-52b8-8197-37c386a91db1> ;
+            sh:severity sh:Warning ;
+        ]
+    ) .

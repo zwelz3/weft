@@ -1,0 +1,14 @@
+[project]
+base = "https://example.org/weft/profile-corpus/"
+
+[key-kind.issue]
+base = "https://github.com/zwelz3/weft/issues/"
+
+[key-kind.commit]
+base = "https://github.com/zwelz3/weft/commit/"
+
+[key-kind.test]
+base = "https://example.org/weft/profile-corpus/test/"
+
+[key-kind.decision]
+base = "https://example.org/weft/decision/"
