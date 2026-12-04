@@ -6,9 +6,9 @@ The profile is the first SysML v2 library package Weft ships. It defines the ste
 
 | Path | Content |
 |---|---|
-| `library/WeftProfile.sysml` | Library package with the metadata definitions (stereotypes and trace metadata) |
-| `ontology/weft-profile-alignment.ttl` | One alignment axiom per stereotype, and the CCO and BFO version IRIs the alignment was written against |
-| `shapes/weft-profile.ttl` | SHACL shapes for the profile's rules, with the severity of each |
+| `src/weft/library/WeftProfile.sysml` | Library package with the metadata definitions (stereotypes and trace metadata) |
+| `ontology/weft-profile-alignment.ttl` | One alignment axiom per stereotype, and the CCO and BFO version IRIs the alignment was written against; moved to [zwelz3/weft#60](https://github.com/zwelz3/weft/issues/60) on 2026-12-04 |
+| `src/weft/shapes/weft-profile.ttl` | SHACL shapes for the profile's rules, with the severity of each, including the policy shapes for a requirement's declared short name and verification method (below) |
 | `docs/profile.md` | Reference documentation, one entry per stereotype and per trace property |
 | `models/profile-corpus/` | A model that uses every stereotype and every trace property |
 | Tests | The four checks listed under acceptance criteria |
@@ -47,6 +47,12 @@ The Component, Interface, and Process rows are decided in decisions 0005 to 0007
 ## Trace metadata
 
 The profile defines one metadata definition for trace links, applied to the element the link concerns, with one feature per OSLC link property. Its features hold an external key (a ticket key, a commit hash, a test identifier). The derivation step resolves each key to an IRI through a per-project configuration that maps a key kind to a base IRI, and emits the OSLC property as an object property; it never emits the key as a literal (AGENTS.md rule 5). The brief's minimum is the three properties above. Rationale links to decision records are designed with this metadata, and whether a decision record is referenced by path, by IRI, or by a declared identifier is part of the same decision.
+
+Decision 0013 settles both. The profile also defines a `trace` kind for dependencies ([zwelz3/weft#17](https://github.com/zwelz3/weft/issues/17)). A key has the form `kind:identifier`, a `[key-kind.<kind>]` table in `weft.toml` names each kind's base, and a fourth feature, `decidedBy`, references decision records by the IRI its key resolves to. The profile and its shapes ship inside the `weft` package, so an installed Weft resolves them without a checkout (AGENTS.md rule 9).
+
+## Policy shapes
+
+Besides the shapes the stereotype decisions require, `src/weft/shapes/weft-profile.ttl` holds two policy shapes for requirements, which the MCP service's `validate` tool reports ([mcp-service.md](mcp-service.md)). A requirement the thread links to has a declared short name, at Violation severity, as decision 0008 states. A requirement with a declared short name has a verification method, at Warning severity (maintainer, 2026-12-04, [zwelz3/weft#49](https://github.com/zwelz3/weft/issues/49)): a requirement without one is a gap the analysis reports, not a malformed model. The method is `VerificationCases::VerificationMethod` metadata on the requirement, or on a verification case whose objective verifies it.
 
 ## Acceptance criteria
 

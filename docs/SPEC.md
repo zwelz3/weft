@@ -143,18 +143,23 @@ This specification states what Weft builds, as requirements with acceptance crit
 
 ## R4 Profile
 
-- R4.1 Weft MUST ship `library/WeftProfile.sysml` defining the Component, Interface, and Process stereotypes (decisions 0005 to 0007) and the trace metadata, and `sysmlv2 check --strict` MUST pass on the profile and on the corpus model in `models/profile-corpus/` (`docs/plans/profile-brief.md`, Acceptance criteria). The Material artifact stereotype is a candidate in that brief and is defined when its row is decided.
+- R4.1 Weft MUST ship `src/weft/library/WeftProfile.sysml` defining the Component, Interface, and Process stereotypes (decisions 0005 to 0007) and the trace metadata, and `sysmlv2 check --strict` MUST pass on the profile and on the corpus model in `models/profile-corpus/` (`docs/plans/profile-brief.md`, Acceptance criteria). The Material artifact stereotype is a candidate in that brief and is defined when its row is decided.
   - priority: MUST
-  - implementation: not-started
+  - implementation: verified
   - constrains: Profile
   - acceptance: Given the profile package, when `sysmlv2 check --strict` runs on it, then it reports no error.
   - acceptance: Given the corpus model, when `sysmlv2 check --strict` runs on it, then it reports no error.
+  - verifiedBy: src/weft/test/test_profile.py::test_the_profile_passes_the_toolkits_check
+  - verifiedBy: src/weft/test/test_profile.py::test_the_corpus_model_passes_the_toolkits_check
 
-- R4.2 The trace metadata MUST hold external keys (an issue key, a commit hash, a test identifier), and the derivation MUST resolve each key to an IRI through the project's key configuration and emit the OSLC property as an object property.
+- R4.2 The trace metadata MUST hold external keys (an issue key, a commit hash, a test identifier), and the derivation MUST resolve each key to an IRI through the project's key configuration and emit the OSLC property as an object property (decision 0013).
   - priority: MUST
-  - implementation: not-started
+  - implementation: verified
   - constrains: Profile, Derivation
-  - acceptance: Given a requirement whose trace metadata names a test identifier, when the derivation runs, then the graph links the requirement to the test's IRI by `oslc_rm:validatedBy` and holds no literal for the key.
+  - acceptance: Given a requirement whose trace metadata names a test identifier, when the derivation runs, then the graph links the requirement to the test's IRI by `oslc_rm:validatedBy`, the requirement holds no literal for the key, and no trace property holds a literal.
+  - verifiedBy: src/weft/test/test_profile.py::test_a_test_identifier_links_the_requirement_to_the_tests_iri
+  - verifiedBy: src/weft/test/test_profile.py::test_the_corpus_emits_every_trace_property_as_an_object_property
+  - verifiedBy: src/weft/test/test_profile.py::test_a_key_of_an_unconfigured_kind_names_the_setting
 
 - R4.3 Every alignment row the stereotype decisions define MUST have exactly one axiom in `ontology/weft-profile-alignment.ttl`, and every axiom MUST name an existing row.
   - priority: MUST
@@ -164,22 +169,26 @@ This specification states what Weft builds, as requirements with acceptance crit
 
 - R4.4 A model in the repository MUST use every stereotype and every trace property, and a test MUST fail if one is unused (AGENTS.md rule 8).
   - priority: MUST
-  - implementation: not-started
+  - implementation: verified
   - constrains: Profile
   - acceptance: Given the corpus models, when the coverage test runs, then it fails if any stereotype or trace property appears in none of them.
+  - verifiedBy: src/weft/test/test_profile.py::test_the_corpus_uses_every_stereotype_and_trace_property
 
 - R4.5 Every property a profile or policy shape requires at Violation severity MUST be produced from SysML textual notation by the derivation (AGENTS.md rule 7).
   - priority: MUST
-  - implementation: not-started
+  - implementation: verified
   - constrains: Profile, Derivation
   - acceptance: Given every shape shipped with Weft, when the satisfiability test runs, then each property required at Violation severity appears in the derivation of the corpus models.
+  - verifiedBy: src/weft/test/test_profile.py::test_every_violation_shape_targets_the_corpus_and_the_corpus_conforms
 
-- R4.6 Weft MUST ship `shapes/weft-profile.ttl` holding the SHACL shapes for the profile's rules, with the severity of each (`docs/plans/profile-brief.md`, Deliverables). The file includes the policy shapes that require every requirement to have a declared short name and a verification method (`docs/plans/mcp-service.md`, Order of work).
+- R4.6 Weft MUST ship `src/weft/shapes/weft-profile.ttl` holding the SHACL shapes for the profile's rules, with the severity of each (`docs/plans/profile-brief.md`, Deliverables). The file includes the policy shapes that require a requirement the thread links to to have a declared short name, at Violation severity (decision 0008), and a requirement with a declared short name to have a verification method, at Warning severity (`docs/plans/profile-brief.md`, Policy shapes).
   - priority: MUST
-  - implementation: not-started
+  - implementation: verified
   - constrains: Profile, Validation
   - acceptance: Given `shapes/weft-profile.ttl`, when its shapes are read, then every shape states a severity.
   - acceptance: Given a derived graph with a requirement that has no verification method, when the shapes validate it, then the report names that requirement.
+  - verifiedBy: src/weft/test/test_profile.py::test_every_shape_states_a_severity
+  - verifiedBy: src/weft/test/test_profile.py::test_a_requirement_without_a_verification_method_is_named
 
 ## R5 Adapters
 

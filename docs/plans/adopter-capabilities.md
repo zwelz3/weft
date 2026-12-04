@@ -24,7 +24,7 @@ The toolkit already provides what an agent's repair loop needs (the agent writes
 
 Two parts are Weft's own work. The first is the tool surface given to the agent, which is a set of commands (check, lint, describe an element, list members, apply a transformation, render a view) exposed as a CLI and, for agents that use the Model Context Protocol, as an MCP server. [mcp-service.md](mcp-service.md) states the MCP service, which also serves intents (decision 0010). The second is requirement extraction (C3), where the agent reads a source document and proposes requirement elements; the proposal is reviewed as a pull request like any other model change.
 
-The reasons behind a modeling choice go into decision records (AGENTS.md rule 2). The standard library's `ModelingMetadata::Rationale` annotates an element with text and an optional reference to an explanation element, and is a candidate carrier for the link from an element to its decision record; the profile work decides between it and a feature of Weft's trace metadata.
+The reasons behind a modeling choice go into decision records (AGENTS.md rule 2). The standard library's `ModelingMetadata::Rationale` annotates an element with text and an optional reference to an explanation element, and was a candidate carrier for the link from an element to its decision record. Its explanation references a model element and a decision record is a file, so decision 0013 gives the profile's trace metadata a `decidedBy` feature whose key resolves to the decision record's IRI.
 
 ## C2. Visualization and editing in SysML tools
 
@@ -57,8 +57,8 @@ SysML v2 expresses most of the requirement relationships the adopter names with 
 | Refine | A dependency annotated with `ModelingMetadata::Refinement` (`#refinement dependency a to b;`) | Standard library package `Metadata`. |
 | Satisfy | `satisfy R by x;` | sysml-toolkit's `verify` decides the claim when the constraint's inputs are bound. |
 | Verify | `verify R;` inside the objective of a `verification def` or `verification` usage | The verification case is a model element; the test that implements it is external. |
-| Trace | `dependency a to b;` | SysML v2 has no trace keyword. A generic dependency carries no meaning beyond "related", so the profile may define a metadata kind for it. |
-| Tracked by, implemented by, validated by (an issue, a commit, a test) | The profile's trace metadata, one feature per OSLC property | Keys resolve to IRIs through the per-project configuration (profile brief). |
+| Trace | `#trace dependency a to b;` | SysML v2 has no trace keyword, and a generic dependency carries no meaning beyond "related". The profile defines the `trace` kind (decision 0013, maintainer 2026-12-04, [zwelz3/weft#17](https://github.com/zwelz3/weft/issues/17)). |
+| Tracked by, implemented by, validated by (an issue, a commit, a test) | The profile's `TraceLinks` metadata, one feature per OSLC property | Keys of the form `kind:identifier` resolve to IRIs through the `[key-kind]` tables of the project's `weft.toml` (decision 0013). |
 | Source passage | Not needed for this adopter | OQ12, deferred. |
 
 ### Source passages
@@ -131,5 +131,5 @@ Reports come before the agent surface because the reports define what the projec
 | Which tools are used, and does editing mean graphical editing? | Graphical editing as well as viewing, in Starforge Kotar | C2 rests on Kotar committing textual notation to git (OQ11) |
 | Which issue systems, and should Weft create issues? | Record links only; issue creation may be offered to other adopters through MCP | Issue adapters read state and never write (OQ13) |
 | In which formats do source documents arrive? | Requirement text arrives in the prompt | Source passage links deferred (OQ12) |
-| Which link types are in use? | Not yet answered | The link-type table stands as proposed |
+| Which link types are in use? | Not yet answered by the adopter. The maintainer decided on 2026-12-04 that trace is distinct from refine, so the profile defines a trace kind | The link-type table stands; an answer that trace and refine are not distinct removes the kind |
 | What is architecture maturity? | Open; a loose set of queries at first, for example stakeholder connections of user stories and requirement branching factors, refined over time | Maturity is a query registry (C4) |

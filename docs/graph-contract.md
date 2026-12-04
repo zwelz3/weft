@@ -1,12 +1,12 @@
 # Graph contract
 
-Status: draft. The sections on configuration, IRI minting, the element and relationship mapping, ordered properties, and the library package export describe the `weft` package (`weft.configuration`, `weft.toolkit`, `weft.normative`, `weft.ontology`). The projection section describes spike 1, which R3 of [docs/SPEC.md](SPEC.md) replaces.
+Status: draft. The sections on configuration, IRI minting, the element and relationship mapping, trace links, ordered properties, and the library package export describe the `weft` package (`weft.configuration`, `weft.toolkit`, `weft.normative`, `weft.ontology`, `weft.profile`). The projection section describes spike 1, which R3 of [docs/SPEC.md](SPEC.md) replaces.
 
 This document states what Weft emits from a model: the IRIs it mints, the triples it derives, and the range of each property. Every change to it is a data migration for every user (AGENTS.md rule 3).
 
 ## Configuration
 
-A project's configuration is a TOML file named `weft.toml` in the project's root directory. Its `[project]` table's `base` key names the project's base. A `[library-package."<qualified name>"]` table's `base` key names the base of one library package, and the file shipped with a library package holds that table. `weft.configuration.read_configuration` reads a project's file together with the files of the library packages it uses.
+A project's configuration is a TOML file named `weft.toml` in the project's root directory. Its `[project]` table's `base` key names the project's base. A `[library-package."<qualified name>"]` table's `base` key names the base of one library package, and the file shipped with a library package holds that table. A `[key-kind.<kind>]` table's `base` key names the base that trace keys of that kind resolve under (decision 0013); a kind matches `[A-Za-z][A-Za-z0-9_-]*`. `weft.configuration.read_configuration` reads a project's file together with the files of the library packages it uses. The profile's file is `weft.profile.CONFIGURATION`, which names the base of `WeftProfile`.
 
 ```toml
 [project]
@@ -14,9 +14,12 @@ base = "https://example.org/pump-system/"
 
 [library-package.PumpLibrary]
 base = "https://example.org/pump-library/"
+
+[key-kind.issue]
+base = "https://gitlab.example.org/pump/-/issues/"
 ```
 
-A base is an absolute IRI that ends in `/` or `#`. A one-letter scheme is refused as a Windows drive letter, and an `http` or `https` base needs a host. Weft has no default base (decision 0009, AGENTS.md rule 4). A derivation that needs a base the configuration does not set fails, and its error names the setting (`project.base`, or `library-package."PumpLibrary".base`). A file is refused when it holds a table or key outside this format, sets the project's base a second time, or gives one library package two different bases. Spike 1's `spike/namespace.toml` held several projects in one file and carried the minting patterns as keys; neither is part of this format, and the patterns are fixed by the next section.
+A base is an absolute IRI that ends in `/` or `#`. A one-letter scheme is refused as a Windows drive letter, and an `http` or `https` base needs a host. Weft has no default base (decision 0009, AGENTS.md rule 4). A derivation that needs a base the configuration does not set fails, and its error names the setting (`project.base`, `library-package."PumpLibrary".base`, or `key-kind."issue".base`). A file is refused when it holds a table or key outside this format, sets the project's base a second time, or gives one library package or one key kind two different bases. Spike 1's `spike/namespace.toml` held several projects in one file and carried the minting patterns as keys; neither is part of this format, and the patterns are fixed by the next section.
 
 ## IRI minting
 
@@ -27,6 +30,7 @@ A base is an absolute IRI that ends in `/` or `#`. A one-letter scheme is refuse
 | An element of the OMG standard library | `urn:uuid:{elementId}` |
 | A class exported from a library package | `{package base}class/{declared name}` |
 | An object property exported from a library package | `{package base}property/{owner's declared name}/{feature name}` |
+| The target of a trace key `kind:identifier` | `{key-kind base}{identifier}` |
 
 A name in an IRI has every character outside `[A-Za-z0-9_-]` percent-escaped as UTF-8 bytes (`weft.normative.escape_name`).
 
@@ -36,7 +40,7 @@ A requirement is the only element kind minted from a name, because it is the onl
 
 An element of the standard library keeps OMG's normative identifier as the toolkit resolves it, and Weft mints no IRI of its own for it (decision 0009). The derivation writes the identifier, a UUID, as a `urn:uuid:` URN (RFC 9562), so two projects that reference `ScalarValues::Real` reference the same IRI. A reference to an element absent from the project's JSON is a reference into the standard library, because `weft.toolkit.full_json` refuses sources in which the toolkit's check reports an unresolved reference.
 
-The elements of a library package in a project's sources are elements of the project in the normative graph, so they are minted under the project's base. The package's own base governs the classes and properties the export mints from it. The derivation of the normative graph still fails when a library package among its elements has no configured base (R2.6).
+The elements of a library package in a project's sources are elements of the project in the normative graph, so they are minted under the project's base. This includes the profile, which `weft.toolkit.full_json` receives as the packaged source `weft/library/WeftProfile.sysml` (`weft.profile.source()`), so its element identifiers are the same in every project. The package's own base governs the classes and properties the export mints from it. The derivation of the normative graph still fails when a library package among its elements has no configured base (R2.6).
 
 ### Source names
 
@@ -63,6 +67,19 @@ A value that is a `{"@id": ...}` reference, or an array of them, is an object pr
 A string, number, or boolean is emitted as a literal, typed as rdflib types the Python value (`xsd:string` as a plain literal, `xsd:integer`, `xsd:double`, `xsd:boolean`). A literal under a key the table declares a reference fails the derivation, as does an array that mixes references and literals. The lookup is per metaclass, so `tk:value` remains an object property in a `FeatureValue` and a datatype property in a `LiteralString` (OQ16).
 
 The stand-in model (`src/weft/test/data/pump-system/`, copied from `spike/model/` as spike 2 left it, with one false comment removed) has 663 elements in the toolkit's JSON and derives to 15,649 triples with no failure. Spike 2's graph of the same model has 630 elements and 14,928 triples, from toolkit 0.10.2. The 0.13.0 export adds 33 elements, among them seven `Multiplicity` elements and their memberships, and emits the `ownedMetadata` and `nestedMetadata` properties, which the 0.10.2 export did not.
+
+## Trace links
+
+The derivation adds one triple per trace key to the normative graph (R4.2, decision 0013). For each `MetadataUsage` whose `metadataDefinition` has the qualified name `WeftProfile::TraceLinks`, each owned feature's value is read as a string or a parenthesized list of strings, and each string is a key `kind:identifier`. The derivation emits, for each element the usage's `annotatedElement` names, the triple `<element> <property> <{key-kind base}{identifier}>`, with the identifier escaped as a name is.
+
+| Feature | Property | Range |
+|---|---|---|
+| `trackedBy` | `http://open-services.net/ns/rm#trackedBy` | IRI |
+| `implementedBy` | `http://open-services.net/ns/rm#implementedBy` | IRI |
+| `validatedBy` | `http://open-services.net/ns/rm#validatedBy` | IRI |
+| `decidedBy` | `https://example.org/weft/profile-vocab#decidedBy` (draft, defined once in `weft.vocabulary`) | IRI |
+
+Each property is an object property, and no trace property is emitted with a literal (AGENTS.md rule 5). The key itself stays in the graph as the `tk:value` of its `LiteralString` element, as every literal in the toolkit's JSON does. The operands of a list are read from the list's `ParameterMembership` elements, because the toolkit's derived `argument` property holds only two operands of a three-operand list. A feature the profile does not define, a value that is not a string or a list of strings, and a key without a kind or an identifier fail the derivation.
 
 ## Ordered-property representation
 
@@ -115,7 +132,13 @@ flexo-mms-sysmlv2 (at the commit OQ7 cites) also maps SysML v2 API JSON to RDF. 
 
 ## Versioning of the contract
 
-The contract carries its own version, and a change to emitted triples increments it regardless of the package version (AGENTS.md rule 3). Version: **0.2.0**, the first version the package implements. It covers the configuration format, the IRI minting rules, the toolkit-JSON-to-RDF mapping, the ordered-property representation, and the library package export. The projection vocabulary is still spike 1's, and shape derivation (`spike/shapes/`) is not yet covered.
+The contract carries its own version, and a change to emitted triples increments it regardless of the package version (AGENTS.md rule 3). Version: **0.3.0**. It covers the configuration format, the IRI minting rules, the toolkit-JSON-to-RDF mapping, the trace links, the ordered-property representation, and the library package export. The projection vocabulary is still spike 1's, and shape derivation (`spike/shapes/`) is not yet covered.
+
+Changes from 0.2.0, the first version the package implemented:
+
+- The configuration format adds the `[key-kind.<kind>]` table.
+- The derivation emits a trace link triple for each key of `WeftProfile::TraceLinks` metadata, under the OSLC requirements management properties and the draft `https://example.org/weft/profile-vocab#decidedBy`.
+- A project that imports the profile contains the profile's elements, minted under the project's base from the fixed source name `weft/library/WeftProfile.sysml`.
 
 Changes from 0.1.0, spike 1's draft:
 
