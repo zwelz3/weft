@@ -86,7 +86,7 @@ The Requirement stereotype has no metadata definition; the metaclass is the ster
 | Instances of the exported class | Requirement statements; a usage with a declared short name is one statement, exported as a named individual |
 | Alignment | The profile's Requirement class, a subclass of [CCO prescriptive information content entity](https://www.commoncoreontologies.org/ont00000965) |
 | Metadata | None required. `TraceLinks` and `VerificationCases::VerificationMethod` apply |
-| Declared short name | Required at Violation severity on a requirement usage that a `satisfy` claim, a `verify` in a verification objective, a connection, a dependency, or trace metadata links to |
+| Declared short name | Required at Violation severity on a requirement usage that a `satisfy` claim, a `verify` in a verification objective, a `#derivation` connection, a `#refinement` or `#trace` dependency, or trace metadata links to |
 | Decision | [0008](decisions/0008-requirement-stereotype.md) |
 
 ### Material artifact
@@ -125,14 +125,14 @@ requirement <'SYS-001'> pumpMass : MassLimit {
 
 ## Shapes
 
-The shapes in `src/weft/shapes/weft-profile.ttl` validate the normative graph. They select their focus nodes with SPARQL targets, so a validator runs them with SHACL Advanced Features enabled (pyshacl's `advanced=True`).
+The shapes in `src/weft/shapes/weft-profile.ttl` validate the normative graph. They select their focus nodes with SPARQL targets, so a validator runs them with SHACL Advanced Features enabled (pyshacl's `advanced=True`). The shapes match a metadata definition that specializes `Component`, `Interface`, `Process`, `Trace`, or `TraceLinks` as the definition it specializes, and the derivation reads a specialization of `TraceLinks` as `TraceLinks`.
 
 | Shape | Focus nodes | Requires | Severity | Source |
 |---|---|---|---|---|
-| `wsh:ComponentBearerShape` | `Component` metadata usages | A `bearer` feature with a value | Violation | Decision 0005 |
+| `wsh:ComponentBearerShape` | `Component` metadata usages | A `bearer` feature whose value references a `BearerKind` value or lists such references; `()`, `null`, and a string fail | Violation | Decision 0005 |
 | `wsh:StereotypedElementShortNameShape` | Elements carrying `Component`, `Interface`, or `Process` | A declared short name | Violation | Decisions 0005 to 0007, OQ2 |
-| `wsh:LinkedRequirementShortNameShape` | Requirement and concern usages that a `satisfy` claim, a verification objective, a connection, a dependency, or `TraceLinks` links to | A declared short name | Violation | Decision 0008 |
+| `wsh:LinkedRequirementShortNameShape` | Requirement and concern usages that a `satisfy` claim, a verification objective, a `#derivation` connection, a `#refinement` or `#trace` dependency, or `TraceLinks` links to; an `allocate` or a plain `dependency` does not | A declared short name | Violation | Decisions 0008 and 0013 |
 | `wsh:RequirementDocumentationShape` | Requirement and concern usages with a declared short name | Documentation text | Warning | Decision 0008 |
-| `wsh:RequirementVerificationMethodShape` | Requirement and concern usages with a declared short name | `VerificationCases::VerificationMethod` metadata on the requirement, or on a verification case whose objective verifies it | Warning | [zwelz3/weft#49](https://github.com/zwelz3/weft/issues/49), profile brief |
+| `wsh:RequirementVerificationMethodShape` | Requirement and concern usages, except verification objectives and the requirements a `verify` creates | `VerificationCases::VerificationMethod` metadata on the requirement, on its definition, or on a verification case (or a usage of one) whose objective verifies it | Warning | [zwelz3/weft#49](https://github.com/zwelz3/weft/issues/49), profile brief |
 
 Every property a Violation shape requires is written in textual notation, and `src/weft/test/test_profile.py` checks that each Violation shape has a focus node in the corpus model's derivation and that the corpus conforms (AGENTS.md rule 7, R4.5).

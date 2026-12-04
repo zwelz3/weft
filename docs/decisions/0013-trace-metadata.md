@@ -32,7 +32,7 @@ metadata def TraceLinks {
 
 `Trace` follows the form of the standard library's `Refinement`, so a trace link is written `#trace dependency a to b;`. The derivation emits no triple for it beyond the normative graph's; the projection reads the kind ([zwelz3/weft#37](https://github.com/zwelz3/weft/issues/37)).
 
-`TraceLinks` is applied to the element a link concerns. Each value is a key of the form `kind:identifier`, split at the first colon. The derivation resolves a key to the IRI `{base}{identifier}`, where `{base}` is the base the project's `weft.toml` configures for the kind and the identifier is escaped as a name is (`weft.normative.escape_name`). It emits one triple from each annotated element to that IRI, under the property of the feature.
+`TraceLinks` is applied to the element a link concerns, and a metadata definition that specializes it is read as `TraceLinks`. Each value is a key of the form `kind:identifier`, split at the first colon. The derivation resolves a key to the IRI `{base}{identifier}`, where `{base}` is the base the project's `weft.toml` configures for the kind and the identifier is escaped as a name is (`weft.normative.escape_name`). It emits one triple from each annotated element to that IRI, under the property of the feature.
 
 | Feature | Property | Holds |
 |---|---|---|
@@ -60,6 +60,8 @@ The derivation reads the operands of a list from its parameter memberships rathe
 The profile ships inside the `weft` package (`src/weft/library/WeftProfile.sysml`), because a wheel carries only the package directory and AGENTS.md rule 9 requires the profile to resolve from the installed package. Its base is configured in the file shipped beside it (`src/weft/library/weft.toml`), as decision 0009 requires of a library package. A project that imports the profile passes `weft.profile.source()` to `weft.toolkit.full_json`, which gives the profile the fixed source name `weft/library/WeftProfile.sysml`, so its element identifiers do not depend on where a project or the package is installed.
 
 ## Consequences
+
+A requirement that a `#trace` dependency or `TraceLinks` metadata links to is a requirement the thread links to, so `wsh:LinkedRequirementShortNameShape` requires it to have a declared short name, as decision 0008 requires of a requirement that a satisfy claim, a verification objective, a derivation connection, or a refinement dependency links to. A plain `dependency` and an `allocate` do not bring a requirement under that shape.
 
 A query for trace links matches dependencies annotated with `Trace`, and a plain dependency keeps its meaning of "related". If the adopter later answers that trace and refine are not distinct, the kind is removed, which is a change to the profile and to any model that uses it.
 

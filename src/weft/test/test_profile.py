@@ -16,6 +16,10 @@ from weft.vocabulary import OSLC_RM, PROFILE_PROPERTY
 BASE = "https://example.org/test/"
 TEST_BASE = "https://example.org/tests/"
 VERIFICATION_METHOD = URIRef("urn:uuid:0066c1c7-55af-52b8-8197-37c386a91db1")
+DERIVATION_METADATA = URIRef("urn:uuid:29dd1e66-15fb-5ae5-b208-ef5bddc8a416")
+REFINEMENT = URIRef("urn:uuid:58f9c6ee-0dbe-530f-b7ee-800c71866e29")
+LINKED_MESSAGE = "A requirement the thread links to has no declared short name."
+METHOD_MESSAGE = "A requirement has no verification method."
 SYSML = "https://www.omg.org/spec/SysML/20250201/"
 EXTERNAL_NAMESPACES = (
     "http://www.w3.org/",
@@ -47,6 +51,79 @@ package Traced {
     requirement <'T-1'> traced {
         @TraceLinks { validatedBy = ("test:a.py::one", "test:a.py::two", "test:a.py::three"); }
     }
+}
+"""
+
+LINKED = """
+package Linked {
+    private import WeftProfile::*;
+    private import ModelingMetadata::*;
+    private import RequirementDerivation::*;
+    private import VerificationCases::*;
+    requirement <'L-1'> anchor;
+    requirement satisfied;
+    requirement verified;
+    requirement derivedFrom;
+    requirement derivative;
+    requirement refined;
+    requirement traced;
+    requirement projectTraced;
+    requirement annotated { @TraceLinks { trackedBy = "issue:1"; } }
+    requirement specialized { @ProjectLinks { trackedBy = "issue:2"; } }
+    requirement allocated;
+    requirement related;
+    metadata def ProjectLinks :> TraceLinks;
+    metadata def ProjectTrace :> Trace;
+    part p;
+    satisfy satisfied by p;
+    verification def <'L-2'> Check { objective { verify verified; } }
+    #derivation connection { end #original ::> derivedFrom; end #derive ::> derivative; }
+    #refinement dependency refined to anchor;
+    #trace dependency traced to anchor;
+    #ProjectTrace dependency projectTraced to anchor;
+    allocate allocated to p;
+    dependency related to anchor;
+}
+"""
+
+STEREOTYPED = """
+package Stereotyped {
+    private import WeftProfile::*;
+    port def NoShortNamePort { @Interface; }
+    #Process action def NoShortNameAction;
+    part def <'S-1'> EmptyBearer { @Component { bearer = (); } }
+    part def <'S-2'> NullBearer { @Component { bearer = null; } }
+    part def <'S-3'> StringBearer { @Component { bearer = "material"; } }
+    part def <'S-4'> MaterialBearer { @Component { bearer = material; } }
+    metadata def ProjectComponent :> Component;
+    part def SpecializedComponent { @ProjectComponent { bearer = material; } }
+    part def <'S-5'> SpecializedNoBearer { @ProjectComponent; }
+}
+"""
+
+METHODS = """
+package Methods {
+    private import VerificationCases::*;
+    requirement def <'M-0'> Measured {
+        @VerificationMethod { kind = VerificationMethodKind::test; }
+    }
+    requirement <'M-1'> byDefinition : Measured { doc /* Measured by its definition. */ }
+    requirement <'M-2'> byCaseUsage { doc /* Inspected by a usage of a case. */ }
+    requirement noMethod;
+    verification def Inspection { objective { verify byCaseUsage; } }
+    verification inspection : Inspection {
+        @VerificationMethod { kind = VerificationMethodKind::inspect; }
+    }
+}
+"""
+
+MISAPPLIED = """
+package Misapplied {
+    private import WeftProfile::*;
+    port def Port { @Component { bearer = material; } }
+    part def Part;
+    #trace dependency Part to Port;
+    #trace part def Traced;
 }
 """
 
@@ -90,8 +167,33 @@ def results(report):
 
 def shape_targets(shapes, shape, graph):
     query = shapes.value(shapes.value(shape, SH.target), SH.select)
-    prefixes = {"sysml": SYSML, "tk": vocabulary.TOOLKIT_PROPERTY}
+    prefixes = {"sysml": SYSML, "tk": vocabulary.TOOLKIT_PROPERTY, "sl": "urn:uuid:"}
     return {row[0] for row in graph.query(query, initNs=prefixes)}
+
+
+def element_iri(elements, name):
+    element = next(element for element in elements if element.get("qualifiedName") == name)
+    return f"{BASE}element/{element['elementId']}"
+
+
+def component_usage_iri(elements, name):
+    target = next(element for element in elements if element.get("qualifiedName") == name)
+    usage = next(
+        usage
+        for usage in elements
+        if usage["@type"] == "MetadataUsage"
+        and usage["annotatedElement"][0]["@id"] == target["@id"]
+    )
+    return f"{BASE}element/{usage['elementId']}"
+
+
+def foci(report, severity, message):
+    return {
+        str(report.value(result, SH.focusNode))
+        for result in report.subjects(RDF.type, SH.ValidationResult)
+        if report.value(result, SH.resultSeverity) == severity
+        and str(report.value(result, SH.resultMessage)) == message
+    }
 
 
 def identifiers(value):
@@ -338,38 +440,102 @@ def test_every_violation_shape_targets_the_corpus_and_the_corpus_conforms(corpus
 
 def test_the_shapes_report_each_broken_rule(library, tmp_path):
     elements, graph = derive_text(tmp_path, library, BROKEN, project_configuration())
-    index = {element.get("qualifiedName"): element for element in elements}
-
-    def iri(name):
-        return f"{BASE}element/{index[name]['elementId']}"
-
-    component_usage = next(
-        usage
-        for usage in metadata_usages(elements, f"{profile.PACKAGE}::Component")
-        if usage["annotatedElement"][0]["@id"] == index["Broken::NoBearer"]["@id"]
-    )
     conforms, report = shape_validation(graph)
     assert not conforms
     assert results(report) == {
-        (SH.Violation, iri("Broken::NoShortName")),
-        (SH.Violation, f"{BASE}element/{component_usage['elementId']}"),
-        (SH.Violation, iri("Broken::linkedNoShortName")),
+        (SH.Violation, element_iri(elements, "Broken::NoShortName")),
+        (SH.Violation, component_usage_iri(elements, "Broken::NoBearer")),
+        (SH.Violation, element_iri(elements, "Broken::linkedNoShortName")),
+        (SH.Warning, element_iri(elements, "Broken::linkedNoShortName")),
         (SH.Warning, f"{BASE}requirement/B-2"),
     }
 
 
-def test_a_requirement_without_a_verification_method_is_named(library, tmp_path):
-    _, graph = derive_text(tmp_path, library, BROKEN, project_configuration())
+def test_each_link_decision_0008_lists_requires_a_short_name(library, tmp_path):
+    configuration = project_configuration(issue=TEST_BASE)
+    elements, graph = derive_text(tmp_path, library, LINKED, configuration)
     _, report = shape_validation(graph)
-    messages = {
-        (str(report.value(result, SH.focusNode)), str(report.value(result, SH.resultMessage)))
-        for result in report.subjects(RDF.type, SH.ValidationResult)
+    linked = [
+        "satisfied",
+        "verified",
+        "derivedFrom",
+        "derivative",
+        "refined",
+        "traced",
+        "projectTraced",
+        "annotated",
+        "specialized",
+    ]
+    assert foci(report, SH.Violation, LINKED_MESSAGE) == {
+        element_iri(elements, f"Linked::{name}") for name in linked
     }
-    assert (
+
+
+def test_a_specialization_of_trace_links_emits_its_trace_triples(library, tmp_path):
+    configuration = project_configuration(issue=TEST_BASE)
+    elements, graph = derive_text(tmp_path, library, LINKED, configuration)
+    assert set(graph.subject_objects(OSLC_RM.trackedBy)) == {
+        (URIRef(element_iri(elements, "Linked::annotated")), URIRef(f"{TEST_BASE}1")),
+        (URIRef(element_iri(elements, "Linked::specialized")), URIRef(f"{TEST_BASE}2")),
+    }
+
+
+def test_trace_links_about_several_elements_link_each_of_them(library, tmp_path):
+    text = """
+    package Several {
+        private import WeftProfile::*;
+        requirement <'A-1'> pumpMass;
+        requirement <'A-2'> motorMass;
+        metadata TraceLinks about pumpMass, motorMass { trackedBy = "issue:3"; }
+    }
+    """
+    _, graph = derive_text(tmp_path, library, text, project_configuration(issue=TEST_BASE))
+    assert set(graph.subject_objects(OSLC_RM.trackedBy)) == {
+        (URIRef(f"{BASE}requirement/{name}"), URIRef(f"{TEST_BASE}3")) for name in ("A-1", "A-2")
+    }
+
+
+def test_a_component_without_a_referenced_bearer_value_is_reported(library, tmp_path):
+    elements, graph = derive_text(tmp_path, library, STEREOTYPED, project_configuration())
+    _, report = shape_validation(graph)
+    assert foci(report, SH.Violation, "A Component metadata usage gives no bearer value.") == {
+        component_usage_iri(elements, f"Stereotyped::{name}")
+        for name in ("EmptyBearer", "NullBearer", "StringBearer", "SpecializedNoBearer")
+    }
+
+
+def test_every_stereotype_and_a_specialization_of_one_requires_a_short_name(library, tmp_path):
+    elements, graph = derive_text(tmp_path, library, STEREOTYPED, project_configuration())
+    _, report = shape_validation(graph)
+    message = "An element carrying a Weft stereotype has no declared short name."
+    assert foci(report, SH.Violation, message) == {
+        element_iri(elements, f"Stereotyped::{name}")
+        for name in ("NoShortNamePort", "NoShortNameAction", "SpecializedComponent")
+    }
+
+
+def test_the_toolkit_rejects_a_stereotype_or_the_trace_kind_on_another_metaclass(library):
+    findings = check([profile.source(), ("misapplied.sysml", MISAPPLIED)], library)
+    assert findings == [
+        f"misapplied.sysml:{line}: The annotated element's metaclass does not conform to "
+        "annotatedElement's type [validateMetadataFeatureAnnotatedElement]"
+        for line in ("4:21", "7:21")
+    ]
+
+
+def test_a_requirement_without_a_verification_method_is_named(library, tmp_path):
+    elements, graph = derive_text(tmp_path, library, BROKEN, project_configuration())
+    _, report = shape_validation(graph)
+    assert foci(report, SH.Warning, METHOD_MESSAGE) == {
+        element_iri(elements, "Broken::linkedNoShortName"),
         f"{BASE}requirement/B-2",
-        "A requirement with a declared short name has no verification method.",
-    ) in messages
-    assert not any(focus == f"{BASE}requirement/B-3" for focus, _ in messages)
+    }
+
+
+def test_a_method_on_the_definition_or_on_a_usage_of_the_case_counts(library, tmp_path):
+    elements, graph = derive_text(tmp_path, library, METHODS, project_configuration())
+    _, report = shape_validation(graph)
+    assert foci(report, SH.Warning, METHOD_MESSAGE) == {element_iri(elements, "Methods::noMethod")}
 
 
 def test_the_shapes_take_weft_namespaces_from_the_one_definition():
@@ -385,9 +551,11 @@ def test_the_shapes_take_weft_namespaces_from_the_one_definition():
     assert VERIFICATION_METHOD in iris
 
 
-def test_the_verification_method_iri_is_the_standard_librarys(corpus_graph):
-    assert (
-        None,
-        vocabulary.TOOLKIT_PROPERTY.metadataDefinition,
-        VERIFICATION_METHOD,
-    ) in corpus_graph
+@pytest.mark.parametrize(
+    "definition",
+    [VERIFICATION_METHOD, DERIVATION_METADATA, REFINEMENT],
+    ids=["VerificationMethod", "DerivationMetadata", "Refinement"],
+)
+def test_the_standard_library_iris_the_shapes_name_occur_in_the_corpus(corpus_graph, definition):
+    assert str(definition).removeprefix("urn:uuid:") in profile.SHAPES.read_text(encoding="utf-8")
+    assert (None, vocabulary.TOOLKIT_PROPERTY.metadataDefinition, definition) in corpus_graph

@@ -52,7 +52,7 @@ Decision 0013 settles both. The profile also defines a `trace` kind for dependen
 
 ## Policy shapes
 
-Besides the shapes the stereotype decisions require, `src/weft/shapes/weft-profile.ttl` holds two policy shapes for requirements, which the MCP service's `validate` tool reports ([mcp-service.md](mcp-service.md)). A requirement the thread links to has a declared short name, at Violation severity, as decision 0008 states. A requirement with a declared short name has a verification method, at Warning severity (maintainer, 2026-12-04, [zwelz3/weft#49](https://github.com/zwelz3/weft/issues/49)): a requirement without one is a gap the analysis reports, not a malformed model. The method is `VerificationCases::VerificationMethod` metadata on the requirement, or on a verification case whose objective verifies it.
+Besides the shapes the stereotype decisions require, `src/weft/shapes/weft-profile.ttl` holds two policy shapes for requirements, which the MCP service's `validate` tool reports ([mcp-service.md](mcp-service.md)). A requirement the thread links to has a declared short name, at Violation severity, as decision 0008 states. Every requirement has a verification method, at Warning severity (maintainer, 2026-12-04, [zwelz3/weft#49](https://github.com/zwelz3/weft/issues/49)), because a requirement without one is a gap the analysis reports rather than a malformed model. The shape exempts a verification objective and the requirement a `verify` creates, which are parts of a verification case and not requirements of the system. The method is `VerificationCases::VerificationMethod` metadata on the requirement, on its definition, or on a verification case (or a usage of one) whose objective verifies it.
 
 ## Acceptance criteria
 

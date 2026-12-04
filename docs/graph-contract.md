@@ -70,7 +70,7 @@ The stand-in model (`src/weft/test/data/pump-system/`, copied from `spike/model/
 
 ## Trace links
 
-The derivation adds one triple per trace key to the normative graph (R4.2, decision 0013). For each `MetadataUsage` whose `metadataDefinition` has the qualified name `WeftProfile::TraceLinks`, each owned feature's value is read as a string or a parenthesized list of strings, and each string is a key `kind:identifier`. The derivation emits, for each element the usage's `annotatedElement` names, the triple `<element> <property> <{key-kind base}{identifier}>`, with the identifier escaped as a name is.
+The derivation adds one triple per trace key and annotated element to the normative graph (R4.2, decision 0013). For each `MetadataUsage` whose `metadataDefinition` is `WeftProfile::TraceLinks` (by qualified name) or a metadata definition that specializes it through `Subclassification` elements, each owned feature's value is read as a string or a parenthesized list of strings, and each string is a key `kind:identifier`. The derivation emits, for each element the usage's `annotatedElement` names, the triple `<element> <property> <{key-kind base}{identifier}>`, with the identifier escaped as a name is.
 
 | Feature | Property | Range |
 |---|---|---|

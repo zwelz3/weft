@@ -198,10 +198,6 @@ def value_expression(feature: Element, by_id: Mapping[str, Element]) -> Element 
 def string_values(expression: Element, by_id: Mapping[str, Element], where: str) -> list[str]:
     """Return the strings a string literal or a parenthesized list of them holds, in order.
 
-    The operands of a list are read from its parameter memberships, because the
-    toolkit's ``argument`` property holds only the first two operands of a
-    longer list.
-
     Raises:
         DerivationError: The expression holds anything other than string literals.
     """
@@ -209,6 +205,7 @@ def string_values(expression: Element, by_id: Mapping[str, Element], where: str)
         return [expression["value"]]
     if expression["@type"] == "OperatorExpression" and expression.get("operator") == ",":
         strings = []
+        # Not `argument`: the toolkit lists only two operands of a longer list there.
         for relationship in expression.get("ownedRelationship") or []:
             membership = by_id[relationship["@id"]]
             if membership["@type"] != "ParameterMembership":
@@ -236,12 +233,37 @@ def resolve_key(key: str, configuration: Configuration, where: str) -> URIRef:
     return URIRef(configuration.key_base(kind) + escape_name(identifier))
 
 
+def specializations(elements: Sequence[Element], qualified_name: str) -> set[str]:
+    """Return the ``@id`` of each classifier named ``qualified_name`` or specializing one.
+
+    Specialization is read from the ``Subclassification`` elements among
+    ``elements``, directly or through intermediate classifiers.
+    """
+    found = {
+        element["@id"] for element in elements if element.get("qualifiedName") == qualified_name
+    }
+    edges = [
+        (reference(element, "subclassifier"), reference(element, "superclassifier"))
+        for element in elements
+        if element["@type"] == "Subclassification"
+    ]
+    grown = True
+    while grown:
+        grown = False
+        for specific, general in edges:
+            if general in found and specific is not None and specific not in found:
+                found.add(specific)
+                grown = True
+    return found
+
+
 def trace_links(
     elements: Sequence[Element],
     minted: Mapping[str, URIRef],
     configuration: Configuration,
 ) -> list[tuple[URIRef, URIRef, URIRef]]:
-    """Return the trace link triples of every ``WeftProfile::TraceLinks`` metadata usage.
+    """Return the trace link triples of every metadata usage of ``WeftProfile::TraceLinks``
+    or of a metadata definition that specializes it.
 
     Each key a feature of the usage holds becomes one triple from each annotated
     element to the key's IRI, under the feature's property in
@@ -253,12 +275,12 @@ def trace_links(
         weft.configuration.ConfigurationError: A key's kind has no configured base.
     """
     by_id = {element["@id"]: element for element in elements}
+    definitions = specializations(elements, TRACE_LINKS)
     triples: list[tuple[URIRef, URIRef, URIRef]] = []
     for usage in elements:
-        definition = by_id.get(reference(usage, "metadataDefinition") or "")
-        if usage["@type"] != "MetadataUsage" or definition is None:
+        if usage["@type"] != "MetadataUsage":
             continue
-        if definition.get("qualifiedName") != TRACE_LINKS:
+        if reference(usage, "metadataDefinition") not in definitions:
             continue
         subjects = [
             minted.get(item["@id"]) or standard_library_iri(item["@id"])

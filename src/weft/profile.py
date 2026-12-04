@@ -18,8 +18,7 @@ SOURCE = Path(__file__).with_name("library") / "WeftProfile.sysml"
 """The profile's textual notation."""
 
 SOURCE_NAME = "weft/library/WeftProfile.sysml"
-"""The source name the profile is given to the toolkit in every project, so its
-element identifiers do not depend on where a project or the package is installed."""
+"""The source name the profile is given to the toolkit in every project."""
 
 CONFIGURATION = Path(__file__).with_name("library") / "weft.toml"
 """The configuration shipped with the profile, which names its base."""

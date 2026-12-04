@@ -160,6 +160,8 @@ This specification states what Weft builds, as requirements with acceptance crit
   - verifiedBy: src/weft/test/test_profile.py::test_a_test_identifier_links_the_requirement_to_the_tests_iri
   - verifiedBy: src/weft/test/test_profile.py::test_the_corpus_emits_every_trace_property_as_an_object_property
   - verifiedBy: src/weft/test/test_profile.py::test_a_key_of_an_unconfigured_kind_names_the_setting
+  - verifiedBy: src/weft/test/test_profile.py::test_trace_links_about_several_elements_link_each_of_them
+  - verifiedBy: src/weft/test/test_profile.py::test_a_specialization_of_trace_links_emits_its_trace_triples
 
 - R4.3 Every alignment row the stereotype decisions define MUST have exactly one axiom in `ontology/weft-profile-alignment.ttl`, and every axiom MUST name an existing row.
   - priority: MUST
@@ -181,14 +183,15 @@ This specification states what Weft builds, as requirements with acceptance crit
   - acceptance: Given every shape shipped with Weft, when the satisfiability test runs, then each property required at Violation severity appears in the derivation of the corpus models.
   - verifiedBy: src/weft/test/test_profile.py::test_every_violation_shape_targets_the_corpus_and_the_corpus_conforms
 
-- R4.6 Weft MUST ship `src/weft/shapes/weft-profile.ttl` holding the SHACL shapes for the profile's rules, with the severity of each (`docs/plans/profile-brief.md`, Deliverables). The file includes the policy shapes that require a requirement the thread links to to have a declared short name, at Violation severity (decision 0008), and a requirement with a declared short name to have a verification method, at Warning severity (`docs/plans/profile-brief.md`, Policy shapes).
+- R4.6 Weft MUST ship `src/weft/shapes/weft-profile.ttl` holding the SHACL shapes for the profile's rules, with the severity of each (`docs/plans/profile-brief.md`, Deliverables). The file includes the policy shapes that require a requirement the thread links to to have a declared short name, at Violation severity (decision 0008), and every requirement other than a verification objective and the requirement a `verify` creates to have a verification method, at Warning severity (`docs/plans/profile-brief.md`, Policy shapes).
   - priority: MUST
   - implementation: verified
   - constrains: Profile, Validation
-  - acceptance: Given `shapes/weft-profile.ttl`, when its shapes are read, then every shape states a severity.
+  - acceptance: Given `src/weft/shapes/weft-profile.ttl`, when its shapes are read, then every shape states a severity.
   - acceptance: Given a derived graph with a requirement that has no verification method, when the shapes validate it, then the report names that requirement.
   - verifiedBy: src/weft/test/test_profile.py::test_every_shape_states_a_severity
   - verifiedBy: src/weft/test/test_profile.py::test_a_requirement_without_a_verification_method_is_named
+  - verifiedBy: src/weft/test/test_profile.py::test_a_method_on_the_definition_or_on_a_usage_of_the_case_counts
 
 ## R5 Adapters
 

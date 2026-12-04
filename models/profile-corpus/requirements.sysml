@@ -25,6 +25,7 @@ package PlantRequirements {
 		}
 		requirement motorShare {
 			doc /* The motor's share of the mass budget is tracked separately. */
+			@VerificationMethod { kind = VerificationMethodKind::analyze; }
 		}
 	}
 
