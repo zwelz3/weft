@@ -125,7 +125,7 @@ requirement <'SYS-001'> pumpMass : MassLimit {
 }
 ```
 
-A specialization of `TraceLinks` cannot add a trace feature of its own; a feature the profile does not define fails the derivation ([zwelz3/weft#64](https://github.com/zwelz3/weft/issues/64)).
+A specialization of `TraceLinks` cannot add a trace feature of its own ([zwelz3/weft#64](https://github.com/zwelz3/weft/issues/64)). A feature the profile does not define fails the derivation when a specialization gives it a value or a metadata usage owns it. A specialization's declaration of such a feature without a value emits nothing.
 
 ## Shapes
 

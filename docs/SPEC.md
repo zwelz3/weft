@@ -86,7 +86,7 @@ This specification states what Weft builds, as requirements with acceptance crit
   - priority: MUST
   - implementation: verified
   - constrains: Derivation
-  - acceptance: Given a configuration naming a project base and a library package base, when the derivation runs, then every element of the library package has an IRI starting with the package's base, every other project element's IRI starts with the project's base, and every requirement with a declared short name is minted from it.
+  - acceptance: Given a configuration naming a project base and a library package base, when the derivation runs, then every element of the library package has an IRI starting with the package's base, every other project element's IRI starts with the project's base except that the IRIs of the root namespace of a source that belongs to a library package as a whole, and of the elements that root namespace owns outside the package, start with that package's base, and every requirement with a declared short name is minted from it.
   - acceptance: Given a project with no configured base, when the derivation runs, then it fails and mints nothing.
   - acceptance: Given a source whose root namespace owns an import or a comment and one library package, when the derivation runs, then the root namespace's IRI starts with the package's base; given a source whose root namespace also owns a part definition, a package, or an alias, then it starts with the project's base.
   - verifiedBy: src/weft/test/test_normative.py::test_every_element_is_minted_under_its_project_or_library_packages_base
@@ -171,6 +171,9 @@ This specification states what Weft builds, as requirements with acceptance crit
   - verifiedBy: src/weft/test/test_profile.py::test_an_empty_trace_value_holds_no_key
   - verifiedBy: src/weft/test/test_profile.py::test_the_nearest_definition_binding_a_trace_feature_gives_its_keys
   - verifiedBy: src/weft/test/test_profile.py::test_definitions_equally_near_that_bind_different_keys_fail
+  - verifiedBy: src/weft/test/test_profile.py::test_definitions_equally_near_that_bind_the_same_keys_agree
+  - verifiedBy: src/weft/test/test_profile.py::test_a_cyclic_specialization_of_trace_links_is_traversed_once
+  - verifiedBy: src/weft/test/test_profile.py::test_a_specializations_own_feature_fails_the_derivation_only_with_a_value
 
 - R4.3 Every alignment row the stereotype decisions define MUST have exactly one axiom in `ontology/weft-profile-alignment.ttl`, and every axiom MUST name an existing row.
   - priority: MUST

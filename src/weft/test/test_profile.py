@@ -1,6 +1,7 @@
 """The profile package, its trace metadata, and its shapes (docs/SPEC.md R4.1, R4.2, R4.4-R4.6)."""
 
 import uuid
+from collections.abc import Mapping
 
 import pytest
 from pyshacl import validate
@@ -9,7 +10,15 @@ from rdflib.namespace import SH
 
 from weft import profile, vocabulary
 from weft.configuration import Configuration, ConfigurationError, read_configuration
-from weft.normative import DerivationError, derive, resolve_key, trace_links
+from weft.normative import (
+    DerivationError,
+    derive,
+    resolve_key,
+    specializations,
+    superclassifiers,
+    trace_features,
+    trace_links,
+)
 from weft.test._model import CORPUS, model_sources
 from weft.vocabulary import OSLC_RM, PROFILE_PROPERTY
 
@@ -697,6 +706,97 @@ def test_definitions_equally_near_that_bind_different_keys_fail(library, tmp_pat
         r"keys by Tie::A and Tie::B",
     ):
         derive_text(tmp_path, library, text, project_configuration(issue=TEST_BASE))
+
+
+def test_definitions_equally_near_that_bind_the_same_keys_agree(library, tmp_path):
+    text = """
+    package Agree {
+        private import WeftProfile::*;
+        metadata def Forward :> TraceLinks { :>> trackedBy default = ("issue:1", "issue:2"); }
+        metadata def Backward :> TraceLinks { :>> trackedBy default = ("issue:2", "issue:1"); }
+        metadata def Reordered :> Forward, Backward;
+        metadata def Once :> TraceLinks { :>> trackedBy default = "issue:3"; }
+        metadata def Twice :> TraceLinks { :>> trackedBy default = ("issue:3", "issue:3"); }
+        metadata def Repeated :> Once, Twice;
+        requirement <'S-1'> reordered { @Reordered; }
+        requirement <'S-2'> repeated { @Repeated; }
+    }
+    """
+    assert check([profile.source(), ("agree.sysml", text)], library) == []
+    _, graph = derive_text(tmp_path, library, text, project_configuration(issue=TEST_BASE))
+    expected = [("S-1", "1"), ("S-1", "2"), ("S-2", "3")]
+    assert set(graph.subject_objects(OSLC_RM.trackedBy)) == {
+        (URIRef(f"{BASE}requirement/{name}"), URIRef(f"{TEST_BASE}{key}")) for name, key in expected
+    }
+
+
+class LookedUpOnce(Mapping):
+    def __init__(self, mapping):
+        self.mapping = mapping
+        self.seen = set()
+
+    def __getitem__(self, key):
+        assert key not in self.seen, f"{key} was looked up twice"
+        self.seen.add(key)
+        return self.mapping[key]
+
+    def __iter__(self):
+        return iter(self.mapping)
+
+    def __len__(self):
+        return len(self.mapping)
+
+
+def test_a_cyclic_specialization_of_trace_links_is_traversed_once(library, tmp_path):
+    from weft.toolkit import full_json
+
+    text = """
+    package Cycle {
+        private import WeftProfile::*;
+        metadata def A :> TraceLinks, B { :>> trackedBy default = "issue:1"; }
+        metadata def B :> A;
+        requirement <'C-1'> cyclic { @A; }
+    }
+    """
+    assert any(
+        "circular" in finding
+        for finding in check([profile.source(), ("cycle.sysml", text)], library)
+    )
+    source = tmp_path / "cycle.sysml"
+    source.write_text(text, encoding="utf-8")
+    elements = full_json(tmp_path, [source], library, [profile.source()])
+    (usage,) = metadata_usages(elements, "Cycle::A")
+    features = trace_features(
+        usage,
+        specializations(elements, profile.TRACE_LINKS),
+        LookedUpOnce(superclassifiers(elements)),
+        by_id(elements),
+    )
+    assert [(feature["name"], owner) for feature, owner in features] == [("trackedBy", "Cycle::A")]
+    graph = derive(elements, project_configuration(issue=TEST_BASE))
+    assert set(graph.subject_objects(OSLC_RM.trackedBy)) == {
+        (URIRef(f"{BASE}requirement/C-1"), URIRef(f"{TEST_BASE}1"))
+    }
+
+
+def test_a_specializations_own_feature_fails_the_derivation_only_with_a_value(library, tmp_path):
+    text = """
+    package Own {
+        private import WeftProfile::*;
+        metadata def Noted :> TraceLinks { attribute note : ScalarValues::String; }
+        requirement <'N-1'> noted { @Noted { trackedBy = "issue:1"; } }
+    }
+    """
+    configuration = project_configuration(issue=TEST_BASE)
+    assert check([profile.source(), ("own.sysml", text)], library) == []
+    _, graph = derive_text(tmp_path, library, text, configuration)
+    assert set(graph.subject_objects(OSLC_RM.trackedBy)) == {
+        (URIRef(f"{BASE}requirement/N-1"), URIRef(f"{TEST_BASE}1"))
+    }
+    valued = text.replace("ScalarValues::String;", 'ScalarValues::String default = "x";')
+    assert check([profile.source(), ("own.sysml", valued)], library) == []
+    with pytest.raises(DerivationError, match=r"TraceLinks\.note on Own::Noted is not a feature"):
+        derive_text(tmp_path, library, valued, configuration)
 
 
 @pytest.mark.parametrize("value", ["()", "null", '("issue:13", null)'])
