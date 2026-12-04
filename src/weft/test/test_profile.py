@@ -83,6 +83,7 @@ package Linked {
     requirement specialized { @ProjectLinks { trackedBy = "issue:2"; } }
     requirement allocated;
     requirement related;
+    concern tracedConcern;
     metadata def ProjectLinks :> TraceLinks;
     metadata def ProjectTrace :> Trace;
     part p;
@@ -92,6 +93,7 @@ package Linked {
     #refinement dependency refined to anchor;
     #trace dependency traced to anchor;
     #ProjectTrace dependency projectTraced to anchor;
+    #trace dependency tracedConcern to anchor;
     allocate allocated to p;
     dependency related to anchor;
 }
@@ -591,6 +593,7 @@ def test_each_link_decision_0008_lists_requires_a_short_name(library, tmp_path):
         "projectTraced",
         "annotated",
         "specialized",
+        "tracedConcern",
     ]
     assert foci(report, SH.Violation, LINKED_MESSAGE) == {
         element_iri(elements, f"Linked::{name}") for name in linked
