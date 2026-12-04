@@ -67,7 +67,7 @@ def library_packages(elements: Iterable[Element]) -> list[str]:
 
 
 def mint(element: Element, base: str) -> URIRef:
-    """Return the IRI of a project element under the project's ``base``.
+    """Return the IRI of an element under ``base``, its project's or its library package's.
 
     Raises:
         DerivationError: The element has no ``elementId``.
@@ -80,8 +80,66 @@ def mint(element: Element, base: str) -> URIRef:
     return URIRef(f"{base}element/{element['elementId']}")
 
 
-def mint_all(elements: Sequence[Element], base: str) -> dict[str, URIRef]:
-    """Return the IRI of every element, by ``@id``.
+def reference(element: Element, key: str) -> str | None:
+    """Return the ``@id`` a single-valued reference property holds, or ``None``."""
+    value = element.get(key)
+    return value["@id"] if isinstance(value, dict) else None
+
+
+def library_package_members(elements: Sequence[Element]) -> dict[str, str]:
+    """Return, by ``@id``, the qualified name of the nearest library package that owns each element.
+
+    A library package is its own nearest library package. Ownership is read from
+    ``owner`` and, for a relationship, ``owningRelatedElement``. Elements outside
+    every library package are absent.
+    """
+    by_id = {element["@id"]: element for element in elements}
+    found: dict[str, str | None] = {}
+
+    def nearest(identifier: str | None) -> str | None:
+        if identifier is None or identifier not in by_id:
+            return None
+        if identifier not in found:
+            element = by_id[identifier]
+            if element["@type"] == "LibraryPackage":
+                found[identifier] = element["qualifiedName"]
+            else:
+                owner = reference(element, "owner") or reference(element, "owningRelatedElement")
+                found[identifier] = nearest(owner)
+        return found[identifier]
+
+    return {
+        element["@id"]: package
+        for element in elements
+        if (package := nearest(element["@id"])) is not None
+    }
+
+
+def element_bases(elements: Sequence[Element], configuration: Configuration) -> dict[str, str]:
+    """Return, by ``@id``, the base each element is minted under.
+
+    An element of a library package is minted under that package's base, and
+    every other element under the project's base.
+
+    Raises:
+        weft.configuration.ConfigurationError: The project's base or a library
+            package's base is not configured.
+    """
+    project_base = configuration.project_base()
+    packages = {
+        package: configuration.library_base(package) for package in library_packages(elements)
+    }
+    members = library_package_members(elements)
+    return {
+        element["@id"]: packages[members[element["@id"]]]
+        if element["@id"] in members
+        else project_base
+        for element in elements
+    }
+
+
+def mint_all(elements: Sequence[Element], bases: Mapping[str, str]) -> dict[str, URIRef]:
+    """Return the IRI of every element, by ``@id``, under the base ``bases`` gives it.
 
     Raises:
         DerivationError: Two elements share an ``@id`` or would share an IRI.
@@ -91,7 +149,7 @@ def mint_all(elements: Sequence[Element], base: str) -> dict[str, URIRef]:
     for element in elements:
         if element["@id"] in minted:
             raise DerivationError(f"two elements have the @id {element['@id']}")
-        iri = mint(element, base)
+        iri = mint(element, bases[element["@id"]])
         if iri in owners:
             first = owners[iri]
             raise DerivationError(
@@ -175,12 +233,6 @@ def emit(
             graph.add((subject, predicate, item))
 
 
-def reference(element: Element, key: str) -> str | None:
-    """Return the ``@id`` a single-valued reference property holds, or ``None``."""
-    value = element.get(key)
-    return value["@id"] if isinstance(value, dict) else None
-
-
 def describe(element: Element) -> str:
     """Return an element's qualified name, or its metaclass and ``@id`` when it has none."""
     return element.get("qualifiedName") or f"{element['@type']} {element['@id']}"
@@ -205,7 +257,7 @@ def string_values(expression: Element, by_id: Mapping[str, Element], where: str)
         return [expression["value"]]
     if expression["@type"] == "OperatorExpression" and expression.get("operator") == ",":
         strings = []
-        # Not `argument`: the toolkit lists only two operands of a longer list there.
+        # Not `argument`: for a list of three or more, the toolkit's flat expression lists two.
         for relationship in expression.get("ownedRelationship") or []:
             membership = by_id[relationship["@id"]]
             if membership["@type"] != "ParameterMembership":
@@ -326,11 +378,9 @@ def derive(
             range cannot be decided from the schema, two elements would share an
             IRI, or the trace metadata holds a value that is not a key.
     """
-    base = configuration.project_base()
-    for package in library_packages(elements):
-        configuration.library_base(package)
+    bases = element_bases(elements, configuration)
     metamodel = metamodel or load_metamodel()
-    minted = mint_all(elements, base)
+    minted = mint_all(elements, bases)
     graph = Graph()
     graph.bind("sysml", "https://www.omg.org/spec/SysML/20250201/")
     graph.bind("tk", TOOLKIT_PROPERTY)

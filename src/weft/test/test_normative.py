@@ -12,6 +12,7 @@ from weft.normative import (
     STANDARD_LIBRARY,
     DerivationError,
     derive,
+    element_bases,
     escape_name,
     mint,
 )
@@ -30,24 +31,29 @@ def ref(target):
     return {"@id": target["@id"]}
 
 
-def test_every_element_is_typed_by_its_metaclass_schema_id(model_elements, model_graph):
-    base = "https://example.org/pump-system/"
+def test_every_element_is_typed_by_its_metaclass_schema_id(
+    model_elements, model_graph, configuration
+):
+    bases = element_bases(model_elements, configuration)
     metaclasses = load_metamodel().metaclasses
     subjects = set(model_graph.subjects(RDF.type, None))
     assert len(subjects) == len(model_elements)
     for item in model_elements:
-        types = set(model_graph.objects(mint(item, base), RDF.type))
+        types = set(model_graph.objects(mint(item, bases[item["@id"]]), RDF.type))
         assert types == {metaclasses[item["@type"]].iri} == {URIRef(SYSML + item["@type"])}
 
 
-def test_no_reference_valued_property_is_emitted_as_a_literal(model_elements, model_graph):
-    base = "https://example.org/pump-system/"
+def test_no_reference_valued_property_is_emitted_as_a_literal(
+    model_elements, model_graph, configuration
+):
+    bases = element_bases(model_elements, configuration)
     metaclasses = load_metamodel().metaclasses
     checked = 0
     for item in model_elements:
         references = metaclasses[item["@type"]].references
+        subject = mint(item, bases[item["@id"]])
         for key, value in item.items():
-            objects = list(model_graph.objects(mint(item, base), TOOLKIT_PROPERTY[key]))
+            objects = list(model_graph.objects(subject, TOOLKIT_PROPERTY[key]))
             if key in references:
                 assert not any(isinstance(node, Literal) for node in objects), key
                 checked += bool(value)
@@ -95,14 +101,33 @@ def test_a_metaclass_outside_the_schema_fails():
         derive([element("NotAMetaclass")], Configuration(BASE))
 
 
-def test_every_project_element_is_minted_under_the_configured_base(model_graph, configuration):
+def test_every_element_is_minted_under_its_project_or_library_packages_base(
+    model_elements, model_graph, configuration
+):
     base = configuration.project_base()
+    packages = {
+        item["qualifiedName"]: item for item in model_elements if item["@type"] == "LibraryPackage"
+    }
+    assert set(packages) == set(configuration.library_bases)
+    for name, package_base in configuration.library_bases.items():
+        package = packages[name]
+        assert (mint(package, package_base), RDF.type, None) in model_graph
+        owned = {
+            subject
+            for subject in model_graph.subjects(TOOLKIT_PROPERTY.owningNamespace, None)
+            if (subject, TOOLKIT_PROPERTY.owningNamespace, mint(package, package_base))
+            in model_graph
+        }
+        assert owned
+        assert all(str(subject).startswith(package_base) for subject in owned)
+    bases = (base, *configuration.library_bases.values())
     for subject in set(model_graph.subjects(RDF.type, None)):
-        assert str(subject).startswith(base)
+        assert str(subject).startswith(bases)
+    assert any(str(subject).startswith(base) for subject in model_graph.subjects())
     outside = {
         node
         for node in model_graph.objects()
-        if isinstance(node, URIRef) and not str(node).startswith((base, SYSML, str(RDF)))
+        if isinstance(node, URIRef) and not str(node).startswith((*bases, SYSML, str(RDF)))
     }
     assert outside
     assert all(str(node).startswith(STANDARD_LIBRARY) for node in outside)

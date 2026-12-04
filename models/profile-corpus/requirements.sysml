@@ -25,7 +25,6 @@ package PlantRequirements {
 		}
 		requirement motorShare {
 			doc /* The motor's share of the mass budget is tracked separately. */
-			@VerificationMethod { kind = VerificationMethodKind::analyze; }
 		}
 	}
 
@@ -70,6 +69,20 @@ package PlantRequirements {
 		@VerificationMethod { kind = VerificationMethodKind::inspect; }
 		objective {
 			verify cabling;
+		}
+	}
+
+	verification def <'VER-002'> MassAnalysis {
+		objective {
+			verify pumpMass;
+			verify motorMass;
+		}
+	}
+
+	verification def <'VER-003'> TransferTest {
+		objective {
+			verify transferRate;
+			verify transferRateDetail;
 		}
 	}
 }

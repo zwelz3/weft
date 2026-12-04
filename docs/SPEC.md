@@ -82,13 +82,13 @@ This specification states what Weft builds, as requirements with acceptance crit
   - verifiedBy: src/weft/test/test_normative.py::test_a_reference_with_no_schema_range_fails_naming_metaclass_and_property
   - verifiedBy: src/weft/test/test_normative.py::test_a_literal_where_the_schema_declares_a_reference_fails
 
-- R2.3 The derivation MUST mint element IRIs under the base the project's configuration names, mint requirement IRIs from declared short names, keep OMG's identifiers for standard-library elements, and never invent a base (decision 0009, AGENTS.md rule 4).
+- R2.3 The derivation MUST mint an element's IRI under the base the configuration names for the library package that owns it, or for the project when no library package owns it, mint requirement IRIs from declared short names, keep OMG's identifiers for standard-library elements, and never invent a base (decision 0009, AGENTS.md rule 4).
   - priority: MUST
   - implementation: verified
   - constrains: Derivation
-  - acceptance: Given a configuration naming a base, when the derivation runs, then every project element's IRI starts with that base and every requirement with a declared short name is minted from it.
+  - acceptance: Given a configuration naming a project base and a library package base, when the derivation runs, then every element of the library package has an IRI starting with the package's base, every other project element's IRI starts with the project's base, and every requirement with a declared short name is minted from it.
   - acceptance: Given a project with no configured base, when the derivation runs, then it fails and mints nothing.
-  - verifiedBy: src/weft/test/test_normative.py::test_every_project_element_is_minted_under_the_configured_base
+  - verifiedBy: src/weft/test/test_normative.py::test_every_element_is_minted_under_its_project_or_library_packages_base
   - verifiedBy: src/weft/test/test_normative.py::test_requirements_are_minted_from_declared_short_names
   - verifiedBy: src/weft/test/test_normative.py::test_concerns_are_minted_from_declared_short_names
   - verifiedBy: src/weft/test/test_normative.py::test_a_standard_library_reference_keeps_omgs_identifier
@@ -183,15 +183,19 @@ This specification states what Weft builds, as requirements with acceptance crit
   - acceptance: Given every shape shipped with Weft, when the satisfiability test runs, then each property required at Violation severity appears in the derivation of the corpus models.
   - verifiedBy: src/weft/test/test_profile.py::test_every_violation_shape_targets_the_corpus_and_the_corpus_conforms
 
-- R4.6 Weft MUST ship `src/weft/shapes/weft-profile.ttl` holding the SHACL shapes for the profile's rules, with the severity of each (`docs/plans/profile-brief.md`, Deliverables). The file includes the policy shapes that require a requirement the thread links to to have a declared short name, at Violation severity (decision 0008), and every requirement other than a verification objective and the requirement a `verify` creates to have a verification method, at Warning severity (`docs/plans/profile-brief.md`, Policy shapes).
+- R4.6 Weft MUST ship `src/weft/shapes/weft-profile.ttl` holding the SHACL shapes for the profile's rules, with the severity of each (`docs/plans/profile-brief.md`, Deliverables). The file includes the policy shapes that require a requirement the thread links to to have a declared short name, at Violation severity (decision 0008), and every thread requirement (a requirement other than a verification objective, the requirement a `verify` creates, and a requirement owned by another) to have a declared short name, a verification method, and a verification case that verifies it, each at Warning severity (`docs/plans/profile-brief.md`, Policy shapes).
   - priority: MUST
   - implementation: verified
   - constrains: Profile, Validation
   - acceptance: Given `src/weft/shapes/weft-profile.ttl`, when its shapes are read, then every shape states a severity.
   - acceptance: Given a derived graph with a requirement that has no verification method, when the shapes validate it, then the report names that requirement.
+  - acceptance: Given a derived graph with a requirement that no verification case verifies, when the shapes validate it, then the report names that requirement.
   - verifiedBy: src/weft/test/test_profile.py::test_every_shape_states_a_severity
   - verifiedBy: src/weft/test/test_profile.py::test_a_requirement_without_a_verification_method_is_named
   - verifiedBy: src/weft/test/test_profile.py::test_a_method_on_the_definition_the_objective_or_a_case_usage_counts
+  - verifiedBy: src/weft/test/test_profile.py::test_a_requirement_no_case_verifies_is_named
+  - verifiedBy: src/weft/test/test_profile.py::test_a_requirement_without_a_short_name_is_warned_of
+  - verifiedBy: src/weft/test/test_profile.py::test_a_requirement_owned_by_a_requirement_is_part_of_its_statement
 
 ## R5 Adapters
 

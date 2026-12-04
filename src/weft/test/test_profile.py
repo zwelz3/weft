@@ -20,6 +20,16 @@ DERIVATION_METADATA = URIRef("urn:uuid:29dd1e66-15fb-5ae5-b208-ef5bddc8a416")
 REFINEMENT = URIRef("urn:uuid:58f9c6ee-0dbe-530f-b7ee-800c71866e29")
 LINKED_MESSAGE = "A requirement the thread links to has no declared short name."
 METHOD_MESSAGE = "A requirement has no verification method."
+CASE_MESSAGE = "No verification case verifies the requirement."
+SHORT_NAME_MESSAGE = "A requirement has no declared short name."
+DOCUMENTATION_MESSAGE = "A requirement with a declared short name has no documentation text."
+BEARER_MESSAGE = "A Component metadata usage gives no bearer value."
+STEREOTYPE_MESSAGE = "An element carrying a Weft stereotype has no declared short name."
+THREAD_REQUIREMENT_SHAPES = (
+    "RequirementVerificationMethodShape",
+    "RequirementVerificationCaseShape",
+    "RequirementShortNameShape",
+)
 SYSML = "https://www.omg.org/spec/SysML/20250201/"
 EXTERNAL_NAMESPACES = (
     "http://www.w3.org/",
@@ -101,6 +111,20 @@ package Stereotyped {
 }
 """
 
+NESTED = """
+package Nested {
+    requirement def <'N-0'> Budget {
+        doc /* A budget. */
+        requirement inDefinition;
+    }
+    requirement <'N-1'> total {
+        doc /* The total budget. */
+        requirement inUsage;
+        concern inUsageConcern;
+    }
+}
+"""
+
 METHODS = """
 package Methods {
     private import VerificationCases::*;
@@ -168,7 +192,8 @@ def results(report):
     for result in report.subjects(RDF.type, SH.ValidationResult):
         severity = report.value(result, SH.resultSeverity)
         focus = report.value(result, SH.focusNode)
-        rows.add((severity, str(focus)))
+        message = report.value(result, SH.resultMessage)
+        rows.add((severity, str(focus), str(message)))
     return rows
 
 
@@ -290,6 +315,21 @@ def test_a_test_identifier_links_the_requirement_to_the_tests_iri(library, tmp_p
         assert not any(isinstance(node, Literal) for node in graph.objects(None, predicate))
 
 
+def test_a_nested_list_of_keys_links_every_key(library, tmp_path):
+    text = """
+    package Nested {
+        private import WeftProfile::*;
+        requirement <'T-2'> traced {
+            @TraceLinks { validatedBy = ("test:one", ("test:two", "test:three")); }
+        }
+    }
+    """
+    _, graph = derive_text(tmp_path, library, text, project_configuration(test=TEST_BASE))
+    assert set(graph.objects(URIRef(f"{BASE}requirement/T-2"), OSLC_RM.validatedBy)) == {
+        URIRef(f"{TEST_BASE}{name}") for name in ("one", "two", "three")
+    }
+
+
 def test_the_corpus_emits_every_trace_property_as_an_object_property(corpus_graph):
     for predicate in profile.TRACE_PROPERTIES.values():
         objects = list(corpus_graph.objects(None, predicate))
@@ -300,6 +340,23 @@ def test_the_corpus_emits_every_trace_property_as_an_object_property(corpus_grap
         PROFILE_PROPERTY.decidedBy,
         URIRef("https://example.org/weft/decision/0008"),
     ) in corpus_graph
+
+
+def test_the_profiles_elements_have_one_iri_in_every_project(library, tmp_path):
+    profile_bases = read_configuration(profile.CONFIGURATION).library_bases
+    graphs = []
+    for base in (BASE, "https://example.org/another-project/"):
+        directory = tmp_path / base.rstrip("/").rsplit("/", 1)[1]
+        directory.mkdir()
+        configuration = Configuration(base, profile_bases, {"test": TEST_BASE})
+        graphs.append(derive_text(directory, library, TRACED, configuration)[1])
+    definitions = [
+        set(graph.subjects(vocabulary.TOOLKIT_PROPERTY.qualifiedName, Literal(profile.TRACE_LINKS)))
+        for graph in graphs
+    ]
+    assert definitions[0] == definitions[1]
+    assert len(definitions[0]) == 1
+    assert str(next(iter(definitions[0]))).startswith(vocabulary.PROFILE_BASE)
 
 
 def test_a_key_of_an_unconfigured_kind_names_the_setting(library, tmp_path):
@@ -449,12 +506,17 @@ def test_the_shapes_report_each_broken_rule(library, tmp_path):
     elements, graph = derive_text(tmp_path, library, BROKEN, project_configuration())
     conforms, report = shape_validation(graph)
     assert not conforms
+    linked = element_iri(elements, "Broken::linkedNoShortName")
     assert results(report) == {
-        (SH.Violation, element_iri(elements, "Broken::NoShortName")),
-        (SH.Violation, component_usage_iri(elements, "Broken::NoBearer")),
-        (SH.Violation, element_iri(elements, "Broken::linkedNoShortName")),
-        (SH.Warning, element_iri(elements, "Broken::linkedNoShortName")),
-        (SH.Warning, f"{BASE}requirement/B-2"),
+        (SH.Violation, element_iri(elements, "Broken::NoShortName"), STEREOTYPE_MESSAGE),
+        (SH.Violation, component_usage_iri(elements, "Broken::NoBearer"), BEARER_MESSAGE),
+        (SH.Violation, linked, LINKED_MESSAGE),
+        (SH.Warning, linked, SHORT_NAME_MESSAGE),
+        (SH.Warning, linked, METHOD_MESSAGE),
+        (SH.Warning, linked, CASE_MESSAGE),
+        (SH.Warning, f"{BASE}requirement/B-2", DOCUMENTATION_MESSAGE),
+        (SH.Warning, f"{BASE}requirement/B-2", METHOD_MESSAGE),
+        (SH.Warning, f"{BASE}requirement/B-2", CASE_MESSAGE),
     }
 
 
@@ -505,7 +567,7 @@ def test_trace_links_about_several_elements_link_each_of_them(library, tmp_path)
 def test_a_component_without_a_referenced_bearer_value_is_reported(library, tmp_path):
     elements, graph = derive_text(tmp_path, library, STEREOTYPED, project_configuration())
     _, report = shape_validation(graph)
-    assert foci(report, SH.Violation, "A Component metadata usage gives no bearer value.") == {
+    assert foci(report, SH.Violation, BEARER_MESSAGE) == {
         component_usage_iri(elements, f"Stereotyped::{name}")
         for name in ("EmptyBearer", "NullBearer", "StringBearer", "SpecializedNoBearer")
     }
@@ -514,8 +576,7 @@ def test_a_component_without_a_referenced_bearer_value_is_reported(library, tmp_
 def test_every_stereotype_and_a_specialization_of_one_requires_a_short_name(library, tmp_path):
     elements, graph = derive_text(tmp_path, library, STEREOTYPED, project_configuration())
     _, report = shape_validation(graph)
-    message = "An element carrying a Weft stereotype has no declared short name."
-    assert foci(report, SH.Violation, message) == {
+    assert foci(report, SH.Violation, STEREOTYPE_MESSAGE) == {
         element_iri(elements, f"Stereotyped::{name}")
         for name in ("NoShortNamePort", "NoShortNameAction", "SpecializedComponent")
     }
@@ -543,6 +604,47 @@ def test_a_method_on_the_definition_the_objective_or_a_case_usage_counts(library
     elements, graph = derive_text(tmp_path, library, METHODS, project_configuration())
     _, report = shape_validation(graph)
     assert foci(report, SH.Warning, METHOD_MESSAGE) == {element_iri(elements, "Methods::noMethod")}
+
+
+def test_a_requirement_no_case_verifies_is_named(library, tmp_path):
+    elements, graph = derive_text(tmp_path, library, BROKEN, project_configuration())
+    _, report = shape_validation(graph)
+    assert foci(report, SH.Warning, CASE_MESSAGE) == {
+        element_iri(elements, "Broken::linkedNoShortName"),
+        f"{BASE}requirement/B-2",
+    }
+
+
+def test_a_requirement_without_a_short_name_is_warned_of(library, tmp_path):
+    elements, graph = derive_text(tmp_path, library, BROKEN, project_configuration())
+    _, report = shape_validation(graph)
+    assert foci(report, SH.Warning, SHORT_NAME_MESSAGE) == {
+        element_iri(elements, "Broken::linkedNoShortName")
+    }
+
+
+def test_a_requirement_owned_by_a_requirement_is_part_of_its_statement(library, tmp_path):
+    elements, graph = derive_text(tmp_path, library, NESTED, project_configuration())
+    _, report = shape_validation(graph)
+    nested = {
+        element_iri(elements, f"Nested::{name}")
+        for name in ("Budget::inDefinition", "total::inUsage", "total::inUsageConcern")
+    }
+    assert len(nested) == 3
+    named = {
+        str(report.value(result, SH.focusNode))
+        for result in report.subjects(RDF.type, SH.ValidationResult)
+    }
+    assert named == {f"{BASE}requirement/N-1"}
+
+
+def test_the_thread_requirement_shapes_select_the_same_requirements():
+    shapes = profile.shapes()
+    queries = {
+        str(shapes.value(shapes.value(vocabulary.SHAPES[name], SH.target), SH.select))
+        for name in THREAD_REQUIREMENT_SHAPES
+    }
+    assert len(queries) == 1
 
 
 def test_the_shapes_take_weft_namespaces_from_the_one_definition():

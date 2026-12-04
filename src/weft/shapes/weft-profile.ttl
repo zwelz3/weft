@@ -151,7 +151,7 @@ wsh:RequirementDocumentationShape
 wsh:RequirementVerificationMethodShape
     a sh:NodeShape ;
     vs:term_status "draft" ;
-    rdfs:comment "zwelz3/weft#49: every requirement usage other than a verification objective and the requirement a verify creates has a verification method, given by VerificationCases::VerificationMethod (sl:0066c1c7-55af-52b8-8197-37c386a91db1) on the requirement, on its definition, or on a verification case whose objective verifies it, on that objective, or on a usage of the case." ;
+    rdfs:comment "zwelz3/weft#49: every thread requirement (a requirement or concern usage that is not a verification objective, not the requirement a verify creates, and not owned by another requirement or concern) has a verification method, given by VerificationCases::VerificationMethod (sl:0066c1c7-55af-52b8-8197-37c386a91db1) on the requirement, on its definition, or on a verification case whose objective verifies it, on that objective, or on a usage of the case." ;
     sh:severity sh:Warning ;
     sh:message "A requirement has no verification method." ;
     sh:target [
@@ -167,6 +167,14 @@ wsh:RequirementVerificationMethodShape
                     }
                     ?membership a ?membershipKind ;
                         tk:ownedMemberElement ?this .
+                }
+                FILTER NOT EXISTS {
+                    VALUES ?ownerKind {
+                        sysml:RequirementUsage sysml:ConcernUsage
+                        sysml:RequirementDefinition sysml:ConcernDefinition
+                    }
+                    ?this tk:owningNamespace ?owner .
+                    ?owner a ?ownerKind .
                 }
             }
         """ ;
@@ -189,3 +197,78 @@ wsh:RequirementVerificationMethodShape
             sh:severity sh:Warning ;
         ]
     ) .
+
+wsh:RequirementVerificationCaseShape
+    a sh:NodeShape ;
+    vs:term_status "draft" ;
+    rdfs:comment "zwelz3/weft#49 (maintainer, 2026-12-04): every thread requirement, as wsh:RequirementVerificationMethodShape selects them, is verified by a verify in the objective of a verification case." ;
+    sh:severity sh:Warning ;
+    sh:message "No verification case verifies the requirement." ;
+    sh:target [
+        a sh:SPARQLTarget ;
+        sh:prefixes wsh: ;
+        sh:select """
+            SELECT ?this WHERE {
+                VALUES ?metaclass { sysml:RequirementUsage sysml:ConcernUsage }
+                ?this a ?metaclass .
+                FILTER NOT EXISTS {
+                    VALUES ?membershipKind {
+                        sysml:ObjectiveMembership sysml:RequirementVerificationMembership
+                    }
+                    ?membership a ?membershipKind ;
+                        tk:ownedMemberElement ?this .
+                }
+                FILTER NOT EXISTS {
+                    VALUES ?ownerKind {
+                        sysml:RequirementUsage sysml:ConcernUsage
+                        sysml:RequirementDefinition sysml:ConcernDefinition
+                    }
+                    ?this tk:owningNamespace ?owner .
+                    ?owner a ?ownerKind .
+                }
+            }
+        """ ;
+    ] ;
+    sh:property [
+        sh:path [ sh:inversePath tk:verifiedRequirement ] ;
+        sh:minCount 1 ;
+        sh:severity sh:Warning ;
+        sh:message "No verification case verifies the requirement." ;
+    ] .
+
+wsh:RequirementShortNameShape
+    a sh:NodeShape ;
+    vs:term_status "draft" ;
+    rdfs:comment "Maintainer, 2026-12-04: every thread requirement, as wsh:RequirementVerificationMethodShape selects them, has a declared short name, so it has a stable IRI before the thread links to it (decision 0008)." ;
+    sh:severity sh:Warning ;
+    sh:target [
+        a sh:SPARQLTarget ;
+        sh:prefixes wsh: ;
+        sh:select """
+            SELECT ?this WHERE {
+                VALUES ?metaclass { sysml:RequirementUsage sysml:ConcernUsage }
+                ?this a ?metaclass .
+                FILTER NOT EXISTS {
+                    VALUES ?membershipKind {
+                        sysml:ObjectiveMembership sysml:RequirementVerificationMembership
+                    }
+                    ?membership a ?membershipKind ;
+                        tk:ownedMemberElement ?this .
+                }
+                FILTER NOT EXISTS {
+                    VALUES ?ownerKind {
+                        sysml:RequirementUsage sysml:ConcernUsage
+                        sysml:RequirementDefinition sysml:ConcernDefinition
+                    }
+                    ?this tk:owningNamespace ?owner .
+                    ?owner a ?ownerKind .
+                }
+            }
+        """ ;
+    ] ;
+    sh:property [
+        sh:path tk:declaredShortName ;
+        sh:minCount 1 ;
+        sh:severity sh:Warning ;
+        sh:message "A requirement has no declared short name." ;
+    ] .

@@ -25,8 +25,8 @@ A base is an absolute IRI that ends in `/` or `#`. A one-letter scheme is refuse
 
 | Element | IRI |
 |---|---|
-| A `RequirementUsage`, `RequirementDefinition`, `ConcernUsage`, or `ConcernDefinition` with a declared short name | `{project base}requirement/{short name}` |
-| Any other element of the project's sources | `{project base}element/{elementId}` |
+| A `RequirementUsage`, `RequirementDefinition`, `ConcernUsage`, or `ConcernDefinition` with a declared short name | `{base}requirement/{short name}` |
+| Any other element of the project's sources | `{base}element/{elementId}` |
 | An element of the OMG standard library | `urn:uuid:{elementId}` |
 | A class exported from a library package | `{package base}class/{declared name}` |
 | An object property exported from a library package | `{package base}property/{owner's declared name}/{feature name}` |
@@ -40,7 +40,7 @@ A requirement is the only element kind minted from a name, because it is the onl
 
 An element of the standard library keeps OMG's normative identifier as the toolkit resolves it, and Weft mints no IRI of its own for it (decision 0009). The derivation writes the identifier, a UUID, as a `urn:uuid:` URN (RFC 9562), so two projects that reference `ScalarValues::Real` reference the same IRI. A reference to an element absent from the project's JSON is a reference into the standard library, because `weft.toolkit.full_json` refuses sources in which the toolkit's check reports an unresolved reference.
 
-The elements of a library package in a project's sources are elements of the project in the normative graph, so they are minted under the project's base. This includes the profile, which `weft.toolkit.full_json` receives as the packaged source `weft/library/WeftProfile.sysml` (`weft.profile.source()`), so its element identifiers are the same in every project. The package's own base governs the classes and properties the export mints from it. The derivation of the normative graph still fails when a library package among its elements has no configured base (R2.6).
+`{base}` is the base of the nearest library package that owns the element, directly or through intermediate owners, and the project's base for an element no library package owns (decision 0014). Ownership is read from each element's `owner` and each relationship's `owningRelatedElement`. A library package is minted under its own base. The profile, which `weft.toolkit.full_json` receives as the packaged source `weft/library/WeftProfile.sysml` (`weft.profile.source()`), therefore has one IRI per element in every project, because its base and its element identifiers are the same in every project. The package's base also governs the classes and properties the export mints from it. The derivation of the normative graph still fails when a library package among its elements has no configured base (R2.6).
 
 ### Source names
 
@@ -79,7 +79,7 @@ The derivation adds one triple per trace key and annotated element to the normat
 | `validatedBy` | `http://open-services.net/ns/rm#validatedBy` | IRI |
 | `decidedBy` | `https://example.org/weft/profile-vocab#decidedBy` (draft, defined once in `weft.vocabulary`) | IRI |
 
-Each property is an object property, and no trace property is emitted with a literal (AGENTS.md rule 5). The key itself stays in the graph as the `tk:value` of its `LiteralString` element, as every literal in the toolkit's JSON does. The operands of a list are read from the list's `ParameterMembership` elements, because the toolkit's derived `argument` property holds only two operands of a three-operand list. A feature the profile does not define, a value that is not a string or a list of strings, and a key without a kind or an identifier fail the derivation.
+Each property is an object property, and no trace property is emitted with a literal (AGENTS.md rule 5). The key itself stays in the graph as the `tk:value` of its `LiteralString` element, as every literal in the toolkit's JSON does. The operands of a list are read from the list's `ParameterMembership` elements, and an operand that is itself a list is read the same way. The toolkit builds a list of three or more items as one flat `,` expression whose derived `argument` holds only the first two items, so the normative graph's `tk:argument` triples for such a list name two of its items. A feature the profile does not define, a value that is not a string or a list of strings, and a key without a kind or an identifier fail the derivation.
 
 ## Ordered-property representation
 
@@ -138,7 +138,8 @@ Changes from 0.2.0, the first version the package implemented:
 
 - The configuration format adds the `[key-kind.<kind>]` table.
 - The derivation emits a trace link triple for each key of `WeftProfile::TraceLinks` metadata, under the OSLC requirements management properties and the draft `https://example.org/weft/profile-vocab#decidedBy`.
-- A project that imports the profile contains the profile's elements, minted under the project's base from the fixed source name `weft/library/WeftProfile.sysml`.
+- An element owned by a library package is minted under the package's base instead of the project's (decision 0014). The elements of the stand-in model's `PumpLibrary` and `StandInProfile` and of the F Prime model's `FprimeDictionary` move to their packages' bases.
+- A project that imports the profile contains the profile's elements, minted under the profile's base from the fixed source name `weft/library/WeftProfile.sysml`.
 
 Changes from 0.1.0, spike 1's draft:
 

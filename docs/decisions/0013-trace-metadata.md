@@ -1,6 +1,6 @@
 # 0013. A trace kind for dependencies, and trace keys resolved through key kinds
 
-- Status: proposed
+- Status: accepted (2026-12-04)
 - Date: 2026-12-04
 
 ## Context
@@ -11,7 +11,7 @@ The profile brief ([docs/plans/profile-brief.md](../plans/profile-brief.md)) def
 
 The standard library's `ModelingMetadata::Rationale` carries a reason as text and an optional `explanation` that references a model element. A decision record is a file in the repository, not a model element, so `explanation` cannot reference one.
 
-Three facts about sysml-toolkit at the commit decision 0002 pins bear on the textual forms. A metadata definition that restricts `annotatedElement` to metaclasses is enforced (`validateMetadataFeatureAnnotatedElement`), so the toolkit rejects a stereotype applied to the wrong element kind (AGENTS.md rule 6). A metadata body feature whose name is not a feature of its metadata definition is rejected (`validateMetadataFeatureBody`). The derived `argument` property of a parenthesized list of three strings holds two of them; the third is reachable only through the list's parameter memberships.
+Three facts about sysml-toolkit at the commit decision 0002 pins bear on the textual forms. A metadata definition that restricts `annotatedElement` to metaclasses is enforced (`validateMetadataFeatureAnnotatedElement`), so the toolkit rejects a stereotype applied to the wrong element kind (AGENTS.md rule 6). A metadata body feature whose name is not a feature of its metadata definition is rejected (`validateMetadataFeatureBody`). The toolkit builds a parenthesized list of three or more items as one `,` expression with a parameter membership per item, where KerML specifies a right-nested chain of two-operand `,` expressions, and the derived `argument` of that expression holds only the first two items.
 
 ## Decision
 
@@ -55,7 +55,7 @@ base = "https://example.org/pump-system/decision/"
 
 A kind matches `[A-Za-z][A-Za-z0-9_-]*`. A key whose kind has no configured base fails the derivation, and the error names the setting (`key-kind."issue".base`). A key without a kind or an identifier fails the derivation, as does a `TraceLinks` value that is not a string or a list of strings.
 
-The derivation reads the operands of a list from its parameter memberships rather than from `argument`, so a list of any length resolves completely.
+The derivation reads the operands of a list from its parameter memberships rather than from `argument`, and reads an operand that is itself a list the same way, so a list of any length resolves completely in the toolkit's flat form and in KerML's nested form.
 
 The profile ships inside the `weft` package (`src/weft/library/WeftProfile.sysml`), because a wheel carries only the package directory and AGENTS.md rule 9 requires the profile to resolve from the installed package. Its base is configured in the file shipped beside it (`src/weft/library/weft.toml`), as decision 0009 requires of a library package. A project that imports the profile passes `weft.profile.source()` to `weft.toolkit.full_json`, which gives the profile the fixed source name `weft/library/WeftProfile.sysml`, so its element identifiers do not depend on where a project or the package is installed.
 
@@ -71,7 +71,7 @@ An identifier that contains characters outside `[A-Za-z0-9_-]` is percent-escape
 
 The normative graph still holds each key as the `tk:value` of a `LiteralString` element, because it mirrors the toolkit's JSON. The link from the annotated element to the key's IRI is the only triple the trace metadata adds, and no trace property is emitted with a literal.
 
-The profile's elements are elements of every project that imports it, minted under that project's base from identifiers rooted in the fixed source name (`docs/graph-contract.md`, IRI minting).
+The profile's elements are minted under the profile's base from identifiers rooted in the fixed source name, so each has one IRI in every project that imports it (decision [0014](0014-library-package-element-bases.md)).
 
 ## Alternatives considered
 
