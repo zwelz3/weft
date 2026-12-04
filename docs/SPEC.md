@@ -191,7 +191,7 @@ This specification states what Weft builds, as requirements with acceptance crit
   - acceptance: Given a derived graph with a requirement that has no verification method, when the shapes validate it, then the report names that requirement.
   - verifiedBy: src/weft/test/test_profile.py::test_every_shape_states_a_severity
   - verifiedBy: src/weft/test/test_profile.py::test_a_requirement_without_a_verification_method_is_named
-  - verifiedBy: src/weft/test/test_profile.py::test_a_method_on_the_definition_or_on_a_usage_of_the_case_counts
+  - verifiedBy: src/weft/test/test_profile.py::test_a_method_on_the_definition_the_objective_or_a_case_usage_counts
 
 ## R5 Adapters
 

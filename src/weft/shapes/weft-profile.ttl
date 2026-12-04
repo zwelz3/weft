@@ -151,7 +151,7 @@ wsh:RequirementDocumentationShape
 wsh:RequirementVerificationMethodShape
     a sh:NodeShape ;
     vs:term_status "draft" ;
-    rdfs:comment "zwelz3/weft#49: every requirement usage other than a verification objective and the requirement a verify creates has a verification method, given by VerificationCases::VerificationMethod (sl:0066c1c7-55af-52b8-8197-37c386a91db1) on the requirement, on its definition, or on a verification case, or a usage of one, whose objective verifies it." ;
+    rdfs:comment "zwelz3/weft#49: every requirement usage other than a verification objective and the requirement a verify creates has a verification method, given by VerificationCases::VerificationMethod (sl:0066c1c7-55af-52b8-8197-37c386a91db1) on the requirement, on its definition, or on a verification case whose objective verifies it, on that objective, or on a usage of the case." ;
     sh:severity sh:Warning ;
     sh:message "A requirement has no verification method." ;
     sh:target [
@@ -180,7 +180,7 @@ wsh:RequirementVerificationMethodShape
         [
             sh:path (
                 [ sh:inversePath tk:verifiedRequirement ]
-                [ sh:zeroOrOnePath ( tk:membershipOwningNamespace tk:owningNamespace ) ]
+                [ sh:zeroOrOnePath ( tk:membershipOwningNamespace [ sh:zeroOrOnePath tk:owningNamespace ] ) ]
                 [ sh:zeroOrMorePath [ sh:inversePath tk:definition ] ]
                 [ sh:inversePath tk:annotatedElement ]
                 tk:metadataDefinition

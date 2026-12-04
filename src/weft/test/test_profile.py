@@ -109,8 +109,15 @@ package Methods {
     }
     requirement <'M-1'> byDefinition : Measured { doc /* Measured by its definition. */ }
     requirement <'M-2'> byCaseUsage { doc /* Inspected by a usage of a case. */ }
+    requirement <'M-3'> byObjective { doc /* Tested by an objective's method. */ }
     requirement noMethod;
     verification def Inspection { objective { verify byCaseUsage; } }
+    verification def Test {
+        objective {
+            @VerificationMethod { kind = VerificationMethodKind::test; }
+            verify byObjective;
+        }
+    }
     verification inspection : Inspection {
         @VerificationMethod { kind = VerificationMethodKind::inspect; }
     }
@@ -532,7 +539,7 @@ def test_a_requirement_without_a_verification_method_is_named(library, tmp_path)
     }
 
 
-def test_a_method_on_the_definition_or_on_a_usage_of_the_case_counts(library, tmp_path):
+def test_a_method_on_the_definition_the_objective_or_a_case_usage_counts(library, tmp_path):
     elements, graph = derive_text(tmp_path, library, METHODS, project_configuration())
     _, report = shape_validation(graph)
     assert foci(report, SH.Warning, METHOD_MESSAGE) == {element_iri(elements, "Methods::noMethod")}
