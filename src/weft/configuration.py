@@ -114,8 +114,7 @@ class Configuration:
 def is_absolute_iri(value: str) -> bool:
     """Return whether ``value`` is an absolute IRI.
 
-    A one-letter scheme is refused, because it is a Windows drive letter, and an
-    ``http`` or ``https`` IRI needs a host.
+    A one-letter scheme is refused, and an ``http`` or ``https`` IRI needs a host.
     """
     parts = urlsplit(value)
     return (
