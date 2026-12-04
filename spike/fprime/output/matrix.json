@@ -1,0 +1,471 @@
+{
+  "summary": {
+    "requirements": 20,
+    "satisfy claims": 23,
+    "verdicts": {
+      "undecided": 23
+    },
+    "requirements with a tagged test": 1,
+    "requirements with a test by commit": 3,
+    "requirements with a commit": 3,
+    "requirements with an issue": 3,
+    "tests": 31,
+    "tests linked to a requirement": 9
+  },
+  "matrix": [
+    {
+      "requirement": "SVC-COMCCSDS-001",
+      "name": "ccsdsFramer",
+      "satisfiedBy": [
+        {
+          "element": "ComCcsds.framer",
+          "verdict": "undecided"
+        },
+        {
+          "element": "ComCcsds.spacePacketFramer",
+          "verdict": "undecided"
+        }
+      ],
+      "verificationCases": [],
+      "tests": [],
+      "commits": [],
+      "issues": []
+    },
+    {
+      "requirement": "SVC-COMCCSDS-002",
+      "name": "ccsdsDeframingPath",
+      "satisfiedBy": [
+        {
+          "element": "ComCcsds.frameAccumulator",
+          "verdict": "undecided"
+        }
+      ],
+      "verificationCases": [],
+      "tests": [],
+      "commits": [],
+      "issues": []
+    },
+    {
+      "requirement": "SVC-COMCCSDS-003",
+      "name": "packetRouter",
+      "satisfiedBy": [
+        {
+          "element": "ComCcsds.fprimeRouter",
+          "verdict": "undecided"
+        }
+      ],
+      "verificationCases": [],
+      "tests": [],
+      "commits": [],
+      "issues": []
+    },
+    {
+      "requirement": "SVC-COMCCSDS-004",
+      "name": "comStubVariant",
+      "satisfiedBy": [
+        {
+          "element": "ComCcsds.Subtopology",
+          "verdict": "undecided"
+        }
+      ],
+      "verificationCases": [],
+      "tests": [],
+      "commits": [],
+      "issues": []
+    },
+    {
+      "requirement": "SVC-COMCCSDS-005",
+      "name": "externalComInterfaceVariant",
+      "satisfiedBy": [
+        {
+          "element": "ComCcsds.FramingSubtopology",
+          "verdict": "undecided"
+        }
+      ],
+      "verificationCases": [],
+      "tests": [],
+      "commits": [],
+      "issues": []
+    },
+    {
+      "requirement": "SVC-COMCCSDS-006",
+      "name": "configurableInstanceProperties",
+      "satisfiedBy": [
+        {
+          "element": "ComCcsdsConfig",
+          "verdict": "undecided"
+        }
+      ],
+      "verificationCases": [],
+      "tests": [],
+      "commits": [],
+      "issues": []
+    },
+    {
+      "requirement": "SVC-COMCCSDS-007",
+      "name": "composableLayerTopologies",
+      "satisfiedBy": [
+        {
+          "element": "ComCcsds.TmTcFraming",
+          "verdict": "undecided"
+        },
+        {
+          "element": "ComCcsds.SpacePacketFraming",
+          "verdict": "undecided"
+        },
+        {
+          "element": "ComCcsds.SpacePacket",
+          "verdict": "undecided"
+        }
+      ],
+      "verificationCases": [],
+      "tests": [],
+      "commits": [],
+      "issues": []
+    },
+    {
+      "requirement": "SVC-COMQUEUE-001",
+      "name": "queueIncomingBuffers",
+      "satisfiedBy": [
+        {
+          "element": "ComCcsds.comQueue",
+          "verdict": "undecided"
+        }
+      ],
+      "verificationCases": [],
+      "tests": [],
+      "commits": [],
+      "issues": []
+    },
+    {
+      "requirement": "SVC-COMQUEUE-002",
+      "name": "sendOneBufferOnSuccess",
+      "satisfiedBy": [
+        {
+          "element": "ComCcsds.comQueue",
+          "verdict": "undecided"
+        }
+      ],
+      "verificationCases": [],
+      "tests": [],
+      "commits": [],
+      "issues": []
+    },
+    {
+      "requirement": "SVC-COMQUEUE-003",
+      "name": "pauseOnFailure",
+      "satisfiedBy": [
+        {
+          "element": "ComCcsds.comQueue",
+          "verdict": "undecided"
+        }
+      ],
+      "verificationCases": [],
+      "tests": [],
+      "commits": [],
+      "issues": []
+    },
+    {
+      "requirement": "SVC-COMQUEUE-004",
+      "name": "configurablePortCount",
+      "satisfiedBy": [
+        {
+          "element": "ComCcsds.comQueue",
+          "verdict": "undecided"
+        }
+      ],
+      "verificationCases": [],
+      "tests": [],
+      "commits": [],
+      "issues": []
+    },
+    {
+      "requirement": "SVC-COMQUEUE-005",
+      "name": "sendNextPriorityMessage",
+      "satisfiedBy": [
+        {
+          "element": "ComCcsds.comQueue",
+          "verdict": "undecided"
+        }
+      ],
+      "verificationCases": [],
+      "tests": [],
+      "commits": [],
+      "issues": []
+    },
+    {
+      "requirement": "SVC-COMQUEUE-006",
+      "name": "telemeterQueueDepths",
+      "satisfiedBy": [
+        {
+          "element": "ComCcsds.comQueue",
+          "verdict": "undecided"
+        }
+      ],
+      "verificationCases": [],
+      "tests": [],
+      "commits": [],
+      "issues": []
+    },
+    {
+      "requirement": "SVC-COMQUEUE-007",
+      "name": "reportQueueOverflow",
+      "satisfiedBy": [
+        {
+          "element": "ComCcsds.comQueue",
+          "verdict": "undecided"
+        }
+      ],
+      "verificationCases": [],
+      "tests": [],
+      "commits": [],
+      "issues": []
+    },
+    {
+      "requirement": "SVC-COMQUEUE-008",
+      "name": "roundRobinSamePriority",
+      "satisfiedBy": [
+        {
+          "element": "ComCcsds.comQueue",
+          "verdict": "undecided"
+        }
+      ],
+      "verificationCases": [],
+      "tests": [],
+      "commits": [],
+      "issues": []
+    },
+    {
+      "requirement": "SVC-COMQUEUE-009",
+      "name": "throttleOverflowEvents",
+      "satisfiedBy": [
+        {
+          "element": "ComCcsds.comQueue",
+          "verdict": "undecided"
+        }
+      ],
+      "verificationCases": [],
+      "tests": [],
+      "commits": [],
+      "issues": []
+    },
+    {
+      "requirement": "SVC-COMQUEUE-010",
+      "name": "returnBufferOwnership",
+      "satisfiedBy": [
+        {
+          "element": "ComCcsds.comQueue",
+          "verdict": "undecided"
+        }
+      ],
+      "verificationCases": [],
+      "tests": [],
+      "commits": [],
+      "issues": [
+        {
+          "basis": "inferred",
+          "target": "https://github.com/nasa/fprime/issues/5011",
+          "label": "#5011 ComQueue drops oldest buffers without returning ownership on overflow"
+        }
+      ]
+    },
+    {
+      "requirement": "SVC-COMQUEUE-011",
+      "name": "flushCommand",
+      "satisfiedBy": [
+        {
+          "element": "ComCcsds.comQueue",
+          "verdict": "undecided"
+        }
+      ],
+      "verificationCases": [],
+      "tests": [
+        {
+          "basis": "commit-test",
+          "target": "https://weft.ghostsystems.ai/spike1/fprime-trace/test/Nominal.Flush",
+          "label": "Nominal.Flush"
+        },
+        {
+          "basis": "commit-test",
+          "target": "https://weft.ghostsystems.ai/spike1/fprime-trace/test/Nominal.FlushAll",
+          "label": "Nominal.FlushAll"
+        }
+      ],
+      "commits": [
+        {
+          "basis": "commit",
+          "target": "https://github.com/nasa/fprime/commit/064fe296f2cf304930a178f54334f4669bdf969b",
+          "label": "064fe29 Add queue flush commands to com queue (#4559)"
+        }
+      ],
+      "issues": [
+        {
+          "basis": "inferred",
+          "target": "https://github.com/nasa/fprime/issues/5901",
+          "label": "#5901 Svc/ComQueue: FLUSH_QUEUE / SET_QUEUE_PRIORITY validate index only after folding (title shortened)"
+        }
+      ]
+    },
+    {
+      "requirement": "SVC-COMQUEUE-012",
+      "name": "acceptZeroDepth",
+      "satisfiedBy": [
+        {
+          "element": "ComCcsds.comQueue",
+          "verdict": "undecided"
+        }
+      ],
+      "verificationCases": [],
+      "tests": [
+        {
+          "basis": "commit-test",
+          "target": "https://weft.ghostsystems.ai/spike1/fprime-trace/test/Nominal.DepthZeroQueue",
+          "label": "Nominal.DepthZeroQueue"
+        },
+        {
+          "basis": "commit-test",
+          "target": "https://weft.ghostsystems.ai/spike1/fprime-trace/test/OffNominal.AllQueuesDisabled",
+          "label": "OffNominal.AllQueuesDisabled"
+        }
+      ],
+      "commits": [
+        {
+          "basis": "commit",
+          "target": "https://github.com/nasa/fprime/commit/f70926cff2fa890d3adc90acbde5a16b3c43b5e9",
+          "label": "f70926c Svc/ComQueue: honour depth 0 as a disabled queue instead of asserting (#5884)"
+        }
+      ],
+      "issues": [
+        {
+          "basis": "closing-commit",
+          "target": "https://github.com/nasa/fprime/issues/3598",
+          "label": "#3598 ComQueue hits an ASSERT if used without one of the queues"
+        }
+      ]
+    },
+    {
+      "requirement": "SVC-COMQUEUE-013",
+      "name": "reportDropCounts",
+      "satisfiedBy": [
+        {
+          "element": "ComCcsds.comQueue",
+          "verdict": "undecided"
+        }
+      ],
+      "verificationCases": [],
+      "tests": [
+        {
+          "basis": "commit-test",
+          "target": "https://weft.ghostsystems.ai/spike1/fprime-trace/test/OffNominal.BufferAsyncIngressDrop",
+          "label": "OffNominal.BufferAsyncIngressDrop"
+        },
+        {
+          "basis": "commit-test",
+          "target": "https://weft.ghostsystems.ai/spike1/fprime-trace/test/OffNominal.ComPacketAsyncIngressDrop",
+          "label": "OffNominal.ComPacketAsyncIngressDrop"
+        },
+        {
+          "basis": "commit-test",
+          "target": "https://weft.ghostsystems.ai/spike1/fprime-trace/test/OffNominal.ConcurrentComAsyncIngressDrop",
+          "label": "OffNominal.ConcurrentComAsyncIngressDrop"
+        },
+        {
+          "basis": "commit-test",
+          "target": "https://weft.ghostsystems.ai/spike1/fprime-trace/test/OffNominal.FifoDropNewestAccounting",
+          "label": "OffNominal.FifoDropNewestAccounting"
+        },
+        {
+          "basis": "commit-test",
+          "target": "https://weft.ghostsystems.ai/spike1/fprime-trace/test/OffNominal.FifoDropOldestAccounting",
+          "label": "OffNominal.FifoDropOldestAccounting"
+        },
+        {
+          "basis": "tag",
+          "target": "https://weft.ghostsystems.ai/spike1/fprime-trace/test/OffNominal.BufferAsyncIngressDrop",
+          "label": "OffNominal.BufferAsyncIngressDrop"
+        },
+        {
+          "basis": "tag",
+          "target": "https://weft.ghostsystems.ai/spike1/fprime-trace/test/OffNominal.ComPacketAsyncIngressDrop",
+          "label": "OffNominal.ComPacketAsyncIngressDrop"
+        },
+        {
+          "basis": "tag",
+          "target": "https://weft.ghostsystems.ai/spike1/fprime-trace/test/OffNominal.ConcurrentComAsyncIngressDrop",
+          "label": "OffNominal.ConcurrentComAsyncIngressDrop"
+        },
+        {
+          "basis": "tag",
+          "target": "https://weft.ghostsystems.ai/spike1/fprime-trace/test/OffNominal.FifoDropNewestAccounting",
+          "label": "OffNominal.FifoDropNewestAccounting"
+        },
+        {
+          "basis": "tag",
+          "target": "https://weft.ghostsystems.ai/spike1/fprime-trace/test/OffNominal.FifoDropOldestAccounting",
+          "label": "OffNominal.FifoDropOldestAccounting"
+        }
+      ],
+      "commits": [
+        {
+          "basis": "commit",
+          "target": "https://github.com/nasa/fprime/commit/fa2fe5654e386171111cc659cefaa13afd4e9e09",
+          "label": "fa2fe56 Svc/ComQueue: Count async ingress and managed FIFO overflow drops (#6174)"
+        }
+      ],
+      "issues": []
+    }
+  ],
+  "gaps": {
+    "no satisfying element": [],
+    "no verification case": [
+      "SVC-COMCCSDS-001",
+      "SVC-COMCCSDS-002",
+      "SVC-COMCCSDS-003",
+      "SVC-COMCCSDS-004",
+      "SVC-COMCCSDS-005",
+      "SVC-COMCCSDS-006",
+      "SVC-COMCCSDS-007",
+      "SVC-COMQUEUE-001",
+      "SVC-COMQUEUE-002",
+      "SVC-COMQUEUE-003",
+      "SVC-COMQUEUE-004",
+      "SVC-COMQUEUE-005",
+      "SVC-COMQUEUE-006",
+      "SVC-COMQUEUE-007",
+      "SVC-COMQUEUE-008",
+      "SVC-COMQUEUE-009",
+      "SVC-COMQUEUE-010",
+      "SVC-COMQUEUE-011",
+      "SVC-COMQUEUE-012",
+      "SVC-COMQUEUE-013"
+    ],
+    "no issue": [
+      "SVC-COMCCSDS-001",
+      "SVC-COMCCSDS-002",
+      "SVC-COMCCSDS-003",
+      "SVC-COMCCSDS-004",
+      "SVC-COMCCSDS-005",
+      "SVC-COMCCSDS-006",
+      "SVC-COMCCSDS-007",
+      "SVC-COMQUEUE-001",
+      "SVC-COMQUEUE-002",
+      "SVC-COMQUEUE-003",
+      "SVC-COMQUEUE-004",
+      "SVC-COMQUEUE-005",
+      "SVC-COMQUEUE-006",
+      "SVC-COMQUEUE-007",
+      "SVC-COMQUEUE-008",
+      "SVC-COMQUEUE-009",
+      "SVC-COMQUEUE-013"
+    ],
+    "component no requirement concerns": [
+      "ComCcsds.aggregator",
+      "ComCcsds.apidManager",
+      "ComCcsds.comStub",
+      "ComCcsds.commsBufferManager",
+      "ComCcsds.spacePacketDeframer",
+      "ComCcsds.tcDeframer"
+    ],
+    "satisfy claim verify reports as violated": []
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "elements": 2965,
+  "triples": 70212,
+  "typed_subjects": 2965,
+  "sha256": "3f08d085680a5d41d42032502af8b49c1891d1d7aed1c22dd068fa473d72fe48",
+  "model_files": [
+    "spike/model/profile.sysml",
+    "models/fprime-comccsds/comccsds.sysml",
+    "models/fprime-comccsds/comqueue-requirements.sysml",
+    "models/fprime-comccsds/fprime-dictionary.sysml",
+    "models/fprime-comccsds/fprime-framework.sysml"
+  ]
+}

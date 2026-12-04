@@ -1,0 +1,216 @@
+@prefix ns1: <https://weft.ghostsystems.ai/thread/0.1.0/> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/element/0919dfe8-9ed6-5a55-ba65-398451e9729f> a ns1:SatisfyClaim ;
+    ns1:requirement <https://weft.ghostsystems.ai/spike1/fprime-comccsds/requirement/SVC-COMQUEUE-008> ;
+    ns1:satisfiedBy <https://weft.ghostsystems.ai/spike1/fprime-comccsds/element/0b00986b-8fc4-510a-932a-812e8d4c7311> ;
+    ns1:verdict "undecided" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/element/2b38b8cf-6cfa-5eb1-a23a-412d3559f10f> a ns1:SatisfyClaim ;
+    ns1:requirement <https://weft.ghostsystems.ai/spike1/fprime-comccsds/requirement/SVC-COMQUEUE-004> ;
+    ns1:satisfiedBy <https://weft.ghostsystems.ai/spike1/fprime-comccsds/element/0b00986b-8fc4-510a-932a-812e8d4c7311> ;
+    ns1:verdict "undecided" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/element/2fb87a59-a48f-5315-8e66-2d5c5d69e565> a ns1:Component ;
+    ns1:shortName "ComCcsds.aggregator" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/element/3226a187-3e1e-57d1-bf8e-831f7f2f3b93> a ns1:SatisfyClaim ;
+    ns1:requirement <https://weft.ghostsystems.ai/spike1/fprime-comccsds/requirement/SVC-COMQUEUE-003> ;
+    ns1:satisfiedBy <https://weft.ghostsystems.ai/spike1/fprime-comccsds/element/0b00986b-8fc4-510a-932a-812e8d4c7311> ;
+    ns1:verdict "undecided" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/element/359e7de1-b46a-5013-b0d3-e48597149351> a ns1:Component ;
+    ns1:shortName "ComCcsds.tcDeframer" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/element/37622b1d-3cba-5806-80df-3d99f47176a3> a ns1:SatisfyClaim ;
+    ns1:requirement <https://weft.ghostsystems.ai/spike1/fprime-comccsds/requirement/SVC-COMCCSDS-003> ;
+    ns1:satisfiedBy <https://weft.ghostsystems.ai/spike1/fprime-comccsds/element/c84a5ecd-0ee1-5baa-9263-f81f40fec180> ;
+    ns1:verdict "undecided" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/element/3822552c-5c1a-5388-9567-5ca65c1827b6> a ns1:SatisfyClaim ;
+    ns1:requirement <https://weft.ghostsystems.ai/spike1/fprime-comccsds/requirement/SVC-COMQUEUE-011> ;
+    ns1:satisfiedBy <https://weft.ghostsystems.ai/spike1/fprime-comccsds/element/0b00986b-8fc4-510a-932a-812e8d4c7311> ;
+    ns1:verdict "undecided" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/element/3cff6c56-a904-58e4-8d26-ddbe29c5db61> a ns1:SatisfyClaim ;
+    ns1:requirement <https://weft.ghostsystems.ai/spike1/fprime-comccsds/requirement/SVC-COMCCSDS-004> ;
+    ns1:satisfiedBy <https://weft.ghostsystems.ai/spike1/fprime-comccsds/element/f2bc423e-81cd-5cf2-ae15-a5d1e4b65cd7> ;
+    ns1:verdict "undecided" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/element/463f40b9-1538-52e0-8bd8-9286570133fb> a ns1:SatisfyClaim ;
+    ns1:requirement <https://weft.ghostsystems.ai/spike1/fprime-comccsds/requirement/SVC-COMCCSDS-007> ;
+    ns1:satisfiedBy <https://weft.ghostsystems.ai/spike1/fprime-comccsds/element/27409732-dce5-51c9-89e9-53db1d8c5990> ;
+    ns1:verdict "undecided" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/element/4c70fb31-4682-5449-8f1e-c94b1681c0cc> a ns1:SatisfyClaim ;
+    ns1:requirement <https://weft.ghostsystems.ai/spike1/fprime-comccsds/requirement/SVC-COMCCSDS-005> ;
+    ns1:satisfiedBy <https://weft.ghostsystems.ai/spike1/fprime-comccsds/element/e822b9ed-8f5b-51b3-8fd6-df242a196125> ;
+    ns1:verdict "undecided" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/element/4d3fc5ba-b461-547a-ac1f-244a7daa7c55> a ns1:SatisfyClaim ;
+    ns1:requirement <https://weft.ghostsystems.ai/spike1/fprime-comccsds/requirement/SVC-COMCCSDS-007> ;
+    ns1:satisfiedBy <https://weft.ghostsystems.ai/spike1/fprime-comccsds/element/f2a52034-3bbe-5a91-9ad8-570c33f5862f> ;
+    ns1:verdict "undecided" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/element/4fbabaa4-12a0-554c-8803-edb44aa181fa> a ns1:SatisfyClaim ;
+    ns1:requirement <https://weft.ghostsystems.ai/spike1/fprime-comccsds/requirement/SVC-COMQUEUE-001> ;
+    ns1:satisfiedBy <https://weft.ghostsystems.ai/spike1/fprime-comccsds/element/0b00986b-8fc4-510a-932a-812e8d4c7311> ;
+    ns1:verdict "undecided" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/element/5075d0aa-ba0c-5214-88a8-f43366f736dd> a ns1:SatisfyClaim ;
+    ns1:requirement <https://weft.ghostsystems.ai/spike1/fprime-comccsds/requirement/SVC-COMQUEUE-012> ;
+    ns1:satisfiedBy <https://weft.ghostsystems.ai/spike1/fprime-comccsds/element/0b00986b-8fc4-510a-932a-812e8d4c7311> ;
+    ns1:verdict "undecided" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/element/5304c545-ebaf-5b79-a595-073526073384> a ns1:Component ;
+    ns1:shortName "ComCcsds.spacePacketDeframer" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/element/55af182d-6192-534a-8ae0-32547c6f36e9> a ns1:Component ;
+    ns1:shortName "ComCcsds.commsBufferManager" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/element/731ec495-2f90-5eec-840e-84a975199dc2> a ns1:Component ;
+    ns1:shortName "ComCcsds.comStub" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/element/77a4ddf6-1f6f-5a34-ae31-c5e424b16cf7> a ns1:Component ;
+    ns1:shortName "ComCcsds.apidManager" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/element/7cbad034-6583-5bf3-9b33-42acaba2a321> a ns1:SatisfyClaim ;
+    ns1:requirement <https://weft.ghostsystems.ai/spike1/fprime-comccsds/requirement/SVC-COMCCSDS-001> ;
+    ns1:satisfiedBy <https://weft.ghostsystems.ai/spike1/fprime-comccsds/element/8cfa37e3-4c81-5681-8f2a-a93774a77c18> ;
+    ns1:verdict "undecided" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/element/7d84cdcc-ca02-5d48-935f-c05da901ca6f> a ns1:SatisfyClaim ;
+    ns1:requirement <https://weft.ghostsystems.ai/spike1/fprime-comccsds/requirement/SVC-COMQUEUE-005> ;
+    ns1:satisfiedBy <https://weft.ghostsystems.ai/spike1/fprime-comccsds/element/0b00986b-8fc4-510a-932a-812e8d4c7311> ;
+    ns1:verdict "undecided" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/element/855ee80e-74e8-5a1a-90e9-34ec7e089c71> a ns1:SatisfyClaim ;
+    ns1:requirement <https://weft.ghostsystems.ai/spike1/fprime-comccsds/requirement/SVC-COMCCSDS-002> ;
+    ns1:satisfiedBy <https://weft.ghostsystems.ai/spike1/fprime-comccsds/element/b1167097-9aad-55c2-9fbf-d401c55d593c> ;
+    ns1:verdict "undecided" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/element/9c50d840-f327-51e7-a056-c8cdc9d485db> a ns1:SatisfyClaim ;
+    ns1:requirement <https://weft.ghostsystems.ai/spike1/fprime-comccsds/requirement/SVC-COMCCSDS-006> ;
+    ns1:satisfiedBy <https://weft.ghostsystems.ai/spike1/fprime-comccsds/element/43a23401-1347-51c9-b642-35d984e27ab7> ;
+    ns1:verdict "undecided" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/element/b3dea1e1-d068-5eae-af8f-9c841177a7ca> a ns1:SatisfyClaim ;
+    ns1:requirement <https://weft.ghostsystems.ai/spike1/fprime-comccsds/requirement/SVC-COMCCSDS-001> ;
+    ns1:satisfiedBy <https://weft.ghostsystems.ai/spike1/fprime-comccsds/element/47eb9558-a6df-51f7-9534-79a7d644c177> ;
+    ns1:verdict "undecided" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/element/be4f5653-adb8-570d-9802-3ec3fb1dccab> a ns1:SatisfyClaim ;
+    ns1:requirement <https://weft.ghostsystems.ai/spike1/fprime-comccsds/requirement/SVC-COMQUEUE-007> ;
+    ns1:satisfiedBy <https://weft.ghostsystems.ai/spike1/fprime-comccsds/element/0b00986b-8fc4-510a-932a-812e8d4c7311> ;
+    ns1:verdict "undecided" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/element/c17c64d4-90d1-5b5f-9b79-12be9a2d79ab> a ns1:SatisfyClaim ;
+    ns1:requirement <https://weft.ghostsystems.ai/spike1/fprime-comccsds/requirement/SVC-COMQUEUE-013> ;
+    ns1:satisfiedBy <https://weft.ghostsystems.ai/spike1/fprime-comccsds/element/0b00986b-8fc4-510a-932a-812e8d4c7311> ;
+    ns1:verdict "undecided" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/element/c71c2cd6-e779-5109-97e0-21c840dd2ea2> a ns1:SatisfyClaim ;
+    ns1:requirement <https://weft.ghostsystems.ai/spike1/fprime-comccsds/requirement/SVC-COMQUEUE-009> ;
+    ns1:satisfiedBy <https://weft.ghostsystems.ai/spike1/fprime-comccsds/element/0b00986b-8fc4-510a-932a-812e8d4c7311> ;
+    ns1:verdict "undecided" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/element/d7b1dab3-9aeb-57dd-94bc-e8cb18e8d6c6> a ns1:SatisfyClaim ;
+    ns1:requirement <https://weft.ghostsystems.ai/spike1/fprime-comccsds/requirement/SVC-COMQUEUE-002> ;
+    ns1:satisfiedBy <https://weft.ghostsystems.ai/spike1/fprime-comccsds/element/0b00986b-8fc4-510a-932a-812e8d4c7311> ;
+    ns1:verdict "undecided" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/element/d88adfe4-80f8-59e5-a104-67f6ef3a0524> a ns1:SatisfyClaim ;
+    ns1:requirement <https://weft.ghostsystems.ai/spike1/fprime-comccsds/requirement/SVC-COMQUEUE-006> ;
+    ns1:satisfiedBy <https://weft.ghostsystems.ai/spike1/fprime-comccsds/element/0b00986b-8fc4-510a-932a-812e8d4c7311> ;
+    ns1:verdict "undecided" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/element/e02de1e5-e480-52bc-911b-057e6ded649a> a ns1:SatisfyClaim ;
+    ns1:requirement <https://weft.ghostsystems.ai/spike1/fprime-comccsds/requirement/SVC-COMQUEUE-010> ;
+    ns1:satisfiedBy <https://weft.ghostsystems.ai/spike1/fprime-comccsds/element/0b00986b-8fc4-510a-932a-812e8d4c7311> ;
+    ns1:verdict "undecided" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/element/fd44841a-cd5c-5675-a4b5-c6b51c26f41d> a ns1:SatisfyClaim ;
+    ns1:requirement <https://weft.ghostsystems.ai/spike1/fprime-comccsds/requirement/SVC-COMCCSDS-007> ;
+    ns1:satisfiedBy <https://weft.ghostsystems.ai/spike1/fprime-comccsds/element/9093a127-89bc-577c-b5d1-ca713a37c9be> ;
+    ns1:verdict "undecided" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/element/27409732-dce5-51c9-89e9-53db1d8c5990> a ns1:Component ;
+    ns1:shortName "ComCcsds.TmTcFraming" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/element/47eb9558-a6df-51f7-9534-79a7d644c177> a ns1:Component ;
+    ns1:shortName "ComCcsds.framer" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/element/8cfa37e3-4c81-5681-8f2a-a93774a77c18> a ns1:Component ;
+    ns1:shortName "ComCcsds.spacePacketFramer" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/element/9093a127-89bc-577c-b5d1-ca713a37c9be> a ns1:Component ;
+    ns1:shortName "ComCcsds.SpacePacketFraming" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/element/b1167097-9aad-55c2-9fbf-d401c55d593c> a ns1:Component ;
+    ns1:shortName "ComCcsds.frameAccumulator" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/element/c84a5ecd-0ee1-5baa-9263-f81f40fec180> a ns1:Component ;
+    ns1:shortName "ComCcsds.fprimeRouter" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/requirement/SVC-COMCCSDS-002> a ns1:Requirement ;
+    ns1:shortName "SVC-COMCCSDS-002" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/requirement/SVC-COMCCSDS-003> a ns1:Requirement ;
+    ns1:shortName "SVC-COMCCSDS-003" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/requirement/SVC-COMCCSDS-004> a ns1:Requirement ;
+    ns1:shortName "SVC-COMCCSDS-004" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/requirement/SVC-COMCCSDS-005> a ns1:Requirement ;
+    ns1:shortName "SVC-COMCCSDS-005" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/requirement/SVC-COMCCSDS-006> a ns1:Requirement ;
+    ns1:shortName "SVC-COMCCSDS-006" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/requirement/SVC-COMQUEUE-001> a ns1:Requirement ;
+    ns1:shortName "SVC-COMQUEUE-001" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/requirement/SVC-COMQUEUE-002> a ns1:Requirement ;
+    ns1:shortName "SVC-COMQUEUE-002" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/requirement/SVC-COMQUEUE-003> a ns1:Requirement ;
+    ns1:shortName "SVC-COMQUEUE-003" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/requirement/SVC-COMQUEUE-004> a ns1:Requirement ;
+    ns1:shortName "SVC-COMQUEUE-004" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/requirement/SVC-COMQUEUE-005> a ns1:Requirement ;
+    ns1:shortName "SVC-COMQUEUE-005" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/requirement/SVC-COMQUEUE-006> a ns1:Requirement ;
+    ns1:shortName "SVC-COMQUEUE-006" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/requirement/SVC-COMQUEUE-007> a ns1:Requirement ;
+    ns1:shortName "SVC-COMQUEUE-007" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/requirement/SVC-COMQUEUE-008> a ns1:Requirement ;
+    ns1:shortName "SVC-COMQUEUE-008" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/requirement/SVC-COMQUEUE-009> a ns1:Requirement ;
+    ns1:shortName "SVC-COMQUEUE-009" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/requirement/SVC-COMQUEUE-010> a ns1:Requirement ;
+    ns1:shortName "SVC-COMQUEUE-010" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/requirement/SVC-COMQUEUE-011> a ns1:Requirement ;
+    ns1:shortName "SVC-COMQUEUE-011" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/requirement/SVC-COMQUEUE-012> a ns1:Requirement ;
+    ns1:shortName "SVC-COMQUEUE-012" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/requirement/SVC-COMQUEUE-013> a ns1:Requirement ;
+    ns1:shortName "SVC-COMQUEUE-013" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/requirement/SVC-COMCCSDS-001> a ns1:Requirement ;
+    ns1:shortName "SVC-COMCCSDS-001" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/requirement/SVC-COMCCSDS-007> a ns1:Requirement ;
+    ns1:shortName "SVC-COMCCSDS-007" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-comccsds/element/0b00986b-8fc4-510a-932a-812e8d4c7311> a ns1:Component ;
+    ns1:shortName "ComCcsds.comQueue" .
+

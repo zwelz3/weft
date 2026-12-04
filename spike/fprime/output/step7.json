@@ -1,0 +1,329 @@
+{
+  "holonic": "455071071bc574e434ddf49f1289ad6410d96038",
+  "published": {
+    "fail_on_breach": {
+      "conforms": false,
+      "health": "compromised",
+      "violations": 33,
+      "warnings": 0,
+      "infos": 0,
+      "untargeted": 0,
+      "untargeted_by_severity": {},
+      "untargeted_dictionary_records": [],
+      "results_by_focus": {
+        "command/ComCcsds.comQueue.FLUSH_QUEUE": [
+          "FormalParameter_byReference"
+        ],
+        "command/ComCcsds.comQueue.SET_QUEUE_PRIORITY": [
+          "FormalParameter_byReference"
+        ],
+        "component:ComCcsds.comQueue": [
+          "ComQueue_bufferQueueIn",
+          "ComQueue_bufferReturnOut",
+          "ComQueue_comPacketQueueIn",
+          "ComQueue_comStatusIn",
+          "ComQueue_dataOut",
+          "ComQueue_dataReturnIn",
+          "ComQueue_run"
+        ],
+        "event/ComCcsds.apidManager.UnexpectedSequenceCount": [
+          "FormalParameter_byReference"
+        ],
+        "event/ComCcsds.comQueue.QueueOverflow": [
+          "FormalParameter_byReference"
+        ],
+        "event/ComCcsds.comQueue.QueuePriorityChanged": [
+          "FormalParameter_byReference"
+        ],
+        "event/ComCcsds.commsBufferManager.NoBuffsAvailable": [
+          "FormalParameter_byReference"
+        ],
+        "event/ComCcsds.fprimeRouter.DeserializationError": [
+          "FormalParameter_byReference"
+        ],
+        "event/ComCcsds.fprimeRouter.SerializationError": [
+          "FormalParameter_byReference"
+        ],
+        "event/ComCcsds.frameAccumulator.FrameDetectionSizeError": [
+          "FormalParameter_byReference"
+        ],
+        "event/ComCcsds.spacePacketDeframer.InvalidLength": [
+          "FormalParameter_byReference"
+        ],
+        "event/ComCcsds.tcDeframer.InvalidCrc": [
+          "FormalParameter_byReference"
+        ],
+        "event/ComCcsds.tcDeframer.InvalidFrameLength": [
+          "FormalParameter_byReference"
+        ],
+        "event/ComCcsds.tcDeframer.InvalidSpacecraftId": [
+          "FormalParameter_byReference"
+        ],
+        "event/ComCcsds.tcDeframer.InvalidVcId": [
+          "FormalParameter_byReference"
+        ]
+      },
+      "breach": "Membrane COMPROMISED for https://weft.ghostsystems.ai/spike1/fprime-comccsds/holon/version: 33 violation(s)",
+      "injected_into_after_rollback": []
+    },
+    "inject_and_validate": {
+      "conforms": false,
+      "health": "compromised",
+      "violations": 33,
+      "warnings": 0,
+      "infos": 0,
+      "untargeted": 3021,
+      "untargeted_by_severity": {
+        "Info": 3021
+      },
+      "untargeted_dictionary_records": [],
+      "results_by_focus": {
+        "command/ComCcsds.comQueue.FLUSH_QUEUE": [
+          "FormalParameter_byReference"
+        ],
+        "command/ComCcsds.comQueue.SET_QUEUE_PRIORITY": [
+          "FormalParameter_byReference"
+        ],
+        "component:ComCcsds.comQueue": [
+          "ComQueue_bufferQueueIn",
+          "ComQueue_bufferReturnOut",
+          "ComQueue_comPacketQueueIn",
+          "ComQueue_comStatusIn",
+          "ComQueue_dataOut",
+          "ComQueue_dataReturnIn",
+          "ComQueue_run"
+        ],
+        "event/ComCcsds.apidManager.UnexpectedSequenceCount": [
+          "FormalParameter_byReference"
+        ],
+        "event/ComCcsds.comQueue.QueueOverflow": [
+          "FormalParameter_byReference"
+        ],
+        "event/ComCcsds.comQueue.QueuePriorityChanged": [
+          "FormalParameter_byReference"
+        ],
+        "event/ComCcsds.commsBufferManager.NoBuffsAvailable": [
+          "FormalParameter_byReference"
+        ],
+        "event/ComCcsds.fprimeRouter.DeserializationError": [
+          "FormalParameter_byReference"
+        ],
+        "event/ComCcsds.fprimeRouter.SerializationError": [
+          "FormalParameter_byReference"
+        ],
+        "event/ComCcsds.frameAccumulator.FrameDetectionSizeError": [
+          "FormalParameter_byReference"
+        ],
+        "event/ComCcsds.spacePacketDeframer.InvalidLength": [
+          "FormalParameter_byReference"
+        ],
+        "event/ComCcsds.tcDeframer.InvalidCrc": [
+          "FormalParameter_byReference"
+        ],
+        "event/ComCcsds.tcDeframer.InvalidFrameLength": [
+          "FormalParameter_byReference"
+        ],
+        "event/ComCcsds.tcDeframer.InvalidSpacecraftId": [
+          "FormalParameter_byReference"
+        ],
+        "event/ComCcsds.tcDeframer.InvalidVcId": [
+          "FormalParameter_byReference"
+        ]
+      },
+      "projected_triples": 418,
+      "injected_into": [
+        "instances"
+      ]
+    }
+  },
+  "faulted": {
+    "fail_on_breach": {
+      "conforms": false,
+      "health": "compromised",
+      "violations": 47,
+      "warnings": 0,
+      "infos": 0,
+      "untargeted": 1,
+      "untargeted_by_severity": {
+        "Violation": 1
+      },
+      "untargeted_dictionary_records": [
+        "parameter/ComCcsds.commsBufferManager.EmptyBuffs"
+      ],
+      "results_by_focus": {
+        "command/ComCcsds.comQueue.FLUSH_ALL_QUEUES": [
+          "Command_commandKind"
+        ],
+        "command/ComCcsds.comQueue.FLUSH_QUEUE": [
+          "FormalParameter_byReference"
+        ],
+        "command/ComCcsds.comQueue.SET_QUEUE_PRIORITY": [
+          "FormalParameter_byReference"
+        ],
+        "component:ComCcsds.comQueue": [
+          "ComQueue-buffManagedDropped",
+          "ComQueue-comQueueDepth",
+          "ComQueue-entries",
+          "ComQueue_bufferQueueIn",
+          "ComQueue_bufferReturnOut",
+          "ComQueue_comPacketQueueIn",
+          "ComQueue_comStatusIn",
+          "ComQueue_dataOut",
+          "ComQueue_dataReturnIn",
+          "ComQueue_run"
+        ],
+        "event/ComCcsds.apidManager.UnexpectedSequenceCount": [
+          "Event_id",
+          "FormalParameter_byReference"
+        ],
+        "event/ComCcsds.comQueue.QueueOverflow": [
+          "FormalParameter_byReference"
+        ],
+        "event/ComCcsds.comQueue.QueuePriorityChanged": [
+          "FormalParameter_byReference"
+        ],
+        "event/ComCcsds.comQueue.comQueueDepth": [
+          "Event_format",
+          "Event_severity",
+          "FormalParameter_byReference",
+          "FormalParameter_typeName"
+        ],
+        "event/ComCcsds.commsBufferManager.NoBuffsAvailable": [
+          "FormalParameter_byReference"
+        ],
+        "event/ComCcsds.fprimeRouter.DeserializationError": [
+          "FormalParameter_byReference"
+        ],
+        "event/ComCcsds.fprimeRouter.SerializationError": [
+          "Event_severity",
+          "FormalParameter_byReference"
+        ],
+        "event/ComCcsds.frameAccumulator.FrameDetectionSizeError": [
+          "FormalParameter_byReference"
+        ],
+        "event/ComCcsds.spacePacketDeframer.InvalidLength": [
+          "FormalParameter_byReference"
+        ],
+        "event/ComCcsds.tcDeframer.InvalidCrc": [
+          "Event_format",
+          "FormalParameter_byReference"
+        ],
+        "event/ComCcsds.tcDeframer.InvalidFrameLength": [
+          "FormalParameter_byReference"
+        ],
+        "event/ComCcsds.tcDeframer.InvalidSpacecraftId": [
+          "FormalParameter_byReference"
+        ],
+        "event/ComCcsds.tcDeframer.InvalidVcId": [
+          "FormalParameter_byReference"
+        ],
+        "event/ComCcsds.tmFramer.NoBufferAvailable": [
+          "DictionaryEntry_component"
+        ],
+        "telemetry/ComCcsds.commsBufferManager.CurrBuffs": [
+          "TelemetryChannel_id"
+        ],
+        "telemetry/ComCcsds.commsBufferManager.HiBuffs": [
+          "TelemetryChannel_telemetryUpdate"
+        ]
+      },
+      "breach": "Membrane COMPROMISED for https://weft.ghostsystems.ai/spike1/fprime-comccsds/holon/version: 47 violation(s), 1 untargeted node(s)",
+      "injected_into_after_rollback": []
+    },
+    "inject_and_validate": {
+      "conforms": false,
+      "health": "compromised",
+      "violations": 47,
+      "warnings": 0,
+      "infos": 0,
+      "untargeted": 3022,
+      "untargeted_by_severity": {
+        "Info": 3022
+      },
+      "untargeted_dictionary_records": [
+        "parameter/ComCcsds.commsBufferManager.EmptyBuffs"
+      ],
+      "results_by_focus": {
+        "command/ComCcsds.comQueue.FLUSH_ALL_QUEUES": [
+          "Command_commandKind"
+        ],
+        "command/ComCcsds.comQueue.FLUSH_QUEUE": [
+          "FormalParameter_byReference"
+        ],
+        "command/ComCcsds.comQueue.SET_QUEUE_PRIORITY": [
+          "FormalParameter_byReference"
+        ],
+        "component:ComCcsds.comQueue": [
+          "ComQueue-buffManagedDropped",
+          "ComQueue-comQueueDepth",
+          "ComQueue-entries",
+          "ComQueue_bufferQueueIn",
+          "ComQueue_bufferReturnOut",
+          "ComQueue_comPacketQueueIn",
+          "ComQueue_comStatusIn",
+          "ComQueue_dataOut",
+          "ComQueue_dataReturnIn",
+          "ComQueue_run"
+        ],
+        "event/ComCcsds.apidManager.UnexpectedSequenceCount": [
+          "Event_id",
+          "FormalParameter_byReference"
+        ],
+        "event/ComCcsds.comQueue.QueueOverflow": [
+          "FormalParameter_byReference"
+        ],
+        "event/ComCcsds.comQueue.QueuePriorityChanged": [
+          "FormalParameter_byReference"
+        ],
+        "event/ComCcsds.comQueue.comQueueDepth": [
+          "Event_format",
+          "Event_severity",
+          "FormalParameter_byReference",
+          "FormalParameter_typeName"
+        ],
+        "event/ComCcsds.commsBufferManager.NoBuffsAvailable": [
+          "FormalParameter_byReference"
+        ],
+        "event/ComCcsds.fprimeRouter.DeserializationError": [
+          "FormalParameter_byReference"
+        ],
+        "event/ComCcsds.fprimeRouter.SerializationError": [
+          "Event_severity",
+          "FormalParameter_byReference"
+        ],
+        "event/ComCcsds.frameAccumulator.FrameDetectionSizeError": [
+          "FormalParameter_byReference"
+        ],
+        "event/ComCcsds.spacePacketDeframer.InvalidLength": [
+          "FormalParameter_byReference"
+        ],
+        "event/ComCcsds.tcDeframer.InvalidCrc": [
+          "Event_format",
+          "FormalParameter_byReference"
+        ],
+        "event/ComCcsds.tcDeframer.InvalidFrameLength": [
+          "FormalParameter_byReference"
+        ],
+        "event/ComCcsds.tcDeframer.InvalidSpacecraftId": [
+          "FormalParameter_byReference"
+        ],
+        "event/ComCcsds.tcDeframer.InvalidVcId": [
+          "FormalParameter_byReference"
+        ],
+        "event/ComCcsds.tmFramer.NoBufferAvailable": [
+          "DictionaryEntry_component"
+        ],
+        "telemetry/ComCcsds.commsBufferManager.CurrBuffs": [
+          "TelemetryChannel_id"
+        ],
+        "telemetry/ComCcsds.commsBufferManager.HiBuffs": [
+          "TelemetryChannel_telemetryUpdate"
+        ]
+      },
+      "projected_triples": 418,
+      "injected_into": [
+        "instances"
+      ]
+    }
+  }
+}

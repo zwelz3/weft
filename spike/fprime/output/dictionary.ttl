@@ -1,0 +1,377 @@
+@prefix dict: <https://weft.ghostsystems.ai/spike1/fprime-dictionary/vocab#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-dictionary/command/ComCcsds.comQueue.FLUSH_ALL_QUEUES> a dict:Command ;
+    dict:annotation "Flush all queues. This will discard all queued data removing it from eventual downlink. Buffers requiring ownership return will be returned via the bufferReturnOut port." ;
+    dict:commandKind "async" ;
+    dict:id 33554433 ;
+    dict:name "ComCcsds.comQueue.FLUSH_ALL_QUEUES" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-dictionary/command/ComCcsds.comQueue.FLUSH_QUEUE> a dict:Command ;
+    dict:annotation "Flush a specific queue. This will discard all queued data in the specified queue removing it from eventual downlink. Buffers requiring ownership return will be returned via the bufferReturnOut port." ;
+    dict:commandKind "async" ;
+    dict:formalParam <https://weft.ghostsystems.ai/spike1/fprime-dictionary/command/ComCcsds.comQueue.FLUSH_QUEUE/param/0>,
+        <https://weft.ghostsystems.ai/spike1/fprime-dictionary/command/ComCcsds.comQueue.FLUSH_QUEUE/param/1> ;
+    dict:id 33554432 ;
+    dict:name "ComCcsds.comQueue.FLUSH_QUEUE" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-dictionary/command/ComCcsds.comQueue.SET_QUEUE_PRIORITY> a dict:Command ;
+    dict:annotation "Set the priority of a specific queue at runtime" ;
+    dict:commandKind "async" ;
+    dict:formalParam <https://weft.ghostsystems.ai/spike1/fprime-dictionary/command/ComCcsds.comQueue.SET_QUEUE_PRIORITY/param/0>,
+        <https://weft.ghostsystems.ai/spike1/fprime-dictionary/command/ComCcsds.comQueue.SET_QUEUE_PRIORITY/param/1>,
+        <https://weft.ghostsystems.ai/spike1/fprime-dictionary/command/ComCcsds.comQueue.SET_QUEUE_PRIORITY/param/2> ;
+    dict:id 33554434 ;
+    dict:name "ComCcsds.comQueue.SET_QUEUE_PRIORITY" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-dictionary/event/ComCcsds.apidManager.UnexpectedSequenceCount> a dict:Event ;
+    dict:annotation "Deframing received an unexpected sequence count" ;
+    dict:formalParam <https://weft.ghostsystems.ai/spike1/fprime-dictionary/event/ComCcsds.apidManager.UnexpectedSequenceCount/param/0>,
+        <https://weft.ghostsystems.ai/spike1/fprime-dictionary/event/ComCcsds.apidManager.UnexpectedSequenceCount/param/1> ;
+    dict:format "Unexpected sequence count received. Packets may have been dropped. Transmitted: {} | Expected on board: {}" ;
+    dict:id 33591296 ;
+    dict:name "ComCcsds.apidManager.UnexpectedSequenceCount" ;
+    dict:severity "WARNING_LO" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-dictionary/event/ComCcsds.comQueue.QueueOverflow> a dict:Event ;
+    dict:annotation "Queue overflow event" ;
+    dict:formalParam <https://weft.ghostsystems.ai/spike1/fprime-dictionary/event/ComCcsds.comQueue.QueueOverflow/param/0>,
+        <https://weft.ghostsystems.ai/spike1/fprime-dictionary/event/ComCcsds.comQueue.QueueOverflow/param/1> ;
+    dict:format "The {} queue at index {} overflowed" ;
+    dict:id 33554432 ;
+    dict:name "ComCcsds.comQueue.QueueOverflow" ;
+    dict:severity "WARNING_HI" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-dictionary/event/ComCcsds.comQueue.QueuePriorityChanged> a dict:Event ;
+    dict:annotation "Queue priority changed event" ;
+    dict:formalParam <https://weft.ghostsystems.ai/spike1/fprime-dictionary/event/ComCcsds.comQueue.QueuePriorityChanged/param/0>,
+        <https://weft.ghostsystems.ai/spike1/fprime-dictionary/event/ComCcsds.comQueue.QueuePriorityChanged/param/1>,
+        <https://weft.ghostsystems.ai/spike1/fprime-dictionary/event/ComCcsds.comQueue.QueuePriorityChanged/param/2> ;
+    dict:format "{} {} priority changed to {}" ;
+    dict:id 33554433 ;
+    dict:name "ComCcsds.comQueue.QueuePriorityChanged" ;
+    dict:severity "ACTIVITY_HI" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-dictionary/event/ComCcsds.commsBufferManager.NoBuffsAvailable> a dict:Event ;
+    dict:annotation "The BufferManager was unable to allocate a requested buffer" ;
+    dict:formalParam <https://weft.ghostsystems.ai/spike1/fprime-dictionary/event/ComCcsds.commsBufferManager.NoBuffsAvailable/param/0> ;
+    dict:format "No available buffers of size {}" ;
+    dict:id 33562624 ;
+    dict:name "ComCcsds.commsBufferManager.NoBuffsAvailable" ;
+    dict:severity "WARNING_HI" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-dictionary/event/ComCcsds.commsBufferManager.NullEmptyBuffer> a dict:Event ;
+    dict:annotation "The buffer manager received a null pointer and zero-sized buffer as a return. Probably undetected failed buffer allocation" ;
+    dict:format "Received null pointer and zero size buffer" ;
+    dict:id 33562625 ;
+    dict:name "ComCcsds.commsBufferManager.NullEmptyBuffer" ;
+    dict:severity "WARNING_HI" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-dictionary/event/ComCcsds.fprimeRouter.BufferContextNotFound> a dict:Event ;
+    dict:annotation "A buffer returned on fileBufferReturnIn was not found in the buffer-to-context table. The buffer is still returned, but with an empty context." ;
+    dict:format "Returned buffer not found in context table; returning with empty context" ;
+    dict:id 33566724 ;
+    dict:name "ComCcsds.fprimeRouter.BufferContextNotFound" ;
+    dict:severity "WARNING_HI" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-dictionary/event/ComCcsds.fprimeRouter.DeserializationError> a dict:Event ;
+    dict:annotation "An error occurred while deserializing a packet" ;
+    dict:formalParam <https://weft.ghostsystems.ai/spike1/fprime-dictionary/event/ComCcsds.fprimeRouter.DeserializationError/param/0> ;
+    dict:format "Deserializing packet type failed with status {}" ;
+    dict:id 33566721 ;
+    dict:name "ComCcsds.fprimeRouter.DeserializationError" ;
+    dict:severity "WARNING_HI" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-dictionary/event/ComCcsds.fprimeRouter.FileOutContextTableFull> a dict:Event ;
+    dict:annotation "The buffer-to-context table was full when a buffer was handed off on fileOut. The buffer is still forwarded, but its context cannot be restored on return and will be returned empty." ;
+    dict:format "Buffer-to-context table full on fileOut; context will be lost for this buffer" ;
+    dict:id 33566722 ;
+    dict:name "ComCcsds.fprimeRouter.FileOutContextTableFull" ;
+    dict:severity "WARNING_HI" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-dictionary/event/ComCcsds.fprimeRouter.SerializationError> a dict:Event ;
+    dict:annotation "An error occurred while serializing a com buffer" ;
+    dict:formalParam <https://weft.ghostsystems.ai/spike1/fprime-dictionary/event/ComCcsds.fprimeRouter.SerializationError/param/0> ;
+    dict:format "Serializing com buffer failed with status {}" ;
+    dict:id 33566720 ;
+    dict:name "ComCcsds.fprimeRouter.SerializationError" ;
+    dict:severity "WARNING_HI" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-dictionary/event/ComCcsds.fprimeRouter.UnknownDataOutContextTableFull> a dict:Event ;
+    dict:annotation "The buffer-to-context table was full when a buffer was handed off on unknownDataOut. The buffer is still forwarded, but its context cannot be restored on return and will be returned empty." ;
+    dict:format "Buffer-to-context table full on unknownDataOut; context will be lost for this buffer" ;
+    dict:id 33566723 ;
+    dict:name "ComCcsds.fprimeRouter.UnknownDataOutContextTableFull" ;
+    dict:severity "WARNING_HI" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-dictionary/event/ComCcsds.frameAccumulator.FrameDetectionSizeError> a dict:Event ;
+    dict:annotation "A frame was detected whose size exceeds the internal accumulation buffer capacity. No choice but to drop the frame." ;
+    dict:formalParam <https://weft.ghostsystems.ai/spike1/fprime-dictionary/event/ComCcsds.frameAccumulator.FrameDetectionSizeError/param/0> ;
+    dict:format "Reported size_out={} exceeds accumulation buffer capacity" ;
+    dict:id 33558529 ;
+    dict:name "ComCcsds.frameAccumulator.FrameDetectionSizeError" ;
+    dict:severity "WARNING_HI" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-dictionary/event/ComCcsds.frameAccumulator.FrameDetectionValidFrameDropped> a dict:Event ;
+    dict:annotation "A frame was detected but dropped because there was no buffer to hold it" ;
+    dict:format "A valid frame was detected but dropped" ;
+    dict:id 33558530 ;
+    dict:name "ComCcsds.frameAccumulator.FrameDetectionValidFrameDropped" ;
+    dict:severity "WARNING_HI" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-dictionary/event/ComCcsds.frameAccumulator.NoBufferAvailable> a dict:Event ;
+    dict:annotation "An error occurred while deserializing a packet" ;
+    dict:format "Could not allocate a valid buffer to fit the detected frame" ;
+    dict:id 33558528 ;
+    dict:name "ComCcsds.frameAccumulator.NoBufferAvailable" ;
+    dict:severity "WARNING_HI" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-dictionary/event/ComCcsds.spacePacketDeframer.InvalidLength> a dict:Event ;
+    dict:annotation "Deframing received an invalid frame length" ;
+    dict:formalParam <https://weft.ghostsystems.ai/spike1/fprime-dictionary/event/ComCcsds.spacePacketDeframer.InvalidLength/param/0>,
+        <https://weft.ghostsystems.ai/spike1/fprime-dictionary/event/ComCcsds.spacePacketDeframer.InvalidLength/param/1> ;
+    dict:format "Invalid length received. Header specified packet byte size of {} | Actual received data length: {}" ;
+    dict:id 33574913 ;
+    dict:name "ComCcsds.spacePacketDeframer.InvalidLength" ;
+    dict:severity "WARNING_HI" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-dictionary/event/ComCcsds.spacePacketDeframer.InvalidPacket> a dict:Event ;
+    dict:annotation "Deframing received a malformed packet" ;
+    dict:format "Malformed packet received refusing to deframe" ;
+    dict:id 33574912 ;
+    dict:name "ComCcsds.spacePacketDeframer.InvalidPacket" ;
+    dict:severity "WARNING_HI" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-dictionary/event/ComCcsds.spacePacketFramer.NoBufferAvailable> a dict:Event ;
+    dict:annotation "No buffer was available to hold the packet, which was dropped" ;
+    dict:format "Failed to allocate a packet buffer: packet dropped" ;
+    dict:id 33587200 ;
+    dict:name "ComCcsds.spacePacketFramer.NoBufferAvailable" ;
+    dict:severity "WARNING_HI" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-dictionary/event/ComCcsds.tcDeframer.InvalidCrc> a dict:Event ;
+    dict:annotation "Deframing received an invalid checksum" ;
+    dict:formalParam <https://weft.ghostsystems.ai/spike1/fprime-dictionary/event/ComCcsds.tcDeframer.InvalidCrc/param/0>,
+        <https://weft.ghostsystems.ai/spike1/fprime-dictionary/event/ComCcsds.tcDeframer.InvalidCrc/param/1> ;
+    dict:format "Invalid checksum received. Trailer specified: {} | Computed on board: {}" ;
+    dict:id 33570820 ;
+    dict:name "ComCcsds.tcDeframer.InvalidCrc" ;
+    dict:severity "WARNING_HI" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-dictionary/event/ComCcsds.tcDeframer.InvalidFrameLength> a dict:Event ;
+    dict:annotation "Deframing received an invalid frame length" ;
+    dict:formalParam <https://weft.ghostsystems.ai/spike1/fprime-dictionary/event/ComCcsds.tcDeframer.InvalidFrameLength/param/0>,
+        <https://weft.ghostsystems.ai/spike1/fprime-dictionary/event/ComCcsds.tcDeframer.InvalidFrameLength/param/1> ;
+    dict:format "Not enough data received. Header length specified: {} | Received data length: {}" ;
+    dict:id 33570818 ;
+    dict:name "ComCcsds.tcDeframer.InvalidFrameLength" ;
+    dict:severity "WARNING_HI" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-dictionary/event/ComCcsds.tcDeframer.InvalidPacket> a dict:Event ;
+    dict:annotation "Invalid packet received that will be dropped" ;
+    dict:format "Invalid packet received refusing to deframe" ;
+    dict:id 33570816 ;
+    dict:name "ComCcsds.tcDeframer.InvalidPacket" ;
+    dict:severity "WARNING_LO" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-dictionary/event/ComCcsds.tcDeframer.InvalidSpacecraftId> a dict:Event ;
+    dict:annotation "Deframing received an invalid SCID" ;
+    dict:formalParam <https://weft.ghostsystems.ai/spike1/fprime-dictionary/event/ComCcsds.tcDeframer.InvalidSpacecraftId/param/0>,
+        <https://weft.ghostsystems.ai/spike1/fprime-dictionary/event/ComCcsds.tcDeframer.InvalidSpacecraftId/param/1> ;
+    dict:format "Invalid Spacecraft ID Received. Received: {} | Deframer configured with: {}" ;
+    dict:id 33570817 ;
+    dict:name "ComCcsds.tcDeframer.InvalidSpacecraftId" ;
+    dict:severity "WARNING_LO" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-dictionary/event/ComCcsds.tcDeframer.InvalidVcId> a dict:Event ;
+    dict:annotation "Deframing received an invalid VCID" ;
+    dict:formalParam <https://weft.ghostsystems.ai/spike1/fprime-dictionary/event/ComCcsds.tcDeframer.InvalidVcId/param/0>,
+        <https://weft.ghostsystems.ai/spike1/fprime-dictionary/event/ComCcsds.tcDeframer.InvalidVcId/param/1> ;
+    dict:format "Invalid Virtual Channel ID Received. Header token specified: {} | Deframer configured with: {}" ;
+    dict:id 33570819 ;
+    dict:name "ComCcsds.tcDeframer.InvalidVcId" ;
+    dict:severity "ACTIVITY_LO" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-dictionary/telemetry/ComCcsds.comQueue.buffIngressDropped> a dict:TelemetryChannel ;
+    dict:annotation "Total number of async ingress drops per Fw::Buffer port" ;
+    dict:id 33554435 ;
+    dict:name "ComCcsds.comQueue.buffIngressDropped" ;
+    dict:telemetryUpdate "on change" ;
+    dict:type "Svc.BuffQueueIngressDrops" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-dictionary/telemetry/ComCcsds.comQueue.buffManagedDropped> a dict:TelemetryChannel ;
+    dict:annotation "Cumulative drops at the managed Fw::Buffer queues (including DROP_OLDEST)" ;
+    dict:id 33554437 ;
+    dict:name "ComCcsds.comQueue.buffManagedDropped" ;
+    dict:telemetryUpdate "on change" ;
+    dict:type "Svc.BuffQueueManagedDrops" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-dictionary/telemetry/ComCcsds.comQueue.buffQueueDepth> a dict:TelemetryChannel ;
+    dict:annotation "Depth of queues of Fw::Buffer type" ;
+    dict:id 33554433 ;
+    dict:name "ComCcsds.comQueue.buffQueueDepth" ;
+    dict:telemetryUpdate "always" ;
+    dict:type "Svc.BuffQueueDepth" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-dictionary/telemetry/ComCcsds.comQueue.comIngressDropped> a dict:TelemetryChannel ;
+    dict:annotation "Total number of async ingress drops per Fw::ComBuffer port" ;
+    dict:id 33554434 ;
+    dict:name "ComCcsds.comQueue.comIngressDropped" ;
+    dict:telemetryUpdate "on change" ;
+    dict:type "Svc.ComQueueIngressDrops" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-dictionary/telemetry/ComCcsds.comQueue.comManagedDropped> a dict:TelemetryChannel ;
+    dict:annotation "Cumulative drops at the managed Fw::ComBuffer queues (including DROP_OLDEST)" ;
+    dict:id 33554436 ;
+    dict:name "ComCcsds.comQueue.comManagedDropped" ;
+    dict:telemetryUpdate "on change" ;
+    dict:type "Svc.ComQueueManagedDrops" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-dictionary/telemetry/ComCcsds.comQueue.comQueueDepth> a dict:TelemetryChannel ;
+    dict:annotation "Depth of queues of Fw::ComBuffer type" ;
+    dict:id 33554432 ;
+    dict:name "ComCcsds.comQueue.comQueueDepth" ;
+    dict:telemetryUpdate "always" ;
+    dict:type "Svc.ComQueueDepth" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-dictionary/telemetry/ComCcsds.commsBufferManager.CurrBuffs> a dict:TelemetryChannel ;
+    dict:annotation "The current number of allocated buffers" ;
+    dict:id 33562625 ;
+    dict:name "ComCcsds.commsBufferManager.CurrBuffs" ;
+    dict:telemetryUpdate "on change" ;
+    dict:type "U32" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-dictionary/telemetry/ComCcsds.commsBufferManager.EmptyBuffs> a dict:TelemetryChannel ;
+    dict:annotation "The number of empty buffers returned" ;
+    dict:id 33562628 ;
+    dict:limits "{\"high\": {\"red\": 1}}" ;
+    dict:name "ComCcsds.commsBufferManager.EmptyBuffs" ;
+    dict:telemetryUpdate "on change" ;
+    dict:type "U32" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-dictionary/telemetry/ComCcsds.commsBufferManager.HiBuffs> a dict:TelemetryChannel ;
+    dict:annotation "The high water mark of allocated buffers" ;
+    dict:id 33562626 ;
+    dict:name "ComCcsds.commsBufferManager.HiBuffs" ;
+    dict:telemetryUpdate "on change" ;
+    dict:type "U32" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-dictionary/telemetry/ComCcsds.commsBufferManager.NoBuffs> a dict:TelemetryChannel ;
+    dict:annotation "The number of requests that couldn't return a buffer" ;
+    dict:id 33562627 ;
+    dict:limits "{\"high\": {\"red\": 1}}" ;
+    dict:name "ComCcsds.commsBufferManager.NoBuffs" ;
+    dict:telemetryUpdate "on change" ;
+    dict:type "U32" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-dictionary/telemetry/ComCcsds.commsBufferManager.TotalBuffs> a dict:TelemetryChannel ;
+    dict:annotation "The total buffers allocated" ;
+    dict:id 33562624 ;
+    dict:name "ComCcsds.commsBufferManager.TotalBuffs" ;
+    dict:telemetryUpdate "on change" ;
+    dict:type "U32" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-dictionary/command/ComCcsds.comQueue.FLUSH_QUEUE/param/0> dict:paramIndex 0 ;
+    dict:paramName "queueType" ;
+    dict:paramType "Svc.QueueType" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-dictionary/command/ComCcsds.comQueue.FLUSH_QUEUE/param/1> dict:paramIndex 1 ;
+    dict:paramName "indexType" ;
+    dict:paramType "FwIndexType" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-dictionary/command/ComCcsds.comQueue.SET_QUEUE_PRIORITY/param/0> dict:paramIndex 0 ;
+    dict:paramName "queueType" ;
+    dict:paramType "Svc.QueueType" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-dictionary/command/ComCcsds.comQueue.SET_QUEUE_PRIORITY/param/1> dict:paramIndex 1 ;
+    dict:paramName "indexType" ;
+    dict:paramType "FwIndexType" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-dictionary/command/ComCcsds.comQueue.SET_QUEUE_PRIORITY/param/2> dict:paramIndex 2 ;
+    dict:paramName "newPriority" ;
+    dict:paramType "FwIndexType" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-dictionary/event/ComCcsds.apidManager.UnexpectedSequenceCount/param/0> dict:paramIndex 0 ;
+    dict:paramName "transmitted" ;
+    dict:paramType "U16" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-dictionary/event/ComCcsds.apidManager.UnexpectedSequenceCount/param/1> dict:paramIndex 1 ;
+    dict:paramName "expected" ;
+    dict:paramType "U16" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-dictionary/event/ComCcsds.comQueue.QueueOverflow/param/0> dict:paramIndex 0 ;
+    dict:paramName "queueType" ;
+    dict:paramType "Svc.QueueType" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-dictionary/event/ComCcsds.comQueue.QueueOverflow/param/1> dict:paramIndex 1 ;
+    dict:paramName "index" ;
+    dict:paramType "FwIndexType" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-dictionary/event/ComCcsds.comQueue.QueuePriorityChanged/param/0> dict:paramIndex 0 ;
+    dict:paramName "queueType" ;
+    dict:paramType "Svc.QueueType" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-dictionary/event/ComCcsds.comQueue.QueuePriorityChanged/param/1> dict:paramIndex 1 ;
+    dict:paramName "indexType" ;
+    dict:paramType "FwIndexType" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-dictionary/event/ComCcsds.comQueue.QueuePriorityChanged/param/2> dict:paramIndex 2 ;
+    dict:paramName "newPriority" ;
+    dict:paramType "FwIndexType" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-dictionary/event/ComCcsds.commsBufferManager.NoBuffsAvailable/param/0> dict:paramIndex 0 ;
+    dict:paramName "size" ;
+    dict:paramType "FwSizeType" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-dictionary/event/ComCcsds.fprimeRouter.DeserializationError/param/0> dict:paramIndex 0 ;
+    dict:paramName "status" ;
+    dict:paramType "U32" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-dictionary/event/ComCcsds.fprimeRouter.SerializationError/param/0> dict:paramIndex 0 ;
+    dict:paramName "status" ;
+    dict:paramType "U32" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-dictionary/event/ComCcsds.frameAccumulator.FrameDetectionSizeError/param/0> dict:paramIndex 0 ;
+    dict:paramName "size_out" ;
+    dict:paramType "FwSizeType" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-dictionary/event/ComCcsds.spacePacketDeframer.InvalidLength/param/0> dict:paramIndex 0 ;
+    dict:paramName "transmitted" ;
+    dict:paramType "FwSizeType" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-dictionary/event/ComCcsds.spacePacketDeframer.InvalidLength/param/1> dict:paramIndex 1 ;
+    dict:paramName "actual" ;
+    dict:paramType "FwSizeType" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-dictionary/event/ComCcsds.tcDeframer.InvalidCrc/param/0> dict:paramIndex 0 ;
+    dict:paramName "transmitted" ;
+    dict:paramType "U16" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-dictionary/event/ComCcsds.tcDeframer.InvalidCrc/param/1> dict:paramIndex 1 ;
+    dict:paramName "computed" ;
+    dict:paramType "U16" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-dictionary/event/ComCcsds.tcDeframer.InvalidFrameLength/param/0> dict:paramIndex 0 ;
+    dict:paramName "transmitted" ;
+    dict:paramType "U16" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-dictionary/event/ComCcsds.tcDeframer.InvalidFrameLength/param/1> dict:paramIndex 1 ;
+    dict:paramName "actual" ;
+    dict:paramType "FwSizeType" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-dictionary/event/ComCcsds.tcDeframer.InvalidSpacecraftId/param/0> dict:paramIndex 0 ;
+    dict:paramName "transmitted" ;
+    dict:paramType "U16" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-dictionary/event/ComCcsds.tcDeframer.InvalidSpacecraftId/param/1> dict:paramIndex 1 ;
+    dict:paramName "configured" ;
+    dict:paramType "U16" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-dictionary/event/ComCcsds.tcDeframer.InvalidVcId/param/0> dict:paramIndex 0 ;
+    dict:paramName "transmitted" ;
+    dict:paramType "U16" .
+
+<https://weft.ghostsystems.ai/spike1/fprime-dictionary/event/ComCcsds.tcDeframer.InvalidVcId/param/1> dict:paramIndex 1 ;
+    dict:paramName "configured" ;
+    dict:paramType "U16" .
+

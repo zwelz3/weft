@@ -1,0 +1,21 @@
+# F Prime ComCcsds model
+
+A SysML v2 model of F Prime's `ComCcsds` communications subtopology and its `Svc::ComQueue` component, written for [zwelz3/weft#22](https://github.com/zwelz3/weft/issues/22) from the public dataset in [`data/fprime-comccsds/`](../../data/fprime-comccsds/README.md). F Prime publishes no SysML, so the model restates structure that F Prime's FPP files hold.
+
+| File | Content |
+|---|---|
+| `fprime-dictionary.sysml` | `FprimeDictionary`: the command, telemetry channel, and event entries of an F Prime JSON dictionary, with multiplicities from the dictionary specification's Required column |
+| `fprime-framework.sysml` | `Fw` and `Svc`: the port definitions `Svc::ComQueue` uses, `Svc::ComQueue` with its ports and dictionary entries, and the other component definitions `ComCcsds` instantiates |
+| `comccsds.sysml` | `ComCcsds`: the eleven component instances, the five topologies, the configuration, and requirements SVC-COMCCSDS-001 to 007 with the `satisfy` claims of F Prime's traceability matrix |
+| `comqueue-requirements.sysml` | `ComQueueRequirements`: requirements SVC-COMQUEUE-001 to 013, each satisfied by `ComCcsds::comQueue` |
+
+The model imports the spike's stand-in profile for the Component and Interface stereotypes. With the standard library of the pinned toolkit, the check passes with no finding:
+
+```sh
+sysmlv2 check --strict --lib <sysml.library dir> \
+  spike/model/profile.sysml models/fprime-comccsds/*.sysml
+```
+
+## License and attribution
+
+The model is derived from F Prime ([nasa/fprime](https://github.com/nasa/fprime)) at commit `433db6e24b6509130ff50ebf7d27920ab60b04e8`, which is distributed under the Apache License 2.0. F Prime's license and notice files are in [`data/fprime-comccsds/source/LICENSE.txt`](../../data/fprime-comccsds/source/LICENSE.txt) and [`data/fprime-comccsds/source/NOTICE.txt`](../../data/fprime-comccsds/source/NOTICE.txt). The requirement text and rationale are copied unchanged; the structure is restated in SysML v2 from the FPP files and design documents named at the top of each file. The notice restricts use of the names Caltech and the Jet Propulsion Laboratory to endorse derived products, and this model states no endorsement.

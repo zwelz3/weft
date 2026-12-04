@@ -410,3 +410,217 @@ checkout `WEFT_TOOLKIT_SRC` names and checks the installed wheel's constructor n
 later release's checkout, it fails if that release's binding crate mentions a graph-format API. This
 narrows OQ2 further than spike 1 did: at 0.10.2, neither the CLI nor the Python bindings can build a
 scheme-3 model from textual notation.
+
+# F Prime ComCcsds results
+
+Covers [zwelz3/weft#22](https://github.com/zwelz3/weft/issues/22): spike steps 6 and 7 on the F
+Prime dataset in `data/fprime-comccsds/`. Toolkit commit `c8d256bdf6638d3f867e61850df332da43a0f9e9`
+(0.13.0, the pin in `toolkit/pins.toml`), SysML-v2-Release commit
+`de1070ae8e79c21532b8004fc663d47b35d0e9fa`, holonic commit
+`455071071bc574e434ddf49f1289ad6410d96038`, Python 3.13.18, rdflib 7.6.0, pySHACL 0.40.2, and the
+toolkit's Python bindings `sysmlv2` 0.13.0 built from the same commit. Every IRI is in the spike
+namespace: the project base is `[fprime-comccsds]` in `spike/namespace.toml`, and the class,
+dictionary, and trace bases are in `spike/fprime/common.py`. The final bases wait on
+[zwelz3/weft#15](https://github.com/zwelz3/weft/issues/15).
+
+## Reproducing the F Prime run
+
+One command runs the model check, the conversions, step 6, step 7, and the traceability matrix:
+
+```
+python spike/fprime/run.py <sysmlv2 binary> <sysml.library dir> <toolkit checkout> <out-dir>
+```
+
+run from the repository root, with `SYSMLV2_CACHE_DIR` set to a writable directory and the Python
+environment above. The CLI was built from source at the pinned commit with
+`cargo build --release --locked -p sysmlv2-cli`. `<toolkit checkout>` must hold
+`spec-refs/KerML.schema.json` and `spec-refs/SysML.schema.json`, which `spike/normative/ranges.py`
+reads. At `c8d256b` the toolkit no longer ships those two files, and `tools/fetch-spec-refs`
+downloads them from www.omg.org, which this environment's proxy refuses. The run used copies whose
+SHA-256 matches `tools/fetch-spec-refs.pins` (KerML `e454fe4b7c04f3d9…`, SysML
+`bb0d8af159cf2cbe…`). The full-json export and the normative graph go to `<out-dir>`. Every other
+output goes to `spike/fprime/output/`, and two runs wrote identical bytes. The normative graph is
+not committed; `spike/fprime/output/normative.json` records its 70,212 triples, 2,965 typed
+subjects, and SHA-256. The run takes about 40 seconds.
+
+`python -m pytest -o addopts="" spike/fprime/test_fprime.py` checks the committed outputs without
+the toolkit: the model against `requirements.csv` and `trace/satisfied-by.csv`, the satisfiability
+of the Violation-severity shapes (below), the step 6 counts, and step 7's attribution against step
+6's.
+
+## The model
+
+The model is in `models/fprime-comccsds/` (`models/fprime-comccsds/README.md` lists the files). It
+is outside `spike/` because three later consumers read it: the intents of
+[zwelz3/weft#40](https://github.com/zwelz3/weft/issues/40) target SVC-COMQUEUE-013 and R7.5 runs
+every intent against a model in this repository,
+[zwelz3/weft#42](https://github.com/zwelz3/weft/issues/42) needs a clean model for its acceptance
+criterion, and AGENTS.md rule 8's corpus test reads models. `models/` is also where R4.1 places
+`models/profile-corpus/`. The model imports the stand-in profile `spike/model/profile.sysml` until
+`library/WeftProfile.sysml` exists (R4.1).
+
+Four files hold 425 lines. The toolkit's full-json export of the model and the stand-in profile has
+2,965 elements, of which the profile alone accounts for 36. The model has 20 requirements
+(SVC-COMCCSDS-001 to 007 and SVC-COMQUEUE-001 to 013), 23 `satisfy` claims, 11 component
+instances, 5 topologies, and 37 definitions. `sysmlv2 check --strict` passes with no finding.
+`sysmlv2 lint` reports 13 naming-convention warnings, all on names F Prime uses (`FLUSH_QUEUE`,
+`WARNING_HI`), which the model keeps.
+
+The model is committed in two steps so the capture of SVC-COMQUEUE-013 can be shown as a change:
+the first commit models every requirement except SVC-COMQUEUE-013, and the second adds it, its
+`satisfy` claim, and the four drop-count telemetry channels in `ComQueueTelemetry.fppi`, which
+report the drops it requires.
+
+`satisfy` claims for SVC-COMCCSDS-001 to 007 follow `trace/satisfied-by.csv`, with one correction:
+the table names `tmFramer` for SVC-COMCCSDS-001, and `ComCcsds.fpp` names that instance `framer`.
+The table covers only ComCcsds, so the SVC-COMQUEUE claims come from the `component` column of
+`requirements.csv`. Two further disagreements in the dataset do not reach the model: the ComCcsds
+design document gives `tcDeframer`'s type as `Svc.Ccsds.tcFramer` where the FPP says
+`Svc.Ccsds.TcDeframer`, and the `fprimeRouter` instance is defined in `ComCcsdsRouterConfig.fpp`,
+which `source/` does not hold.
+
+## Step 6. Derived shapes on the dictionary table
+
+`spike/fprime/derive.py` derives 41 node shapes (633 triples) from the full-json export, 4 of
+them from the stand-in profile's definitions, and the
+component individuals (55 triples) from the part usages that carry a short name. A part
+definition's dictionary entries derive a qualified shape on the inverse of
+`DictionaryEntry::component`: exactly one entry of the declared kind and name. A part definition
+that declares entries also gets a shape that every entry pointing at it has a declared name.
+`spike/fprime/dictionary.py` converts the table into the dictionary's own vocabulary, and
+`spike/fprime/portal-dictionary.rq` maps that vocabulary onto the derived classes and properties;
+the same query is step 7's portal. The data graph is the mapped records, the individuals, and the
+class hierarchy from `spike/export/owl_export.py`.
+
+The 13 faults are in `spike/fprime/faults.csv`. Counting follows M6: a fault is caught when a
+result lands on the fault's own check, and a row with any result that no fault touched is a false
+positive. Figures are in `spike/fprime/output/step6.json`.
+
+| Table | Results | Rows flagged | Faults caught on their own check |
+|---|---|---|---|
+| Published, 35 rows | 33 | 14 of 35 (40%) | |
+| Faulted, 37 rows | 47 | 11 of the 24 rows no fault touched (46%) | 10 of 13 |
+
+Caught: a dangling component (F01), a missing format and a missing telemetry update (F02, F03), an
+id that is not an integer (F04), two values outside an enumeration (F05, F06), a duplicate entry
+(F07), a channel re-kinded as an event (F08), a channel missing from the dictionary (F10), and an
+undeclared channel on `ComQueue` (F11). F08, F10, and F11 are caught on the `comQueue` individual,
+not on a row, because the entry shapes sit on the component.
+
+Missed:
+
+- F09 re-kinds a channel as `parameter`, a kind the model does not define. The record arrives
+  typed only by its source class, no shape targets it, and SHACL reports nothing. Step 7 catches
+  it.
+- F12 adds an undeclared event to `frameAccumulator`. The model declares no entries for
+  `FrameAccumulator`, so no closure shape exists for it. The derivation can check only components
+  whose entries the model states.
+- F13 changes a channel's type to one that disagrees with the FPP. The model states no channel
+  types, so nothing compares them.
+
+Every flagged row in both tables is flagged on `FormalParameter_byReference` only. The dictionary
+specification requires `ref` on every formal parameter, the model follows it with
+`byReference [1]`, and `generate.py`'s table drops the field. The table also drops the command
+fields `priority` and `queueFullBehavior`, which the model declares `[0..1]`. The flags are
+information lost in the dataset's adapter, not faults in the rows.
+
+The other 7 results on each table are on the `comQueue` individual, one per port of `ComQueue`:
+the ports have multiplicity 1 or `1..*`, and neither the dictionary nor the individuals supply a
+port. This is M6's false positive in another form, a required nested feature with no source in
+the instance data. `spike/fprime/test_fprime.py` asserts that these two causes are the only
+required properties the data path cannot supply, so a third cause fails the test.
+
+## Step 7. Source holon, version holon, and portal
+
+`spike/fprime/dictionary_holons.py` loads the dictionary table as the interior of a source holon
+and the model as a version holon whose interiors are the component individuals, the class
+hierarchy, and the normative graph, with the derived shapes as its boundary. A
+`cga:TransformPortal` carries `spike/fprime/portal-dictionary.rq` (418 triples per table). Each
+table is traversed twice on a fresh dataset: once with `fail_on_breach=True`, and once injecting
+and validating without it. Figures are in `spike/fprime/output/step7.json`.
+
+| Table | Mode | Health | Violations | Untargeted nodes |
+|---|---|---|---|---|
+| Published | `fail_on_breach` | compromised, rolled back | 33 | 0 |
+| Published | inject and validate | compromised | 33 | 3,021 at Info |
+| Faulted | `fail_on_breach` | compromised, rolled back | 47 | 1 at Violation: F09's record |
+| Faulted | inject and validate | compromised | 47 | 3,022 at Info, F09's record among them |
+
+The shape results attribute to the same rows and checks as step 6 in all four runs, which
+`spike/fprime/test_fprime.py` asserts. Step 7 adds one detection. With `fail_on_breach`, holonic
+checks only the injected nodes for untargeted types and reports them at Violation, so F09's record
+is the single untargeted node. Without `fail_on_breach`, the untargeted report covers every
+interior node at Info, and F09's record is one of 3,022, among them the normative graph's 2,965
+typed subjects; only a filter on the dictionary base finds it. With F09, the two steps together
+catch 11 of the 13 faults.
+
+The published table also compromises the membrane, for the two causes in step 6. Under
+`fail_on_breach` the traversal is rolled back, so the published dictionary does not reach the
+version holon until the dataset carries `ref` or the model relaxes `byReference`, and until the
+port shapes stop requiring ports of instance data that has none.
+
+Each traversal and validation took about 3.5 seconds with the 70,212-triple normative graph in the
+holon. The records were injected into the `instances` interior, the first interior the loader
+registers. holonic injects into the target's first `cga:hasInterior` graph, and its query for the
+interiors has no `ORDER BY`, so which of several interiors receives a portal's output depends on
+the order the store returns them.
+
+## Thread queries, traceability matrix, and gap analysis
+
+`spike/projection/project.py` builds the projection (158 triples) and runs the five queries in
+`queries/`; `spike/fprime/output/results.md` has the rows. `project.py` now matches a verify line
+whose satisfying element is a qualified name (`ComCcsds::comQueue`) by its last segment, as it
+already did for a feature chain. Before the change no SVC-COMQUEUE claim received a verdict.
+
+| Query | Rows |
+|---|---|
+| requirement-satisfied-by | 23, every verdict `undecided` |
+| requirement-verified-by | 0 |
+| unsatisfied-requirements | 0 |
+| unverified-requirements | 20 |
+| orphan-components | 6 |
+
+Every verdict is `undecided` because no requirement carries a constraint (`sysmlv2 verify`: "the
+requirement has no constraint to evaluate"), as the dataset's README states.
+
+`spike/fprime/matrix.py` builds a trace graph (108 triples) from `trace/` and renders the matrix
+and gap analysis in `spike/fprime/output/MATRIX.md`. Requirements are the projection's IRIs. Tests
+are minted under the spike's trace base, and commits and issues are their nasa/fprime URLs. Links
+are object properties: `oslc_rm:validatedBy` for a `REQUIREMENT()` tag, and spike terms for a
+commit that changes a requirement's row, a test a commit added, an issue's closing commit, and an
+issue link `trace/issues.csv` states as inferred. `spike/fprime/matrix-links.rq` reports each link
+with its basis.
+
+| Requirement | Tests | Commits | Issues |
+|---|---|---|---|
+| SVC-COMQUEUE-010 | none | none | #5011 (inferred) |
+| SVC-COMQUEUE-011 | `Nominal.Flush`, `Nominal.FlushAll` (added by the commit) | `064fe29` | #5901 (inferred) |
+| SVC-COMQUEUE-012 | `Nominal.DepthZeroQueue`, `OffNominal.AllQueuesDisabled` (added by the commit) | `f70926c` | #3598 (closing commit) |
+| SVC-COMQUEUE-013 | 5, each tagged and added by the commit | `fa2fe56` | none |
+
+The other 16 requirements have no test, commit, or issue. 9 of the 31 tests reach a requirement,
+5 of them by tag.
+
+| Gap (R8.2) | Count |
+|---|---|
+| No satisfying element | 0 |
+| No verification case | 20 |
+| No issue | 17 |
+| Component no requirement concerns | 6: `aggregator`, `apidManager`, `comStub`, `commsBufferManager`, `spacePacketDeframer`, `tcDeframer` |
+| Satisfy claim `verify` reports as violated | 0 |
+| Derived requirement with no original | not exercised (the model has no derivation) |
+| Issue key in the model with no synchronized issue | not exercised (the model holds no issue keys; [zwelz3/weft#17](https://github.com/zwelz3/weft/issues/17)) |
+
+Two rows of the gap analysis need a decision. "No verification case" lists all 20 requirements,
+including SVC-COMQUEUE-011 to 013, which have linked tests, because the projection counts only
+modeled verification cases and the model holds none; the tests stay in `trace/`. The orphan
+components include both deframers, although SVC-COMCCSDS-002 names the deframing path. F Prime's
+own matrix assigns that requirement to `frameAccumulator` alone, and the model keeps F Prime's
+assignment.
+
+## Findings outside issue #22's scope
+
+At 0.13.0 the Python bindings' `Session.from_files` and `Session.from_sources` take a
+`graph_format` argument (`"legacy"` by default). Step 4 of spike 2 found no graph-format API at
+0.10.2, and `spike/ids/test_probe_scheme3.py` is written to fail when one appears. This run did not
+exercise scheme 3 or run that test.

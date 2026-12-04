@@ -1,0 +1,17 @@
+# Issue #22: gap analysis, requirements with no issue (SPEC R8.2), over the
+# projection graph and matrix.py's trace graph. An issue counts whether it
+# reaches the requirement through its closing commit or by an inferred link.
+PREFIX proj: <https://weft.ghostsystems.ai/thread/0.1.0/>
+PREFIX trace: <https://weft.ghostsystems.ai/spike1/fprime-trace/vocab#>
+
+SELECT ?requirement ?shortName
+WHERE {
+  ?requirement a proj:Requirement ;
+               proj:shortName ?shortName .
+  FILTER NOT EXISTS {
+    { ?commit trace:changesRequirement ?requirement . ?issue trace:closedBy ?commit . }
+    UNION
+    { ?issue trace:inferredRequirement ?requirement . }
+  }
+}
+ORDER BY ?shortName

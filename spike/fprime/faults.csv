@@ -1,0 +1,14 @@
+fault_id,fault,action,kind,name,changes,focus,check
+F01,dangling component,set,event,ComCcsds.spacePacketFramer.NoBufferAvailable,name=ComCcsds.tmFramer.NoBufferAvailable,row,DictionaryEntry_component
+F02,missing required value,set,event,ComCcsds.tcDeframer.InvalidCrc,format=,row,Event_format
+F03,missing required value,set,telemetry,ComCcsds.commsBufferManager.HiBuffs,telemetryUpdate=,row,TelemetryChannel_telemetryUpdate
+F04,wrong value type,set,telemetry,ComCcsds.commsBufferManager.CurrBuffs,id=0x2002001,row,TelemetryChannel_id
+F05,value outside the enumeration,set,event,ComCcsds.fprimeRouter.SerializationError,severity=WARNING,row,Event_severity
+F06,value outside the enumeration,set,command,ComCcsds.comQueue.FLUSH_ALL_QUEUES,commandKind=asynchronous,row,Command_commandKind
+F07,duplicate entry,add,event,ComCcsds.apidManager.UnexpectedSequenceCount,id=33591297,row,Event_id
+F08,wrong kind,set,telemetry,ComCcsds.comQueue.comQueueDepth,kind=event,component:ComCcsds.comQueue,ComQueue-comQueueDepth
+F09,kind the model does not define,set,telemetry,ComCcsds.commsBufferManager.EmptyBuffs,kind=parameter,row,untargeted
+F10,entry missing from the dictionary,delete,telemetry,ComCcsds.comQueue.buffManagedDropped,,component:ComCcsds.comQueue,ComQueue-buffManagedDropped
+F11,entry the model does not declare,add,telemetry,ComCcsds.comQueue.comIngressDropped,name=ComCcsds.comQueue.comQueueOverflowCount|id=33554438,component:ComCcsds.comQueue,ComQueue-entries
+F12,entry the model does not declare,add,event,ComCcsds.frameAccumulator.NoBufferAvailable,name=ComCcsds.frameAccumulator.FrameDropped|id=33558531,component:ComCcsds.frameAccumulator,FrameAccumulator-entries
+F13,type disagrees with the FPP model,set,telemetry,ComCcsds.comQueue.buffQueueDepth,type_or_params=U32,row,TelemetryChannel_typeName

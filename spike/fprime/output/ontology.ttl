@@ -1,0 +1,170 @@
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/class/ComCcsdsConfiguration> a owl:Class .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/class/CommandKind> a owl:Class .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/class/EventSeverity> a owl:Class .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/class/Interface> a owl:Class .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/class/Process> a owl:Class .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/class/QueueFullBehavior> a owl:Class .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/class/TelemetryUpdateKind> a owl:Class .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/class/~BufferSend> a owl:Class .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/class/~Com> a owl:Class .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/class/~ComDataWithContext> a owl:Class .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/class/~Sched> a owl:Class .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/class/~SuccessCondition> a owl:Class .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/ComQueue_bufferQueueIn> a owl:ObjectProperty ;
+    rdfs:domain <https://weft.ghostsystems.ai/spike1/fprime-library/class/ComQueue> ;
+    rdfs:range <https://weft.ghostsystems.ai/spike1/fprime-library/class/BufferSend> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/ComQueue_bufferReturnOut> a owl:ObjectProperty ;
+    rdfs:domain <https://weft.ghostsystems.ai/spike1/fprime-library/class/ComQueue> ;
+    rdfs:range <https://weft.ghostsystems.ai/spike1/fprime-library/class/BufferSend> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/ComQueue_comPacketQueueIn> a owl:ObjectProperty ;
+    rdfs:domain <https://weft.ghostsystems.ai/spike1/fprime-library/class/ComQueue> ;
+    rdfs:range <https://weft.ghostsystems.ai/spike1/fprime-library/class/Com> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/ComQueue_comStatusIn> a owl:ObjectProperty ;
+    rdfs:domain <https://weft.ghostsystems.ai/spike1/fprime-library/class/ComQueue> ;
+    rdfs:range <https://weft.ghostsystems.ai/spike1/fprime-library/class/SuccessCondition> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/ComQueue_dataOut> a owl:ObjectProperty ;
+    rdfs:domain <https://weft.ghostsystems.ai/spike1/fprime-library/class/ComQueue> ;
+    rdfs:range <https://weft.ghostsystems.ai/spike1/fprime-library/class/ComDataWithContext> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/ComQueue_dataReturnIn> a owl:ObjectProperty ;
+    rdfs:domain <https://weft.ghostsystems.ai/spike1/fprime-library/class/ComQueue> ;
+    rdfs:range <https://weft.ghostsystems.ai/spike1/fprime-library/class/ComDataWithContext> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/ComQueue_run> a owl:ObjectProperty ;
+    rdfs:domain <https://weft.ghostsystems.ai/spike1/fprime-library/class/ComQueue> ;
+    rdfs:range <https://weft.ghostsystems.ai/spike1/fprime-library/class/Sched> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/Component_bearer> a owl:ObjectProperty ;
+    rdfs:domain <https://weft.ghostsystems.ai/spike1/fprime-library/class/Component> ;
+    rdfs:range <https://weft.ghostsystems.ai/spike1/fprime-library/class/BearerKind> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/SpacePacketFraming_aggregator> a owl:ObjectProperty ;
+    rdfs:domain <https://weft.ghostsystems.ai/spike1/fprime-library/class/SpacePacketFraming> ;
+    rdfs:range <https://weft.ghostsystems.ai/spike1/fprime-library/class/ComAggregator> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/SpacePacketFraming_apidManager> a owl:ObjectProperty ;
+    rdfs:domain <https://weft.ghostsystems.ai/spike1/fprime-library/class/SpacePacketFraming> ;
+    rdfs:range <https://weft.ghostsystems.ai/spike1/fprime-library/class/ApidManager> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/SpacePacketFraming_comQueue> a owl:ObjectProperty ;
+    rdfs:domain <https://weft.ghostsystems.ai/spike1/fprime-library/class/SpacePacketFraming> ;
+    rdfs:range <https://weft.ghostsystems.ai/spike1/fprime-library/class/ComQueue> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/SpacePacketFraming_commsBufferManager> a owl:ObjectProperty ;
+    rdfs:domain <https://weft.ghostsystems.ai/spike1/fprime-library/class/SpacePacketFraming> ;
+    rdfs:range <https://weft.ghostsystems.ai/spike1/fprime-library/class/BufferManager> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/SpacePacketFraming_fprimeRouter> a owl:ObjectProperty ;
+    rdfs:domain <https://weft.ghostsystems.ai/spike1/fprime-library/class/SpacePacketFraming> ;
+    rdfs:range <https://weft.ghostsystems.ai/spike1/fprime-library/class/FprimeRouter> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/SpacePacketFraming_spacePacketDeframer> a owl:ObjectProperty ;
+    rdfs:domain <https://weft.ghostsystems.ai/spike1/fprime-library/class/SpacePacketFraming> ;
+    rdfs:range <https://weft.ghostsystems.ai/spike1/fprime-library/class/SpacePacketDeframer> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/SpacePacketFraming_spacePacketFramer> a owl:ObjectProperty ;
+    rdfs:domain <https://weft.ghostsystems.ai/spike1/fprime-library/class/SpacePacketFraming> ;
+    rdfs:range <https://weft.ghostsystems.ai/spike1/fprime-library/class/SpacePacketFramer> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/SpacePacket_comStub> a owl:ObjectProperty ;
+    rdfs:domain <https://weft.ghostsystems.ai/spike1/fprime-library/class/SpacePacket> ;
+    rdfs:range <https://weft.ghostsystems.ai/spike1/fprime-library/class/ComStub> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/Subtopology_comStub> a owl:ObjectProperty ;
+    rdfs:domain <https://weft.ghostsystems.ai/spike1/fprime-library/class/Subtopology> ;
+    rdfs:range <https://weft.ghostsystems.ai/spike1/fprime-library/class/ComStub> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/TmTcFraming_frameAccumulator> a owl:ObjectProperty ;
+    rdfs:domain <https://weft.ghostsystems.ai/spike1/fprime-library/class/TmTcFraming> ;
+    rdfs:range <https://weft.ghostsystems.ai/spike1/fprime-library/class/FrameAccumulator> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/TmTcFraming_framer> a owl:ObjectProperty ;
+    rdfs:domain <https://weft.ghostsystems.ai/spike1/fprime-library/class/TmTcFraming> ;
+    rdfs:range <https://weft.ghostsystems.ai/spike1/fprime-library/class/TmFramer> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/property/TmTcFraming_tcDeframer> a owl:ObjectProperty ;
+    rdfs:domain <https://weft.ghostsystems.ai/spike1/fprime-library/class/TmTcFraming> ;
+    rdfs:range <https://weft.ghostsystems.ai/spike1/fprime-library/class/TcDeframer> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/class/ApidManager> a owl:Class ;
+    rdfs:subClassOf <https://weft.ghostsystems.ai/spike1/fprime-library/class/FprimeComponent> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/class/BearerKind> a owl:Class .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/class/BufferManager> a owl:Class ;
+    rdfs:subClassOf <https://weft.ghostsystems.ai/spike1/fprime-library/class/FprimeComponent> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/class/Com> a owl:Class .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/class/ComAggregator> a owl:Class ;
+    rdfs:subClassOf <https://weft.ghostsystems.ai/spike1/fprime-library/class/FprimeComponent> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/class/Component> a owl:Class .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/class/FprimeRouter> a owl:Class ;
+    rdfs:subClassOf <https://weft.ghostsystems.ai/spike1/fprime-library/class/FprimeComponent> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/class/FrameAccumulator> a owl:Class ;
+    rdfs:subClassOf <https://weft.ghostsystems.ai/spike1/fprime-library/class/FprimeComponent> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/class/FramingSubtopology> a owl:Class ;
+    rdfs:subClassOf <https://weft.ghostsystems.ai/spike1/fprime-library/class/SpacePacketFraming>,
+        <https://weft.ghostsystems.ai/spike1/fprime-library/class/TmTcFraming> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/class/Sched> a owl:Class .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/class/SpacePacket> a owl:Class ;
+    rdfs:subClassOf <https://weft.ghostsystems.ai/spike1/fprime-library/class/SpacePacketFraming> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/class/SpacePacketDeframer> a owl:Class ;
+    rdfs:subClassOf <https://weft.ghostsystems.ai/spike1/fprime-library/class/FprimeComponent> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/class/SpacePacketFramer> a owl:Class ;
+    rdfs:subClassOf <https://weft.ghostsystems.ai/spike1/fprime-library/class/FprimeComponent> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/class/Subtopology> a owl:Class ;
+    rdfs:subClassOf <https://weft.ghostsystems.ai/spike1/fprime-library/class/FramingSubtopology> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/class/SuccessCondition> a owl:Class .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/class/TcDeframer> a owl:Class ;
+    rdfs:subClassOf <https://weft.ghostsystems.ai/spike1/fprime-library/class/FprimeComponent> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/class/TmFramer> a owl:Class ;
+    rdfs:subClassOf <https://weft.ghostsystems.ai/spike1/fprime-library/class/FprimeComponent> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/class/BufferSend> a owl:Class .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/class/ComDataWithContext> a owl:Class .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/class/ComStub> a owl:Class ;
+    rdfs:subClassOf <https://weft.ghostsystems.ai/spike1/fprime-library/class/FprimeComponent> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/class/TmTcFraming> a owl:Class .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/class/ComQueue> a owl:Class ;
+    rdfs:subClassOf <https://weft.ghostsystems.ai/spike1/fprime-library/class/FprimeComponent> .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/class/SpacePacketFraming> a owl:Class .
+
+<https://weft.ghostsystems.ai/spike1/fprime-library/class/FprimeComponent> a owl:Class .
+

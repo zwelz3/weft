@@ -21,3 +21,9 @@ element_mint_pattern = "{base}element/{element_id}"
 base = "https://weft.ghostsystems.ai/spike1/project-b/"
 requirement_mint_pattern = "{base}requirement/{short_name}"
 element_mint_pattern = "{base}element/{element_id}"
+
+[fprime-comccsds]
+# Issue #22: the F Prime ComCcsds model (models/fprime-comccsds/).
+base = "https://weft.ghostsystems.ai/spike1/fprime-comccsds/"
+requirement_mint_pattern = "{base}requirement/{short_name}"
+element_mint_pattern = "{base}element/{element_id}"
