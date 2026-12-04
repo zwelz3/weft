@@ -86,16 +86,13 @@ Spike 2 (step 3) wrote the normative-graph equivalent of all five queries and me
 
 Decision 0001 places edits made in tools that write to Flexo (tier 2) out of plan, and the initial adopter needs graphical editing ([docs/plans/adopter-capabilities.md](plans/adopter-capabilities.md), C2). The adopter's editor is Starforge Kotar, whose public support repository describes a browser workspace that commits to GitLab through git smart-HTTP and shows, in a draft architecture diagram, a source-control component writing to a textual model repository with Flexo optional.
 
-Current leaning is that Kotar's graphical edits reach git as changes to textual notation, which makes graphical editing a tier 0 feature for this adopter and leaves tier 2 out of plan. The leaning rests on documentation, not on a model edited in Kotar. Three points remain to verify with a model edited graphically in Kotar:
+Current leaning is that Kotar's graphical edits reach git as changes to textual notation, which makes graphical editing a tier 0 feature for this adopter and leaves tier 2 out of plan. The spike in [zwelz3/weft#13](https://github.com/zwelz3/weft/issues/13) ([docs/reviews/2026-12-04-kotar-round-trip.md](reviews/2026-12-04-kotar-round-trip.md)) measured the three points on Kotar STANDARD 1.2.8-1, with a workspace linked to a local folder and each edit committed by git. Four edits made in Kotar's diagram editor (add a part, rename a part definition, move a part definition to another package, add a `satisfy`) gave these results:
 
-- whether an edit rewrites only the changed elements or regenerates the file, which decides the size of review diffs;
-- whether the output stays within the SysML v2 grammar that sysml-toolkit checks (decision 0002);
-- whether declared short names (OQ2) and metadata annotations, including Weft's trace metadata, survive an edit.
+- Each edit rewrote only the edited element and, for the rename, the three references to it: 1, 8, 6, and 1 changed lines. Kotar does not regenerate the file, and formatting and comments elsewhere are byte-identical.
+- Every state passes `sysmlv2 check --strict` at the pinned toolkit commit with no finding.
+- Every declared short name, metadata usage (including `@TraceLinks`), and comment survives all four edits. Kotar's element ids are the toolkit's: a rename or a move replaces the ids of the edited element and its owned elements and keeps all others, so the short name, not the id, carries identity through those edits (OQ2).
 
-A tool that keeps its own store and does not commit text would still need tier 2, so the question stays open for other adopters.
-
-
-The check is assigned to the adopter in [zwelz3/weft#13](https://github.com/zwelz3/weft/issues/13), blocked on the Kotar container release.
+Open are the ENTERPRISE edition's commit to GitLab, which the spike did not test, and Kotar's option to commit model states automatically, which was left off. A tool that keeps its own store and does not commit text would still need tier 2, so the question stays open for other adopters.
 
 ## OQ12. Links from requirements to source passages
 
