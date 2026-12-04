@@ -1,7 +1,7 @@
 # 0012. The package ships a metaclass table generated from OMG's SysML JSON schema
 
-- Status: proposed
-- Date: 2026-12-03
+- Status: accepted
+- Date: 2026-12-03, accepted 2026-12-04
 
 ## Context
 
@@ -15,7 +15,7 @@ The toolkit takes the same approach for its own use. Its Apache-2.0 repository c
 
 The package ships the generated table. It holds identifiers and structural facts the schema states (metaclass names, their `$id` IRIs, property names, and range metaclass names) and no text copied from the schema. The table is regenerated, never edited, and `src/weft/test/test_metamodel.py` compares it with the schema and its digest with the toolkit's pin wherever a checkout holds them.
 
-This record states Weft's assessment that a table of names and structural facts is not a reposting of the schema. The assessment is the maintainer's to accept and is not legal advice.
+This record states Weft's assessment that a table of names and structural facts is not a reposting of the schema. The maintainer accepted the assessment on 2026-12-04; it is not legal advice.
 
 ## Consequences
 
