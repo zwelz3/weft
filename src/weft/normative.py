@@ -358,7 +358,14 @@ def trace_features(
 
     The usage's own features come first. A feature with a value in a definition
     between the usage's metadata definition and ``WeftProfile::TraceLinks`` is
-    added unless a nearer owner has a feature of the same name.
+    added unless the usage binds a value to a feature of the same name or a
+    definition fewer specialization steps from the usage's metadata definition
+    binds one.
+
+    Raises:
+        DerivationError: Two definitions the same number of steps from the usage's
+            metadata definition bind different keys to a feature of the same name
+            that no nearer owner binds.
     """
     annotated = ", ".join(
         describe(by_id[item["@id"]]) if item["@id"] in by_id else item["@id"]
@@ -366,22 +373,47 @@ def trace_features(
     )
     location = usage.get("qualifiedName") or f"the metadata usage on {annotated}"
     features = [(by_id[owned["@id"]], location) for owned in usage.get("ownedFeature") or []]
-    names = {feature.get("name") for feature, _ in features}
-    pending = [reference(usage, "metadataDefinition")]
+    bound_by_usage = {
+        feature.get("name")
+        for feature, _ in features
+        if value_expression(feature, by_id) is not None
+    }
+    nearest: dict[str | None, tuple[Element, Element, int, list[str]]] = {}
+    pending = [(reference(usage, "metadataDefinition"), 0)]
     visited: set[str] = set()
     while pending:
-        identifier = pending.pop(0)
+        identifier, steps = pending.pop(0)
         if identifier is None or identifier in visited or identifier not in definitions:
             continue
         visited.add(identifier)
         definition = by_id[identifier]
         for owned in definition.get("ownedFeature") or []:
             feature = by_id[owned["@id"]]
-            if feature.get("name") in names or value_expression(feature, by_id) is None:
+            name = feature.get("name")
+            expression = value_expression(feature, by_id)
+            if name in bound_by_usage or expression is None:
                 continue
-            names.add(feature.get("name"))
-            features.append((feature, describe(definition)))
-        pending.extend(general.get(identifier, []))
+            if name in nearest and nearest[name][2] < steps:
+                continue
+            keys = string_values(
+                expression, by_id, f"{TRACE_LINKS}.{name} on {describe(definition)}"
+            )
+            if name not in nearest:
+                nearest[name] = (feature, definition, steps, keys)
+                continue
+            _, other, _, other_keys = nearest[name]
+            if set(other_keys) != set(keys):
+                raise DerivationError(
+                    f"{TRACE_LINKS}.{name} on {location} is bound to different keys by "
+                    f"{describe(other)} and {describe(definition)}, which are equally near "
+                    "its metadata definition"
+                )
+        pending.extend(
+            (superclassifier, steps + 1) for superclassifier in general.get(identifier, [])
+        )
+    features.extend(
+        (feature, describe(definition)) for feature, definition, _, _ in nearest.values()
+    )
     return features
 
 
@@ -397,12 +429,13 @@ def trace_links(
     to the key's IRI, under the feature's property in
     ``weft.profile.TRACE_PROPERTIES``. The trace features are the usage's own and
     those bound in the specializations of ``TraceLinks`` it instantiates; a
-    usage's feature replaces a definition's of the same name, and a nearer
-    definition's replaces a farther one's.
+    value the usage binds replaces a definition's for the feature of the same
+    name, and a nearer definition's replaces a farther one's.
 
     Raises:
-        DerivationError: A feature has a name the profile does not define, or
-            holds a value that is not a key or a list of keys.
+        DerivationError: A feature has a name the profile does not define,
+            holds a value that is not a key or a list of keys, or is bound to
+            different keys by two equally near definitions.
         weft.configuration.ConfigurationError: A key's kind has no configured base.
     """
     by_id = {element["@id"]: element for element in elements}

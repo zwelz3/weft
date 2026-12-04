@@ -124,6 +124,24 @@ package Stereotyped {
 }
 """
 
+REPLACED = """
+package Replaced {
+    private import WeftProfile::*;
+    metadata def MaterialComponent :> Component { :>> bearer default = material; }
+    metadata def UnsetComponent :> Component { :>> bearer default = "unset"; }
+    metadata def EmptiedComponent :> MaterialComponent { :>> bearer default = (); }
+    metadata def ReplacedComponent :> UnsetComponent { :>> bearer default = information; }
+    metadata def DeepReplacedComponent :> ReplacedComponent;
+    part def <'R-1'> Emptied { @MaterialComponent { :>> bearer = (); } }
+    part def <'R-2'> Nulled { @MaterialComponent { :>> bearer = null; } }
+    part def <'R-3'> Replaced { @UnsetComponent { :>> bearer = material; } }
+    part def <'R-4'> Unset { @UnsetComponent; }
+    part def <'R-5'> EmptiedByDefinition { @EmptiedComponent; }
+    part def <'R-6'> ReplacedByDefinition { @DeepReplacedComponent; }
+    part def <'R-7'> Unbound { @MaterialComponent { :>> bearer; } }
+}
+"""
+
 NESTED = """
 package Nested {
     requirement def <'N-0'> Budget {
@@ -628,6 +646,56 @@ def test_a_key_bound_in_a_specialization_of_trace_links_is_emitted(library, tmp_
     }
 
 
+def test_the_nearest_definition_binding_a_trace_feature_gives_its_keys(library, tmp_path):
+    text = """
+    package Depth {
+        private import WeftProfile::*;
+        metadata def Near :> TraceLinks { :>> trackedBy default = "issue:1"; }
+        metadata def Far :> TraceLinks { :>> trackedBy default = "issue:2"; }
+        metadata def Between :> Far;
+        metadata def NearFirst :> Near, Between;
+        metadata def NearLast :> Between, Near;
+        metadata def Agreeing :> TraceLinks { :>> trackedBy default = "issue:1"; }
+        metadata def Agreed :> Near, Agreeing;
+        metadata def Tied :> Near, Far;
+        metadata def Untied :> Tied {
+            attribute trackedBy :>> Near::trackedBy, Far::trackedBy default = "issue:3";
+        }
+        requirement <'D-1'> nearFirst { @NearFirst; }
+        requirement <'D-2'> nearLast { @NearLast; }
+        requirement <'D-3'> agreed { @Agreed; }
+        requirement <'D-4'> untiedByDefinition { @Untied; }
+        requirement <'D-5'> unboundByUsage { @Near { :>> trackedBy; } }
+    }
+    """
+    assert check([profile.source(), ("depth.sysml", text)], library) == []
+    _, graph = derive_text(tmp_path, library, text, project_configuration(issue=TEST_BASE))
+    expected = {"D-1": "1", "D-2": "1", "D-3": "1", "D-4": "3", "D-5": "1"}
+    assert set(graph.subject_objects(OSLC_RM.trackedBy)) == {
+        (URIRef(f"{BASE}requirement/{name}"), URIRef(f"{TEST_BASE}{key}"))
+        for name, key in expected.items()
+    }
+
+
+def test_definitions_equally_near_that_bind_different_keys_fail(library, tmp_path):
+    text = """
+    package Tie {
+        private import WeftProfile::*;
+        metadata def A :> TraceLinks { :>> trackedBy default = "issue:1"; }
+        metadata def B :> TraceLinks { :>> trackedBy default = "issue:2"; }
+        metadata def C :> A, B;
+        requirement <'R'> r { @C; }
+    }
+    """
+    assert check([profile.source(), ("tie.sysml", text)], library) == []
+    with pytest.raises(
+        DerivationError,
+        match=r"TraceLinks\.trackedBy on the metadata usage on Tie::r is bound to different "
+        r"keys by Tie::A and Tie::B",
+    ):
+        derive_text(tmp_path, library, text, project_configuration(issue=TEST_BASE))
+
+
 @pytest.mark.parametrize("value", ["()", "null", '("issue:13", null)'])
 def test_an_empty_trace_value_holds_no_key(library, tmp_path, value):
     text = f"""
@@ -667,6 +735,21 @@ def test_a_component_without_a_referenced_bearer_value_is_reported(library, tmp_
     assert foci(report, SH.Violation, BEARER_KIND_MESSAGE) == {
         component_usage_iri(elements, f"Stereotyped::{name}")
         for name in ("StringBearer", "StringReference", "StringList", "MixedList", "Sum")
+    }
+
+
+def test_the_nearest_bearer_binding_replaces_every_farther_one(library, tmp_path):
+    assert check([profile.source(), ("replaced.sysml", REPLACED)], library) == []
+    elements, graph = derive_text(tmp_path, library, REPLACED, project_configuration())
+    _, report = shape_validation(graph)
+    assert results(report) == {
+        (SH.Violation, component_usage_iri(elements, f"Replaced::{name}"), message)
+        for name, message in (
+            ("Emptied", BEARER_MESSAGE),
+            ("Nulled", BEARER_MESSAGE),
+            ("EmptiedByDefinition", BEARER_MESSAGE),
+            ("Unset", BEARER_KIND_MESSAGE),
+        )
     }
 
 
