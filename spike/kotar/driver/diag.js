@@ -62,7 +62,6 @@ async function clickText(page, text, { index = 0, dbl = false, filter } = {}) {
   if (dbl) await page.mouse.dblclick(h.x, h.y); else await page.mouse.click(h.x, h.y);
   return h;
 }
-// A point on the canvas whose topmost diagram element is the named package's own background.
 async function emptyPointIn(page, pkg) {
   return page.evaluate((pkg) => {
     const own = (e) => { const n = e && e.querySelector(':scope > .nd-pkg-name'); return n ? n.textContent.replace(/«[^»]*»/g, '').trim() : null; };

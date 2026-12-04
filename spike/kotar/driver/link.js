@@ -3,8 +3,6 @@ const { S } = require('./common');
 const REPO = process.env.KOTAR_REPO || path.join(S, 'kotar-repo');
 const LINK = 'weft-link';
 
-// showDirectoryPicker has no headless UI, so the picker returns an OPFS folder that the
-// driver keeps byte-identical with the model checkout (KOTAR_REPO).
 const pickerStub = `(() => {
   window.showDirectoryPicker = async () => {
     const root = await navigator.storage.getDirectory();

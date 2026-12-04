@@ -90,7 +90,7 @@ Current leaning is that Kotar's graphical edits reach git as changes to textual 
 
 - Each edit rewrote only the edited element and, for the rename, the three references to it: 1, 8, 6, and 1 changed lines. Kotar does not regenerate the file, and formatting and comments elsewhere are byte-identical.
 - Every state passes `sysmlv2 check --strict` at the pinned toolkit commit with no finding.
-- Every declared short name, metadata usage (including `@TraceLinks`), and comment survives all four edits. Kotar's element ids are the toolkit's: a rename or a move replaces the ids of the edited element and its owned elements and keeps all others, so the short name, not the id, carries identity through those edits (OQ2).
+- Every declared short name, metadata usage (including `@TraceLinks`), and comment survives all four edits. Kotar's element ids are the toolkit's: a rename or a move replaces the ids of the edited element, of its owned elements, and of the `OwningMembership` through which its package owns it, and keeps all others, so the short name, not the id, carries identity through those edits (OQ2).
 
 Open are the ENTERPRISE edition's commit to GitLab, which the spike did not test, and Kotar's option to commit model states automatically, which was left off. A tool that keeps its own store and does not commit text would still need tier 2, so the question stays open for other adopters.
 

@@ -82,17 +82,62 @@ def test_the_rename_updates_every_reference_in_both_files(states):
     assert len(re.findall(r"(?:: |> )CentrifugalPump\b", after)) == 4
 
 
+def identity_record():
+    return json.loads((HERE / "identity.json").read_text(encoding="utf-8"))
+
+
+def owning_membership(element):
+    return f"OwningMembership at {element.rsplit('::', 1)[0]}"
+
+
+def removed_outside_the_edited_element(edit):
+    removed = list(edit["ids_removed"])
+    if edit["edit"] not in EDITED_ELEMENT:
+        return removed
+    before, _ = EDITED_ELEMENT[edit["edit"]]
+    if owning_membership(before) in removed:
+        removed.remove(owning_membership(before))
+    return [
+        entry
+        for entry in removed
+        if not (entry.endswith(f" at {before}") or f" at {before}::" in entry)
+    ]
+
+
 def test_kotar_ids_change_only_at_and_under_the_renamed_or_moved_element():
-    record = json.loads((HERE / "identity.json").read_text(encoding="utf-8"))
-    for edit in record["edits"]:
-        removed = [entry.split(" at ", 1)[1] for entry in edit["ids_removed"]]
-        if edit["edit"] not in EDITED_ELEMENT:
-            assert removed == [], edit["edit"]
-            continue
-        before, _ = EDITED_ELEMENT[edit["edit"]]
-        owning_package = before.rsplit("::", 1)[0]
-        assert all(path == owning_package or path.startswith(before) for path in removed)
-        assert edit["ids_kept"] == edit["elements_before"] - len(removed)
+    for edit in identity_record()["edits"]:
+        assert removed_outside_the_edited_element(edit) == [], edit["edit"]
+        assert edit["ids_kept"] == edit["elements_before"] - len(edit["ids_removed"])
+
+
+def test_a_rename_or_move_replaces_the_owning_package_membership():
+    for edit in identity_record()["edits"]:
+        if edit["edit"] in EDITED_ELEMENT:
+            before, after = EDITED_ELEMENT[edit["edit"]]
+            assert edit["ids_removed"].count(owning_membership(before)) == 1, edit["edit"]
+            assert edit["ids_added"].count(owning_membership(after)) == 1, edit["edit"]
+
+
+def test_a_sibling_whose_name_extends_the_edited_element_is_outside_it():
+    rename = next(edit for edit in identity_record()["edits"] if edit["edit"] == "2-rename")
+    sibling = "FeatureTyping at Plant::Components::PumpController"
+    rename["ids_removed"].append(sibling)
+    assert removed_outside_the_edited_element(rename) == [sibling]
+
+
+def test_added_lines_are_tab_indented_like_the_line_before_them():
+    for diff in EDITS:
+        previous = None
+        for line in diff.read_text(encoding="utf-8").splitlines():
+            if line.startswith(("diff ", "index ", "--- ", "+++ ", "@@ ")):
+                previous = None
+                continue
+            if line.startswith("+"):
+                indent = re.match(r"[ \t]*", line[1:]).group()
+                assert set(indent) <= {"\t"}, (diff.name, line)
+                if previous is not None and not previous.startswith("+"):
+                    assert indent == re.match(r"[ \t]*", previous[1:]).group(), (diff.name, line)
+            previous = line
 
 
 @pytest.mark.parametrize("state", ["0-original", *(diff.stem for diff in EDITS)])

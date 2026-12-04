@@ -1,4 +1,3 @@
-// Reads the in-tab SysML v2 API (standard REST endpoints) for the open workspace.
 async function snapshot(page) {
   return page.evaluate(async () => {
     const j = async (u) => { const r = await fetch(u); if (!r.ok) throw new Error(u + ' ' + r.status); return r.json(); };
