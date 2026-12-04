@@ -250,11 +250,15 @@ def value_expression(feature: Element, by_id: Mapping[str, Element]) -> Element 
 def string_values(expression: Element, by_id: Mapping[str, Element], where: str) -> list[str]:
     """Return the strings a string literal or a parenthesized list of them holds, in order.
 
+    ``()`` and ``null`` hold no strings.
+
     Raises:
         DerivationError: The expression holds anything other than string literals.
     """
     if expression["@type"] == "LiteralString":
         return [expression["value"]]
+    if expression["@type"] == "NullExpression":
+        return []
     if expression["@type"] == "OperatorExpression" and expression.get("operator") == ",":
         strings = []
         # Not `argument`: for a list of three or more, the toolkit's flat expression lists two.
@@ -309,6 +313,57 @@ def specializations(elements: Sequence[Element], qualified_name: str) -> set[str
     return found
 
 
+def superclassifiers(elements: Sequence[Element]) -> dict[str, list[str]]:
+    """Return the ``@id`` of each classifier's direct superclassifiers, by ``@id``."""
+    general: dict[str, list[str]] = {}
+    for element in elements:
+        if element["@type"] != "Subclassification":
+            continue
+        specific = reference(element, "subclassifier")
+        superclassifier = reference(element, "superclassifier")
+        if specific is not None and superclassifier is not None:
+            general.setdefault(specific, []).append(superclassifier)
+    return general
+
+
+def trace_features(
+    usage: Element,
+    definitions: set[str],
+    general: Mapping[str, list[str]],
+    by_id: Mapping[str, Element],
+) -> list[tuple[Element, str]]:
+    """Return the features that give ``usage`` its trace keys, each with the element it
+    is owned by, described for messages.
+
+    The usage's own features come first. A feature with a value in a definition
+    between the usage's metadata definition and ``WeftProfile::TraceLinks`` is
+    added unless a nearer owner has a feature of the same name.
+    """
+    annotated = ", ".join(
+        describe(by_id[item["@id"]]) if item["@id"] in by_id else item["@id"]
+        for item in usage.get("annotatedElement") or []
+    )
+    location = usage.get("qualifiedName") or f"the metadata usage on {annotated}"
+    features = [(by_id[owned["@id"]], location) for owned in usage.get("ownedFeature") or []]
+    names = {feature.get("name") for feature, _ in features}
+    pending = [reference(usage, "metadataDefinition")]
+    visited: set[str] = set()
+    while pending:
+        identifier = pending.pop(0)
+        if identifier is None or identifier in visited or identifier not in definitions:
+            continue
+        visited.add(identifier)
+        definition = by_id[identifier]
+        for owned in definition.get("ownedFeature") or []:
+            feature = by_id[owned["@id"]]
+            if feature.get("name") in names or value_expression(feature, by_id) is None:
+                continue
+            names.add(feature.get("name"))
+            features.append((feature, describe(definition)))
+        pending.extend(general.get(identifier, []))
+    return features
+
+
 def trace_links(
     elements: Sequence[Element],
     minted: Mapping[str, URIRef],
@@ -317,9 +372,12 @@ def trace_links(
     """Return the trace link triples of every metadata usage of ``WeftProfile::TraceLinks``
     or of a metadata definition that specializes it.
 
-    Each key a feature of the usage holds becomes one triple from each annotated
-    element to the key's IRI, under the feature's property in
-    ``weft.profile.TRACE_PROPERTIES``.
+    Each key a trace feature holds becomes one triple from each annotated element
+    to the key's IRI, under the feature's property in
+    ``weft.profile.TRACE_PROPERTIES``. The trace features are the usage's own and
+    those bound in the specializations of ``TraceLinks`` it instantiates; a
+    usage's feature replaces a definition's of the same name, and a nearer
+    definition's replaces a farther one's.
 
     Raises:
         DerivationError: A feature has a name the profile does not define, or
@@ -328,6 +386,7 @@ def trace_links(
     """
     by_id = {element["@id"]: element for element in elements}
     definitions = specializations(elements, TRACE_LINKS)
+    general = superclassifiers(elements)
     triples: list[tuple[URIRef, URIRef, URIRef]] = []
     for usage in elements:
         if usage["@type"] != "MetadataUsage":
@@ -338,9 +397,8 @@ def trace_links(
             minted.get(item["@id"]) or standard_library_iri(item["@id"])
             for item in usage.get("annotatedElement") or []
         ]
-        for owned in usage.get("ownedFeature") or []:
-            feature = by_id[owned["@id"]]
-            where = f"{TRACE_LINKS}.{feature.get('name')} on {describe(usage)}"
+        for feature, owner in trace_features(usage, definitions, general, by_id):
+            where = f"{TRACE_LINKS}.{feature.get('name')} on {owner}"
             predicate = TRACE_PROPERTIES.get(feature.get("name") or "")
             if predicate is None:
                 raise DerivationError(f"{where} is not a feature of {TRACE_LINKS}")

@@ -20,7 +20,7 @@ wsh:
 wsh:ComponentBearerShape
     a sh:NodeShape ;
     vs:term_status "draft" ;
-    rdfs:comment "Decision 0005: a Component metadata usage gives at least one bearer value, as a reference to a BearerKind value or a list of them." ;
+    rdfs:comment "Decision 0005: a Component metadata usage, or a definition specializing Component that it instantiates, binds bearer to a reference to a BearerKind value or to a list of such references." ;
     sh:severity sh:Violation ;
     sh:target [
         a sh:SPARQLTarget ;
@@ -33,27 +33,42 @@ wsh:ComponentBearerShape
             }
         """ ;
     ] ;
-    sh:property [
-        sh:path tk:ownedFeature ;
-        sh:severity sh:Violation ;
+    sh:sparql [
+        a sh:SPARQLConstraint ;
         sh:message "A Component metadata usage gives no bearer value." ;
-        sh:qualifiedMinCount 1 ;
-        sh:qualifiedValueShape [
-            sh:severity sh:Violation ;
-            sh:property [ sh:path tk:name ; sh:hasValue "bearer" ; sh:severity sh:Violation ] ;
-            sh:property [
-                sh:path tk:ownedMember ;
-                sh:severity sh:Violation ;
-                sh:qualifiedMinCount 1 ;
-                sh:qualifiedValueShape [
-                    sh:severity sh:Violation ;
-                    sh:or (
-                        [ sh:class sysml:FeatureReferenceExpression ]
-                        [ sh:class sysml:OperatorExpression ]
-                    ) ;
-                ] ;
-            ] ;
-        ] ;
+        sh:prefixes wsh: ;
+        sh:select """
+            SELECT $this WHERE {
+                FILTER NOT EXISTS {
+                    $this (tk:metadataDefinition/(^tk:subclassifier/tk:superclassifier)*)?/tk:ownedFeature
+                        ?bearer .
+                    ?bearer tk:name "bearer" ;
+                        ^tk:featureWithValue/tk:value/(tk:input/^tk:featureWithValue/tk:value)* ?value .
+                    FILTER NOT EXISTS { ?value a sysml:NullExpression }
+                    FILTER NOT EXISTS { ?value a sysml:OperatorExpression ; tk:operator "," }
+                }
+            }
+        """ ;
+    ] ;
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:message "A Component bearer value is not a reference to a BearerKind value." ;
+        sh:prefixes wsh: ;
+        sh:select """
+            SELECT DISTINCT $this WHERE {
+                $this (tk:metadataDefinition/(^tk:subclassifier/tk:superclassifier)*)?/tk:ownedFeature
+                    ?bearer .
+                ?bearer tk:name "bearer" ;
+                    ^tk:featureWithValue/tk:value/(tk:input/^tk:featureWithValue/tk:value)* ?value .
+                FILTER NOT EXISTS { ?value a sysml:NullExpression }
+                FILTER NOT EXISTS { ?value a sysml:OperatorExpression ; tk:operator "," }
+                FILTER NOT EXISTS {
+                    ?value a sysml:FeatureReferenceExpression ;
+                        tk:referent/tk:type/(^tk:subclassifier/tk:superclassifier)*/tk:qualifiedName
+                            "WeftProfile::BearerKind" .
+                }
+            }
+        """ ;
     ] .
 
 wsh:StereotypedElementShortNameShape

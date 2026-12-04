@@ -101,6 +101,8 @@ The profile brief lists Material artifact as a candidate stereotype for parts th
 #trace dependency cabling to transferRate;
 ```
 
+The prefix form is the one that applies `Trace`. The pinned toolkit creates no metadata usage for `@Trace;` written in a dependency's body (`dependency cabling to transferRate { @Trace; }`), so that form marks nothing.
+
 ## Trace properties
 
 `TraceLinks` is applied to the element a link concerns. Each feature holds keys of the form `kind:identifier`. The derivation resolves each key through the project's `[key-kind.<kind>]` table to the IRI `{base}{escaped identifier}` and emits one triple from each annotated element to it (decision [0013](decisions/0013-trace-metadata.md), `docs/graph-contract.md`).
@@ -125,11 +127,11 @@ requirement <'SYS-001'> pumpMass : MassLimit {
 
 ## Shapes
 
-The shapes in `src/weft/shapes/weft-profile.ttl` validate the normative graph. They select their focus nodes with SPARQL targets, so a validator runs them with SHACL Advanced Features enabled (pyshacl's `advanced=True`). The shapes match a metadata definition that specializes `Component`, `Interface`, `Process`, `Trace`, or `TraceLinks` as the definition it specializes, and the derivation reads a specialization of `TraceLinks` as `TraceLinks`.
+The shapes in `src/weft/shapes/weft-profile.ttl` validate the normative graph. They select their focus nodes with SPARQL targets, so a validator runs them with SHACL Advanced Features enabled (pyshacl's `advanced=True`). The shapes match a metadata definition that specializes `Component`, `Interface`, `Process`, `Trace`, or `TraceLinks` as the definition it specializes, and the derivation reads a specialization of `TraceLinks` as `TraceLinks`, together with the keys the specialization binds. A key a usage gives replaces the key of the same feature in its definition.
 
 | Shape | Focus nodes | Requires | Severity | Source |
 |---|---|---|---|---|
-| `wsh:ComponentBearerShape` | `Component` metadata usages | A `bearer` feature whose value references a `BearerKind` value or lists such references; `()`, `null`, and a string fail | Violation | Decision 0005 |
+| `wsh:ComponentBearerShape` | `Component` metadata usages | A `bearer` value, given on the usage or bound in a specialization of `Component` it instantiates, that references a value typed by `BearerKind` or lists such references; `()` and `null` give no value, and a string, a reference to a value of another type, or any other expression fails | Violation | Decision 0005 |
 | `wsh:StereotypedElementShortNameShape` | Elements carrying `Component`, `Interface`, or `Process` | A declared short name | Violation | Decisions 0005 to 0007, OQ2 |
 | `wsh:LinkedRequirementShortNameShape` | Requirement and concern usages that a `satisfy` claim, a verification objective, a `#derivation` connection, a `#refinement` or `#trace` dependency, or `TraceLinks` links to; an `allocate` or a plain `dependency` does not | A declared short name | Violation | Decisions 0008 and 0013 |
 | `wsh:RequirementDocumentationShape` | Requirement and concern usages with a declared short name | Documentation text | Warning | Decision 0008 |

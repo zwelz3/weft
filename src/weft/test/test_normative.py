@@ -109,17 +109,30 @@ def test_every_element_is_minted_under_its_project_or_library_packages_base(
         item["qualifiedName"]: item for item in model_elements if item["@type"] == "LibraryPackage"
     }
     assert set(packages) == set(configuration.library_bases)
-    for name, package_base in configuration.library_bases.items():
-        package = packages[name]
-        assert (mint(package, package_base), RDF.type, None) in model_graph
-        owned = {
-            subject
-            for subject in model_graph.subjects(TOOLKIT_PROPERTY.owningNamespace, None)
-            if (subject, TOOLKIT_PROPERTY.owningNamespace, mint(package, package_base))
-            in model_graph
-        }
-        assert owned
-        assert all(str(subject).startswith(package_base) for subject in owned)
+    package_iris = {
+        mint(packages[name], package_base): package_base
+        for name, package_base in configuration.library_bases.items()
+    }
+    assert all((package, RDF.type, None) in model_graph for package in package_iris)
+    owners = {
+        subject: owner
+        for predicate in (TOOLKIT_PROPERTY.owner, TOOLKIT_PROPERTY.owningRelatedElement)
+        for subject, owner in model_graph.subject_objects(predicate)
+    }
+    members = {}
+    for subject in owners:
+        owner, depth = owners[subject], 1
+        while owner is not None and owner not in package_iris:
+            owner, depth = owners.get(owner), depth + 1
+        if owner is not None:
+            members[subject] = (package_iris[owner], depth)
+    assert {package_base for package_base, _ in members.values()} == set(package_iris.values())
+    assert max(depth for _, depth in members.values()) > 2
+    assert [
+        subject
+        for subject, (package_base, _) in members.items()
+        if not str(subject).startswith(package_base)
+    ] == []
     bases = (base, *configuration.library_bases.values())
     for subject in set(model_graph.subjects(RDF.type, None)):
         assert str(subject).startswith(bases)

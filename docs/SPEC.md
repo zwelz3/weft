@@ -162,6 +162,8 @@ This specification states what Weft builds, as requirements with acceptance crit
   - verifiedBy: src/weft/test/test_profile.py::test_a_key_of_an_unconfigured_kind_names_the_setting
   - verifiedBy: src/weft/test/test_profile.py::test_trace_links_about_several_elements_link_each_of_them
   - verifiedBy: src/weft/test/test_profile.py::test_a_specialization_of_trace_links_emits_its_trace_triples
+  - verifiedBy: src/weft/test/test_profile.py::test_a_key_bound_in_a_specialization_of_trace_links_is_emitted
+  - verifiedBy: src/weft/test/test_profile.py::test_an_empty_trace_value_holds_no_key
 
 - R4.3 Every alignment row the stereotype decisions define MUST have exactly one axiom in `ontology/weft-profile-alignment.ttl`, and every axiom MUST name an existing row.
   - priority: MUST

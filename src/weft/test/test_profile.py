@@ -24,6 +24,7 @@ CASE_MESSAGE = "No verification case verifies the requirement."
 SHORT_NAME_MESSAGE = "A requirement has no declared short name."
 DOCUMENTATION_MESSAGE = "A requirement with a declared short name has no documentation text."
 BEARER_MESSAGE = "A Component metadata usage gives no bearer value."
+BEARER_KIND_MESSAGE = "A Component bearer value is not a reference to a BearerKind value."
 STEREOTYPE_MESSAGE = "An element carrying a Weft stereotype has no declared short name."
 THREAD_REQUIREMENT_SHAPES = (
     "RequirementVerificationMethodShape",
@@ -108,6 +109,18 @@ package Stereotyped {
     metadata def ProjectComponent :> Component;
     part def SpecializedComponent { @ProjectComponent { bearer = material; } }
     part def <'S-5'> SpecializedNoBearer { @ProjectComponent; }
+    attribute notBearer : ScalarValues::String;
+    attribute def ProjectKind :> BearerKind;
+    attribute projectKind : ProjectKind;
+    metadata def MaterialComponent :> Component { :>> bearer = material; }
+    metadata def DeepMaterialComponent :> MaterialComponent;
+    part def <'S-6'> InheritedBearer { @MaterialComponent; }
+    part def <'S-7'> DeepInheritedBearer { @DeepMaterialComponent; }
+    part def <'S-8'> ListOfThree { @Component { bearer = (material, information, projectKind); } }
+    part def <'S-9'> StringReference { @Component { bearer = notBearer; } }
+    part def <'S-10'> StringList { @Component { bearer = ("material", "information"); } }
+    part def <'S-11'> MixedList { @Component { bearer = (material, "information"); } }
+    part def <'S-12'> Sum { @Component { bearer = 1 + 2; } }
 }
 """
 
@@ -489,10 +502,7 @@ def test_every_violation_shape_targets_the_corpus_and_the_corpus_conforms(corpus
     violation_shapes = [
         shape
         for shape in shapes.subjects(RDF.type, SH.NodeShape)
-        if any(
-            shapes.value(property_shape, SH.severity) == SH.Violation
-            for property_shape in shapes.objects(shape, SH.property)
-        )
+        if shapes.value(shape, SH.severity) == SH.Violation
     ]
     assert violation_shapes
     for shape in violation_shapes:
@@ -549,6 +559,60 @@ def test_a_specialization_of_trace_links_emits_its_trace_triples(library, tmp_pa
     }
 
 
+def test_a_key_bound_in_a_specialization_of_trace_links_is_emitted(library, tmp_path):
+    text = """
+    package Inherited {
+        private import WeftProfile::*;
+        metadata def IssueLinks :> TraceLinks { :>> trackedBy default = "issue:7"; }
+        metadata def ImplementedIssueLinks :> IssueLinks { :>> implementedBy = "issue:8"; }
+        metadata def ReplacedIssueLinks :> IssueLinks { :>> trackedBy = "issue:9"; }
+        metadata def RequirementLinks :> TraceLinks {
+            :> annotatedElement : SysML::RequirementUsage;
+            :>> trackedBy = ("issue:10", "issue:11");
+        }
+        requirement <'I-1'> inherited { @IssueLinks; }
+        requirement <'I-2'> twoLevels { @ImplementedIssueLinks; }
+        requirement <'I-3'> replacedByDefinition { @ReplacedIssueLinks; }
+        requirement <'I-4'> replacedByUsage { @IssueLinks { :>> trackedBy = "issue:12"; } }
+        requirement <'I-5'> restricted { @RequirementLinks; }
+    }
+    """
+    assert check([profile.source(), ("inherited.sysml", text)], library) == []
+    _, graph = derive_text(tmp_path, library, text, project_configuration(issue=TEST_BASE))
+    emitted = {
+        (subject, predicate, target)
+        for predicate in profile.TRACE_PROPERTIES.values()
+        for subject, target in graph.subject_objects(predicate)
+    }
+    expected = [
+        ("I-1", OSLC_RM.trackedBy, "7"),
+        ("I-2", OSLC_RM.trackedBy, "7"),
+        ("I-2", OSLC_RM.implementedBy, "8"),
+        ("I-3", OSLC_RM.trackedBy, "9"),
+        ("I-4", OSLC_RM.trackedBy, "12"),
+        ("I-5", OSLC_RM.trackedBy, "10"),
+        ("I-5", OSLC_RM.trackedBy, "11"),
+    ]
+    assert emitted == {
+        (URIRef(f"{BASE}requirement/{name}"), predicate, URIRef(f"{TEST_BASE}{key}"))
+        for name, predicate, key in expected
+    }
+
+
+@pytest.mark.parametrize("value", ["()", "null", '("issue:13", null)'])
+def test_an_empty_trace_value_holds_no_key(library, tmp_path, value):
+    text = f"""
+    package Empty {{
+        private import WeftProfile::*;
+        requirement <'E-1'> untracked {{ @TraceLinks {{ trackedBy = {value}; }} }}
+    }}
+    """
+    assert check([profile.source(), ("empty.sysml", text)], library) == []
+    _, graph = derive_text(tmp_path, library, text, project_configuration(issue=TEST_BASE))
+    keys = set(graph.objects(URIRef(f"{BASE}requirement/E-1"), OSLC_RM.trackedBy))
+    assert keys == ({URIRef(f"{TEST_BASE}13")} if "issue" in value else set())
+
+
 def test_trace_links_about_several_elements_link_each_of_them(library, tmp_path):
     text = """
     package Several {
@@ -569,7 +633,11 @@ def test_a_component_without_a_referenced_bearer_value_is_reported(library, tmp_
     _, report = shape_validation(graph)
     assert foci(report, SH.Violation, BEARER_MESSAGE) == {
         component_usage_iri(elements, f"Stereotyped::{name}")
-        for name in ("EmptyBearer", "NullBearer", "StringBearer", "SpecializedNoBearer")
+        for name in ("EmptyBearer", "NullBearer", "SpecializedNoBearer")
+    }
+    assert foci(report, SH.Violation, BEARER_KIND_MESSAGE) == {
+        component_usage_iri(elements, f"Stereotyped::{name}")
+        for name in ("StringBearer", "StringReference", "StringList", "MixedList", "Sum")
     }
 
 

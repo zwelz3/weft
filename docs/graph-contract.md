@@ -70,7 +70,7 @@ The stand-in model (`src/weft/test/data/pump-system/`, copied from `spike/model/
 
 ## Trace links
 
-The derivation adds one triple per trace key and annotated element to the normative graph (R4.2, decision 0013). For each `MetadataUsage` whose `metadataDefinition` is `WeftProfile::TraceLinks` (by qualified name) or a metadata definition that specializes it through `Subclassification` elements, each owned feature's value is read as a string or a parenthesized list of strings, and each string is a key `kind:identifier`. The derivation emits, for each element the usage's `annotatedElement` names, the triple `<element> <property> <{key-kind base}{identifier}>`, with the identifier escaped as a name is.
+The derivation adds one triple per trace key and annotated element to the normative graph (R4.2, decision 0013). For each `MetadataUsage` whose `metadataDefinition` is `WeftProfile::TraceLinks` (by qualified name) or a metadata definition that specializes it through `Subclassification` elements, the trace features are the usage's owned features and the features given a value in the specializations of `TraceLinks` that the usage's definition is or specializes. A usage's feature replaces a definition's feature of the same name, and a definition's feature replaces one of the same name in a definition it specializes. Each trace feature's value is read as a string or a parenthesized list of strings, and each string is a key `kind:identifier`; `()` and `null` hold no key. The derivation emits, for each element the usage's `annotatedElement` names, the triple `<element> <property> <{key-kind base}{identifier}>`, with the identifier escaped as a name is.
 
 | Feature | Property | Range |
 |---|---|---|
@@ -138,7 +138,7 @@ Changes from 0.2.0, the first version the package implemented:
 
 - The configuration format adds the `[key-kind.<kind>]` table.
 - The derivation emits a trace link triple for each key of `WeftProfile::TraceLinks` metadata, under the OSLC requirements management properties and the draft `https://example.org/weft/profile-vocab#decidedBy`.
-- An element owned by a library package is minted under the package's base instead of the project's (decision 0014). The elements of the stand-in model's `PumpLibrary` and `StandInProfile` and of the F Prime model's `FprimeDictionary` move to their packages' bases.
+- An element owned by a library package is minted under the package's base instead of the project's (decision 0014). The elements of the stand-in model's `PumpLibrary` and `StandInProfile` and of the F Prime model's `FprimeDictionary`, `Fw`, `Svc`, and `Svc::Ccsds` move to their packages' bases.
 - A project that imports the profile contains the profile's elements, minted under the profile's base from the fixed source name `weft/library/WeftProfile.sysml`.
 
 Changes from 0.1.0, spike 1's draft:
