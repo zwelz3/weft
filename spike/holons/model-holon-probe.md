@@ -1,6 +1,6 @@
 # Model holon probe
 
-[model_holon_probe.py](model_holon_probe.py) tests the holonic behaviors that decision 0010 depends on. It ran on 2026-11-29 with holonic 0.9.0.dev0 installed from commit `067f5ea2bdeeb2f7415593def90188b213d029f3`, Python 3.12, and the in-memory rdflib backend, and again on 2026-12-03 at `455071071bc574e434ddf49f1289ad6410d96038`, the merge of [zwelz3/holonic#62](https://github.com/zwelz3/holonic/pull/62), with Python 3.13.
+[model_holon_probe.py](model_holon_probe.py) tests the holonic behaviors that decision 0010 depends on. It ran on 2026-11-29 with holonic 0.9.0.dev0 installed from commit `067f5ea2bdeeb2f7415593def90188b213d029f3`, Python 3.12, and the in-memory rdflib backend, and again on 2026-12-03 at `455071071bc574e434ddf49f1289ad6410d96038`, the merge of [zwelz3/holonic#62](https://github.com/zwelz3/holonic/pull/62), with Python 3.13. It ran again on 2026-12-05 at `e2ca3877f1031b1d0e0b6167064717b1e42c957d`, the merge of [zwelz3/holonic#80](https://github.com/zwelz3/holonic/pull/80), with Python 3.13, and printed the output recorded at `4550710`.
 
 Behaviors 1 to 9 use an aggregate holon (`cga:AggregateHolon`) with version holons as `cga:memberOf` members. Each version's interior states a flow value and a label for one subject; the label is the same in every version. One boundary graph with a `sh:maxCount 1` shape on the flow is registered on every holon. Each version has a portal into the aggregate whose CONSTRUCT copies every triple it reads.
 
