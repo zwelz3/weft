@@ -34,6 +34,8 @@ metadata def TraceLinks {
 
 `TraceLinks` is applied to the element a link concerns, and a metadata definition that specializes it is read as `TraceLinks`. Each value is a key of the form `kind:identifier`, split at the first colon. The derivation resolves a key to the IRI `{base}{identifier}`, where `{base}` is the base the project's `weft.toml` configures for the kind and the identifier is escaped as a name is (`weft.normative.escape_name`). It emits one triple from each annotated element to that IRI, under the property of the feature.
 
+A metadata usage takes each trace feature's value from the usage when the usage gives it one. Otherwise the value is the one given by the most specific definition that gives one, among the specializations of `TraceLinks` that the usage's metadata definition is or specializes. A definition that specializes another through `Subclassification`, directly or transitively, replaces the other's value. When two definitions neither of which specializes the other give one feature different keys and no more specific definition gives it a value, the derivation fails with an error that names the usage, the feature, and both definitions. When the two give the same keys, the derivation emits them. The maintainer accepted this rule on 2026-12-05 in [zwelz3/weft#61](https://github.com/zwelz3/weft/pull/61).
+
 | Feature | Property | Holds |
 |---|---|---|
 | `trackedBy` | `oslc_rm:trackedBy` | Keys of issues or change requests |
@@ -65,6 +67,8 @@ A requirement that a `#trace` dependency or `TraceLinks` metadata links to is a 
 
 A query for trace links matches dependencies annotated with `Trace`, and a plain dependency keeps its meaning of "related". If the adopter later answers that trace and refine are not distinct, the kind is removed, which is a change to the profile and to any model that uses it.
 
+A usage of a definition that specializes two unrelated definitions giving one feature different keys derives only when a more specific owner gives the feature a value: a definition that specializes both and gives the feature a value (`attribute trackedBy :>> A::trackedBy, B::trackedBy default = "issue:3";`), or a usage value. The toolkit reports `:>> trackedBy` in such a usage as an ambiguous reference, so the usage redefines one of the inherited features by its qualified name (`@C { :>> A::trackedBy = "issue:5"; }`).
+
 The model text names no base. Moving an issue tracker changes one setting, not every key, and keys of every kind (issues, commits, tests, decision records) share one form.
 
 An identifier that contains characters outside `[A-Za-z0-9_-]` is percent-escaped, so a test identifier such as `pump/test_mass.py::test_dry_mass` becomes `pump%2Ftest_mass%2Epy%3A%3Atest_dry_mass`. The IRI identifies the test; it is not expected to dereference.
@@ -82,5 +86,7 @@ One base per feature, with the kind implied by the property. Rejected because a 
 `ModelingMetadata::Rationale` with `explanation` for decision records. Rejected because `explanation` references a model element and a decision record is a file.
 
 A decision record referenced by its repository path. Rejected by the maintainer's choice of an IRI; a path also changes when the record's file is renamed.
+
+The value of the definition the fewest specialization steps from the usage's metadata definition, counted breadth-first, with a failure only when two definitions at the same number of steps give different keys. Rejected because the number of steps follows the specializations a definition declares, not which definition is more specific. A definition that specializes a binding definition directly and a more specific binding definition through a longer chain took the value the more specific definition replaces. Of two unrelated definitions at different numbers of steps, the nearer one's value was taken without an error. `wsh:ComponentBearerShape` reads `bearer` by specialization, which a SPARQL property path expresses and a count of steps does not, so the count also made the shape and the derivation read different values.
 
 The profile at the repository root, at `library/WeftProfile.sysml` as the profile brief first listed it. Rejected because the wheel would not carry it, so an installed Weft could not resolve the profile without a checkout.

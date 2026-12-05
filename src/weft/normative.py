@@ -361,6 +361,46 @@ def superclassifiers(elements: Sequence[Element]) -> dict[str, list[str]]:
     return general
 
 
+def specialization_closure(
+    start: str | None, definitions: set[str], general: Mapping[str, list[str]]
+) -> dict[str, set[str]]:
+    """Return each definition in ``definitions`` that ``start`` is or specializes, in
+    breadth-first order, with the definitions it specializes directly or transitively.
+
+    ``general`` is read once for each definition returned.
+    """
+    direct: dict[str, list[str]] = {}
+    pending = [start]
+    while pending:
+        identifier = pending.pop(0)
+        if identifier is None or identifier in direct or identifier not in definitions:
+            continue
+        direct[identifier] = [item for item in general.get(identifier, []) if item in definitions]
+        pending.extend(direct[identifier])
+    closure: dict[str, set[str]] = {}
+    for identifier in direct:
+        reached: set[str] = set()
+        frontier = list(direct[identifier])
+        while frontier:
+            item = frontier.pop()
+            if item not in reached:
+                reached.add(item)
+                frontier.extend(direct.get(item, []))
+        closure[identifier] = reached
+    return closure
+
+
+def trace_keys(feature: Element, definition: Element, by_id: Mapping[str, Element]) -> list[str]:
+    """Return the keys a definition's trace feature binds.
+
+    Raises:
+        DerivationError: The feature holds a value that is not a key or a list of keys.
+    """
+    expression = value_expression(feature, by_id)
+    where = f"{TRACE_LINKS}.{feature.get('name')} on {describe(definition)}"
+    return [] if expression is None else string_values(expression, by_id, where)
+
+
 def trace_features(
     usage: Element,
     definitions: set[str],
@@ -370,16 +410,16 @@ def trace_features(
     """Return the features that give ``usage`` its trace keys, each with the element it
     is owned by, described for messages.
 
-    The usage's own features come first. A feature with a value in a definition
-    between the usage's metadata definition and ``WeftProfile::TraceLinks`` is
-    added unless the usage binds a value to a feature of the same name or a
-    definition fewer specialization steps from the usage's metadata definition
-    binds one.
+    The usage's own features come first. For each feature name the usage binds
+    no value to, the feature added is the one given a value by the most specific
+    of the definitions between the usage's metadata definition and
+    ``WeftProfile::TraceLinks`` that give one: a definition's value replaces the
+    value of every definition it specializes.
 
     Raises:
-        DerivationError: Two definitions the same number of steps from the usage's
-            metadata definition bind different keys to a feature of the same name
-            that no nearer owner binds.
+        DerivationError: Two definitions, neither of which specializes the other,
+            bind different keys to a feature of the same name that no more
+            specific owner binds.
     """
     annotated = ", ".join(
         describe(by_id[item["@id"]]) if item["@id"] in by_id else item["@id"]
@@ -392,42 +432,33 @@ def trace_features(
         for feature, _ in features
         if value_expression(feature, by_id) is not None
     }
-    nearest: dict[str | None, tuple[Element, Element, int, list[str]]] = {}
-    pending = [(reference(usage, "metadataDefinition"), 0)]
-    visited: set[str] = set()
-    while pending:
-        identifier, steps = pending.pop(0)
-        if identifier is None or identifier in visited or identifier not in definitions:
-            continue
-        visited.add(identifier)
-        definition = by_id[identifier]
-        for owned in definition.get("ownedFeature") or []:
+    closure = specialization_closure(reference(usage, "metadataDefinition"), definitions, general)
+    binders: dict[str | None, list[tuple[Element, str]]] = {}
+    for identifier in closure:
+        for owned in by_id[identifier].get("ownedFeature") or []:
             feature = by_id[owned["@id"]]
             name = feature.get("name")
-            expression = value_expression(feature, by_id)
-            if name in bound_by_usage or expression is None:
-                continue
-            if name in nearest and nearest[name][2] < steps:
-                continue
-            keys = string_values(
-                expression, by_id, f"{TRACE_LINKS}.{name} on {describe(definition)}"
+            if name not in bound_by_usage and value_expression(feature, by_id) is not None:
+                binders.setdefault(name, []).append((feature, identifier))
+    for name, bound in binders.items():
+        specific = [
+            (feature, identifier)
+            for feature, identifier in bound
+            if not any(
+                identifier in closure[other] and other not in closure[identifier]
+                for _, other in bound
             )
-            if name not in nearest:
-                nearest[name] = (feature, definition, steps, keys)
-                continue
-            _, other, _, other_keys = nearest[name]
-            if set(other_keys) != set(keys):
+        ]
+        first_feature, first = specific[0]
+        first_keys = trace_keys(first_feature, by_id[first], by_id)
+        for feature, identifier in specific[1:]:
+            if set(trace_keys(feature, by_id[identifier], by_id)) != set(first_keys):
                 raise DerivationError(
                     f"{TRACE_LINKS}.{name} on {location} is bound to different keys by "
-                    f"{describe(other)} and {describe(definition)}, which are equally near "
-                    "its metadata definition"
+                    f"{describe(by_id[first])} and {describe(by_id[identifier])}, neither of "
+                    "which specializes the other"
                 )
-        pending.extend(
-            (superclassifier, steps + 1) for superclassifier in general.get(identifier, [])
-        )
-    features.extend(
-        (feature, describe(definition)) for feature, definition, _, _ in nearest.values()
-    )
+        features.append((first_feature, describe(by_id[first])))
     return features
 
 
@@ -444,12 +475,14 @@ def trace_links(
     ``weft.profile.TRACE_PROPERTIES``. The trace features are the usage's own and
     those bound in the specializations of ``TraceLinks`` it instantiates; a
     value the usage binds replaces a definition's for the feature of the same
-    name, and a nearer definition's replaces a farther one's.
+    name, and a definition's replaces the value of every definition it
+    specializes.
 
     Raises:
         DerivationError: A feature has a name the profile does not define,
             holds a value that is not a key or a list of keys, or is bound to
-            different keys by two equally near definitions.
+            different keys by two definitions neither of which specializes the
+            other.
         weft.configuration.ConfigurationError: A key's kind has no configured base.
     """
     by_id = {element["@id"]: element for element in elements}

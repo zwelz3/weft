@@ -154,14 +154,19 @@ This specification states what Weft builds, as requirements with acceptance crit
   - constrains: Profile
   - acceptance: Given the profile package, when `sysmlv2 check --strict` runs on it, then it reports no error.
   - acceptance: Given the corpus model, when `sysmlv2 check --strict` runs on it, then it reports no error.
+  - acceptance: Given a dependency annotated with the trace kind as prefix metadata (`#trace dependency a to b;`) and the same dependency with `@Trace;` in its body, when the derivation runs on each, then the two graphs are the same.
   - verifiedBy: src/weft/test/test_profile.py::test_the_profile_passes_the_toolkits_check
   - verifiedBy: src/weft/test/test_profile.py::test_the_corpus_model_passes_the_toolkits_check
+  - verifiedBy: src/weft/test/test_profile.py::test_the_trace_kind_in_a_dependency_body_derives_as_the_prefix_form
 
 - R4.2 The trace metadata MUST hold external keys (an issue key, a commit hash, a test identifier), and the derivation MUST resolve each key to an IRI through the project's key configuration and emit the OSLC property as an object property (decision 0013).
   - priority: MUST
   - implementation: verified
   - constrains: Profile, Derivation
   - acceptance: Given a requirement whose trace metadata names a test identifier, when the derivation runs, then the graph links the requirement to the test's IRI by `oslc_rm:validatedBy`, the requirement holds no literal for the key, and no trace property holds a literal.
+  - acceptance: Given a metadata usage of a specialization of the trace metadata, when the derivation runs, then each trace feature's keys are the usage's when the usage gives the feature a value, and otherwise those of the definition that gives it a value and is specialized by no other definition that gives it one.
+  - acceptance: Given a metadata usage that gives a trace feature no value, and two of its definitions that give the feature different keys, where neither specializes the other and no other definition that gives the feature a value specializes either, when the derivation runs, then it fails with an error that names the usage, the feature, and both definitions.
+  - acceptance: Given the same metadata usage where the two definitions give the feature the same keys, when the derivation runs, then it emits those keys.
   - verifiedBy: src/weft/test/test_profile.py::test_a_test_identifier_links_the_requirement_to_the_tests_iri
   - verifiedBy: src/weft/test/test_profile.py::test_the_corpus_emits_every_trace_property_as_an_object_property
   - verifiedBy: src/weft/test/test_profile.py::test_a_key_of_an_unconfigured_kind_names_the_setting
@@ -169,9 +174,10 @@ This specification states what Weft builds, as requirements with acceptance crit
   - verifiedBy: src/weft/test/test_profile.py::test_a_specialization_of_trace_links_emits_its_trace_triples
   - verifiedBy: src/weft/test/test_profile.py::test_a_key_bound_in_a_specialization_of_trace_links_is_emitted
   - verifiedBy: src/weft/test/test_profile.py::test_an_empty_trace_value_holds_no_key
-  - verifiedBy: src/weft/test/test_profile.py::test_the_nearest_definition_binding_a_trace_feature_gives_its_keys
-  - verifiedBy: src/weft/test/test_profile.py::test_definitions_equally_near_that_bind_different_keys_fail
-  - verifiedBy: src/weft/test/test_profile.py::test_definitions_equally_near_that_bind_the_same_keys_agree
+  - verifiedBy: src/weft/test/test_profile.py::test_the_most_specific_definition_binding_a_trace_feature_gives_its_keys
+  - verifiedBy: src/weft/test/test_profile.py::test_unrelated_definitions_that_bind_different_keys_fail
+  - verifiedBy: src/weft/test/test_profile.py::test_unrelated_definitions_that_bind_the_same_keys_agree
+  - verifiedBy: src/weft/test/test_profile.py::test_a_usage_value_replaces_the_value_of_every_definition
   - verifiedBy: src/weft/test/test_profile.py::test_a_cyclic_specialization_of_trace_links_is_traversed_once
   - verifiedBy: src/weft/test/test_profile.py::test_a_specializations_own_feature_fails_the_derivation_only_with_a_value
 

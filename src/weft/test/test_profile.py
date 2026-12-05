@@ -6,6 +6,7 @@ from collections.abc import Mapping
 import pytest
 from pyshacl import validate
 from rdflib import RDF, Graph, Literal, URIRef
+from rdflib.compare import isomorphic
 from rdflib.namespace import SH
 
 from weft import profile, vocabulary
@@ -143,6 +144,7 @@ package Replaced {
     metadata def EmptiedComponent :> MaterialComponent { :>> bearer default = (); }
     metadata def ReplacedComponent :> UnsetComponent { :>> bearer default = information; }
     metadata def DeepReplacedComponent :> ReplacedComponent;
+    metadata def ShortcutComponent :> DeepReplacedComponent, UnsetComponent;
     part def <'R-1'> Emptied { @MaterialComponent { :>> bearer = (); } }
     part def <'R-2'> Nulled { @MaterialComponent { :>> bearer = null; } }
     part def <'R-3'> Replaced { @UnsetComponent { :>> bearer = material; } }
@@ -150,6 +152,7 @@ package Replaced {
     part def <'R-5'> EmptiedByDefinition { @EmptiedComponent; }
     part def <'R-6'> ReplacedByDefinition { @DeepReplacedComponent; }
     part def <'R-7'> Unbound { @MaterialComponent { :>> bearer; } }
+    part def <'R-8'> ReplacedFarther { @ShortcutComponent; }
 }
 """
 
@@ -658,57 +661,64 @@ def test_a_key_bound_in_a_specialization_of_trace_links_is_emitted(library, tmp_
     }
 
 
-def test_the_nearest_definition_binding_a_trace_feature_gives_its_keys(library, tmp_path):
+def test_the_most_specific_definition_binding_a_trace_feature_gives_its_keys(library, tmp_path):
     text = """
     package Depth {
         private import WeftProfile::*;
         metadata def Near :> TraceLinks { :>> trackedBy default = "issue:1"; }
         metadata def Far :> TraceLinks { :>> trackedBy default = "issue:2"; }
-        metadata def Between :> Far;
-        metadata def NearFirst :> Near, Between;
-        metadata def NearLast :> Between, Near;
         metadata def Agreeing :> TraceLinks { :>> trackedBy default = "issue:1"; }
         metadata def Agreed :> Near, Agreeing;
         metadata def Tied :> Near, Far;
         metadata def Untied :> Tied {
             attribute trackedBy :>> Near::trackedBy, Far::trackedBy default = "issue:3";
         }
-        requirement <'D-1'> nearFirst { @NearFirst; }
-        requirement <'D-2'> nearLast { @NearLast; }
-        requirement <'D-3'> agreed { @Agreed; }
-        requirement <'D-4'> untiedByDefinition { @Untied; }
-        requirement <'D-5'> unboundByUsage { @Near { :>> trackedBy; } }
+        metadata def General :> TraceLinks { :>> trackedBy default = "issue:4"; }
+        metadata def Specific :> General { :>> trackedBy default = "issue:5"; }
+        metadata def Middle :> Specific;
+        metadata def Shortcut :> Middle, General;
+        requirement <'D-1'> agreed { @Agreed; }
+        requirement <'D-2'> untiedByDefinition { @Untied; }
+        requirement <'D-3'> unboundByUsage { @Near { :>> trackedBy; } }
+        requirement <'D-4'> specificFarther { @Shortcut; }
     }
     """
     assert check([profile.source(), ("depth.sysml", text)], library) == []
     _, graph = derive_text(tmp_path, library, text, project_configuration(issue=TEST_BASE))
-    expected = {"D-1": "1", "D-2": "1", "D-3": "1", "D-4": "3", "D-5": "1"}
+    expected = {"D-1": "1", "D-2": "3", "D-3": "1", "D-4": "5"}
     assert set(graph.subject_objects(OSLC_RM.trackedBy)) == {
         (URIRef(f"{BASE}requirement/{name}"), URIRef(f"{TEST_BASE}{key}"))
         for name, key in expected.items()
     }
 
 
-def test_definitions_equally_near_that_bind_different_keys_fail(library, tmp_path):
-    text = """
-    package Tie {
-        private import WeftProfile::*;
-        metadata def A :> TraceLinks { :>> trackedBy default = "issue:1"; }
-        metadata def B :> TraceLinks { :>> trackedBy default = "issue:2"; }
-        metadata def C :> A, B;
-        requirement <'R'> r { @C; }
-    }
-    """
-    assert check([profile.source(), ("tie.sysml", text)], library) == []
+UNRELATED = """
+package Unrelated {
+    private import WeftProfile::*;
+    metadata def A :> TraceLinks { :>> trackedBy default = "issue:1"; }
+    metadata def B :> TraceLinks { :>> trackedBy default = "issue:2"; }
+    metadata def BetweenB :> B;
+    metadata def Level :> A, B;
+    metadata def NearFirst :> A, BetweenB;
+    metadata def NearLast :> BetweenB, A;
+    requirement <'U-1'> r { @%s; }
+}
+"""
+
+
+@pytest.mark.parametrize("definition", ["Level", "NearFirst", "NearLast"])
+def test_unrelated_definitions_that_bind_different_keys_fail(library, tmp_path, definition):
+    text = UNRELATED % definition
+    assert check([profile.source(), ("unrelated.sysml", text)], library) == []
     with pytest.raises(
         DerivationError,
-        match=r"TraceLinks\.trackedBy on the metadata usage on Tie::r is bound to different "
-        r"keys by Tie::A and Tie::B",
+        match=r"TraceLinks\.trackedBy on the metadata usage on Unrelated::r is bound to different "
+        r"keys by Unrelated::A and Unrelated::B, neither of which specializes the other",
     ):
         derive_text(tmp_path, library, text, project_configuration(issue=TEST_BASE))
 
 
-def test_definitions_equally_near_that_bind_the_same_keys_agree(library, tmp_path):
+def test_unrelated_definitions_that_bind_the_same_keys_agree(library, tmp_path):
     text = """
     package Agree {
         private import WeftProfile::*;
@@ -718,16 +728,65 @@ def test_definitions_equally_near_that_bind_the_same_keys_agree(library, tmp_pat
         metadata def Once :> TraceLinks { :>> trackedBy default = "issue:3"; }
         metadata def Twice :> TraceLinks { :>> trackedBy default = ("issue:3", "issue:3"); }
         metadata def Repeated :> Once, Twice;
+        metadata def Shallow :> TraceLinks { :>> trackedBy default = "issue:4"; }
+        metadata def Deep :> TraceLinks { :>> trackedBy default = "issue:4"; }
+        metadata def BetweenDeep :> Deep;
+        metadata def Uneven :> Shallow, BetweenDeep;
         requirement <'S-1'> reordered { @Reordered; }
         requirement <'S-2'> repeated { @Repeated; }
+        requirement <'S-3'> uneven { @Uneven; }
     }
     """
     assert check([profile.source(), ("agree.sysml", text)], library) == []
     _, graph = derive_text(tmp_path, library, text, project_configuration(issue=TEST_BASE))
-    expected = [("S-1", "1"), ("S-1", "2"), ("S-2", "3")]
+    expected = [("S-1", "1"), ("S-1", "2"), ("S-2", "3"), ("S-3", "4")]
     assert set(graph.subject_objects(OSLC_RM.trackedBy)) == {
         (URIRef(f"{BASE}requirement/{name}"), URIRef(f"{TEST_BASE}{key}")) for name, key in expected
     }
+
+
+def test_a_usage_value_replaces_the_value_of_every_definition(library, tmp_path):
+    text = """
+    package Replacing {
+        private import WeftProfile::*;
+        metadata def A :> TraceLinks { :>> trackedBy default = "issue:1"; }
+        metadata def B :> TraceLinks { :>> trackedBy default = "issue:2"; }
+        metadata def Level :> A, B;
+        metadata def General :> TraceLinks { :>> trackedBy default = "issue:3"; }
+        metadata def Specific :> General { :>> trackedBy default = "issue:4"; }
+        metadata def Middle :> Specific;
+        metadata def Shortcut :> Middle, General;
+        requirement <'V-1'> overUnrelated { @Level { :>> A::trackedBy = "issue:5"; } }
+        requirement <'V-2'> overSpecific { @Shortcut { :>> trackedBy = "issue:6"; } }
+    }
+    """
+    assert check([profile.source(), ("replacing.sysml", text)], library) == []
+    _, graph = derive_text(tmp_path, library, text, project_configuration(issue=TEST_BASE))
+    expected = {"V-1": "5", "V-2": "6"}
+    assert set(graph.subject_objects(OSLC_RM.trackedBy)) == {
+        (URIRef(f"{BASE}requirement/{name}"), URIRef(f"{TEST_BASE}{key}"))
+        for name, key in expected.items()
+    }
+
+
+def test_the_trace_kind_in_a_dependency_body_derives_as_the_prefix_form(library, tmp_path):
+    text = """
+    package Kind {
+        private import WeftProfile::*;
+        requirement <'K-1'> source;
+        requirement <'K-2'> target;
+        %s
+    }
+    """
+    graphs: list[Graph] = []
+    for form in ("#trace dependency source to target;", "dependency source to target { @Trace; }"):
+        directory = tmp_path / str(len(graphs))
+        directory.mkdir()
+        elements, graph = derive_text(directory, library, text % form, project_configuration())
+        (dependency,) = annotated(elements, f"{profile.PACKAGE}::Trace")
+        assert dependency["@type"] == "Dependency"
+        graphs.append(graph)
+    assert isomorphic(*graphs)
 
 
 class LookedUpOnce(Mapping):
@@ -841,7 +900,7 @@ def test_a_component_without_a_referenced_bearer_value_is_reported(library, tmp_
     }
 
 
-def test_the_nearest_bearer_binding_replaces_every_farther_one(library, tmp_path):
+def test_the_most_specific_bearer_binding_replaces_every_one_it_specializes(library, tmp_path):
     assert check([profile.source(), ("replaced.sysml", REPLACED)], library) == []
     elements, graph = derive_text(tmp_path, library, REPLACED, project_configuration())
     _, report = shape_validation(graph)
