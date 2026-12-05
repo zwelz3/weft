@@ -32,7 +32,7 @@ A probe on holonic `067f5ea`, [spike/holons/model_holon_probe.py](../../spike/ho
 12. `find_path` returns paths through a `cga:SealedPortal` and through a portal with `cga:isTraversable false`.
 13. `traverse` injects through a portal with `cga:isTraversable false`.
 
-At `4550710`, the commit decision 0003 pins since 2026-12-03, holonic carries the four enhancements this record requires. The probe, run again there with three behaviors added, records that behaviors 8 and 11 to 13 no longer hold, that the others still do, and that:
+At `4550710`, the commit decision 0003 pinned from 2026-12-03 to 2026-12-05, holonic carries the four enhancements this record requires. The probe, run again there with three behaviors added, records that behaviors 8 and 11 to 13 no longer hold, that the others still do, and that:
 
 14. `traverse_template` binds the target of a `cga:PortalTemplate` per call, records the template as the plan of the traversal activity (`prov:qualifiedAssociation` with `prov:hadPlan`), and writes nothing to the source holon's boundary graph.
 15. Removing the holon a template was traversed into leaves the template, and `find_portal_templates` finds it by the capability it serves (`cga:servesCapability`).
