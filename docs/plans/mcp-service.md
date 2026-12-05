@@ -48,7 +48,7 @@ Whether the toolkit's Python bindings expose the transformation API at the commi
 1. A test drives the service through the MCP SDK's client in the same process.
 2. `check` and `lint` return findings with source spans for a file with a known error, and none for the stand-in model.
 3. `apply_transformation` with `rename` changes only the renamed element's text and the references to it.
-4. `run_intent` on the verification-status intent conforms on the complete fixture and returns a Violation that names the missing property, and no content, when the test results are withheld.
+4. `run_intent` on the verification-status intent conforms on the complete fixture and returns a Violation that names the missing property, and no content, when the test results are removed.
 5. The provenance record `run_intent` returns names the agent and the commit the ref resolved to.
 6. `validate` reports a requirement without a verification method on a model that passes sysml-toolkit's checks.
 7. A test asserts that every tool is exercised against a model in this repository (AGENTS.md rule 8).

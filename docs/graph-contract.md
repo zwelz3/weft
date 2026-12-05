@@ -1,6 +1,6 @@
 # Graph contract
 
-Status: draft. The sections on configuration, IRI minting, the element and relationship mapping, trace links, ordered properties, and the library package export describe the `weft` package (`weft.configuration`, `weft.toolkit`, `weft.normative`, `weft.ontology`, `weft.profile`). The projection section describes spike 1, which R3 of [docs/SPEC.md](SPEC.md) replaces.
+Status: draft. The sections on configuration, IRI minting, the element and relationship mapping, trace links, ordered properties, and the library package export describe the `weft` package (`weft.configuration`, `weft.toolkit`, `weft.normative`, `weft.ontology`, `weft.profile`). The projection section describes spike 1, which R3 of [docs/SPEC.md](SPEC.md) replaces. The section on holon access declarations states triples the package does not emit yet.
 
 This document states what Weft emits from a model: the IRIs it mints, the triples it derives, and the range of each property. Every change to it is a data migration for every user (AGENTS.md rule 3).
 
@@ -129,6 +129,15 @@ flexo-mms-sysmlv2 (at the commit OQ7 cites) also maps SysML v2 API JSON to RDF. 
 - Element IRIs. This contract mints a project's elements under the project's own base and writes a standard-library element's identifier as `urn:uuid:<id>`. Flexo mints `urn:sysmlv2:element:<id>` for every element on every deployment.
 - Order. This contract keeps `ownedRelationship` order as an `rdf:List` and emits other multi-valued properties unordered. Flexo emits multi-valued properties unordered and keeps order only in a serialized JSON string.
 - Types. Both emit only the element's most specific metaclass as `rdf:type`, with no class hierarchy, so neither graph answers `?x a sysml:Feature` for a `PartUsage` without one.
+
+## Holon access declarations
+
+The package builds no holons yet (R6 and R7 of [docs/SPEC.md](SPEC.md)), so it emits none of the triples in this section. Decision 0010 fixes how the holons it will build declare access (R6.5, R7.7), and the release that first emits them increments the contract's version:
+
+- A sealed portal is typed `cga:SealedPortal`, the exact class, and not a subclass of it.
+- `cga:isTraversable` is an `xsd:boolean`.
+- The template of an input that the project configuration marks closed stays in the model holon's boundary with its `cga:servesCapability`, and carries `cga:isTraversable false`.
+- A template is typed `cga:PortalTemplate` and no portal class or subclass of one, so `cga:isTraversable false` is the only declaration that suspends one.
 
 ## Versioning of the contract
 

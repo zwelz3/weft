@@ -9,9 +9,14 @@ Uses the in-memory rdflib backend. Prints one labeled result per behavior;
 model-holon-probe.md records the output.
 """
 
-from holonic import HolonicDataset
+import pyshacl
+from rdflib import Namespace
+
+from holonic import HolonicDataset, SealedPortalError
 
 E = "urn:probe:"
+CGA = "urn:holonic:ontology:"
+SUBCLASS_OF = "<http://www.w3.org/2000/01/rdf-schema#subClassOf>"
 AGENT = f"{E}weft"
 ALL = "CONSTRUCT { ?s ?p ?o } WHERE { ?s ?p ?o }"
 SHAPES = f"""
@@ -47,6 +52,16 @@ def serving(ds, capability):
     return sorted(str(t.iri).removeprefix(E) for t in ds.find_portal_templates(capability=capability))
 
 
+def registry_violations(ds):
+    """The messages of the Violations cga-shapes.ttl reports on the registry graph."""
+    _, report, _ = pyshacl.validate(ds.backend.get_graph(ds.registry_iri),
+                                    shacl_graph=ds.backend.get_graph(f"{CGA}cga-shapes"),
+                                    allow_warnings=True)
+    sh = Namespace("http://www.w3.org/ns/shacl#")
+    return sorted(str(report.value(result, sh.resultMessage))
+                  for result in report.subjects(sh.resultSeverity, sh.Violation))
+
+
 def setup(versions, source_layer=None):
     ds = HolonicDataset()
     model = ds.add_holon(f"{E}model", "model", holon_type="cga:AggregateHolon")
@@ -60,6 +75,26 @@ def setup(versions, source_layer=None):
         ds.add_portal(f"{E}portal-{name}", holon, model, ALL, extra_ttl=extra)
     ds.add_boundary(model, "", graph_iri=shared)
     return ds, model
+
+
+def working_holon(ds):
+    work = ds.add_holon(f"{E}work", "work", holon_type="cga:EphemeralHolon")
+    ds.add_interior(work, "", graph_iri=f"{work}/interior")
+    return work
+
+
+def refusal(traversal, *args, **kwargs):
+    """The SealedPortalError a traversal raises and the IRI it names, or None if it ran."""
+    try:
+        traversal(*args, **kwargs)
+    except SealedPortalError as error:
+        return f"SealedPortalError naming {error.portal_iri.removeprefix(E)}"
+    return None
+
+
+def declare(ds, graphs):
+    for graph, triples in graphs.items():
+        ds.backend.update(f"INSERT DATA {{ GRAPH <{graph}> {{ {triples} }} }}")
 
 
 def clear_interior(ds, model):
@@ -162,6 +197,58 @@ def main():
     ds.remove_holon(f"{E}v1")
     print("16 templates serving the intent after remove_holon(v1):",
           serving(ds, capability))
+
+    ds, model = setup([("v1", 10)])
+    ds.add_portal_template(f"{E}closed-status", model, f"{E}v1", ALL, capabilities=[capability],
+                           extra_ttl=f"<{E}closed-status> <{CGA}isTraversable> false .")
+    work = working_holon(ds)
+    print("17 traverse_template, template with isTraversable false:",
+          refusal(ds.traverse_template, f"{E}closed-status", work, agent_iri=AGENT),
+          "work interior:", interior(ds, work),
+          "templates serving the intent:", serving(ds, capability),
+          "registry violations:", registry_violations(ds))
+    ds.add_portal_template(f"{E}text-status", model, f"{E}v1", ALL,
+                           extra_ttl=f'<{E}text-status> <{CGA}isTraversable> "false" .')
+    print('17 traverse_template, template with isTraversable "false" as a string:',
+          refusal(ds.traverse_template, f"{E}text-status", work, agent_iri=AGENT),
+          "work interior:", interior(ds, work),
+          "registry violations:", registry_violations(ds))
+    ds, model = setup([("v1", 10)])
+    ds.add_portal_template(f"{E}sealed-status", model, f"{E}v1", ALL,
+                           extra_ttl=f"<{E}sealed-status> a <{CGA}SealedPortal> .")
+    print("17 template typed SealedPortal, registry violations:", registry_violations(ds))
+    ds, model = setup([("v1", 10)])
+    declare(ds, {f"{E}vocab": f"<{E}Withheld> {SUBCLASS_OF} <{CGA}SealedPortal> ."})
+    ds.add_portal_template(f"{E}withheld-status", model, f"{E}v1", ALL,
+                           extra_ttl=f"<{E}withheld-status> a <{E}Withheld> .")
+    print("17 template typed a subclass of SealedPortal, registry violations:", registry_violations(ds),
+          "traverse_template:", refusal(ds.traverse_template, f"{E}withheld-status", working_holon(ds)))
+
+    chains = {
+        "direct": {f"{E}vocab": f"<{E}Withheld> {SUBCLASS_OF} <{CGA}SealedPortal> ."},
+        "chain in one graph": {f"{E}vocab": f"<{E}Withheld> {SUBCLASS_OF} <{E}Closed> . "
+                                            f"<{E}Closed> {SUBCLASS_OF} <{CGA}SealedPortal> ."},
+        "chain across two graphs": {f"{E}vocab": f"<{E}Withheld> {SUBCLASS_OF} <{E}Closed> .",
+                                    f"{E}vocab2": f"<{E}Closed> {SUBCLASS_OF} <{CGA}SealedPortal> ."},
+    }
+    for name, axioms in chains.items():
+        ds, model = setup([("v1", 10)])
+        declare(ds, axioms)
+        work = working_holon(ds)
+        ds.add_portal(f"{E}withheld", f"{E}v1", work, ALL, portal_type=f"{E}Withheld")
+        print(f"18 portal typed a subclass of SealedPortal, {name}: find_path",
+              path(ds, f"{E}v1", work), "traverse:", refusal(ds.traverse, f"{E}v1", work, agent_iri=AGENT),
+              "work interior:", interior(ds, work))
+
+    ds, model = setup([("v1", 10), ("v2", 20)])
+    for version in ("v1", "v2"):
+        ds.add_portal_template(f"{E}{version}-status", model, f"{E}{version}", ALL,
+                               capabilities=[capability])
+    ds.remove_holon(model)
+    held = ds.query(f"SELECT ?g WHERE {{ GRAPH ?g {{ ?t a <{CGA}PortalTemplate> }} }}")
+    print("19 templates serving the intent after remove_holon(model):", serving(ds, capability),
+          "graphs typing a template:", [str(r["g"]) for r in held],
+          "version holons kept:", [v for v in ("v1", "v2") if ds.get_holon(f"{E}{v}")])
 
 
 if __name__ == "__main__":

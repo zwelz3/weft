@@ -1,6 +1,6 @@
 # Model holon probe
 
-[model_holon_probe.py](model_holon_probe.py) tests the holonic behaviors that decision 0010 depends on. It ran on 2026-11-29 with holonic 0.9.0.dev0 installed from commit `067f5ea2bdeeb2f7415593def90188b213d029f3`, Python 3.12, and the in-memory rdflib backend, and again on 2026-12-03 at `455071071bc574e434ddf49f1289ad6410d96038`, the merge of [zwelz3/holonic#62](https://github.com/zwelz3/holonic/pull/62), with Python 3.13. It ran again on 2026-12-05 at `e2ca3877f1031b1d0e0b6167064717b1e42c957d`, the merge of [zwelz3/holonic#80](https://github.com/zwelz3/holonic/pull/80), with Python 3.13, and printed the output recorded at `4550710`.
+[model_holon_probe.py](model_holon_probe.py) tests the holonic behaviors that decision 0010 depends on. It ran on 2026-11-29 with holonic 0.9.0.dev0 installed from commit `067f5ea2bdeeb2f7415593def90188b213d029f3`, Python 3.12, and the in-memory rdflib backend, and again on 2026-12-03 at `455071071bc574e434ddf49f1289ad6410d96038`, the merge of [zwelz3/holonic#62](https://github.com/zwelz3/holonic/pull/62), with Python 3.13. It ran again on 2026-12-05 at `e2ca3877f1031b1d0e0b6167064717b1e42c957d`, the merge of [zwelz3/holonic#80](https://github.com/zwelz3/holonic/pull/80), with Python 3.13, and printed the output recorded at `4550710` for behaviors 1 to 16. The same day the probe gained behaviors 17 to 19, for [zwelz3/weft#75](https://github.com/zwelz3/weft/issues/75), and its output at `e2ca387` is recorded below.
 
 Behaviors 1 to 9 use an aggregate holon (`cga:AggregateHolon`) with version holons as `cga:memberOf` members. Each version's interior states a flow value and a label for one subject; the label is the same in every version. One boundary graph with a `sh:maxCount 1` shape on the flow is registered on every holon. Each version has a portal into the aggregate whose CONSTRUCT copies every triple it reads.
 
@@ -38,7 +38,7 @@ Behaviors 10 to 13 use a model holon with an icon portal to its version holon, a
 
 ## Output at `4550710`
 
-Behaviors 14 to 16 exist only at this commit. They declare one portal template per version in the aggregate's boundary, each serving one capability, and traverse one of them into an ephemeral working holon.
+Behaviors 14 to 16 exist only at this commit. They declare one portal template per version, offered by the aggregate and written to `urn:probe:model/boundary`, a graph registered on no holon (line 10), each serving one capability, and traverse one of them into an ephemeral working holon.
 
 ```
 1 shared boundary conforms on v1, v2: True True
@@ -72,3 +72,46 @@ Line 11 returns instead of raising, and the version holon's interior is unchange
 Line 12 shows that `find_path` finds no route whose only portal is closed or sealed, and line 13 that `traverse` raises `SealedPortalError` for a portal declaring `cga:isTraversable false` ([zwelz3/holonic#61](https://github.com/zwelz3/holonic/pull/61)). The probe's script now reports a `None` from `find_path` and an error from `traverse` instead of failing on them.
 
 Line 14 shows that a template traversal injects into the working holon, records the template as the plan of the activity, and writes nothing to the source holon's boundary graph ([zwelz3/holonic#64](https://github.com/zwelz3/holonic/pull/64)). Line 15 shows that removing the working holon leaves both templates, which a query by capability still finds. Line 16 shows that removing a version holon removes the template whose source it is and keeps the other.
+
+## Output at `e2ca387`
+
+Behaviors 17 to 19 exist only at this commit. Behavior 17 offers templates from the model holon, written to `urn:probe:model/boundary` as in behaviors 14 to 16, that are marked `cga:isTraversable false`, marked with the string `"false"`, typed `cga:SealedPortal`, or typed a subclass of it, and validates the registry graph against holonic's `cga-shapes.ttl`, listing the messages of results with Violation severity. Behavior 18 types a portal from a version holon to a working holon with a class whose `rdfs:subClassOf` chain to `cga:SealedPortal` is stated directly, in two steps in one named graph, or in two steps across two named graphs. Behavior 19 removes the holon that offers two templates. A `None` after `traverse_template` or `traverse` means the traversal ran.
+
+```
+1 shared boundary conforms on v1, v2: True True
+2 after traversals from v1 and v2: ['flow=10', 'flow=20', 'label=Pump'] conforms: False
+3 after rolling back v1: ['flow=20']
+4 derivation_chain after the rollback: ['urn:probe:v1', 'urn:probe:v2']
+5 activity recorded without agent_iri: False
+6 cleared, then traversed from v2 with the same projection: []
+6 cleared and hash deleted, then traversed: ['flow=10', 'label=Pump']
+7 sourceLayer unset, source has a projection: ['projected=yes']
+7 sourceLayer <urn:holonic:ontology:InteriorRole>, source has a projection: ['flow=10', 'label=Pump']
+8 shared boundary triples after remove_holon(v1): 5
+9 rollback after the source changed in place: ['flow=10']
+10 graphs holding the model holon's icon portal: ['urn:holarchy:registry', 'urn:probe:model/boundary'] model conforms: True
+11 traverse an icon portal: returned, v1 interior ['flow=10', 'label=Pump']
+12 find_path v1 to work: None v1 to hop: None
+13 traverse a portal with isTraversable false raises: SealedPortalError
+14 traverse_template v1 into work: ['flow=10', 'label=Pump'] plan: ['v1-status'] v1 boundary triples before, after: 5 5
+15 templates serving the intent after remove_holon(work): ['v1-status', 'v2-status']
+16 templates serving the intent after remove_holon(v1): ['v2-status']
+17 traverse_template, template with isTraversable false: SealedPortalError naming closed-status work interior: [] templates serving the intent: ['closed-status'] registry violations: []
+17 traverse_template, template with isTraversable "false" as a string: None work interior: ['flow=10', 'label=Pump'] registry violations: ['isTraversable must be an xsd:boolean; only the boolean false blocks traversal.']
+17 template typed SealedPortal, registry violations: ['PortalTemplate must not be typed a portal (cga:Portal, cga:TransformPortal, cga:IconPortal, or cga:SealedPortal).']
+17 template typed a subclass of SealedPortal, registry violations: [] traverse_template: SealedPortalError naming withheld-status
+18 portal typed a subclass of SealedPortal, direct: find_path None traverse: SealedPortalError naming withheld work interior: []
+18 portal typed a subclass of SealedPortal, chain in one graph: find_path None traverse: SealedPortalError naming withheld work interior: []
+18 portal typed a subclass of SealedPortal, chain across two graphs: find_path ['withheld'] traverse: None work interior: ['flow=10', 'label=Pump']
+19 templates serving the intent after remove_holon(model): [] graphs typing a template: [] version holons kept: ['v1', 'v2']
+```
+
+## Reading at `e2ca387`
+
+Lines 1 to 16 are as at `4550710`.
+
+The first line 17 shows that a template marked `cga:isTraversable false` is refused with `SealedPortalError` naming it, injects nothing, still serves its capability, and draws no Violation from holonic's shapes on the registry ([zwelz3/holonic#80](https://github.com/zwelz3/holonic/pull/80)). The second shows that the string `"false"` does not suspend a template, and that `cga:IsTraversableShape` reports it. The third shows that a template typed `cga:SealedPortal` is a Violation of `cga:PortalTemplateShape`. The fourth shows that `traverse_template` refuses a template typed a subclass of `cga:SealedPortal`, which no shape reports on the registry, because `cga:PortalTemplateShape` lists the four portal classes by name and the registry holds no `rdfs:subClassOf` triple. The probe validates only the registry and prints only Violations. Validated outside the probe together with a graph that holds the subclass axiom, the template is a focus node of `cga:SealedPortalShape`, which reports a Warning on its `cga:constructQuery` and no Violation.
+
+The lines numbered 18 show that `find_path` and `traverse` treat the portal as sealed when one named graph states the whole chain, directly or in two steps, and as open when the two steps are stated in two graphs ([zwelz3/holonic#79](https://github.com/zwelz3/holonic/pull/79)).
+
+Line 19 shows that removing the offering holon removes both templates from every graph and keeps their source holons. `remove_holon` finds the templates through the registry's `cga:offersTemplate` triples ([zwelz3/holonic#80](https://github.com/zwelz3/holonic/pull/80)).
