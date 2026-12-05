@@ -1,0 +1,399 @@
+From 03c632c0162324fa646b3017b2f2a433042c6477 Mon Sep 17 00:00:00 2001
+From: zwelz3 <welz.zach@gmail.com>
+Date: Fri, 4 Dec 2026 22:05:45 +0000
+Subject: [PATCH 2/3] fix(syntax): keep the annotations of a dependency's body
+
+parse_dependency read a `{ ... }` body and discarded it, so an
+annotating element written there was lost from the JSON, the formatter
+and the lift, and a member SysML forbids there went unreported.
+
+The AST's Dependency keeps its body. The JSON builds each annotating
+member as an OwningMembership of the dependency, the shape prefix
+metadata already has, in both dialects: KerML metadata in a type body is
+a feature of the type, but a dependency is no type, so `@M;` in its body
+is built as `#M` is and named metadata there is owned through an
+OwningMembership. As in the prefix form, each annotating element's
+owningNamespace and its membership's membershipOwningNamespace are the
+dependency, although a Dependency is not a Namespace. A name an
+annotating member declares binds in a scope nothing reaches. The
+formatter prints the body, and the lift reads a payload dependency's
+annotations back into it.
+
+The body-context check reads a SysML dependency body as a relationship
+body, which takes annotating elements only, and a KerML one as a KerML
+relationship body, which also takes owned related elements but no
+import, alias or filter. A member of either takes no visibility, and
+its names are not checked for distinguishability. A KerML body's owned
+related elements are still not lowered.
+---
+ CHANGELOG.md                        | 10 ++++
+ crates/sysmlv2-model/src/json.rs    | 24 +++++++++-
+ crates/sysmlv2-model/src/lift.rs    |  4 +-
+ crates/sysmlv2-syntax/src/ast.rs    |  4 +-
+ crates/sysmlv2-syntax/src/check.rs  | 73 +++++++++++++++++++++++++----
+ crates/sysmlv2-syntax/src/parser.rs |  9 ++--
+ crates/sysmlv2-syntax/src/print.rs  |  2 +-
+ crates/sysmlv2-syntax/src/visit.rs  |  3 ++
+ crates/sysmlv2-transform/src/lib.rs |  1 +
+ 9 files changed, 113 insertions(+), 17 deletions(-)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index e54e2cc..274b93b 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -1,5 +1,15 @@
+ # Changelog
+ 
++## Unreleased
++
++### Fixed
++
++- A dependency's body keeps its annotating elements (SysML `RelationshipBody`, `'{' ( ownedRelationship += OwnedAnnotation )* '}'`). The parser read the body and dropped it, so metadata, a comment, documentation or a textual representation written there reached neither the JSON, the formatter nor the lift, and no finding said so. Each is now lowered as an `OwningMembership` of the dependency whose element annotates it, the shape prefix metadata (`#M dependency a to b;`) already had, in a `.kerml` file as in a `.sysml` one: `dependency a to b { @M; }` gives the JSON `#M dependency a to b;` gives, and named metadata in the body is no feature of the dependency, which is no type. The formatter prints the body, and the lift reads a payload dependency's annotations back into its body. A member SysML does not allow there (`dependency a to b { part x; }`, an import) is a `context` finding, `… is not allowed in a relationship body`, and so is a visibility on a member there (`private @M;`), `… takes no visibility`. A KerML dependency's body also takes owned related elements (KerML `RelationshipOwnedElement`): they are checked as bare elements, so an import, an alias or a visibility there is a `context` finding, and they are still not lowered. As with prefix metadata, each annotating element in the body has the dependency as its `owningNamespace`, and its `OwningMembership` has the dependency as its `membershipOwningNamespace`, although a `Dependency` is not a `Namespace`. Names declared in a dependency's body are not checked for distinguishability. Interchange-visible: a model with annotations in a dependency body gains their rows; no existing id moves.
++
++### Changed
++
++- Rust: `ast::Dependency` carries the body as `body: Option<Vec<Member>>` (`None` for the `;` form), so building one with a struct literal outside the toolkit needs it; `check::is_annotating_member` tells the members a SysML relationship body takes.
++
+ ## v0.13.0
+ 
+ ### Added
+diff --git a/crates/sysmlv2-model/src/json.rs b/crates/sysmlv2-model/src/json.rs
+index a64c9e6..fbf1a4a 100644
+--- a/crates/sysmlv2-model/src/json.rs
++++ b/crates/sysmlv2-model/src/json.rs
+@@ -4820,6 +4820,22 @@ impl Builder {
+                         &TargetRef::Name(s.clone()),
+                     );
+                 }
++                // The body's annotating elements, each an OwningMembership
++                // of the dependency as prefix metadata is, in both dialects.
++                // As in the prefix form, each element's owningNamespace and
++                // its membership's membershipOwningNamespace are the
++                // dependency, although a Dependency is not a Namespace.
++                // Names they declare bind in a scope nothing reaches. The
++                // owned related elements a KerML body may also hold are not
++                // built.
++                if let Some(body) = &d.body {
++                    let body_scope = self.push_scope(Some(scope));
++                    for (i, member) in body.iter().enumerate() {
++                        if sysmlv2_syntax::check::is_annotating_member(member) {
++                            self.build_member(member, e, body_scope, i);
++                        }
++                    }
++                }
+             }
+             MemberKind::InitialNode(qn) => {
+                 let rel = self.new_relationship("Membership", owner, &format!("m{index}first"));
+@@ -5276,10 +5292,14 @@ impl Builder {
+         scope: usize,
+         index: usize,
+     ) {
++        // A dependency is no type, so the metadata of its body annotates it
++        // in KerML as well: it is not a feature of the dependency.
++        let metadata_annotates =
++            self.dialect != Dialect::Kerml || self.elements[owner].ty == "Dependency";
+         // A bare about-less `@M;` member is indistinguishable from `#M`
+         // prefix metadata in the pilot's abstract syntax — canonicalize to
+         // the prefix shape (same segments, same bare element).
+-        if self.dialect != Dialect::Kerml
++        if metadata_annotates
+             && u.kind == UsageKind::Metadata
+             && member.visibility.is_none()
+             && u.prefix == UsagePrefix::default()
+@@ -5329,7 +5349,7 @@ impl Builder {
+             "FeatureMembership"
+         } else if u.prefix.is_end {
+             "EndFeatureMembership"
+-        } else if u.kind == UsageKind::Metadata && self.dialect != Dialect::Kerml {
++        } else if u.kind == UsageKind::Metadata && metadata_annotates {
+             // Metadata usages are AnnotatingElements: the pilot's
+             // `AnnotatingMember`/`PrefixMetadataMember` own them via
+             // OwningMembership even inside type bodies (so they are
+diff --git a/crates/sysmlv2-model/src/lift.rs b/crates/sysmlv2-model/src/lift.rs
+index 9bbc22f..8d11144 100644
+--- a/crates/sysmlv2-model/src/lift.rs
++++ b/crates/sysmlv2-model/src/lift.rs
+@@ -2764,7 +2764,8 @@ impl<'a> Lifter<'a> {
+                     }
+                 }
+                 let rels = self.owned_rels(el);
+-                let (metadata, _) = self.take_prefix_metadata(&rels);
++                let (metadata, rest) = self.take_prefix_metadata(&rels);
++                let members = self.lift_members(&rest);
+                 return Some(Self::member(
+                     vis,
+                     MemberKind::Dependency(Dependency {
+@@ -2772,6 +2773,7 @@ impl<'a> Lifter<'a> {
+                         id: Self::identification(el),
+                         clients,
+                         suppliers,
++                        body: (!members.is_empty()).then_some(members),
+                     }),
+                 ));
+             }
+diff --git a/crates/sysmlv2-syntax/src/ast.rs b/crates/sysmlv2-syntax/src/ast.rs
+index f2fcc26..cbbdc21 100644
+--- a/crates/sysmlv2-syntax/src/ast.rs
++++ b/crates/sysmlv2-syntax/src/ast.rs
+@@ -166,7 +166,7 @@ pub enum StateSubactionKind {
+     Exit,
+ }
+ 
+-/// `dependency <id>? from? clients to suppliers`
++/// `dependency <id>? from? clients to suppliers body`
+ #[derive(Clone, Debug, PartialEq)]
+ #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+ pub struct Dependency {
+@@ -174,6 +174,8 @@ pub struct Dependency {
+     pub id: Identification,
+     pub clients: Vec<QualifiedName>,
+     pub suppliers: Vec<QualifiedName>,
++    /// The `{ … }` relationship body; `None` for the `;` form.
++    pub body: Option<Vec<Member>>,
+ }
+ 
+ /// `<shortName>` and/or name from an element declaration.
+diff --git a/crates/sysmlv2-syntax/src/check.rs b/crates/sysmlv2-syntax/src/check.rs
+index 32c93f6..53f8f02 100644
+--- a/crates/sysmlv2-syntax/src/check.rs
++++ b/crates/sysmlv2-syntax/src/check.rs
+@@ -95,6 +95,8 @@ enum Ctx {
+     View,
+     /// `MetadataBody` (both dialects): definitions plus redefining features.
+     Metadata,
++    /// SysML `RelationshipBody`: annotating elements only.
++    Relationship,
+     /// KerML root namespace / `namespace` declarations (`NamespaceBody`).
+     KRoot,
+     /// KerML `PackageBody` (adds `filter`).
+@@ -103,6 +105,9 @@ enum Ctx {
+     KType,
+     /// KerML `FunctionBody` (adds `return` and a result expression).
+     KFunction,
++    /// KerML `RelationshipBody`: annotating elements and owned related
++    /// elements, which are bare elements (no import, alias or filter).
++    KRelationship,
+ }
+ 
+ impl Ctx {
+@@ -120,20 +125,29 @@ impl Ctx {
+             Ctx::ViewDef => "a view definition body",
+             Ctx::View => "a view usage body",
+             Ctx::Metadata => "a metadata body",
++            Ctx::Relationship => "a relationship body",
+             Ctx::KRoot => "a namespace body",
+             Ctx::KPackage => "a package body",
+             Ctx::KType => "a type body",
+             Ctx::KFunction => "a function body",
++            Ctx::KRelationship => "a relationship body",
+         }
+     }
+ 
+     fn is_kerml(self) -> bool {
+         matches!(
+             self,
+-            Ctx::KRoot | Ctx::KPackage | Ctx::KType | Ctx::KFunction
++            Ctx::KRoot | Ctx::KPackage | Ctx::KType | Ctx::KFunction | Ctx::KRelationship
+         )
+     }
+ 
++    /// Is this a relationship's body, whose elements are related elements
++    /// of the relationship rather than members of a namespace: they take
++    /// no visibility, and their names need not be distinguishable.
++    fn is_relationship_body(self) -> bool {
++        matches!(self, Ctx::Relationship | Ctx::KRelationship)
++    }
++
+     /// Does a body of this context end in a result expression (and take
+     /// a `return` parameter): the calculation, case, and function bodies.
+     fn takes_result(self) -> bool {
+@@ -338,6 +352,18 @@ pub fn opens_target_transition_run(m: &Member) -> bool {
+     )
+ }
+ 
++/// Whether `m` is an annotating element (a comment, documentation, a
++/// textual representation or a metadata usage), the one member a SysML
++/// `RelationshipBody` takes.
++#[must_use]
++pub fn is_annotating_member(m: &Member) -> bool {
++    match &m.kind {
++        MemberKind::Comment(_) | MemberKind::Doc(_) | MemberKind::TextualRep(_) => true,
++        MemberKind::Usage(u) => usage_cat(u) == Cat::Annotation,
++        _ => false,
++    }
++}
++
+ /// Whether `m` leaves a run of target successions as it found it: a
+ /// comment, documentation or textual representation between a member
+ /// and its `then` members does not part them.
+@@ -681,7 +707,9 @@ impl Validator {
+     }
+ 
+     fn walk_members(&mut self, members: &[Member], ctx: Ctx, owner_is_variation: bool) {
+-        self.check_duplicate_names(members);
++        if !ctx.is_relationship_body() {
++            self.check_duplicate_names(members);
++        }
+         let mut target_succession_run = false;
+         for m in members {
+             let is_target_succession = matches!(
+@@ -912,7 +940,10 @@ impl Validator {
+         // `ImportPrefix` requires an explicit visibility indicator in both
+         // dialects (`visibility = VisibilityIndicator`, not optional).
+         // `expose` members are exempt: the keyword itself is the indicator.
+-        if matches!(m.kind, MemberKind::Import(_)) && m.visibility.is_none() {
++        if matches!(m.kind, MemberKind::Import(_))
++            && m.visibility.is_none()
++            && !ctx.is_relationship_body()
++        {
+             self.error(
+                 m,
+                 "an import must declare an explicit visibility \
+@@ -939,14 +970,17 @@ impl Validator {
+             MemberKind::Comment(_) | MemberKind::Doc(_) | MemberKind::TextualRep(_) => true,
+             // Imports, aliases, and definition elements: everywhere except
+             // enumeration bodies (annotations + enumerated values only).
+-            MemberKind::Import(_) | MemberKind::Alias(_) => ctx != Ctx::Enumeration,
++            MemberKind::Import(_) | MemberKind::Alias(_) => !matches!(
++                ctx,
++                Ctx::Enumeration | Ctx::Relationship | Ctx::KRelationship
++            ),
+             MemberKind::Package(_) | MemberKind::Definition(_) | MemberKind::Dependency(_) => {
+-                ctx != Ctx::Enumeration
++                !matches!(ctx, Ctx::Enumeration | Ctx::Relationship)
+             }
+             // KerML standalone relationships / multiplicities are
+             // `NonFeatureElement`s (KerML has no enumeration bodies).
+             MemberKind::Relationship(_) | MemberKind::MultiplicityDecl(_) => {
+-                ctx != Ctx::Enumeration
++                !matches!(ctx, Ctx::Enumeration | Ctx::Relationship)
+             }
+             MemberKind::Filter(_) => {
+                 matches!(ctx, Ctx::Package | Ctx::ViewDef | Ctx::View | Ctx::KPackage)
+@@ -983,6 +1017,15 @@ impl Validator {
+                     ctx.describe()
+                 ),
+             );
++        } else if ctx.is_relationship_body() && m.visibility.is_some() {
++            self.error(
++                m,
++                format!(
++                    "{} in {} takes no visibility",
++                    member_desc(&m.kind),
++                    ctx.describe()
++                ),
++            );
+         }
+     }
+ 
+@@ -992,7 +1035,8 @@ impl Validator {
+             return true;
+         }
+         match usage_cat(u) {
+-            Cat::Annotation | Cat::KFeature => true,
++            Cat::Annotation => true,
++            Cat::KFeature => ctx != Ctx::Relationship,
+             Cat::NonOccurrence => match ctx {
+                 Ctx::Package
+                 | Ctx::Definition
+@@ -1016,7 +1060,10 @@ impl Validator {
+                 ),
+                 // `MetadataBodyUsage`: (`ref`) redefining reference usages.
+                 Ctx::Metadata => matches!(u.kind, UsageKind::Ref | UsageKind::Default),
+-                Ctx::KRoot | Ctx::KPackage | Ctx::KType | Ctx::KFunction => true,
++                Ctx::Relationship => false,
++                Ctx::KRoot | Ctx::KPackage | Ctx::KType | Ctx::KFunction | Ctx::KRelationship => {
++                    true
++                }
+             },
+             Cat::Structure | Cat::Behavior => matches!(
+                 ctx,
+@@ -1084,9 +1131,17 @@ impl Validator {
+             | MemberKind::Comment(_)
+             | MemberKind::Doc(_)
+             | MemberKind::TextualRep(_)
+-            | MemberKind::Dependency(_)
+             | MemberKind::InitialNode(_)
+             | MemberKind::Relationship(_) => {}
++            MemberKind::Dependency(d) => {
++                if let Some(body) = &d.body {
++                    let child = match self.dialect {
++                        Dialect::Sysml => Ctx::Relationship,
++                        Dialect::Kerml => Ctx::KRelationship,
++                    };
++                    self.walk_members(body, child, false);
++                }
++            }
+             MemberKind::MultiplicityDecl(d) => {
+                 if let Some(mult) = &d.range {
+                     self.walk_multiplicity(mult);
+diff --git a/crates/sysmlv2-syntax/src/parser.rs b/crates/sysmlv2-syntax/src/parser.rs
+index 64990f9..4ab7694 100644
+--- a/crates/sysmlv2-syntax/src/parser.rs
++++ b/crates/sysmlv2-syntax/src/parser.rs
+@@ -2871,17 +2871,20 @@ impl<'s> Parser<'s> {
+         while self.eat(TokenKind::Comma) {
+             suppliers.push(self.parse_qualified_name()?);
+         }
+-        if self.eat(TokenKind::LBrace) {
+-            self.parse_body_members();
++        let body = if self.eat(TokenKind::LBrace) {
++            let members = self.parse_body_members();
+             self.expect(TokenKind::RBrace, "`}` closing dependency body");
++            Some(members)
+         } else {
+             self.expect_semi("after dependency");
+-        }
++            None
++        };
+         Some(Dependency {
+             metadata,
+             id,
+             clients,
+             suppliers,
++            body,
+         })
+     }
+ 
+diff --git a/crates/sysmlv2-syntax/src/print.rs b/crates/sysmlv2-syntax/src/print.rs
+index 2717988..82d1bfd 100644
+--- a/crates/sysmlv2-syntax/src/print.rs
++++ b/crates/sysmlv2-syntax/src/print.rs
+@@ -445,7 +445,7 @@ impl Printer {
+                     }
+                     self.print_qn(s);
+                 }
+-                self.line_end();
++                self.print_body(&d.body, span);
+             }
+             MemberKind::Definition(d) => self.print_definition(d, span),
+             MemberKind::Usage(u) => self.print_usage(u, span),
+diff --git a/crates/sysmlv2-syntax/src/visit.rs b/crates/sysmlv2-syntax/src/visit.rs
+index e510197..61106cb 100644
+--- a/crates/sysmlv2-syntax/src/visit.rs
++++ b/crates/sysmlv2-syntax/src/visit.rs
+@@ -112,6 +112,9 @@ pub fn walk_member<'a, V: Visit<'a> + ?Sized>(v: &mut V, n: &'a Member) {
+             for qn in d.metadata.iter().chain(&d.clients).chain(&d.suppliers) {
+                 v.visit_qualified_name(qn);
+             }
++            for member in d.body.iter().flatten() {
++                v.visit_member(member);
++            }
+         }
+         MemberKind::InitialNode(qn) => v.visit_qualified_name(qn),
+         MemberKind::Relationship(r) => {
+diff --git a/crates/sysmlv2-transform/src/lib.rs b/crates/sysmlv2-transform/src/lib.rs
+index ae113ab..596f534 100644
+--- a/crates/sysmlv2-transform/src/lib.rs
++++ b/crates/sysmlv2-transform/src/lib.rs
+@@ -1763,6 +1763,7 @@ fn member_body(m: &sysmlv2_syntax::ast::Member) -> Option<&[sysmlv2_syntax::ast:
+             action: Some(u), ..
+         } => u.body.as_deref(),
+         MemberKind::MultiplicityDecl(d) => d.body.as_deref(),
++        MemberKind::Dependency(d) => d.body.as_deref(),
+         _ => None,
+     }
+ }
+-- 
+2.43.0
+
