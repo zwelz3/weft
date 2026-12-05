@@ -417,9 +417,9 @@ def trace_features(
     value of every definition it specializes.
 
     Raises:
-        DerivationError: Two definitions, neither of which specializes the other,
-            bind different keys to a feature of the same name that no more
-            specific owner binds.
+        DerivationError: Two definitions, neither of which specializes the other
+            or which specialize each other through a cycle, bind different keys
+            to a feature of the same name that no more specific owner binds.
     """
     annotated = ", ".join(
         describe(by_id[item["@id"]]) if item["@id"] in by_id else item["@id"]
@@ -453,10 +453,14 @@ def trace_features(
         first_keys = trace_keys(first_feature, by_id[first], by_id)
         for feature, identifier in specific[1:]:
             if set(trace_keys(feature, by_id[identifier], by_id)) != set(first_keys):
+                relation = (
+                    "which specialize each other through a cycle"
+                    if first in closure[identifier]
+                    else "neither of which specializes the other"
+                )
                 raise DerivationError(
                     f"{TRACE_LINKS}.{name} on {location} is bound to different keys by "
-                    f"{describe(by_id[first])} and {describe(by_id[identifier])}, neither of "
-                    "which specializes the other"
+                    f"{describe(by_id[first])} and {describe(by_id[identifier])}, {relation}"
                 )
         features.append((first_feature, describe(by_id[first])))
     return features
@@ -482,7 +486,7 @@ def trace_links(
         DerivationError: A feature has a name the profile does not define,
             holds a value that is not a key or a list of keys, or is bound to
             different keys by two definitions neither of which specializes the
-            other.
+            other or which specialize each other through a cycle.
         weft.configuration.ConfigurationError: A key's kind has no configured base.
     """
     by_id = {element["@id"]: element for element in elements}

@@ -718,6 +718,46 @@ def test_unrelated_definitions_that_bind_different_keys_fail(library, tmp_path, 
         derive_text(tmp_path, library, text, project_configuration(issue=TEST_BASE))
 
 
+def test_each_unrelated_definition_is_compared(library, tmp_path):
+    text = """
+    package Three {
+        private import WeftProfile::*;
+        metadata def A :> TraceLinks { :>> trackedBy default = "issue:1"; }
+        metadata def B :> TraceLinks { :>> trackedBy default = "issue:1"; }
+        metadata def C :> TraceLinks { :>> trackedBy default = "issue:2"; }
+        metadata def All :> A, B, C;
+        requirement <'T-1'> r { @All; }
+    }
+    """
+    assert check([profile.source(), ("three.sysml", text)], library) == []
+    with pytest.raises(
+        DerivationError,
+        match=r"keys by Three::A and Three::C, neither of which specializes the other",
+    ):
+        derive_text(tmp_path, library, text, project_configuration(issue=TEST_BASE))
+
+
+def test_definitions_in_a_cycle_that_bind_different_keys_fail(library, tmp_path):
+    from weft.toolkit import full_json
+
+    text = """
+    package Loop {
+        private import WeftProfile::*;
+        metadata def A :> TraceLinks, B { :>> trackedBy default = "issue:1"; }
+        metadata def B :> TraceLinks, A { :>> trackedBy default = "issue:2"; }
+        requirement <'L-1'> r { @A; }
+    }
+    """
+    source = tmp_path / "loop.sysml"
+    source.write_text(text, encoding="utf-8")
+    elements = full_json(tmp_path, [source], library, [profile.source()])
+    with pytest.raises(
+        DerivationError,
+        match=r"keys by Loop::A and Loop::B, which specialize each other through a cycle",
+    ):
+        derive(elements, project_configuration(issue=TEST_BASE))
+
+
 def test_unrelated_definitions_that_bind_the_same_keys_agree(library, tmp_path):
     text = """
     package Agree {
