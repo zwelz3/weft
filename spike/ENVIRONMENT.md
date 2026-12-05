@@ -52,7 +52,7 @@ venv at `/tmp/spike1-venv/`, Python 3.12.3.
 
 holonic's commit here (`d8d1758752827c35fc6781e89e01557b6e5e1825`) is the one this brief specifies
 and matches the "first reviewed" commit in decision 0003, not the `25d1c84` commit that decision
-then pinned for the Weft package proper (decision 0003 pinned `067f5ea` until 2026-12-03, `4550710` until 2026-12-05, and pins `e2ca387` since). `d8d1758` predates the untargeted-node report
+then pinned for the Weft package proper (decision 0003 pinned `067f5ea` until 2026-12-03, `4550710` until 2026-12-05, `e2ca387` from 2026-12-05 until it moved to `48e4778` the same day, and pins `48e4778` since). `d8d1758` predates the untargeted-node report
 ([zwelz3/holonic#54](https://github.com/zwelz3/holonic/pull/54)); step 7 was re-run on a later
 commit (below).
 
