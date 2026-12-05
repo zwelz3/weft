@@ -347,25 +347,25 @@ This specification states what Weft builds, as requirements with acceptance crit
 
 ## R11 Toolkit identity patch series
 
-- R11.1 Patch 1 MUST keep each element's id across the toolkit's own transformations by span correspondence.
+- R11.1 Identity change 1 MUST keep each element's id across the toolkit's own transformations by span correspondence.
   - priority: MUST
   - implementation: not-started
   - constrains: IdentityPatches
   - acceptance: Given a package with three positional `satisfy` usages, when a member is inserted above them through the transformation API, then each usage keeps its id.
 
-- R11.2 Patch 2 MUST persist only the ids that diverge from the derived ones in a sidecar, which records, per source name, each divergent element's derived key, identifier, and metaclass (`docs/plans/toolkit-identity-patch.md`, Design).
+- R11.2 Identity change 2 MUST persist only the ids that diverge from the derived ones in a sidecar, which records, per source name, each divergent element's derived key, identifier, and metaclass (`docs/plans/toolkit-identity-patch.md`, Design).
   - priority: MUST
   - implementation: not-started
   - constrains: IdentityPatches
   - acceptance: Given an edit that moves one element's derived id, when the sidecar is written, then it holds exactly that element's id.
 
-- R11.3 Patch 3 MUST rebase ids across an edit made outside the toolkit by diffing the text.
+- R11.3 Identity change 3 MUST rebase ids across an edit made outside the toolkit by diffing the text.
   - priority: MUST
   - implementation: not-started
   - constrains: IdentityPatches
   - acceptance: Given a member added above three `satisfy` usages in an editor, when the rebase runs, then each usage keeps its id.
 
-- R11.4 Patch 4 SHOULD carry explicit ids through elided CBOR in an exception section, and waits on acceptance of its design.
+- R11.4 Identity change 4 SHOULD carry explicit ids through elided CBOR in an exception section, and waits on acceptance of its design.
   - priority: SHOULD
   - implementation: not-started
   - constrains: IdentityPatches

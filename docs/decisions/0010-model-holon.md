@@ -32,13 +32,15 @@ A probe on holonic `067f5ea`, [spike/holons/model_holon_probe.py](../../spike/ho
 12. `find_path` returns paths through a `cga:SealedPortal` and through a portal with `cga:isTraversable false`.
 13. `traverse` injects through a portal with `cga:isTraversable false`.
 
-At `4550710`, the commit decision 0003 pins since 2026-12-03, holonic carries the four enhancements this record requires. The probe, run again there with three behaviors added, records that behaviors 8 and 11 to 13 no longer hold, that the others still do, and that:
+At `4550710`, the commit decision 0003 pinned from 2026-12-03 to 2026-12-05, holonic carries the four enhancements this record requires. The probe, run again there with three behaviors added, records that behaviors 8 and 11 to 13 no longer hold, that the others still do, and that:
 
 14. `traverse_template` binds the target of a `cga:PortalTemplate` per call, records the template as the plan of the traversal activity (`prov:qualifiedAssociation` with `prov:hadPlan`), and writes nothing to the source holon's boundary graph.
 15. Removing the holon a template was traversed into leaves the template, and `find_portal_templates` finds it by the capability it serves (`cga:servesCapability`).
 16. Removing a template's source holon removes the template.
 
 At that commit, `find_path` and `traverse` honor a blocking declaration only on the exact type `cga:SealedPortal` and on an `xsd:boolean` false, and `traverse_template` reads neither declaration on a template.
+
+At `e2ca387`, the commit decision 0003 pins since 2026-12-05, `find_path` and `traverse` also honor a type that a named graph declares a subclass of `cga:SealedPortal` ([zwelz3/holonic#79](https://github.com/zwelz3/holonic/pull/79)), and `traverse_template` raises `SealedPortalError` for a template that a graph types `cga:SealedPortal` or marks `cga:isTraversable false` ([zwelz3/holonic#80](https://github.com/zwelz3/holonic/pull/80)). holonic's `cga:PortalTemplateShape` reports a template typed `cga:SealedPortal`, or typed as any other portal class, as a Violation, so `cga:isTraversable false` is the declaration that suspends a template. The reason given under "Guidance, not enforcement" for stating access only by whether a template is offered describes `4550710`, and [zwelz3/weft#75](https://github.com/zwelz3/weft/issues/75) revises it.
 
 ## Decision
 

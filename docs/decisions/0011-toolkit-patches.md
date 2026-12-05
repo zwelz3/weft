@@ -1,7 +1,7 @@
 # 0011. Changes to sysml-toolkit are carried in Weft as a patch series for upstream
 
 - Status: accepted
-- Date: 2026-12-02, accepted 2026-12-02
+- Date: 2026-12-02, accepted 2026-12-02, revised 2026-12-05
 
 ## Context
 
@@ -17,9 +17,11 @@ Weft carries its changes to sysml-toolkit as a patch series in `toolkit/patches/
 
 Each patch is written as an upstream contribution: it follows the toolkit's conventions (its `rust-toolchain.toml`, `rustfmt.toml`, and clippy gate), adds tests in the toolkit's own suite, and updates the toolkit's documentation (`IDS.md`, the bindings' README, `CHANGELOG.md` under Unreleased) where its behavior changes. The series holds only changes intended for upstream. Weft-specific behavior stays in Weft's code.
 
+A contribution that fixes a defect starts with a test-only patch, whose tests are in the toolkit's own suite and fail against the pinned commit, followed by the patch that fixes the defect and makes them pass. A test-only patch may stay in the series before its fix exists, as the record of a defect, so the toolkit's suite run on the patched source has known failures until the fix lands. Weft's CI builds the bindings from the patched source and does not run the toolkit's suite, so those failures do not fail Weft's CI. Upstream, a test-only patch whose tests fail would fail the toolkit's CI, so it is submitted together with its fix and not alone.
+
 A patch is removed when a toolkit release that carries it is pinned. A patch that upstream declines, or accepts in a different form, is replaced by the accepted form or by Weft-side code; it is not kept indefinitely as a divergence.
 
-The design of the first series is [docs/plans/toolkit-identity-patch.md](../plans/toolkit-identity-patch.md).
+The design of the identity changes in the series is [docs/plans/toolkit-identity-patch.md](../plans/toolkit-identity-patch.md).
 
 ## Consequences
 
@@ -29,7 +31,7 @@ A pin change is also a rebase of the series. A patch that no longer applies fail
 
 The bindings Weft builds are a modified version of an Apache-2.0 work. Weft does not redistribute them while it builds them only in CI and in contributors' checkouts. If Weft ever ships a wheel of the patched bindings, Apache-2.0 section 4(b) requires each modified file to carry a notice that it was changed, and the check required by AGENTS.md rule 13 covers that wheel.
 
-Identifiers the patched toolkit emits differ from those the unpatched toolkit emits for the same text, so a patch that changes emitted identifiers is a graph-contract change under AGENTS.md rule 3, whether or not upstream accepts it.
+A patch that changes the JSON the toolkit emits, by changing identifiers or by emitting elements the pinned commit drops, changes the triples Weft derives, so it is a graph-contract change under AGENTS.md rule 3, whether or not upstream accepts it. CI builds the series into Weft when the pull request that adds the patch merges, so that pull request records the change in [docs/graph-contract.md](../graph-contract.md) and increments the contract's version. The record does not wait for a release of Weft or of the toolkit.
 
 ## Alternatives considered
 
