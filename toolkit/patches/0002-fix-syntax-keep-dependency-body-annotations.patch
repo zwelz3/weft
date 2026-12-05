@@ -1,4 +1,4 @@
-From e4c5386a77be39e6666283f46a579cfc99235ea2 Mon Sep 17 00:00:00 2001
+From 03c632c0162324fa646b3017b2f2a433042c6477 Mon Sep 17 00:00:00 2001
 From: zwelz3 <welz.zach@gmail.com>
 Date: Fri, 4 Dec 2026 22:05:45 +0000
 Subject: [PATCH 2/3] fix(syntax): keep the annotations of a dependency's body
@@ -12,10 +12,12 @@ member as an OwningMembership of the dependency, the shape prefix
 metadata already has, in both dialects: KerML metadata in a type body is
 a feature of the type, but a dependency is no type, so `@M;` in its body
 is built as `#M` is and named metadata there is owned through an
-OwningMembership. A name an annotating member declares binds in a scope
-nothing reaches, since a dependency is no namespace. The formatter
-prints the body, and the lift reads a payload dependency's annotations
-back into it.
+OwningMembership. As in the prefix form, each annotating element's
+owningNamespace and its membership's membershipOwningNamespace are the
+dependency, although a Dependency is not a Namespace. A name an
+annotating member declares binds in a scope nothing reaches. The
+formatter prints the body, and the lift reads a payload dependency's
+annotations back into it.
 
 The body-context check reads a SysML dependency body as a relationship
 body, which takes annotating elements only, and a KerML one as a KerML
@@ -25,7 +27,7 @@ its names are not checked for distinguishability. A KerML body's owned
 related elements are still not lowered.
 ---
  CHANGELOG.md                        | 10 ++++
- crates/sysmlv2-model/src/json.rs    | 21 ++++++++-
+ crates/sysmlv2-model/src/json.rs    | 24 +++++++++-
  crates/sysmlv2-model/src/lift.rs    |  4 +-
  crates/sysmlv2-syntax/src/ast.rs    |  4 +-
  crates/sysmlv2-syntax/src/check.rs  | 73 +++++++++++++++++++++++++----
@@ -33,10 +35,10 @@ related elements are still not lowered.
  crates/sysmlv2-syntax/src/print.rs  |  2 +-
  crates/sysmlv2-syntax/src/visit.rs  |  3 ++
  crates/sysmlv2-transform/src/lib.rs |  1 +
- 9 files changed, 110 insertions(+), 17 deletions(-)
+ 9 files changed, 113 insertions(+), 17 deletions(-)
 
 diff --git a/CHANGELOG.md b/CHANGELOG.md
-index e54e2cc..9b892b9 100644
+index e54e2cc..274b93b 100644
 --- a/CHANGELOG.md
 +++ b/CHANGELOG.md
 @@ -1,5 +1,15 @@
@@ -46,7 +48,7 @@ index e54e2cc..9b892b9 100644
 +
 +### Fixed
 +
-+- A dependency's body keeps its annotating elements (SysML `RelationshipBody`, `'{' ( ownedRelationship += OwnedAnnotation )* '}'`). The parser read the body and dropped it, so metadata, a comment, documentation or a textual representation written there reached neither the JSON, the formatter nor the lift, and no finding said so. Each is now lowered as an `OwningMembership` of the dependency whose element annotates it, the shape prefix metadata (`#M dependency a to b;`) already had, in a `.kerml` file as in a `.sysml` one: `dependency a to b { @M; }` gives the JSON `#M dependency a to b;` gives, and named metadata in the body is no feature of the dependency, which is no type. The formatter prints the body, and the lift reads a payload dependency's annotations back into its body. A member SysML does not allow there (`dependency a to b { part x; }`, an import) is a `context` finding, `… is not allowed in a relationship body`, and so is a visibility on a member there (`private @M;`), `… takes no visibility`. A KerML dependency's body also takes owned related elements (KerML `RelationshipOwnedElement`): they are checked as bare elements, so an import, an alias or a visibility there is a `context` finding, and they are still not lowered. Names declared in a dependency's body are not checked for distinguishability, since a dependency is no namespace. Interchange-visible: a model with annotations in a dependency body gains their rows; no existing id moves.
++- A dependency's body keeps its annotating elements (SysML `RelationshipBody`, `'{' ( ownedRelationship += OwnedAnnotation )* '}'`). The parser read the body and dropped it, so metadata, a comment, documentation or a textual representation written there reached neither the JSON, the formatter nor the lift, and no finding said so. Each is now lowered as an `OwningMembership` of the dependency whose element annotates it, the shape prefix metadata (`#M dependency a to b;`) already had, in a `.kerml` file as in a `.sysml` one: `dependency a to b { @M; }` gives the JSON `#M dependency a to b;` gives, and named metadata in the body is no feature of the dependency, which is no type. The formatter prints the body, and the lift reads a payload dependency's annotations back into its body. A member SysML does not allow there (`dependency a to b { part x; }`, an import) is a `context` finding, `… is not allowed in a relationship body`, and so is a visibility on a member there (`private @M;`), `… takes no visibility`. A KerML dependency's body also takes owned related elements (KerML `RelationshipOwnedElement`): they are checked as bare elements, so an import, an alias or a visibility there is a `context` finding, and they are still not lowered. As with prefix metadata, each annotating element in the body has the dependency as its `owningNamespace`, and its `OwningMembership` has the dependency as its `membershipOwningNamespace`, although a `Dependency` is not a `Namespace`. Names declared in a dependency's body are not checked for distinguishability. Interchange-visible: a model with annotations in a dependency body gains their rows; no existing id moves.
 +
 +### Changed
 +
@@ -56,18 +58,21 @@ index e54e2cc..9b892b9 100644
  
  ### Added
 diff --git a/crates/sysmlv2-model/src/json.rs b/crates/sysmlv2-model/src/json.rs
-index a64c9e6..f841cc2 100644
+index a64c9e6..fbf1a4a 100644
 --- a/crates/sysmlv2-model/src/json.rs
 +++ b/crates/sysmlv2-model/src/json.rs
-@@ -4820,6 +4820,19 @@ impl Builder {
+@@ -4820,6 +4820,22 @@ impl Builder {
                          &TargetRef::Name(s.clone()),
                      );
                  }
 +                // The body's annotating elements, each an OwningMembership
 +                // of the dependency as prefix metadata is, in both dialects.
-+                // A dependency is no namespace: names they declare bind in a
-+                // scope nothing reaches. The owned related elements a KerML
-+                // body may also hold are not built.
++                // As in the prefix form, each element's owningNamespace and
++                // its membership's membershipOwningNamespace are the
++                // dependency, although a Dependency is not a Namespace.
++                // Names they declare bind in a scope nothing reaches. The
++                // owned related elements a KerML body may also hold are not
++                // built.
 +                if let Some(body) = &d.body {
 +                    let body_scope = self.push_scope(Some(scope));
 +                    for (i, member) in body.iter().enumerate() {
@@ -79,7 +84,7 @@ index a64c9e6..f841cc2 100644
              }
              MemberKind::InitialNode(qn) => {
                  let rel = self.new_relationship("Membership", owner, &format!("m{index}first"));
-@@ -5276,10 +5289,14 @@ impl Builder {
+@@ -5276,10 +5292,14 @@ impl Builder {
          scope: usize,
          index: usize,
      ) {
@@ -95,7 +100,7 @@ index a64c9e6..f841cc2 100644
              && u.kind == UsageKind::Metadata
              && member.visibility.is_none()
              && u.prefix == UsagePrefix::default()
-@@ -5329,7 +5346,7 @@ impl Builder {
+@@ -5329,7 +5349,7 @@ impl Builder {
              "FeatureMembership"
          } else if u.prefix.is_end {
              "EndFeatureMembership"

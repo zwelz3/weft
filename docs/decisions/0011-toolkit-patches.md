@@ -21,7 +21,7 @@ A contribution that fixes a defect starts with a test-only patch, whose tests ar
 
 A patch is removed when a toolkit release that carries it is pinned. A patch that upstream declines, or accepts in a different form, is replaced by the accepted form or by Weft-side code; it is not kept indefinitely as a divergence.
 
-The design of the first series is [docs/plans/toolkit-identity-patch.md](../plans/toolkit-identity-patch.md).
+The design of the identity changes in the series is [docs/plans/toolkit-identity-patch.md](../plans/toolkit-identity-patch.md).
 
 ## Consequences
 
