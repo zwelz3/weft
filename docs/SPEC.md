@@ -176,6 +176,8 @@ This specification states what Weft builds, as requirements with acceptance crit
   - verifiedBy: src/weft/test/test_profile.py::test_an_empty_trace_value_holds_no_key
   - verifiedBy: src/weft/test/test_profile.py::test_the_most_specific_definition_binding_a_trace_feature_gives_its_keys
   - verifiedBy: src/weft/test/test_profile.py::test_unrelated_definitions_that_bind_different_keys_fail
+  - verifiedBy: src/weft/test/test_profile.py::test_each_unrelated_definition_is_compared
+  - verifiedBy: src/weft/test/test_profile.py::test_definitions_in_a_cycle_that_bind_different_keys_fail
   - verifiedBy: src/weft/test/test_profile.py::test_unrelated_definitions_that_bind_the_same_keys_agree
   - verifiedBy: src/weft/test/test_profile.py::test_a_usage_value_replaces_the_value_of_every_definition
   - verifiedBy: src/weft/test/test_profile.py::test_a_cyclic_specialization_of_trace_links_is_traversed_once
