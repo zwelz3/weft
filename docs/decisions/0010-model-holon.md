@@ -1,7 +1,7 @@
 # 0010. The model holon describes a model and the paths to the data its processes need
 
 - Status: accepted
-- Date: 2026-11-27, revised and accepted 2026-11-30, revised and accepted 2026-12-03 for holonic `4550710`, revised and accepted 2026-12-05 for holonic `e2ca387`
+- Date: 2026-11-27, revised and accepted 2026-11-30, revised and accepted 2026-12-03 for holonic `4550710`, revised and accepted 2026-12-05 for holonic `e2ca387` and again for holonic `48e4778`
 
 ## Context
 
@@ -40,11 +40,13 @@ At `4550710`, the commit decision 0003 pinned from 2026-12-03 to 2026-12-05, hol
 
 At that commit, `find_path` and `traverse` honor a blocking declaration only on the exact type `cga:SealedPortal` and on an `xsd:boolean` false, and `traverse_template` reads neither declaration on a template.
 
-At `e2ca387`, the commit decision 0003 pins since 2026-12-05, holonic carries [zwelz3/holonic#79](https://github.com/zwelz3/holonic/pull/79), which makes `find_path` and `traverse` honor a subclass of `cga:SealedPortal`, and [zwelz3/holonic#80](https://github.com/zwelz3/holonic/pull/80), which makes `traverse_template` honor both declarations and records the holon that offers a template. The probe, run again there with three behaviors added, records that behaviors 1 to 16 are as at `4550710`, and that:
+At `e2ca387`, the commit decision 0003 pinned on 2026-12-05 before `48e4778`, holonic carries [zwelz3/holonic#79](https://github.com/zwelz3/holonic/pull/79), which makes `find_path` and `traverse` honor a subclass of `cga:SealedPortal`, and [zwelz3/holonic#80](https://github.com/zwelz3/holonic/pull/80), which makes `traverse_template` honor both declarations and records the holon that offers a template. The probe, run again there with three behaviors added, records that behaviors 1 to 16 are as at `4550710`, and that:
 
 17. `traverse_template` raises `SealedPortalError`, naming the template, for a template marked `cga:isTraversable false` as an `xsd:boolean`, and injects nothing; `find_portal_templates` still finds the template by the capability it serves, and `cga-shapes.ttl` reports no Violation on the registry. A template marked with the string `"false"` is traversed, and `cga:IsTraversableShape` reports it as a Violation. A template typed `cga:SealedPortal` is a Violation of `cga:PortalTemplateShape`. A template typed a subclass of `cga:SealedPortal` is refused by `traverse_template` and draws no Violation, because `cga:PortalTemplateShape` names the four portal classes of holonic's ontology and no subclass of them. The registry, which holds no `rdfs:subClassOf` triple, draws no result at all. The probe validates only the registry; validating the registry together with the graph that holds the subclass axiom, outside the probe, gives one result, a Warning from `cga:SealedPortalShape` on the template's `cga:constructQuery`.
 18. `find_path` and `traverse` treat a portal typed a subclass of `cga:SealedPortal` as sealed when one named graph states the whole `rdfs:subClassOf` chain from the portal's type to `cga:SealedPortal`, directly or through an intermediate class. When the two steps of a chain are stated in two graphs, `find_path` returns a path through the portal and `traverse` injects through it.
 19. Removing the holon that offers a template removes the template, from every graph that holds it, and keeps the template's source holon. `add_portal_template` records the offering holon in the registry with `cga:offersTemplate`, and `remove_holon` removes every template named by an IRI that the removed holon offers.
+
+At `48e4778`, the merge of [zwelz3/holonic#82](https://github.com/zwelz3/holonic/pull/82) and the commit decision 0003 pins since 2026-12-05, the probe prints the output recorded at `e2ca387` for behaviors 1 to 19.
 
 ## Decision
 
