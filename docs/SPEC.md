@@ -270,11 +270,13 @@ This specification states what Weft builds, as requirements with acceptance crit
   - constrains: Derivation, Holons
   - acceptance: Given a configuration that records a baseline tag's commit and a checkout in which the tag resolves to another commit, when the derivation runs, then it fails.
 
-- R6.5 Weft MUST NOT traverse a portal that is a `cga:SealedPortal` or has `cga:isTraversable false`, and MUST write both declarations in the form holonic honors: the exact type `cga:SealedPortal`, and `cga:isTraversable` as an `xsd:boolean` (decision 0010, Guidance, not enforcement).
+- R6.5 Weft MUST NOT traverse a portal that is a `cga:SealedPortal` or has `cga:isTraversable false`, or a portal template that has `cga:isTraversable false`. Weft MUST seal a portal with the exact type `cga:SealedPortal`, MUST write `cga:isTraversable` as an `xsd:boolean`, and MUST suspend a portal template only with `cga:isTraversable false`, never by typing it `cga:SealedPortal` or a subclass of it (decision 0010, Guidance, not enforcement).
   - priority: MUST
   - implementation: not-started
   - constrains: Holons, IntentRunner
   - acceptance: Given a sealed portal and a portal with `cga:isTraversable false`, when Weft is asked to traverse each, then it traverses neither.
+  - acceptance: Given a portal template with `cga:isTraversable false`, when Weft is asked to traverse it, then `SealedPortalError` names the template and nothing is injected.
+  - acceptance: Given the model holon of a project whose configuration marks an input closed, when the registry is validated against holonic's `cga-shapes.ttl`, then no result has Violation severity, and the closed input's template has `cga:isTraversable "false"^^xsd:boolean` and no type but `cga:PortalTemplate`.
 
 - R6.6 The model holon's interior MUST hold the model's description: its project and repository, its recorded refs with the commit each resolved to at the last derivation, which ref is current, and one `cga:Capability` per intent the model offers, whose `cga:producesOutput` is the intent's shape graph and whose `cga:requiresInput` values are the source holons (decision 0010, The model and its holon; Intents).
   - priority: MUST
@@ -323,6 +325,18 @@ This specification states what Weft builds, as requirements with acceptance crit
   - constrains: Holons, IntentRunner
   - acceptance: Given a project with two recorded refs and an intent that names one source holon, when the model holon is built, then three templates serve the intent's capability, one from each version holon and one from the source holon.
   - acceptance: Given a recorded ref removed from the configuration, when the model holon is rebuilt, then no template's source is that ref's version holon.
+
+- R7.7 The project configuration MUST be able to mark an input of an intent closed, and the model holon's boundary MUST then still offer that input's template, marked `cga:isTraversable false` (decision 0010, Guidance, not enforcement).
+  - priority: MUST
+  - implementation: not-started
+  - constrains: Holons, IntentRunner
+  - acceptance: Given a configuration that marks one source-holon input of an intent closed, when the model holon is built, then that input's template still serves the intent's capability and has `cga:isTraversable false`, and no other template of the intent has `cga:isTraversable false`.
+
+- R7.8 When `traverse_template` raises `SealedPortalError` for an input's template, the intent runner MUST end the run with a denial report that names the template and the input it serves, return no content, and remove the working holon (decision 0010, Guidance, not enforcement).
+  - priority: MUST
+  - implementation: not-started
+  - constrains: IntentRunner
+  - acceptance: Given an intent whose source-holon input the configuration marks closed, when the runner runs it, then the result is a denial report that names that input's template, it carries no content, and the store holds no working holon.
 
 ## R8 Reports
 

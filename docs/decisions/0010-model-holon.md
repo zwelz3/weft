@@ -1,7 +1,7 @@
 # 0010. The model holon describes a model and the paths to the data its processes need
 
 - Status: accepted
-- Date: 2026-11-27, revised and accepted 2026-11-30, revised and accepted 2026-12-03 for holonic `4550710`
+- Date: 2026-11-27, revised and accepted 2026-11-30, revised and accepted 2026-12-03 for holonic `4550710`, revised and accepted 2026-12-05 for holonic `e2ca387`
 
 ## Context
 
@@ -40,7 +40,11 @@ At `4550710`, the commit decision 0003 pinned from 2026-12-03 to 2026-12-05, hol
 
 At that commit, `find_path` and `traverse` honor a blocking declaration only on the exact type `cga:SealedPortal` and on an `xsd:boolean` false, and `traverse_template` reads neither declaration on a template.
 
-At `e2ca387`, the commit decision 0003 pins since 2026-12-05, `find_path` and `traverse` also honor a type that a named graph declares a subclass of `cga:SealedPortal` ([zwelz3/holonic#79](https://github.com/zwelz3/holonic/pull/79)), and `traverse_template` raises `SealedPortalError` for a template that a graph types `cga:SealedPortal` or marks `cga:isTraversable false` ([zwelz3/holonic#80](https://github.com/zwelz3/holonic/pull/80)). holonic's `cga:PortalTemplateShape` reports a template typed `cga:SealedPortal`, or typed as any other portal class, as a Violation, so `cga:isTraversable false` is the declaration that suspends a template. The reason given under "Guidance, not enforcement" for stating access only by whether a template is offered describes `4550710`, and [zwelz3/weft#75](https://github.com/zwelz3/weft/issues/75) revises it.
+At `e2ca387`, the commit decision 0003 pins since 2026-12-05, holonic carries [zwelz3/holonic#79](https://github.com/zwelz3/holonic/pull/79), which makes `find_path` and `traverse` honor a subclass of `cga:SealedPortal`, and [zwelz3/holonic#80](https://github.com/zwelz3/holonic/pull/80), which makes `traverse_template` honor both declarations and records the holon that offers a template. The probe, run again there with three behaviors added, records that behaviors 1 to 16 are as at `4550710`, and that:
+
+17. `traverse_template` raises `SealedPortalError`, naming the template, for a template marked `cga:isTraversable false` as an `xsd:boolean`, and injects nothing; `find_portal_templates` still finds the template by the capability it serves, and `cga-shapes.ttl` reports no Violation on the registry. A template marked with the string `"false"` is traversed, and `cga:IsTraversableShape` reports it as a Violation. A template typed `cga:SealedPortal` is a Violation of `cga:PortalTemplateShape`. A template typed a subclass of `cga:SealedPortal` is refused by `traverse_template` and reported by no shape, because the shape names the four portal classes of holonic's ontology and no subclass of them.
+18. `find_path` and `traverse` treat a portal typed a subclass of `cga:SealedPortal` as sealed when one named graph states the whole `rdfs:subClassOf` chain from the portal's type to `cga:SealedPortal`, directly or through an intermediate class. When the two steps of a chain are stated in two graphs, `find_path` returns a path through the portal and `traverse` injects through it.
+19. Removing the holon that offers a template removes the template, from every graph that holds it, and keeps the template's source holon. `add_portal_template` records the offering holon in the registry with `cga:offersTemplate`, and `remove_holon` removes every template named by an IRI that the removed holon offers.
 
 ## Decision
 
@@ -73,7 +77,7 @@ Each source an adapter covers is a holon of its own (decision 0003), and the pro
 
 An intent is a SHACL shape graph stating what a consumer must hold to carry out one process. Its definition is kept in git, in the project or in a library Weft ships, and consists of the shape graph and one CONSTRUCT query per input. The inputs are the version holon of the ref the consumer selects and the source holons the intent names. The model holon states each intent as a `cga:Capability` whose `cga:producesOutput` is the shape graph and whose `cga:requiresInput` values are the source holons.
 
-The model holon's boundary offers each input as a `cga:PortalTemplate` that carries the intent's query for that input and serves the intent's capability through `cga:servesCapability`. A template's source is fixed when it is declared, so an intent has one template per source holon it names and one per recorded ref, whose source is that ref's version holon. The templates derive from the project configuration and the intent definitions, and removing a ref's version holon removes the templates whose source it is (behavior 16).
+The model holon's boundary offers each input as a `cga:PortalTemplate` that carries the intent's query for that input and serves the intent's capability through `cga:servesCapability`. A template's source is fixed when it is declared, so an intent has one template per source holon it names and one per recorded ref, whose source is that ref's version holon. The templates derive from the project configuration and the intent definitions, and removing a ref's version holon removes the templates whose source it is (behavior 16). Removing the model holon removes every template it offers (behavior 19).
 
 A run of an intent proceeds in four steps.
 
@@ -86,7 +90,13 @@ The working holon is created for one run and removed after it. A run registers n
 
 ### Guidance, not enforcement
 
-At tier 0, portals and intents direct a consumer and do not control it; nothing prevents a reader of the checkout from opening a source directly. `cga:SealedPortal` and `cga:isTraversable` are declarations. holonic's `find_path` skips a portal that either declaration closes and `traverse` refuses it (behaviors 12 and 13), so Weft writes both declarations in the form holonic reads: the exact type `cga:SealedPortal`, and `cga:isTraversable` as an `xsd:boolean`. Whether a process may read an input is stated by whether the model holon offers a template for it, because `traverse_template` reads neither declaration on a template. Enforcement by a service that mediates access is a tier 1 question, and [docs/plans/intent-enforcement-spike.md](../plans/intent-enforcement-spike.md) states the research spike that precedes any decision on it.
+At tier 0, portals and intents direct a consumer and do not control it; nothing prevents a reader of the checkout from opening a source directly. `cga:SealedPortal` and `cga:isTraversable` are declarations. holonic's `find_path` skips a portal that either declaration closes and `traverse` refuses it (behaviors 12, 13, and 18), and `traverse_template` refuses a template marked `cga:isTraversable false` (behavior 17).
+
+Weft writes each declaration in a form that holonic honors in whichever graph holds it. Weft seals a portal with the exact type `cga:SealedPortal`, because holonic honors a subclass of `cga:SealedPortal` only when one named graph states the whole `rdfs:subClassOf` chain from the portal's type (behavior 18). Weft writes `cga:isTraversable` as an `xsd:boolean`, because only the boolean `false` closes a portal or a template (behavior 17).
+
+An input that the project configuration marks closed is suspended, not withheld. The model holon's boundary still offers the input's template, marked `cga:isTraversable false`, and the template keeps serving the intent's capability. Weft does not type a template `cga:SealedPortal` or a subclass of it: `cga:PortalTemplateShape` reports the first as a Violation, and no holonic shape checks the second (behavior 17), so `cga:isTraversable false` is the only suspension Weft writes. A run of the intent reaches the template, `traverse_template` raises `SealedPortalError` naming it, and Weft's intent runner turns the error into a denial report that names the template and the input it serves. A withheld template would leave the run to fail validation with a missing property and no statement that the configuration closed the input.
+
+Enforcement by a service that mediates access is a tier 1 question, and [docs/plans/intent-enforcement-spike.md](../plans/intent-enforcement-spike.md) states the research spike that precedes any decision on it.
 
 ## Consequences
 
@@ -99,6 +109,8 @@ Every property an intent shape requires at Violation severity is produced by one
 An intent whose inputs are in the checkout (the version holons, the git history, CI results committed or produced by the CI run, a workbook in the repository) runs at tier 0. An intent that reads a server, such as an issue tracker, is a tier 1 addition.
 
 The model holon holds no copy of a version, so the replace-mode traversal, the boundary replacement, the empty window during a refresh, and the second copy of the current ref that the first revision of this record required do not arise.
+
+The project configuration needs a setting that marks an input of an intent closed, and the intent runner needs a denial report distinct from a validation report; R7.7 and R7.8 of [docs/SPEC.md](../SPEC.md) state both.
 
 holonic required four enhancements, each a holonic issue, and the commit decision 0003 pins carries all four:
 
@@ -150,5 +162,11 @@ A per-run portal for the version-holon input, with templates for the source holo
 A template whose source is also bound per call, so that one template per intent input serves every ref. Rejected because it needs a holonic change that makes `cga:sourceHolon` optional on a template, against the design of [zwelz3/holonic#60](https://github.com/zwelz3/holonic/issues/60), and the number of recorded refs is set by the project configuration, which keeps one template per ref small.
 
 A holon per intent whose boundary registers the intent's shape graph, so that a working holon registers the same graph by IRI and `remove_holon` keeps it. It would make an intent addressable as a holon and let a validation report name the intent's own shape graph. Not chosen while OQ17 leaves open how intents are discovered, because each such holon's IRI joins the graph contract. The copy costs one graph per run, which is removed with the working holon.
+
+Withholding the template of a closed input, so that the model holon offers no template for it. This was the rule while holonic was pinned at `4550710`, where `traverse_template` read neither declaration. Rejected because a run of the intent then fails validation with a missing property and does not state that the configuration closed the input.
+
+Suspending a template by typing it `cga:SealedPortal`. `traverse_template` refuses it, as it refuses `cga:isTraversable false`. Rejected because `cga:PortalTemplateShape` reports a template typed as a portal class as a Violation.
+
+Sealing a portal with a Weft class declared a subclass of `cga:SealedPortal`. Not chosen because holonic honors the subclass only when one named graph states the whole `rdfs:subClassOf` chain (behavior 18), so a portal's being sealed would depend on which graph holds Weft's vocabulary.
 
 Registering the intent's shape graph on the model holon instead of copying it. Rejected because every intent's shape would then join the model holon's validation, and a shape that targets a class the model holon's description uses, or names a node with `sh:targetNode`, would report on the model holon.
