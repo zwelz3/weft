@@ -1,0 +1,82 @@
+From b18e1f63159d749ea2ec607d944a747f6a546b19 Mon Sep 17 00:00:00 2001
+From: zwelz3 <welz.zach@gmail.com>
+Date: Fri, 4 Dec 2026 22:05:45 +0000
+Subject: [PATCH 3/3] test(parser): a list nests two-operand `,` expressions to
+ the right
+
+KerML 8.2.5.8.2 defines a list as a right-recursive chain of
+two-operand `,` expressions (SequenceOperatorExpression), and one item
+with a trailing comma as that item alone (SequenceExpressionList). The
+compact JSON builds a list of three or more items as one `,` expression
+with an operand per item, and one item with a trailing comma as a `,`
+expression with one operand. The derived `argument` of `,`, which
+declares two inputs, then holds the first two items only.
+
+This test captures that against the current tree and fails on it.
+---
+ crates/sysmlv2-parser/tests/json.rs | 49 +++++++++++++++++++++++++++++
+ 1 file changed, 49 insertions(+)
+
+diff --git a/crates/sysmlv2-parser/tests/json.rs b/crates/sysmlv2-parser/tests/json.rs
+index d4e3c59..49cd844 100644
+--- a/crates/sysmlv2-parser/tests/json.rs
++++ b/crates/sysmlv2-parser/tests/json.rs
+@@ -159,6 +159,55 @@ fn feature_value_and_literals() {
+     assert_eq!(real["value"], 3.5);
+ }
+ 
++/// A list is a right-nested chain of two-operand `,` expressions (KerML
++/// 8.2.5.8.2, `SequenceOperatorExpression`), and one item with a trailing
++/// comma is that item alone (`SequenceExpressionList`).
++#[test]
++fn sequence_expressions_nest_to_the_right() {
++    fn value_of<'a>(elements: &'a [Value], owner: &Value) -> &'a Value {
++        let feature_value = owner["ownedRelationship"]
++            .as_array()
++            .unwrap()
++            .iter()
++            .map(|r| by_id(elements, r))
++            .find(|r| r["@type"] == "FeatureValue")
++            .expect("a feature value");
++        by_id(elements, &feature_value["ownedRelatedElement"][0])
++    }
++    fn shape(elements: &[Value], e: &Value) -> String {
++        if e["@type"] == "LiteralInteger" {
++            return e["value"].to_string();
++        }
++        assert_eq!(e["@type"], "OperatorExpression");
++        assert_eq!(e["operator"], ",");
++        let operands: Vec<String> = e["ownedRelationship"]
++            .as_array()
++            .unwrap()
++            .iter()
++            .map(|r| by_id(elements, r))
++            .filter(|r| r["@type"] == "ParameterMembership")
++            .map(|m| {
++                let parameter = by_id(elements, &m["ownedRelatedElement"][0]);
++                shape(elements, value_of(elements, parameter))
++            })
++            .collect();
++        format!("({})", operands.join(", "))
++    }
++    for (list, expected) in [
++        ("(1, 2)", "(1, 2)"),
++        ("(1, 2, 3)", "(1, (2, 3))"),
++        ("(1, 2, 3,)", "(1, (2, 3))"),
++        ("(1, 2, 3, 4)", "(1, (2, (3, 4)))"),
++        ("(1, (2, 3, 4))", "(1, (2, (3, 4)))"),
++        ("((1, 2), 3)", "((1, 2), 3)"),
++        ("(1,)", "1"),
++    ] {
++        let elements = emit(&format!("package P {{ attribute x = {list}; }}"));
++        let x = elements.iter().find(|e| e["declaredName"] == "x").unwrap();
++        assert_eq!(shape(&elements, value_of(&elements, x)), expected, "{list}");
++    }
++}
++
+ /// A real literal a double cannot denote exactly travels as its written
+ /// text, and lifts back to that same text — the JSON-path model and the
+ /// text-path model agree on the value either way.
+-- 
+2.43.0
+

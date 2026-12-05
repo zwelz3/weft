@@ -32,7 +32,7 @@ The rule covers every library package, not only the profile. The stand-in model'
 
 The profile's base is a draft (`https://example.org/weft/profile/`) until [zwelz3/weft#15](https://github.com/zwelz3/weft/issues/15) fixes Weft's domain, so the profile's element IRIs move once when that domain is chosen.
 
-This is a change to emitted IRIs (AGENTS.md rule 3), recorded in graph contract 0.3.0.
+This is a change to emitted IRIs (AGENTS.md rule 3), recorded in graph contract 0.4.0.
 
 ## Alternatives considered
 

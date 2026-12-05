@@ -101,7 +101,7 @@ The profile brief lists Material artifact as a candidate stereotype for parts th
 #trace dependency cabling to transferRate;
 ```
 
-The prefix form is the one that applies `Trace`. The pinned toolkit creates no metadata usage for `@Trace;` written in a dependency's body (`dependency cabling to transferRate { @Trace; }`), so that form marks nothing.
+`@Trace;` written in a dependency's body (`dependency cabling to transferRate { @Trace; }`) applies `Trace` as the prefix form does, and derives the same triples (`toolkit/patches/0002-fix-syntax-keep-dependency-body-annotations.patch`, graph contract 0.4.0).
 
 ## Trace properties
 

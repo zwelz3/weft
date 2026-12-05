@@ -36,7 +36,7 @@ A name in an IRI has every character outside `[A-Za-z0-9_-]` percent-escaped as 
 
 A requirement is the only element kind minted from a name, because it is the only kind the thread links to by short name (OQ2, decision 0008). A concern is a requirement here, as decision 0008 states. A viewpoint, which SysML also specializes from requirements, and a `satisfy` claim are minted from `elementId`. Two elements that would receive one IRI, such as two requirements with one short name, fail the derivation, and the error names both.
 
-`elementId` is the scheme 2 identifier the toolkit's Python bindings assign (`Session.to_full_json` on a session opened with the default `graph_format="legacy"`; decision 0002 pins the toolkit commit).
+`elementId` is the scheme 2 identifier the toolkit's Python bindings assign (`Session.to_full_json` on a session opened with the default `graph_format="legacy"`; decision 0002 pins the toolkit commit, and decision 0011 applies the patch series in `toolkit/patches/` to it).
 
 An element of the standard library keeps OMG's normative identifier as the toolkit resolves it, and Weft mints no IRI of its own for it (decision 0009). The derivation writes the identifier, a UUID, as a `urn:uuid:` URN (RFC 9562), so two projects that reference `ScalarValues::Real` reference the same IRI. A reference to an element absent from the project's JSON is a reference into the standard library, because `weft.toolkit.full_json` refuses sources in which the toolkit's check reports an unresolved reference.
 
@@ -50,7 +50,7 @@ An IRI minted from `elementId` is only as stable as the identifier. M1 in `spike
 
 ## Element mapping from toolkit JSON
 
-The derivation reads the toolkit's full interchange JSON, as `weft.toolkit.full_json` returns it from the bindings at the commit decision 0002 pins (`Session.to_full_json` with its default arguments, after `load_library` on the standard library directory). The standard library directory is a local path, and no step makes a network request (AGENTS.md rule 9).
+The derivation reads the toolkit's full interchange JSON, as `weft.toolkit.full_json` returns it from the bindings built from the commit decision 0002 pins with the patch series in `toolkit/patches/` applied in name order (decision 0011) (`Session.to_full_json` with its default arguments, after `load_library` on the standard library directory). A patch that changes that JSON changes the triples this contract states, so the pull request that adds the patch records the change under Versioning of the contract (AGENTS.md rule 3). The standard library directory is a local path, and no step makes a network request (AGENTS.md rule 9).
 
 Each element maps to one node typed `rdf:type <class IRI>`, where the class IRI is the `$id` of the element's metaclass in the `SysML.schema.json` the toolkit pins (`https://www.omg.org/spec/SysML/20250201/<Metaclass>`). The SysML schema's `$defs` include every KerML metaclass, so no element is typed in the KerML namespace. Only the most specific metaclass is asserted.
 
@@ -132,14 +132,22 @@ flexo-mms-sysmlv2 (at the commit OQ7 cites) also maps SysML v2 API JSON to RDF. 
 
 ## Versioning of the contract
 
-The contract carries its own version, and a change to emitted triples increments it regardless of the package version (AGENTS.md rule 3). Version: **0.3.0**. It covers the configuration format, the IRI minting rules, the toolkit-JSON-to-RDF mapping, the trace links, the ordered-property representation, and the library package export. The projection vocabulary is still spike 1's, and shape derivation (`spike/shapes/`) is not yet covered.
+The contract carries its own version, and a change to emitted triples increments it regardless of the package version (AGENTS.md rule 3). Version: **0.4.0**. Version 0.2.0 was the first version the package implements. The contract covers the configuration format, the IRI minting rules, the toolkit-JSON-to-RDF mapping, the trace links, the ordered-property representation, and the library package export. The projection vocabulary is still spike 1's, and shape derivation (`spike/shapes/`) is not yet covered.
 
-Changes from 0.2.0, the first version the package implemented:
+Changes from 0.3.0:
 
 - The configuration format adds the `[key-kind.<kind>]` table.
 - The derivation emits a trace link triple for each key of `WeftProfile::TraceLinks` metadata, under the OSLC requirements management properties and the draft `https://example.org/weft/profile-vocab#decidedBy`.
 - An element owned by a library package is minted under the package's base instead of the project's (decision 0014). The elements of the stand-in model's `PumpLibrary` and `StandInProfile` and of the F Prime model's `FprimeDictionary`, `Fw`, `Svc`, and `Svc::Ccsds` move to their packages' bases. So do the root namespaces of the profile's source, `pump-library.sysml`, the stand-in `profile.sysml`, and `fprime-dictionary.sysml`, with the memberships that hold their packages.
 - A project that imports the profile contains the profile's elements, minted under the profile's base from the fixed source name `weft/library/WeftProfile.sysml`.
+
+Changes from 0.2.0:
+
+- An annotating element written in the body of a dependency is derived, in a `.sysml` file and in a `.kerml` file. At 0.2.0 the toolkit parsed the body and dropped it, so metadata, a comment, documentation, or a textual representation written there was absent from the graph without a finding ([zwelz3/weft#72](https://github.com/zwelz3/weft/issues/72)). The patch `toolkit/patches/0002-fix-syntax-keep-dependency-body-annotations.patch` keeps the body: each annotating element is owned by the dependency through an `OwningMembership` and annotates it, and `dependency a to b { @M; }` derives the same triples, IRIs included, as `#M dependency a to b;`. #72's reproduction derives 22 elements and 420 triples, where it derived 14 elements and 275 triples at 0.2.0.
+- An annotating element in a dependency's body derives a `tk:owningNamespace` triple, and its `OwningMembership` a `tk:membershipOwningNamespace` triple, whose object is the `sysml:Dependency`, although a `Dependency` is not a `Namespace`. Prefix metadata on a dependency (`#M dependency a to b;`) derived the same two triples at 0.2.0 and still does: the shape is inherited from the toolkit's prefix-metadata lowering, which the patch applies to the body.
+- In a `.kerml` file, `@M;` in a dependency's body derives a `sysml:MetadataUsage`, the metaclass the toolkit gives `#M` prefix metadata in KerML, and `metadata m : M;` derives a `sysml:MetadataFeature`. The first is a toolkit defect in the prefix form that the patch does not fix. Both are owned through an `OwningMembership` and annotate the dependency.
+- No IRI minted at 0.2.0 changes, and a model that writes no annotating element in a dependency body derives the same graph. None of this repository's models writes a dependency body.
+- A reference inside a dependency's body is resolved, so a body that names an element that does not exist (`dependency a to b { @Missing; }`) makes `weft.toolkit.full_json` refuse the sources, where 0.2.0 derived the model without the body.
 
 Changes from 0.1.0, spike 1's draft:
 
