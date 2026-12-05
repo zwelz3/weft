@@ -6,6 +6,8 @@ from weft.test._checkout import ROOT, needs_checkout
 
 RELEASE_HEADING = re.compile(r"^## \[(?P<version>\d+\.\d+\.\d+(\.dev\d+)?)\].*$", re.MULTILINE)
 NEXT_HEADING = re.compile(r"^#{1,2} ", re.MULTILINE)
+HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
+NOT_ENTRY_TEXT = re.compile(r"^\s*(#|\[[^\]]+\]:\s)")
 VERSION_BEFORE_THE_FIRST_RELEASE = "0.0.3"
 
 
@@ -22,13 +24,18 @@ def test_pytest_puts_src_on_path():
 
 
 def newest_released_entry(changelog: str) -> tuple[str, str] | None:
-    """Return the version and entry text of the first released heading, or None."""
+    """Return the version and entry text of the first released heading, or None.
+
+    The entry text omits subsection headings, link reference definitions, and HTML comments.
+    """
     heading = RELEASE_HEADING.search(changelog)
     if heading is None:
         return None
     following = NEXT_HEADING.search(changelog, heading.end())
     entry = changelog[heading.end() : following.start() if following else len(changelog)]
-    return heading["version"], entry.strip()
+    lines = HTML_COMMENT.sub("", entry).splitlines()
+    text = [line.strip() for line in lines if line.strip() and not NOT_ENTRY_TEXT.match(line)]
+    return heading["version"], "\n".join(text)
 
 
 def test_the_newest_released_entry_is_the_first_version_heading():
@@ -39,6 +46,19 @@ def test_the_newest_released_entry_is_the_first_version_heading():
     assert newest_released_entry("## [Unreleased]\n\n## [0.0.4]\n\n## [0.0.3]\n\nA.\n") == (
         "0.0.4",
         "",
+    )
+
+
+def test_an_entry_of_only_subsections_links_or_comments_is_empty():
+    assert newest_released_entry("## [0.0.4]\n\n### Added\n\n## [0.0.3]\n\nA.\n") == ("0.0.4", "")
+    assert newest_released_entry("## [0.0.4]\n\n[0.0.4]: https://example.org/v0.0.4\n") == (
+        "0.0.4",
+        "",
+    )
+    assert newest_released_entry("## [0.0.4]\n\n<!--\nTo do.\n-->\n") == ("0.0.4", "")
+    assert newest_released_entry("## [0.0.4]\n\n### Added\n\n- A [link][x].\n") == (
+        "0.0.4",
+        "- A [link][x].",
     )
 
 
