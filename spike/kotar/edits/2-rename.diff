@@ -1,0 +1,44 @@
+diff --git a/plant.sysml b/plant.sysml
+index 98ec46c..6877117 100644
+--- a/plant.sysml
++++ b/plant.sysml
+@@ -24,7 +24,7 @@ package Plant {
+ 	package Components {
+ 		private import Interfaces::*;
+ 
+-		part def <'CMP-001'> Pump {
++		part def <'CMP-001'> CentrifugalPump {
+ 			@Component { bearer = material; }
+ 			attribute mass : MassValue;
+ 			port outlet : FluidPort;
+@@ -54,7 +54,7 @@ package Plant {
+ 		private import Components::*;
+ 		private import Interfaces::*;
+ 
+-		part <'CMP-007'> pump : Pump {
++		part <'CMP-007'> pump : CentrifugalPump {
+ 			@Component { bearer = material; }
+ 		}
+ 		part tank : Tank;
+diff --git a/requirements.sysml b/requirements.sysml
+index 884639c..f9db033 100644
+--- a/requirements.sysml
++++ b/requirements.sysml
+@@ -8,7 +8,7 @@ package PlantRequirements {
+ 	private import Plant::Components::*;
+ 
+ 	requirement def MassLimit {
+-		subject pump : Pump;
++		subject pump : CentrifugalPump;
+ 		attribute limit : MassValue;
+ 		require constraint { pump.mass <= limit }
+ 	}
+@@ -51,7 +51,7 @@ package PlantRequirements {
+ 
+ 	#trace dependency cabling to transferRate;
+ 
+-	part pump1 : Pump {
++	part pump1 : CentrifugalPump {
+ 		attribute :>> mass = 38 [kg];
+ 	}
+ 	satisfy pumpMass by pump1;   // the only satisfy claim before the edits

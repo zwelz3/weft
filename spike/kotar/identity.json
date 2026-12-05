@@ -1,0 +1,117 @@
+{
+ "source": "Element ids from the in-tab SysML v2 API (GET /svc/sysmlv2/projects/{project}/commits/{commit}/elements) at the autosave commits Kotar 1.2.8-1 made during the replay of the four edits",
+ "final_state_ids_in_pinned_cli_full_json": "449 of 449",
+ "edits": [
+  {
+   "edit": "1-add-part",
+   "elements_before": 436,
+   "elements_after": 441,
+   "ids_kept": 436,
+   "ids_removed": [],
+   "ids_added": [
+    "FeatureMembership at Plant::Skid",
+    "FeatureTyping at Plant::Skid::valve",
+    "Multiplicity at Plant::Skid::valve",
+    "OwningMembership at Plant::Skid::valve",
+    "PartUsage at Plant::Skid::valve"
+   ]
+  },
+  {
+   "edit": "2-rename",
+   "elements_before": 441,
+   "elements_after": 441,
+   "ids_kept": 421,
+   "ids_removed": [
+    "AttributeUsage at Plant::Components::Pump::mass",
+    "FeatureMembership at Plant::Components::Pump",
+    "FeatureMembership at Plant::Components::Pump",
+    "FeatureMembership at Plant::Components::Pump",
+    "FeatureReferenceExpression at Plant::Components::Pump::bearer",
+    "FeatureTyping at Plant::Components::Pump",
+    "FeatureTyping at Plant::Components::Pump::mass",
+    "FeatureTyping at Plant::Components::Pump::outlet",
+    "FeatureValue at Plant::Components::Pump::bearer",
+    "Membership at Plant::Components::Pump::bearer",
+    "MetadataUsage at Plant::Components::Pump",
+    "Multiplicity at Plant::Components::Pump::mass",
+    "Multiplicity at Plant::Components::Pump::outlet",
+    "OwningMembership at Plant::Components",
+    "OwningMembership at Plant::Components::Pump",
+    "OwningMembership at Plant::Components::Pump::mass",
+    "OwningMembership at Plant::Components::Pump::outlet",
+    "PartDefinition at Plant::Components::Pump",
+    "PortUsage at Plant::Components::Pump::outlet",
+    "ReferenceUsage at Plant::Components::Pump::bearer"
+   ],
+   "ids_added": [
+    "AttributeUsage at Plant::Components::CentrifugalPump::mass",
+    "FeatureMembership at Plant::Components::CentrifugalPump",
+    "FeatureMembership at Plant::Components::CentrifugalPump",
+    "FeatureMembership at Plant::Components::CentrifugalPump",
+    "FeatureReferenceExpression at Plant::Components::CentrifugalPump::bearer",
+    "FeatureTyping at Plant::Components::CentrifugalPump",
+    "FeatureTyping at Plant::Components::CentrifugalPump::mass",
+    "FeatureTyping at Plant::Components::CentrifugalPump::outlet",
+    "FeatureValue at Plant::Components::CentrifugalPump::bearer",
+    "Membership at Plant::Components::CentrifugalPump::bearer",
+    "MetadataUsage at Plant::Components::CentrifugalPump",
+    "Multiplicity at Plant::Components::CentrifugalPump::mass",
+    "Multiplicity at Plant::Components::CentrifugalPump::outlet",
+    "OwningMembership at Plant::Components",
+    "OwningMembership at Plant::Components::CentrifugalPump",
+    "OwningMembership at Plant::Components::CentrifugalPump::mass",
+    "OwningMembership at Plant::Components::CentrifugalPump::outlet",
+    "PartDefinition at Plant::Components::CentrifugalPump",
+    "PortUsage at Plant::Components::CentrifugalPump::outlet",
+    "ReferenceUsage at Plant::Components::CentrifugalPump::bearer"
+   ]
+  },
+  {
+   "edit": "3-move",
+   "elements_before": 441,
+   "elements_after": 441,
+   "ids_kept": 431,
+   "ids_removed": [
+    "FeatureMembership at Plant::Components::BootLoader",
+    "FeatureReferenceExpression at Plant::Components::BootLoader::bearer",
+    "FeatureTyping at Plant::Components::BootLoader",
+    "FeatureValue at Plant::Components::BootLoader::bearer",
+    "Membership at Plant::Components::BootLoader::bearer",
+    "MetadataUsage at Plant::Components::BootLoader",
+    "OwningMembership at Plant::Components",
+    "OwningMembership at Plant::Components::BootLoader",
+    "PartDefinition at Plant::Components::BootLoader",
+    "ReferenceUsage at Plant::Components::BootLoader::bearer"
+   ],
+   "ids_added": [
+    "FeatureMembership at Plant::Interfaces::BootLoader",
+    "FeatureReferenceExpression at Plant::Interfaces::BootLoader::bearer",
+    "FeatureTyping at Plant::Interfaces::BootLoader",
+    "FeatureValue at Plant::Interfaces::BootLoader::bearer",
+    "Membership at Plant::Interfaces::BootLoader::bearer",
+    "MetadataUsage at Plant::Interfaces::BootLoader",
+    "OwningMembership at Plant::Interfaces",
+    "OwningMembership at Plant::Interfaces::BootLoader",
+    "PartDefinition at Plant::Interfaces::BootLoader",
+    "ReferenceUsage at Plant::Interfaces::BootLoader::bearer"
+   ]
+  },
+  {
+   "edit": "4-satisfy",
+   "elements_before": 441,
+   "elements_after": 449,
+   "ids_kept": 441,
+   "ids_removed": [],
+   "ids_added": [
+    "FeatureReferenceExpression at PlantRequirements",
+    "FeatureValue at PlantRequirements",
+    "Membership at PlantRequirements",
+    "OwningMembership at PlantRequirements",
+    "ReferenceSubsetting at PlantRequirements",
+    "ReferenceUsage at PlantRequirements",
+    "SatisfyRequirementUsage at PlantRequirements",
+    "SubjectMembership at PlantRequirements"
+   ]
+  }
+ ]
+}

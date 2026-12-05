@@ -1,0 +1,10 @@
+diff --git a/requirements.sysml b/requirements.sysml
+index f9db033..e07d5b4 100644
+--- a/requirements.sysml
++++ b/requirements.sysml
+@@ -55,4 +55,5 @@ package PlantRequirements {
+ 		attribute :>> mass = 38 [kg];
+ 	}
+ 	satisfy pumpMass by pump1;   // the only satisfy claim before the edits
++	satisfy transferRate by pump1;
+ }
