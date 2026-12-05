@@ -1,0 +1,12 @@
+diff --git a/plant.sysml b/plant.sysml
+index 4ffb358..98ec46c 100644
+--- a/plant.sysml
++++ b/plant.sysml
+@@ -62,6 +62,7 @@ package Plant {
+ 		interface <'IF-005'> supply : FluidLink connect pump.outlet to tank.inlet {
+ 			@Interface;
+ 		}
++		part valve : Valve;
+ 	}
+ 
+ 	#Process action def <'PRC-001'> TransferFluid;

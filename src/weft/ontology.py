@@ -16,17 +16,11 @@ from collections.abc import Mapping, Sequence
 from rdflib import OWL, RDF, RDFS, Graph, URIRef
 
 from weft.configuration import Configuration
-from weft.normative import DerivationError, Element, escape_name
+from weft.normative import DerivationError, Element, escape_name, reference
 
 FEATURE_METACLASSES = frozenset(
     {"PartUsage", "PortUsage", "InterfaceUsage", "ReferenceUsage", "AttributeUsage"}
 )
-
-
-def reference(element: Element, key: str) -> str | None:
-    """Return the ``@id`` a single-valued reference property holds, or ``None``."""
-    value = element.get(key)
-    return value["@id"] if isinstance(value, dict) else None
 
 
 def owned_by(element: Element, package_id: str, by_id: Mapping[str, Element]) -> bool:

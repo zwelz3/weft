@@ -11,3 +11,15 @@ NAMESPACE = "https://example.org/weft/"
 
 TOOLKIT_PROPERTY = Namespace(f"{NAMESPACE}toolkit-vocab#")
 """The draft namespace of the normative graph's properties, one term per toolkit JSON key."""
+
+PROFILE_BASE = f"{NAMESPACE}profile/"
+"""The draft base of the profile library package, ``WeftProfile``."""
+
+PROFILE_PROPERTY = Namespace(f"{NAMESPACE}profile-vocab#")
+"""The draft namespace of the trace properties the profile defines and OSLC does not."""
+
+SHAPES = Namespace(f"{NAMESPACE}shapes#")
+"""The draft namespace of the SHACL shapes Weft ships."""
+
+OSLC_RM = Namespace("http://open-services.net/ns/rm#")
+"""OSLC Requirements Management, whose link properties the trace metadata emits."""

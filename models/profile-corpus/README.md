@@ -1,0 +1,21 @@
+# Profile corpus model
+
+A model of a pump skid that uses every stereotype and every trace property of the profile ([docs/profile.md](../../docs/profile.md)), written for [zwelz3/weft#21](https://github.com/zwelz3/weft/issues/21). `src/weft/test/test_profile.py` derives it and asserts that it uses each stereotype, each trace property, each kind of `bearer` value (decision 0005), an Interface element of each row of decision 0006, and the requirements decision 0008 lists, and that it conforms to the profile's shapes with no result (AGENTS.md rules 7 and 8).
+
+| File | Content |
+|---|---|
+| `plant.sysml` | `Plant`: the Component, Interface, and Process stereotypes on the skid's parts, ports, interfaces, and action |
+| `requirements.sysml` | `PlantRequirements`: requirements linked by `satisfy`, `verify`, a derivation connection, a refinement, a `trace` dependency, and `TraceLinks` metadata |
+| `weft.toml` | The project's base and the key kinds the trace metadata uses |
+
+The project's base and the key kinds for tests and decision records are in Weft's draft namespace (R3.2). The issue and commit kinds resolve to this repository's issues and commits on GitHub.
+
+The toolkit checks the model with the profile:
+
+```python
+import sysmlv2
+from weft import profile
+
+sources = [profile.source()] + [(path.name, path.read_text()) for path in model_paths]
+assert sysmlv2.check(sources, lib=library_path) == []
+```

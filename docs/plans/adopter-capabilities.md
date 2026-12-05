@@ -14,7 +14,7 @@ The initial adopter needs four capabilities from Weft. This plan maps each one o
 | Capability | Covered by the design today | Missing |
 |---|---|---|
 | C1 | The agent-assisted authoring workflow in the README and AGENTS.md rule 2 (prompts are not records). sysml-toolkit reports `check` and `lint` findings as JSON, edits text through span-anchored transformations that keep formatting, and runs a language server (decision 0002). | The agent's tool surface, the repair loop, and extraction of requirements from documents. Spike 1 excludes LLM generation. |
-| C2 | sysml-toolkit renders seven PlantUML views (structure tree, interconnection, state, action, sequence, use case, mixed) and ships a language server with a VS Code client. The Flexo mirror (tier 1, decision 0001) exposes the standard SysML v2 API that other tools read. | Confirmation that Kotar, the adopter's editor, writes textual notation that keeps its formatting, short names, and metadata (OQ11). A requirements diagram with satisfy and verify edges. |
+| C2 | sysml-toolkit renders seven PlantUML views (structure tree, interconnection, state, action, sequence, use case, mixed) and ships a language server with a VS Code client. The Flexo mirror (tier 1, decision 0001) exposes the standard SysML v2 API that other tools read. | Confirmation that Kotar ENTERPRISE commits to GitLab what Kotar STANDARD writes to a linked folder; the STANDARD edition keeps formatting, short names, and metadata through graphical edits ([2026-12-04 spike](../reviews/2026-12-04-kotar-round-trip.md), OQ11). A requirements diagram with satisfy and verify edges. |
 | C3 | Declared short names on linked elements (OQ2). The profile's trace metadata with OSLC properties, resolved to IRIs through a per-project key configuration (profile brief). Adapter sources as holons joined by portals (decision 0003). | The mapping from the adopter's link types to SysML v2 constructs. How issue state (status, assignee, resolution) reaches Weft. |
 | C4 | Nothing in Weft. specl computes a maturity score from SHACL findings weighted by priority and records each assessment as a `prov:Activity`, and has no traceability matrix or coverage report. sysml-toolkit's `verify` decides each `satisfy` claim as satisfied, violated, or undecided. | Every report. |
 
@@ -24,7 +24,7 @@ The toolkit already provides what an agent's repair loop needs (the agent writes
 
 Two parts are Weft's own work. The first is the tool surface given to the agent, which is a set of commands (check, lint, describe an element, list members, apply a transformation, render a view) exposed as a CLI and, for agents that use the Model Context Protocol, as an MCP server. [mcp-service.md](mcp-service.md) states the MCP service, which also serves intents (decision 0010). The second is requirement extraction (C3), where the agent reads a source document and proposes requirement elements; the proposal is reviewed as a pull request like any other model change.
 
-The reasons behind a modeling choice go into decision records (AGENTS.md rule 2). The standard library's `ModelingMetadata::Rationale` annotates an element with text and an optional reference to an explanation element, and is a candidate carrier for the link from an element to its decision record; the profile work decides between it and a feature of Weft's trace metadata.
+The reasons behind a modeling choice go into decision records (AGENTS.md rule 2). The standard library's `ModelingMetadata::Rationale` annotates an element with text and an optional reference to an explanation element, and was a candidate carrier for the link from an element to its decision record. Its explanation references a model element and a decision record is a file, so decision 0013 gives the profile's trace metadata a `decidedBy` feature whose key resolves to the decision record's IRI.
 
 ## C2. Visualization and editing in SysML tools
 
@@ -38,11 +38,13 @@ If Kotar commits textual notation to the repository, a graphical edit reaches gi
 
 | Path | Tier | What it gives | What it requires |
 |---|---|---|---|
-| Kotar, committing textual notation to the GitLab repository | 0 | Graphical and textual editing, with every change reviewed as a pull request | Kotar's own deployment; confirmation of the points under OQ11 |
+| Kotar, committing textual notation to the GitLab repository | 0 | Graphical and textual editing, with every change reviewed as a pull request | Kotar's own deployment; for commits from Kotar to GitLab, the ENTERPRISE edition |
 | Text editor with the toolkit's language server, and PlantUML views rendered in CI | 0 | Diagnostics, navigation, completion, and refactorings while editing; diagrams as build artifacts linked from the pull request | Nothing beyond the toolkit and a PlantUML renderer |
 | A SysML v2 tool reads the Flexo mirror through the standard API | 1 | Visualization and querying in any tool that implements the SysML v2 API client | Flexo MMS and the mirror step |
 
-Three properties of Kotar's output decide how well it works with Weft, and none is verified yet. The first is whether a graphical edit rewrites only the changed elements or regenerates the file; a regenerated file makes every review diff large. The second is whether the kernel accepts constructs outside the SysML v2 grammar, which decision 0002 rejects; the CI check catches such constructs, but an editor that produces them creates failures the person editing cannot see. The third is whether Kotar preserves declared short names and metadata annotations, on which Weft's identity (OQ2) and trace links depend.
+Three properties of Kotar's output decide how well it works with Weft. The first is whether a graphical edit rewrites only the changed elements or regenerates the file; a regenerated file makes every review diff large. The second is whether the kernel accepts constructs outside the SysML v2 grammar, which decision 0002 rejects; the CI check catches such constructs, but an editor that produces them creates failures the person editing cannot see. The third is whether Kotar preserves declared short names and metadata annotations, on which Weft's identity (OQ2) and trace links depend.
+
+The spike in [docs/reviews/2026-12-04-kotar-round-trip.md](../reviews/2026-12-04-kotar-round-trip.md) measured all three on Kotar STANDARD 1.2.8-1, with the model in a linked folder (an origin-private file system directory standing in for a folder on disk, copied into the checkout) and each edit committed by git. Four graphical edits (add a part, rename, move to another package, add a `satisfy`) each changed only the lines of the edited element and of the references to it, every resulting state passed `sysmlv2 check --strict` at the pinned toolkit commit, and every short name, metadata usage, and comment survived. Kotar's element ids are the ones the toolkit's CLI emits for the files named without a directory, so a rename or a move replaces the edited element's ids, and the short name carries its identity. The ENTERPRISE edition's commit to GitLab was not tested.
 
 ## C3. Requirements capture, decomposition, and linking
 
@@ -57,8 +59,8 @@ SysML v2 expresses most of the requirement relationships the adopter names with 
 | Refine | A dependency annotated with `ModelingMetadata::Refinement` (`#refinement dependency a to b;`) | Standard library package `Metadata`. |
 | Satisfy | `satisfy R by x;` | sysml-toolkit's `verify` decides the claim when the constraint's inputs are bound. |
 | Verify | `verify R;` inside the objective of a `verification def` or `verification` usage | The verification case is a model element; the test that implements it is external. |
-| Trace | `dependency a to b;` | SysML v2 has no trace keyword. A generic dependency carries no meaning beyond "related", so the profile may define a metadata kind for it. |
-| Tracked by, implemented by, validated by (an issue, a commit, a test) | The profile's trace metadata, one feature per OSLC property | Keys resolve to IRIs through the per-project configuration (profile brief). |
+| Trace | `#trace dependency a to b;` | SysML v2 has no trace keyword, and a generic dependency carries no meaning beyond "related". The profile defines the `trace` kind (decision 0013, maintainer 2026-12-04, [zwelz3/weft#17](https://github.com/zwelz3/weft/issues/17)). |
+| Tracked by, implemented by, validated by (an issue, a commit, a test) | The profile's `TraceLinks` metadata, one feature per OSLC property | Keys of the form `kind:identifier` resolve to IRIs through the `[key-kind]` tables of the project's `weft.toml` (decision 0013). |
 | Source passage | Not needed for this adopter | OQ12, deferred. |
 
 ### Source passages
@@ -131,5 +133,5 @@ Reports come before the agent surface because the reports define what the projec
 | Which tools are used, and does editing mean graphical editing? | Graphical editing as well as viewing, in Starforge Kotar | C2 rests on Kotar committing textual notation to git (OQ11) |
 | Which issue systems, and should Weft create issues? | Record links only; issue creation may be offered to other adopters through MCP | Issue adapters read state and never write (OQ13) |
 | In which formats do source documents arrive? | Requirement text arrives in the prompt | Source passage links deferred (OQ12) |
-| Which link types are in use? | Not yet answered | The link-type table stands as proposed |
+| Which link types are in use? | Not yet answered by the adopter ([zwelz3/weft#63](https://github.com/zwelz3/weft/issues/63)). The maintainer decided on 2026-12-04 that trace is distinct from refine, so the profile defines a trace kind | The link-type table stands; an answer that trace and refine are not distinct removes the kind |
 | What is architecture maturity? | Open; a loose set of queries at first, for example stakeholder connections of user stories and requirement branching factors, refined over time | Maturity is a query registry (C4) |

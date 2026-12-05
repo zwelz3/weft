@@ -34,7 +34,7 @@ The tool names, their input schemas, and their output schemas are Weft's first p
 
 ## Order of work
 
-The capture tools other than `validate` depend on sysml-toolkit and the stand-in model ([zwelz3/weft#22](https://github.com/zwelz3/weft/issues/22)) and on no other Weft component, so they can be built and demonstrated before the serve tools. `validate` depends on the derivation and on policy shapes for the stand-in (every requirement has a short name and a verification method), which the profile brief ([zwelz3/weft#21](https://github.com/zwelz3/weft/issues/21)) states. `run_intent` and `list_intents` depend on the derivation, the model holon, and the first intent in [docs/plans/intent-examples.md](intent-examples.md).
+The capture tools other than `validate` depend on sysml-toolkit and the stand-in model ([zwelz3/weft#22](https://github.com/zwelz3/weft/issues/22)) and on no other Weft component, so they can be built and demonstrated before the serve tools. `validate` depends on the derivation and on the policy shapes in `src/weft/shapes/weft-profile.ttl` (a requirement the thread links to has a declared short name, at Violation severity; every thread requirement has a declared short name, a verification method, and a verification case, each at Warning severity), which the profile brief states and [zwelz3/weft#21](https://github.com/zwelz3/weft/issues/21) delivers. `run_intent` and `list_intents` depend on the derivation, the model holon, and the first intent in [docs/plans/intent-examples.md](intent-examples.md).
 
 1. A decision record that fixes the tool contract, the transport, the write scope, and the packaging.
 2. The capture tools other than `validate`.

@@ -1,0 +1,24 @@
+diff --git a/plant.sysml b/plant.sysml
+index 6877117..4358503 100644
+--- a/plant.sysml
++++ b/plant.sysml
+@@ -19,6 +19,9 @@ package Plant {
+ 			end <'IF-003'> inlet : FluidPort { @Interface; }
+ 			end outlet : FluidPort;
+ 		}
++		part def <'CMP-005'> BootLoader {
++			@Component { bearer = firmware; }
++		}
+ 	}
+ 
+ 	package Components {
+@@ -41,9 +44,6 @@ package Plant {
+ 			@Component { bearer = (material, information); }
+ 		}
+ 		part def <'CMP-004'> ControlLaw { @Component { bearer = information; } }
+-		part def <'CMP-005'> BootLoader {
+-			@Component { bearer = firmware; }
+-		}
+ 
+ 		// Spare parts are not stereotyped.
+ 		part def Gasket;

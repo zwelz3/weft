@@ -12,6 +12,7 @@
 
 api
 graph-contract
+profile
 VERSIONS
 ```
 

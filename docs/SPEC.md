@@ -82,17 +82,22 @@ This specification states what Weft builds, as requirements with acceptance crit
   - verifiedBy: src/weft/test/test_normative.py::test_a_reference_with_no_schema_range_fails_naming_metaclass_and_property
   - verifiedBy: src/weft/test/test_normative.py::test_a_literal_where_the_schema_declares_a_reference_fails
 
-- R2.3 The derivation MUST mint element IRIs under the base the project's configuration names, mint requirement IRIs from declared short names, keep OMG's identifiers for standard-library elements, and never invent a base (decision 0009, AGENTS.md rule 4).
+- R2.3 The derivation MUST mint an element's IRI under the base the configuration names for the library package that owns it (or, for a source's root namespace and the elements it owns outside the package, the library package the source belongs to as a whole, which is the case when the owned relationships of its root namespace, other than imports and the memberships of comments and documentation, are exactly one membership, whose owned member is a library package), or for the project when no library package owns it, mint requirement IRIs from declared short names, keep OMG's identifiers for standard-library elements, and never invent a base (decision 0009, AGENTS.md rule 4).
   - priority: MUST
   - implementation: verified
   - constrains: Derivation
-  - acceptance: Given a configuration naming a base, when the derivation runs, then every project element's IRI starts with that base and every requirement with a declared short name is minted from it.
+  - acceptance: Given a configuration naming a project base and a library package base, when the derivation runs, then every element of the library package has an IRI starting with the package's base, every other project element's IRI starts with the project's base except that the IRIs of the root namespace of a source that belongs to a library package as a whole, and of the elements that root namespace owns outside the package, start with that package's base, and every requirement with a declared short name is minted from it.
   - acceptance: Given a project with no configured base, when the derivation runs, then it fails and mints nothing.
-  - verifiedBy: src/weft/test/test_normative.py::test_every_project_element_is_minted_under_the_configured_base
+  - acceptance: Given a source whose root namespace owns an import or a comment and one library package, when the derivation runs, then the root namespace's IRI starts with the package's base; given a source whose root namespace also owns a part definition, a package, or an alias, then it starts with the project's base.
+  - verifiedBy: src/weft/test/test_normative.py::test_every_element_is_minted_under_its_project_or_library_packages_base
+  - verifiedBy: src/weft/test/test_profile.py::test_the_profiles_elements_have_one_iri_in_every_project
   - verifiedBy: src/weft/test/test_normative.py::test_requirements_are_minted_from_declared_short_names
   - verifiedBy: src/weft/test/test_normative.py::test_concerns_are_minted_from_declared_short_names
   - verifiedBy: src/weft/test/test_normative.py::test_a_standard_library_reference_keeps_omgs_identifier
   - verifiedBy: src/weft/test/test_normative.py::test_a_project_without_a_configured_base_fails_and_mints_nothing
+  - verifiedBy: src/weft/test/test_normative.py::test_a_source_holding_one_library_package_with_imports_or_comments_belongs_to_it
+  - verifiedBy: src/weft/test/test_normative.py::test_a_source_holding_a_library_package_and_another_member_belongs_to_the_project
+  - verifiedBy: src/weft/test/test_normative.py::test_a_membership_owning_a_library_package_and_another_element_holds_no_sole_package
 
 - R2.4 The derivation SHOULD pass the toolkit a project-relative source name for each file, so that the same project checked out at two paths derives the same element IRIs (`docs/plans/toolkit-identity-patch.md`, What changes in Weft). The source name is the file's path relative to the project root with `/` separators, and the file is read with LF line ends (`docs/graph-contract.md`, IRI minting; OQ2).
   - priority: SHOULD
@@ -143,18 +148,40 @@ This specification states what Weft builds, as requirements with acceptance crit
 
 ## R4 Profile
 
-- R4.1 Weft MUST ship `library/WeftProfile.sysml` defining the Component, Interface, and Process stereotypes (decisions 0005 to 0007) and the trace metadata, and `sysmlv2 check --strict` MUST pass on the profile and on the corpus model in `models/profile-corpus/` (`docs/plans/profile-brief.md`, Acceptance criteria). The Material artifact stereotype is a candidate in that brief and is defined when its row is decided.
+- R4.1 Weft MUST ship `src/weft/library/WeftProfile.sysml` defining the Component, Interface, and Process stereotypes (decisions 0005 to 0007) and the trace metadata, and `sysmlv2 check --strict` MUST pass on the profile and on the corpus model in `models/profile-corpus/` (`docs/plans/profile-brief.md`, Acceptance criteria). The Material artifact stereotype is a candidate in that brief and is defined when its row is decided.
   - priority: MUST
-  - implementation: not-started
+  - implementation: verified
   - constrains: Profile
   - acceptance: Given the profile package, when `sysmlv2 check --strict` runs on it, then it reports no error.
   - acceptance: Given the corpus model, when `sysmlv2 check --strict` runs on it, then it reports no error.
+  - acceptance: Given a dependency annotated with the trace kind as prefix metadata (`#trace dependency a to b;`) and the same dependency with `@Trace;` in its body, when the derivation runs on each, then the two graphs are the same.
+  - verifiedBy: src/weft/test/test_profile.py::test_the_profile_passes_the_toolkits_check
+  - verifiedBy: src/weft/test/test_profile.py::test_the_corpus_model_passes_the_toolkits_check
+  - verifiedBy: src/weft/test/test_profile.py::test_the_trace_kind_in_a_dependency_body_derives_as_the_prefix_form
 
-- R4.2 The trace metadata MUST hold external keys (an issue key, a commit hash, a test identifier), and the derivation MUST resolve each key to an IRI through the project's key configuration and emit the OSLC property as an object property.
+- R4.2 The trace metadata MUST hold external keys (an issue key, a commit hash, a test identifier), and the derivation MUST resolve each key to an IRI through the project's key configuration and emit the OSLC property as an object property (decision 0013).
   - priority: MUST
-  - implementation: not-started
+  - implementation: verified
   - constrains: Profile, Derivation
-  - acceptance: Given a requirement whose trace metadata names a test identifier, when the derivation runs, then the graph links the requirement to the test's IRI by `oslc_rm:validatedBy` and holds no literal for the key.
+  - acceptance: Given a requirement whose trace metadata names a test identifier, when the derivation runs, then the graph links the requirement to the test's IRI by `oslc_rm:validatedBy`, the requirement holds no literal for the key, and no trace property holds a literal.
+  - acceptance: Given a metadata usage of a specialization of the trace metadata, when the derivation runs, then each trace feature's keys are the usage's when the usage gives the feature a value, and otherwise those of the definition that gives it a value and is specialized by no other definition that gives it one.
+  - acceptance: Given a metadata usage that gives a trace feature no value, and two of its definitions that give the feature different keys, where neither specializes the other and no other definition that gives the feature a value specializes either, when the derivation runs, then it fails with an error that names the usage, the feature, and both definitions.
+  - acceptance: Given the same metadata usage where the two definitions give the feature the same keys, when the derivation runs, then it emits those keys.
+  - verifiedBy: src/weft/test/test_profile.py::test_a_test_identifier_links_the_requirement_to_the_tests_iri
+  - verifiedBy: src/weft/test/test_profile.py::test_the_corpus_emits_every_trace_property_as_an_object_property
+  - verifiedBy: src/weft/test/test_profile.py::test_a_key_of_an_unconfigured_kind_names_the_setting
+  - verifiedBy: src/weft/test/test_profile.py::test_trace_links_about_several_elements_link_each_of_them
+  - verifiedBy: src/weft/test/test_profile.py::test_a_specialization_of_trace_links_emits_its_trace_triples
+  - verifiedBy: src/weft/test/test_profile.py::test_a_key_bound_in_a_specialization_of_trace_links_is_emitted
+  - verifiedBy: src/weft/test/test_profile.py::test_an_empty_trace_value_holds_no_key
+  - verifiedBy: src/weft/test/test_profile.py::test_the_most_specific_definition_binding_a_trace_feature_gives_its_keys
+  - verifiedBy: src/weft/test/test_profile.py::test_unrelated_definitions_that_bind_different_keys_fail
+  - verifiedBy: src/weft/test/test_profile.py::test_each_unrelated_definition_is_compared
+  - verifiedBy: src/weft/test/test_profile.py::test_definitions_in_a_cycle_that_bind_different_keys_fail
+  - verifiedBy: src/weft/test/test_profile.py::test_unrelated_definitions_that_bind_the_same_keys_agree
+  - verifiedBy: src/weft/test/test_profile.py::test_a_usage_value_replaces_the_value_of_every_definition
+  - verifiedBy: src/weft/test/test_profile.py::test_a_cyclic_specialization_of_trace_links_is_traversed_once
+  - verifiedBy: src/weft/test/test_profile.py::test_a_specializations_own_feature_fails_the_derivation_only_with_a_value
 
 - R4.3 Every alignment row the stereotype decisions define MUST have exactly one axiom in `ontology/weft-profile-alignment.ttl`, and every axiom MUST name an existing row.
   - priority: MUST
@@ -164,22 +191,31 @@ This specification states what Weft builds, as requirements with acceptance crit
 
 - R4.4 A model in the repository MUST use every stereotype and every trace property, and a test MUST fail if one is unused (AGENTS.md rule 8).
   - priority: MUST
-  - implementation: not-started
+  - implementation: verified
   - constrains: Profile
   - acceptance: Given the corpus models, when the coverage test runs, then it fails if any stereotype or trace property appears in none of them.
+  - verifiedBy: src/weft/test/test_profile.py::test_the_corpus_uses_every_stereotype_and_trace_property
 
 - R4.5 Every property a profile or policy shape requires at Violation severity MUST be produced from SysML textual notation by the derivation (AGENTS.md rule 7).
   - priority: MUST
-  - implementation: not-started
+  - implementation: verified
   - constrains: Profile, Derivation
   - acceptance: Given every shape shipped with Weft, when the satisfiability test runs, then each property required at Violation severity appears in the derivation of the corpus models.
+  - verifiedBy: src/weft/test/test_profile.py::test_every_violation_shape_targets_the_corpus_and_the_corpus_conforms
 
-- R4.6 Weft MUST ship `shapes/weft-profile.ttl` holding the SHACL shapes for the profile's rules, with the severity of each (`docs/plans/profile-brief.md`, Deliverables). The file includes the policy shapes that require every requirement to have a declared short name and a verification method (`docs/plans/mcp-service.md`, Order of work).
+- R4.6 Weft MUST ship `src/weft/shapes/weft-profile.ttl` holding the SHACL shapes for the profile's rules, with the severity of each (`docs/plans/profile-brief.md`, Deliverables). The file includes the policy shapes that require a requirement the thread links to to have a declared short name, at Violation severity (decision 0008), and every thread requirement (a requirement other than a verification objective, the requirement a `verify` creates, and a requirement owned by another that has no declared short name of its own) to have a declared short name, a verification method, and a verification case that verifies it, each at Warning severity (`docs/plans/profile-brief.md`, Policy shapes).
   - priority: MUST
-  - implementation: not-started
+  - implementation: verified
   - constrains: Profile, Validation
-  - acceptance: Given `shapes/weft-profile.ttl`, when its shapes are read, then every shape states a severity.
+  - acceptance: Given `src/weft/shapes/weft-profile.ttl`, when its shapes are read, then every shape states a severity.
   - acceptance: Given a derived graph with a requirement that has no verification method, when the shapes validate it, then the report names that requirement.
+  - acceptance: Given a derived graph with a requirement that no verification case verifies, when the shapes validate it, then the report names that requirement.
+  - verifiedBy: src/weft/test/test_profile.py::test_every_shape_states_a_severity
+  - verifiedBy: src/weft/test/test_profile.py::test_a_requirement_without_a_verification_method_is_named
+  - verifiedBy: src/weft/test/test_profile.py::test_a_method_on_the_definition_the_objective_or_a_case_usage_counts
+  - verifiedBy: src/weft/test/test_profile.py::test_a_requirement_no_case_verifies_is_named
+  - verifiedBy: src/weft/test/test_profile.py::test_a_requirement_without_a_short_name_is_warned_of
+  - verifiedBy: src/weft/test/test_profile.py::test_a_nested_requirement_without_a_short_name_is_part_of_its_owners_statement
 
 ## R5 Adapters
 

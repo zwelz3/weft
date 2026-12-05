@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-26
+- Amended by: [0014](0014-library-package-element-bases.md), which mints an element owned by a library package under the package's base
 
 ## Context
 
