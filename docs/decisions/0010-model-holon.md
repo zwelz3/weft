@@ -40,6 +40,8 @@ At `4550710`, the commit decision 0003 pinned from 2026-12-03 to 2026-12-05, hol
 
 At that commit, `find_path` and `traverse` honor a blocking declaration only on the exact type `cga:SealedPortal` and on an `xsd:boolean` false, and `traverse_template` reads neither declaration on a template.
 
+At `e2ca387`, the commit decision 0003 pins since 2026-12-05, `find_path` and `traverse` also honor a type that a named graph declares a subclass of `cga:SealedPortal` ([zwelz3/holonic#79](https://github.com/zwelz3/holonic/pull/79)), and `traverse_template` raises `SealedPortalError` for a template that a graph types `cga:SealedPortal` or marks `cga:isTraversable false` ([zwelz3/holonic#80](https://github.com/zwelz3/holonic/pull/80)). holonic's `cga:PortalTemplateShape` reports a template typed `cga:SealedPortal`, or typed as any other portal class, as a Violation, so `cga:isTraversable false` is the declaration that suspends a template. The reason given under "Guidance, not enforcement" for stating access only by whether a template is offered describes `4550710`, and [zwelz3/weft#75](https://github.com/zwelz3/weft/issues/75) revises it.
+
 ## Decision
 
 ### The model and its holon
