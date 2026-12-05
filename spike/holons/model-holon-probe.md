@@ -38,7 +38,7 @@ Behaviors 10 to 13 use a model holon with an icon portal to its version holon, a
 
 ## Output at `4550710`
 
-Behaviors 14 to 16 exist only at this commit. They declare one portal template per version in the aggregate's boundary, each serving one capability, and traverse one of them into an ephemeral working holon.
+Behaviors 14 to 16 exist only at this commit. They declare one portal template per version, offered by the aggregate and written to `urn:probe:model/boundary`, a graph registered on no holon (line 10), each serving one capability, and traverse one of them into an ephemeral working holon.
 
 ```
 1 shared boundary conforms on v1, v2: True True
@@ -75,7 +75,7 @@ Line 14 shows that a template traversal injects into the working holon, records 
 
 ## Output at `e2ca387`
 
-Behaviors 17 to 19 exist only at this commit. Behavior 17 offers templates from the model holon's boundary that are marked `cga:isTraversable false`, marked with the string `"false"`, typed `cga:SealedPortal`, or typed a subclass of it, and validates the registry graph against holonic's `cga-shapes.ttl`, listing the messages of results with Violation severity. Behavior 18 types a portal from a version holon to a working holon with a class whose `rdfs:subClassOf` chain to `cga:SealedPortal` is stated directly, in two steps in one named graph, or in two steps across two named graphs. Behavior 19 removes the holon that offers two templates. A `None` after `traverse_template` or `traverse` means the traversal ran.
+Behaviors 17 to 19 exist only at this commit. Behavior 17 offers templates from the model holon, written to `urn:probe:model/boundary` as in behaviors 14 to 16, that are marked `cga:isTraversable false`, marked with the string `"false"`, typed `cga:SealedPortal`, or typed a subclass of it, and validates the registry graph against holonic's `cga-shapes.ttl`, listing the messages of results with Violation severity. Behavior 18 types a portal from a version holon to a working holon with a class whose `rdfs:subClassOf` chain to `cga:SealedPortal` is stated directly, in two steps in one named graph, or in two steps across two named graphs. Behavior 19 removes the holon that offers two templates. A `None` after `traverse_template` or `traverse` means the traversal ran.
 
 ```
 1 shared boundary conforms on v1, v2: True True
@@ -110,7 +110,7 @@ Behaviors 17 to 19 exist only at this commit. Behavior 17 offers templates from 
 
 Lines 1 to 16 are as at `4550710`.
 
-The first line 17 shows that a template marked `cga:isTraversable false` is refused with `SealedPortalError` naming it, injects nothing, still serves its capability, and draws no Violation from holonic's shapes on the registry ([zwelz3/holonic#80](https://github.com/zwelz3/holonic/pull/80)). The second shows that the string `"false"` does not suspend a template, and that `cga:IsTraversableShape` reports it. The third shows that a template typed `cga:SealedPortal` is a Violation of `cga:PortalTemplateShape`. The fourth shows that `traverse_template` refuses a template typed a subclass of `cga:SealedPortal`, which no shape reports, because `cga:PortalTemplateShape` lists the four portal classes by name.
+The first line 17 shows that a template marked `cga:isTraversable false` is refused with `SealedPortalError` naming it, injects nothing, still serves its capability, and draws no Violation from holonic's shapes on the registry ([zwelz3/holonic#80](https://github.com/zwelz3/holonic/pull/80)). The second shows that the string `"false"` does not suspend a template, and that `cga:IsTraversableShape` reports it. The third shows that a template typed `cga:SealedPortal` is a Violation of `cga:PortalTemplateShape`. The fourth shows that `traverse_template` refuses a template typed a subclass of `cga:SealedPortal`, which no shape reports on the registry, because `cga:PortalTemplateShape` lists the four portal classes by name and the registry holds no `rdfs:subClassOf` triple. Validated together with a graph that holds the subclass axiom, the template is a focus node of `cga:SealedPortalShape`, which reports a Warning on its `cga:constructQuery`; neither validation reports a Violation.
 
 The lines numbered 18 show that `find_path` and `traverse` treat the portal as sealed when one named graph states the whole chain, directly or in two steps, and as open when the two steps are stated in two graphs ([zwelz3/holonic#79](https://github.com/zwelz3/holonic/pull/79)).
 
