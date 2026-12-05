@@ -7,7 +7,7 @@ from weft.test._checkout import ROOT, needs_checkout
 RELEASE_HEADING = re.compile(r"^## \[(?P<version>\d+\.\d+\.\d+(\.dev\d+)?)\].*$", re.MULTILINE)
 NEXT_HEADING = re.compile(r"^#{1,2} ", re.MULTILINE)
 HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
-NOT_ENTRY_TEXT = re.compile(r"^\s*(#|\[[^\]]+\]:\s)")
+NOT_ENTRY_TEXT = re.compile(r"^\s*(#+(\s|$)|\[[^\]]+\]:\s)")
 VERSION_BEFORE_THE_FIRST_RELEASE = "0.0.3"
 
 
@@ -59,6 +59,10 @@ def test_an_entry_of_only_subsections_links_or_comments_is_empty():
     assert newest_released_entry("## [0.0.4]\n\n### Added\n\n- A [link][x].\n") == (
         "0.0.4",
         "- A [link][x].",
+    )
+    assert newest_released_entry("## [0.0.4]\n\n#52 made the guard stricter.\n") == (
+        "0.0.4",
+        "#52 made the guard stricter.",
     )
 
 
