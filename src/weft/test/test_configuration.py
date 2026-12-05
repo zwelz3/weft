@@ -71,3 +71,27 @@ def test_two_bases_for_one_library_package_are_refused(tmp_path):
     second = write(tmp_path / "b.toml", '[library-package.L]\nbase = "https://example.org/b/"\n')
     with pytest.raises(ConfigurationError, match="differs from its value in another file"):
         read_configuration(first, second)
+
+
+def test_a_key_kind_names_the_base_its_keys_resolve_under(tmp_path):
+    path = write(tmp_path / "weft.toml", '[key-kind.issue]\nbase = "https://example.org/i/"\n')
+    assert read_configuration(path).key_base("issue") == "https://example.org/i/"
+
+
+def test_an_unconfigured_key_kind_names_the_setting():
+    with pytest.raises(ConfigurationError, match=r'^key-kind\."jira"\.base is not set'):
+        read_configuration().key_base("jira")
+
+
+@pytest.mark.parametrize("kind", ['"1st"', '"a:b"', '"a b"'])
+def test_a_key_kind_outside_the_name_pattern_is_refused(tmp_path, kind):
+    path = write(tmp_path / "weft.toml", f'[key-kind.{kind}]\nbase = "https://example.org/i/"\n')
+    with pytest.raises(ConfigurationError, match="do not match"):
+        read_configuration(path)
+
+
+def test_two_bases_for_one_key_kind_are_refused(tmp_path):
+    first = write(tmp_path / "a.toml", '[key-kind.issue]\nbase = "https://example.org/a/"\n')
+    second = write(tmp_path / "b.toml", '[key-kind.issue]\nbase = "https://example.org/b/"\n')
+    with pytest.raises(ConfigurationError, match=r'key-kind\."issue"\.base differs'):
+        read_configuration(first, second)

@@ -8,9 +8,11 @@ from pathlib import Path
 
 import pytest
 
+from weft import profile
 from weft.configuration import CONFIGURATION_FILE, read_configuration
 from weft.normative import derive
-from weft.test._model import BUILT_LIBRARY, LIBRARY_VARIABLE, MODEL, model_sources
+from weft.test._checkout import ROOT
+from weft.test._model import BUILT_LIBRARY, CORPUS, LIBRARY_VARIABLE, MODEL, model_sources
 
 
 @pytest.fixture(scope="session")
@@ -41,3 +43,22 @@ def model_elements(library):
 @pytest.fixture(scope="session")
 def model_graph(model_elements, configuration):
     return derive(model_elements, configuration)
+
+
+@pytest.fixture(scope="session")
+def corpus_configuration():
+    if not CORPUS.is_dir():
+        pytest.skip(f"no corpus model under {ROOT}")
+    return read_configuration(CORPUS / CONFIGURATION_FILE, profile.CONFIGURATION)
+
+
+@pytest.fixture(scope="session")
+def corpus_elements(library, corpus_configuration):
+    from weft.toolkit import full_json
+
+    return full_json(CORPUS, model_sources(CORPUS), library, [profile.source()])
+
+
+@pytest.fixture(scope="session")
+def corpus_graph(corpus_elements, corpus_configuration):
+    return derive(corpus_elements, corpus_configuration)

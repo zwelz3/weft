@@ -1,0 +1,330 @@
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix sysml: <https://www.omg.org/spec/SysML/20250201/> .
+@prefix tk: <https://example.org/weft/toolkit-vocab#> .
+@prefix vs: <http://www.w3.org/2003/06/sw-vocab-status/ns#> .
+@prefix wsh: <https://example.org/weft/shapes#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+wsh:
+    a owl:Ontology ;
+    rdfs:label "Weft profile shapes" ;
+    rdfs:comment "SHACL shapes for the rules of the WeftProfile library package, over the normative graph (docs/profile.md). SPARQL targets require SHACL Advanced Features." ;
+    vs:term_status "draft" ;
+    sh:declare
+        [ sh:prefix "sysml" ; sh:namespace "https://www.omg.org/spec/SysML/20250201/"^^xsd:anyURI ] ,
+        [ sh:prefix "tk" ; sh:namespace "https://example.org/weft/toolkit-vocab#"^^xsd:anyURI ] ,
+        [ sh:prefix "sl" ; sh:namespace "urn:uuid:"^^xsd:anyURI ] .
+
+wsh:ComponentBearerShape
+    a sh:NodeShape ;
+    vs:term_status "draft" ;
+    rdfs:comment "Decision 0005: a Component metadata usage binds bearer to a reference to a BearerKind value or to a list of such references. The usage's own binding replaces a definition's, and a definition's binding replaces the binding of every definition it specializes." ;
+    sh:severity sh:Violation ;
+    sh:target [
+        a sh:SPARQLTarget ;
+        sh:prefixes wsh: ;
+        sh:select """
+            SELECT ?this WHERE {
+                ?this a sysml:MetadataUsage ;
+                    tk:metadataDefinition/(^tk:subclassifier/tk:superclassifier)*/tk:qualifiedName
+                        "WeftProfile::Component" .
+            }
+        """ ;
+    ] ;
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:message "A Component metadata usage gives no bearer value." ;
+        sh:prefixes wsh: ;
+        sh:select """
+            SELECT $this WHERE {
+                FILTER NOT EXISTS {
+                    {
+                        $this tk:ownedFeature ?bearer .
+                        ?bearer tk:name "bearer" ;
+                            ^tk:featureWithValue ?binding .
+                    } UNION {
+                        $this tk:metadataDefinition/(^tk:subclassifier/tk:superclassifier)* ?definition .
+                        ?definition tk:ownedFeature ?bearer .
+                        ?bearer tk:name "bearer" ;
+                            ^tk:featureWithValue ?binding .
+                        FILTER NOT EXISTS {
+                            $this tk:ownedFeature ?usageBearer .
+                            ?usageBearer tk:name "bearer" ;
+                                ^tk:featureWithValue ?usageBinding .
+                        }
+                        FILTER NOT EXISTS {
+                            $this tk:metadataDefinition/(^tk:subclassifier/tk:superclassifier)* ?nearer .
+                            ?nearer (^tk:subclassifier/tk:superclassifier)+ ?definition ;
+                                tk:ownedFeature ?nearerBearer .
+                            ?nearerBearer tk:name "bearer" ;
+                                ^tk:featureWithValue ?nearerBinding .
+                        }
+                    }
+                    ?binding tk:value/(tk:input/^tk:featureWithValue/tk:value)* ?value .
+                    FILTER NOT EXISTS { ?value a sysml:NullExpression }
+                    FILTER NOT EXISTS { ?value a sysml:OperatorExpression ; tk:operator "," }
+                }
+            }
+        """ ;
+    ] ;
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:message "A Component bearer value is not a reference to a BearerKind value." ;
+        sh:prefixes wsh: ;
+        sh:select """
+            SELECT DISTINCT $this WHERE {
+                {
+                    $this tk:ownedFeature ?bearer .
+                    ?bearer tk:name "bearer" ;
+                        ^tk:featureWithValue ?binding .
+                } UNION {
+                    $this tk:metadataDefinition/(^tk:subclassifier/tk:superclassifier)* ?definition .
+                    ?definition tk:ownedFeature ?bearer .
+                    ?bearer tk:name "bearer" ;
+                        ^tk:featureWithValue ?binding .
+                    FILTER NOT EXISTS {
+                        $this tk:ownedFeature ?usageBearer .
+                        ?usageBearer tk:name "bearer" ;
+                            ^tk:featureWithValue ?usageBinding .
+                    }
+                    FILTER NOT EXISTS {
+                        $this tk:metadataDefinition/(^tk:subclassifier/tk:superclassifier)* ?nearer .
+                        ?nearer (^tk:subclassifier/tk:superclassifier)+ ?definition ;
+                            tk:ownedFeature ?nearerBearer .
+                        ?nearerBearer tk:name "bearer" ;
+                            ^tk:featureWithValue ?nearerBinding .
+                    }
+                }
+                ?binding tk:value/(tk:input/^tk:featureWithValue/tk:value)* ?value .
+                FILTER NOT EXISTS { ?value a sysml:NullExpression }
+                FILTER NOT EXISTS { ?value a sysml:OperatorExpression ; tk:operator "," }
+                FILTER NOT EXISTS {
+                    ?value a sysml:FeatureReferenceExpression ;
+                        tk:referent/tk:type/(^tk:subclassifier/tk:superclassifier)*/tk:qualifiedName
+                            "WeftProfile::BearerKind" .
+                }
+            }
+        """ ;
+    ] .
+
+wsh:StereotypedElementShortNameShape
+    a sh:NodeShape ;
+    vs:term_status "draft" ;
+    rdfs:comment "Decisions 0005 to 0007 and OQ2: an element carrying the Component, Interface, or Process stereotype, or a specialization of one, has a declared short name." ;
+    sh:severity sh:Violation ;
+    sh:target [
+        a sh:SPARQLTarget ;
+        sh:prefixes wsh: ;
+        sh:select """
+            SELECT DISTINCT ?this WHERE {
+                ?usage a sysml:MetadataUsage ;
+                    tk:annotatedElement ?this ;
+                    tk:metadataDefinition/(^tk:subclassifier/tk:superclassifier)*/tk:qualifiedName
+                        ?stereotype .
+                VALUES ?stereotype {
+                    "WeftProfile::Component" "WeftProfile::Interface" "WeftProfile::Process"
+                }
+            }
+        """ ;
+    ] ;
+    sh:property [
+        sh:path tk:declaredShortName ;
+        sh:minCount 1 ;
+        sh:severity sh:Violation ;
+        sh:message "An element carrying a Weft stereotype has no declared short name." ;
+    ] .
+
+wsh:LinkedRequirementShortNameShape
+    a sh:NodeShape ;
+    vs:term_status "draft" ;
+    rdfs:comment "Decisions 0008 and 0013: a requirement usage that a satisfy claim, a verify in a verification objective, a derivation connection, a refinement or trace dependency, or TraceLinks metadata links to has a declared short name. sl:29dd1e66-15fb-5ae5-b208-ef5bddc8a416 is RequirementDerivation::DerivationMetadata and sl:58f9c6ee-0dbe-530f-b7ee-800c71866e29 is ModelingMetadata::Refinement." ;
+    sh:severity sh:Violation ;
+    sh:target [
+        a sh:SPARQLTarget ;
+        sh:prefixes wsh: ;
+        sh:select """
+            SELECT DISTINCT ?this WHERE {
+                VALUES ?metaclass { sysml:RequirementUsage sysml:ConcernUsage }
+                ?this a ?metaclass .
+                {
+                    ?link tk:satisfiedRequirement|tk:verifiedRequirement ?this .
+                } UNION {
+                    ?connection tk:relatedFeature ?this .
+                    ?derivation tk:annotatedElement ?connection ;
+                        tk:metadataDefinition sl:29dd1e66-15fb-5ae5-b208-ef5bddc8a416 .
+                } UNION {
+                    ?dependency tk:client|tk:supplier ?this .
+                    ?kind tk:annotatedElement ?dependency ;
+                        tk:metadataDefinition sl:58f9c6ee-0dbe-530f-b7ee-800c71866e29 .
+                } UNION {
+                    ?dependency tk:client|tk:supplier ?this .
+                    ?kind tk:annotatedElement ?dependency ;
+                        tk:metadataDefinition/(^tk:subclassifier/tk:superclassifier)*/tk:qualifiedName
+                            "WeftProfile::Trace" .
+                } UNION {
+                    ?links tk:annotatedElement ?this ;
+                        tk:metadataDefinition/(^tk:subclassifier/tk:superclassifier)*/tk:qualifiedName
+                            "WeftProfile::TraceLinks" .
+                }
+            }
+        """ ;
+    ] ;
+    sh:property [
+        sh:path tk:declaredShortName ;
+        sh:minCount 1 ;
+        sh:severity sh:Violation ;
+        sh:message "A requirement the thread links to has no declared short name." ;
+    ] .
+
+wsh:RequirementDocumentationShape
+    a sh:NodeShape ;
+    vs:term_status "draft" ;
+    rdfs:comment "Decision 0008: a requirement usage with a declared short name has documentation text." ;
+    sh:severity sh:Warning ;
+    sh:target [
+        a sh:SPARQLTarget ;
+        sh:prefixes wsh: ;
+        sh:select """
+            SELECT ?this WHERE {
+                VALUES ?metaclass { sysml:RequirementUsage sysml:ConcernUsage }
+                ?this a ?metaclass ;
+                    tk:declaredShortName ?shortName .
+            }
+        """ ;
+    ] ;
+    sh:property [
+        sh:path tk:documentation ;
+        sh:minCount 1 ;
+        sh:severity sh:Warning ;
+        sh:message "A requirement with a declared short name has no documentation text." ;
+    ] .
+
+wsh:RequirementVerificationMethodShape
+    a sh:NodeShape ;
+    vs:term_status "draft" ;
+    rdfs:comment "zwelz3/weft#49: every thread requirement (a requirement or concern usage that is not a verification objective, not the requirement a verify creates, and not a requirement without a declared short name owned by another requirement or concern) has a verification method, given by VerificationCases::VerificationMethod (sl:0066c1c7-55af-52b8-8197-37c386a91db1) on the requirement, on its definition, or on a verification case whose objective verifies it, on that objective, or on a usage of the case." ;
+    sh:severity sh:Warning ;
+    sh:message "A requirement has no verification method." ;
+    sh:target [
+        a sh:SPARQLTarget ;
+        sh:prefixes wsh: ;
+        sh:select """
+            SELECT ?this WHERE {
+                VALUES ?metaclass { sysml:RequirementUsage sysml:ConcernUsage }
+                ?this a ?metaclass .
+                FILTER NOT EXISTS {
+                    VALUES ?membershipKind {
+                        sysml:ObjectiveMembership sysml:RequirementVerificationMembership
+                    }
+                    ?membership a ?membershipKind ;
+                        tk:ownedMemberElement ?this .
+                }
+                FILTER NOT EXISTS {
+                    VALUES ?ownerKind {
+                        sysml:RequirementUsage sysml:ConcernUsage
+                        sysml:RequirementDefinition sysml:ConcernDefinition
+                    }
+                    ?this tk:owningNamespace ?owner .
+                    ?owner a ?ownerKind .
+                    FILTER NOT EXISTS { ?this tk:declaredShortName ?shortName }
+                }
+            }
+        """ ;
+    ] ;
+    sh:or (
+        [
+            sh:path ( [ sh:zeroOrOnePath tk:definition ] [ sh:inversePath tk:annotatedElement ] tk:metadataDefinition ) ;
+            sh:hasValue <urn:uuid:0066c1c7-55af-52b8-8197-37c386a91db1> ;
+            sh:severity sh:Warning ;
+        ]
+        [
+            sh:path (
+                [ sh:inversePath tk:verifiedRequirement ]
+                [ sh:zeroOrOnePath ( tk:membershipOwningNamespace [ sh:zeroOrOnePath tk:owningNamespace ] ) ]
+                [ sh:zeroOrMorePath [ sh:inversePath tk:definition ] ]
+                [ sh:inversePath tk:annotatedElement ]
+                tk:metadataDefinition
+            ) ;
+            sh:hasValue <urn:uuid:0066c1c7-55af-52b8-8197-37c386a91db1> ;
+            sh:severity sh:Warning ;
+        ]
+    ) .
+
+wsh:RequirementVerificationCaseShape
+    a sh:NodeShape ;
+    vs:term_status "draft" ;
+    rdfs:comment "zwelz3/weft#49 (maintainer, 2026-12-04): every thread requirement, as wsh:RequirementVerificationMethodShape selects them, is verified by a verify in the objective of a verification case." ;
+    sh:severity sh:Warning ;
+    sh:message "No verification case verifies the requirement." ;
+    sh:target [
+        a sh:SPARQLTarget ;
+        sh:prefixes wsh: ;
+        sh:select """
+            SELECT ?this WHERE {
+                VALUES ?metaclass { sysml:RequirementUsage sysml:ConcernUsage }
+                ?this a ?metaclass .
+                FILTER NOT EXISTS {
+                    VALUES ?membershipKind {
+                        sysml:ObjectiveMembership sysml:RequirementVerificationMembership
+                    }
+                    ?membership a ?membershipKind ;
+                        tk:ownedMemberElement ?this .
+                }
+                FILTER NOT EXISTS {
+                    VALUES ?ownerKind {
+                        sysml:RequirementUsage sysml:ConcernUsage
+                        sysml:RequirementDefinition sysml:ConcernDefinition
+                    }
+                    ?this tk:owningNamespace ?owner .
+                    ?owner a ?ownerKind .
+                    FILTER NOT EXISTS { ?this tk:declaredShortName ?shortName }
+                }
+            }
+        """ ;
+    ] ;
+    sh:property [
+        sh:path [ sh:inversePath tk:verifiedRequirement ] ;
+        sh:minCount 1 ;
+        sh:severity sh:Warning ;
+        sh:message "No verification case verifies the requirement." ;
+    ] .
+
+wsh:RequirementShortNameShape
+    a sh:NodeShape ;
+    vs:term_status "draft" ;
+    rdfs:comment "Maintainer, 2026-12-04: every thread requirement, as wsh:RequirementVerificationMethodShape selects them, has a declared short name, so it has a stable IRI before the thread links to it (decision 0008)." ;
+    sh:severity sh:Warning ;
+    sh:target [
+        a sh:SPARQLTarget ;
+        sh:prefixes wsh: ;
+        sh:select """
+            SELECT ?this WHERE {
+                VALUES ?metaclass { sysml:RequirementUsage sysml:ConcernUsage }
+                ?this a ?metaclass .
+                FILTER NOT EXISTS {
+                    VALUES ?membershipKind {
+                        sysml:ObjectiveMembership sysml:RequirementVerificationMembership
+                    }
+                    ?membership a ?membershipKind ;
+                        tk:ownedMemberElement ?this .
+                }
+                FILTER NOT EXISTS {
+                    VALUES ?ownerKind {
+                        sysml:RequirementUsage sysml:ConcernUsage
+                        sysml:RequirementDefinition sysml:ConcernDefinition
+                    }
+                    ?this tk:owningNamespace ?owner .
+                    ?owner a ?ownerKind .
+                    FILTER NOT EXISTS { ?this tk:declaredShortName ?shortName }
+                }
+            }
+        """ ;
+    ] ;
+    sh:property [
+        sh:path tk:declaredShortName ;
+        sh:minCount 1 ;
+        sh:severity sh:Warning ;
+        sh:message "A requirement has no declared short name." ;
+    ] .

@@ -12,13 +12,16 @@ from weft.normative import (
     STANDARD_LIBRARY,
     DerivationError,
     derive,
+    element_bases,
     escape_name,
     mint,
+    sole_library_package,
 )
 from weft.vocabulary import TOOLKIT_PROPERTY
 
 SYSML = "https://www.omg.org/spec/SysML/20250201/"
 BASE = "https://example.org/test/"
+LIBRARY_BASE = "https://example.org/library/"
 
 
 def element(metaclass, **properties):
@@ -30,24 +33,29 @@ def ref(target):
     return {"@id": target["@id"]}
 
 
-def test_every_element_is_typed_by_its_metaclass_schema_id(model_elements, model_graph):
-    base = "https://example.org/pump-system/"
+def test_every_element_is_typed_by_its_metaclass_schema_id(
+    model_elements, model_graph, configuration
+):
+    bases = element_bases(model_elements, configuration)
     metaclasses = load_metamodel().metaclasses
     subjects = set(model_graph.subjects(RDF.type, None))
     assert len(subjects) == len(model_elements)
     for item in model_elements:
-        types = set(model_graph.objects(mint(item, base), RDF.type))
+        types = set(model_graph.objects(mint(item, bases[item["@id"]]), RDF.type))
         assert types == {metaclasses[item["@type"]].iri} == {URIRef(SYSML + item["@type"])}
 
 
-def test_no_reference_valued_property_is_emitted_as_a_literal(model_elements, model_graph):
-    base = "https://example.org/pump-system/"
+def test_no_reference_valued_property_is_emitted_as_a_literal(
+    model_elements, model_graph, configuration
+):
+    bases = element_bases(model_elements, configuration)
     metaclasses = load_metamodel().metaclasses
     checked = 0
     for item in model_elements:
         references = metaclasses[item["@type"]].references
+        subject = mint(item, bases[item["@id"]])
         for key, value in item.items():
-            objects = list(model_graph.objects(mint(item, base), TOOLKIT_PROPERTY[key]))
+            objects = list(model_graph.objects(subject, TOOLKIT_PROPERTY[key]))
             if key in references:
                 assert not any(isinstance(node, Literal) for node in objects), key
                 checked += bool(value)
@@ -95,17 +103,110 @@ def test_a_metaclass_outside_the_schema_fails():
         derive([element("NotAMetaclass")], Configuration(BASE))
 
 
-def test_every_project_element_is_minted_under_the_configured_base(model_graph, configuration):
+def test_every_element_is_minted_under_its_project_or_library_packages_base(
+    model_elements, model_graph, configuration
+):
     base = configuration.project_base()
+    packages = {
+        item["qualifiedName"]: item for item in model_elements if item["@type"] == "LibraryPackage"
+    }
+    assert set(packages) == set(configuration.library_bases)
+    package_iris = {
+        mint(packages[name], package_base): package_base
+        for name, package_base in configuration.library_bases.items()
+    }
+    assert all((package, RDF.type, None) in model_graph for package in package_iris)
+    owners = {
+        subject: owner
+        for predicate in (TOOLKIT_PROPERTY.owner, TOOLKIT_PROPERTY.owningRelatedElement)
+        for subject, owner in model_graph.subject_objects(predicate)
+    }
+    members = {}
+    for subject in owners:
+        owner, depth = owners[subject], 1
+        while owner is not None and owner not in package_iris:
+            owner, depth = owners.get(owner), depth + 1
+        if owner is not None:
+            members[subject] = (package_iris[owner], depth)
+    assert {package_base for package_base, _ in members.values()} == set(package_iris.values())
+    assert max(depth for _, depth in members.values()) > 2
+    assert [
+        subject
+        for subject, (package_base, _) in members.items()
+        if not str(subject).startswith(package_base)
+    ] == []
+    bases = (base, *configuration.library_bases.values())
     for subject in set(model_graph.subjects(RDF.type, None)):
-        assert str(subject).startswith(base)
+        assert str(subject).startswith(bases)
+    assert any(str(subject).startswith(base) for subject in model_graph.subjects())
     outside = {
         node
         for node in model_graph.objects()
-        if isinstance(node, URIRef) and not str(node).startswith((base, SYSML, str(RDF)))
+        if isinstance(node, URIRef) and not str(node).startswith((*bases, SYSML, str(RDF)))
     }
     assert outside
     assert all(str(node).startswith(STANDARD_LIBRARY) for node in outside)
+
+
+def derive_source(tmp_path, library, text, configuration):
+    from weft.toolkit import full_json
+
+    source = tmp_path / "source.sysml"
+    source.write_text(text, encoding="utf-8")
+    elements = full_json(tmp_path, [source], library)
+    root = next(item for item in elements if item["@type"] == "Namespace" and not item["owner"])
+    return elements, element_bases(elements, configuration), root
+
+
+@pytest.mark.parametrize(
+    "before",
+    [
+        "private import ScalarValues::*;",
+        "private import ScalarValues::Real;",
+        "/* A comment. */",
+        "comment Note /* A named comment. */",
+        "doc /* Documentation. */",
+    ],
+    ids=["namespace import", "membership import", "comment", "named comment", "documentation"],
+)
+def test_a_source_holding_one_library_package_with_imports_or_comments_belongs_to_it(
+    library, tmp_path, before
+):
+    text = f"{before}\nlibrary package L {{ attribute a; }}"
+    configuration = Configuration(BASE, {"L": LIBRARY_BASE})
+    elements, bases, root = derive_source(tmp_path, library, text, configuration)
+    assert len(root["ownedRelationship"]) == 2
+    assert set(bases.values()) == {LIBRARY_BASE}
+    graph = derive(elements, configuration)
+    assert (URIRef(f"{LIBRARY_BASE}element/{root['elementId']}"), RDF.type, None) in graph
+
+
+@pytest.mark.parametrize(
+    "beside",
+    ["part def P;", "package Q;", "library package M;", "alias A for L::a;"],
+    ids=["part definition", "package", "library package", "alias"],
+)
+def test_a_source_holding_a_library_package_and_another_member_belongs_to_the_project(
+    library, tmp_path, beside
+):
+    text = f"library package L {{ attribute a; }}\n{beside}"
+    configuration = Configuration(BASE, {"L": LIBRARY_BASE, "M": LIBRARY_BASE})
+    elements, bases, root = derive_source(tmp_path, library, text, configuration)
+    assert bases[root["@id"]] == BASE
+    for item in root["ownedRelationship"]:
+        assert bases[item["@id"]] == BASE
+    package = next(item for item in elements if item.get("qualifiedName") == "L")
+    assert bases[package["@id"]] == LIBRARY_BASE
+
+
+def test_a_membership_owning_a_library_package_and_another_element_holds_no_sole_package():
+    package = element("LibraryPackage", qualifiedName="L")
+    part = element("PartDefinition")
+    for owned, expected in (([package], "L"), ([package, part], None)):
+        membership = element("OwningMembership", ownedRelatedElement=[ref(item) for item in owned])
+        root = element("Namespace", owner=None, ownedRelationship=[ref(membership)])
+        index = {item["@id"]: item for item in (package, part, membership, root)}
+        assert sole_library_package(root, index) == expected
 
 
 def test_requirements_are_minted_from_declared_short_names(model_elements, model_graph):

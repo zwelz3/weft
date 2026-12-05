@@ -32,7 +32,12 @@ def source_name(root: Path, path: Path) -> str:
     return absolute.relative_to(os.path.normpath(root.absolute())).as_posix()
 
 
-def full_json(root: Path, paths: Iterable[Path], library: Path) -> list[dict[str, Any]]:
+def full_json(
+    root: Path,
+    paths: Iterable[Path],
+    library: Path,
+    packaged: Iterable[tuple[str, str]] = (),
+) -> list[dict[str, Any]]:
     """Return the toolkit's full interchange JSON for a project's sources.
 
     Each source is read as UTF-8, without a leading byte order mark and with its
@@ -43,18 +48,25 @@ def full_json(root: Path, paths: Iterable[Path], library: Path) -> list[dict[str
         root: The project's root directory.
         paths: The project's ``.sysml`` and ``.kerml`` files, each under ``root``.
         library: The standard library directory (``sysml.library``) to resolve against.
+        packaged: ``(source name, text)`` pairs of library packages the Weft
+            package ships, such as ``weft.profile.source()``, each under the
+            fixed name it gives.
 
     Returns:
         One object per element of the project's sources.
 
     Raises:
-        ValueError: A path is not under ``root``.
+        ValueError: A path is not under ``root``, or a project source has the
+            name of a packaged source.
         ToolkitError: A source does not parse, the toolkit reports a reference
             it cannot resolve, or the toolkit fails.
     """
-    sources = sorted(
-        (source_name(root, path), path.read_text(encoding="utf-8-sig")) for path in paths
-    )
+    project = [(source_name(root, path), path.read_text(encoding="utf-8-sig")) for path in paths]
+    packaged = list(packaged)
+    clashes = sorted({name for name, _ in project} & {name for name, _ in packaged})
+    if clashes:
+        raise ValueError(f"project sources {clashes} have the names of packaged sources")
+    sources = sorted(project + packaged)
     try:
         unresolved = [
             f"{finding.unit}:{finding.line}:{finding.col}: {finding.message}"
