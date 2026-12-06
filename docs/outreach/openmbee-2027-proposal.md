@@ -147,7 +147,7 @@ Effort is stated by dependency order and risk only. The work forms three chains 
 
 The floor still shows Weft's own contribution (the derived thread across the model, the dictionary, and the tests, compared across refs). A floor that showed only the capture tools would show sysml-toolkit through an MCP wrapper.
 
-The talk's scope is narrowed to a level of this ladder by 2027-01-22.
+The January 22 submission is the last point to narrow the talk's scope to a level of this ladder.
 
 ## Where Kotar fits
 
