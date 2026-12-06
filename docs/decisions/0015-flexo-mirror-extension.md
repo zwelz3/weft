@@ -1,6 +1,6 @@
 # 0015. The Flexo MMS mirror is an optional extension outside Weft's package
 
-- Status: accepted (2026-12-06)
+- Status: accepted (2026-12-06; revised 2026-12-06: the Flexo report is to be filed)
 - Date: 2026-12-06
 - Settles: OQ14 ([zwelz3/weft#16](https://github.com/zwelz3/weft/issues/16))
 
@@ -36,11 +36,11 @@ The holonic backend that reads through Flexo ([zwelz3/holonic#53](https://github
 
 ## Open points
 
-The maintainer decides these interface questions.
+The maintainer decides these interface questions. Point 3 is settled.
 
 1. Which graphs the extension mirrors. Decision 0001's tier 1 row commits the SysML v2 API JSON of each git commit to Flexo, and decision 0002 makes sysml-toolkit the component that converts it. No record states whether Weft's derived graphs (the normative graph and the projection) are also committed to Flexo.
 2. How the extension obtains the conversion. Weft states no interface that returns a commit's API JSON from the patched toolkit with R2.4's source names. The extension either calls such an interface, which Weft would then state and test, or repeats the build of decision 0011 and the naming of R2.4 itself.
-3. Whether the Flexo report is filed. [zwelz3/weft#16](https://github.com/zwelz3/weft/issues/16) asks that it be filed or withdrawn. This record keeps it as input to the extension and leaves the filing to the maintainer.
+3. Whether the Flexo report is filed. [zwelz3/weft#16](https://github.com/zwelz3/weft/issues/16) asks that it be filed or withdrawn. This record keeps it as input to the extension. Revised 2026-12-06: the maintainer decided on 2026-12-06 to file the report, and the maintainer files it.
 
 ## Consequences
 

@@ -128,7 +128,7 @@ flexo-mms-sysmlv2 (at the commit OQ7 cites) also maps SysML v2 API JSON to RDF. 
 - Property IRIs. This contract emits properties in Weft's draft namespace, `https://example.org/weft/toolkit-vocab#<key>`. Flexo emits them as `https://www.omg.org/spec/SysML#<key>`.
 - Element IRIs. This contract mints a project's elements under the project's own base and writes a standard-library element's identifier as `urn:uuid:<id>`. Flexo mints `urn:sysmlv2:element:<id>` for every element on every deployment.
 - Order. This contract keeps `ownedRelationship` order as an `rdf:List` and emits other multi-valued properties unordered. Flexo emits multi-valued properties unordered and keeps order only in a serialized JSON string.
-- Types. Both emit only the element's most specific metaclass as `rdf:type`, with no class hierarchy, so neither graph answers `?x a sysml:Feature` for a `PartUsage` without one.
+- Types. Both emit only the element's most specific metaclass as `rdf:type`. This contract emits no class hierarchy, so its graph does not answer `?x a sysml:Feature` for a `PartUsage`. Flexo seeds a metaclass hierarchy as a named graph in its compose deployment, and its query API matches an `@type` constraint against every specialization of the named metaclass.
 
 ## Holon access declarations
 
