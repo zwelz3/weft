@@ -168,5 +168,5 @@ Starforge Kotar is a commercial browser-based SysML v2 environment with a graphi
 ## Framings not chosen
 
 - Measurements of SysML v2 identity and validation. Rests on reproducible results, but reads as a report on sysml-toolkit and does not present what Weft is for. Its results move into the lessons segment.
-- Git as the record with Flexo as an optional mirror. OQ14 is undecided, so this fits an Open Space or Fishbowl discussion better than a presentation.
+- Git as the record with Flexo as an optional mirror. This framing was set aside while OQ14 was open, because an open question fits an Open Space or Fishbowl discussion better than a presentation. Decision 0015 has since settled OQ14.
 - Intents on their own. Intents are the serve direction of the chosen framing.
