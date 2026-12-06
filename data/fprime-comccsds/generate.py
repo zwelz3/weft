@@ -3,12 +3,14 @@
 Usage:
     python generate.py FPRIME_CHECKOUT
 
-FPRIME_CHECKOUT must be at the commit recorded in PROVENANCE (below), and
-`fpp-to-dict` from fprime-fpp 4.0.0a2 (the version F Prime pins in its
-requirements.txt) must be on PATH. The script copies the source files listed
-in SOURCES, runs fpp-to-dict over the Ref deployment, and writes the ComCcsds
-slice of the dictionary as instance/comccsds-dictionary.csv. Nothing is
-fetched from the network.
+FPRIME_CHECKOUT must be at PROVENANCE or at a commit in EXTRACTIONS (below),
+and `fpp-to-dict` from the fprime-fpp version the checkout pins in its
+requirements.txt must be on PATH. At PROVENANCE the script copies the source
+files listed in SOURCES, runs fpp-to-dict over the Ref deployment, and writes
+every generated table. At a commit in EXTRACTIONS it writes only the tables named there,
+under at/<the commit's first seven characters>/ with the same relative paths.
+The ComCcsds slice of the dictionary is instance/comccsds-dictionary.csv and
+the test inventory is trace/tests.csv. Nothing is fetched from the network.
 """
 
 import csv
@@ -21,6 +23,16 @@ import tempfile
 from pathlib import Path
 
 PROVENANCE = "433db6e24b6509130ff50ebf7d27920ab60b04e8"
+
+EXTRACTIONS = {
+    "fbdc473b5bab8e3fa1d0607df00c7eb51749a4ed": ("dictionary", "tests"),
+    "fa2fe5654e386171111cc659cefaa13afd4e9e09": ("dictionary",),
+}
+
+DICTIONARY_TABLE = Path("instance") / "comccsds-dictionary.csv"
+TESTS_TABLE = Path("trace") / "tests.csv"
+TESTS_COLUMNS = ["test", "file", "requirements"]
+FPP_PIN = re.compile(r"^fprime-fpp==(\S+)$", re.MULTILINE)
 
 SOURCES = [
     "LICENSE.txt",
@@ -173,35 +185,61 @@ def commits(root: Path) -> list[dict]:
     return out
 
 
+def check_fpp_version(root: Path) -> None:
+    pinned = FPP_PIN.search((root / "requirements.txt").read_text(encoding="utf-8"))
+    if pinned is None:
+        sys.exit("the checkout's requirements.txt pins no fprime-fpp version")
+    banner = subprocess.run(["fpp-to-dict", "--help"], capture_output=True, text=True).stdout
+    if banner.partition("\n")[0] != f"fpp-to-dict v{pinned.group(1)}":
+        sys.exit(f"fpp-to-dict is not fprime-fpp {pinned.group(1)}, the version the checkout pins")
+
+
+def dictionary_rows(root: Path) -> list[dict]:
+    check_fpp_version(root)
+    with tempfile.TemporaryDirectory() as out:
+        subprocess.run(["fpp-to-dict", "-d", out, *model_files(root)], check=True, cwd=root)
+        dictionary = json.loads((Path(out) / "RefTopologyDictionary.json").read_text(encoding="utf-8"))
+    selected = [r for r in rows(dictionary) if r["name"].startswith("ComCcsds.")]
+    selected.sort(key=lambda r: (r["kind"], int(r["id"])))
+    return selected
+
+
+def extract(root: Path, target: Path, tables: tuple[str, ...]) -> None:
+    if "dictionary" in tables:
+        selected = dictionary_rows(root)
+        write_csv(target / DICTIONARY_TABLE, COLUMNS, selected)
+        print(f"{len(selected)} instance rows")
+    if "tests" in tables:
+        inventory = tests(root)
+        write_csv(target / TESTS_TABLE, TESTS_COLUMNS, inventory)
+        print(f"{len(inventory)} tests")
+
+
 def main(checkout: str) -> None:
     root = Path(checkout).resolve()
     head = subprocess.run(["git", "-C", str(root), "rev-parse", "HEAD"],
                           check=True, capture_output=True, text=True).stdout.strip()
-    if head != PROVENANCE:
-        sys.exit(f"checkout is at {head}, expected {PROVENANCE}")
     here = Path(__file__).resolve().parent
+    if head in EXTRACTIONS:
+        extract(root, here / "at" / head[:7], EXTRACTIONS[head])
+        return
+    if head != PROVENANCE:
+        sys.exit(f"checkout is at {head}, expected {PROVENANCE} or one of {', '.join(EXTRACTIONS)}")
 
+    selected = dictionary_rows(root)
     for rel in SOURCES:
         dest = here / "source" / rel
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(root / rel, dest)
 
-    with tempfile.TemporaryDirectory() as out:
-        subprocess.run(["fpp-to-dict", "-d", out, *model_files(root)], check=True, cwd=root)
-        dictionary = json.loads((Path(out) / "RefTopologyDictionary.json").read_text(encoding="utf-8"))
-
     reqs, satisfied = requirements(root)
     write_csv(here / "requirements.csv", ["id", "component", "text", "rationale", "verification"], reqs)
     write_csv(here / "trace" / "satisfied-by.csv", ["requirement", "satisfied_by"], satisfied)
-    write_csv(here / "trace" / "tests.csv", ["test", "file", "requirements"], tests(root))
+    write_csv(here / TESTS_TABLE, TESTS_COLUMNS, tests(root))
     write_csv(here / "trace" / "commits.csv",
               ["commit", "date", "subject", "pull_request", "requirement_rows_added_or_changed", "tests_added"],
               commits(root))
-
-    selected = [r for r in rows(dictionary) if r["name"].startswith("ComCcsds.")]
-    selected.sort(key=lambda r: (r["kind"], int(r["id"])))
-    target = here / "instance" / "comccsds-dictionary.csv"
-    write_csv(target, COLUMNS, selected)
+    write_csv(here / DICTIONARY_TABLE, COLUMNS, selected)
     print(f"{len(reqs)} requirements, {len(satisfied)} satisfied-by rows, {len(selected)} instance rows")
 
 
