@@ -243,9 +243,21 @@ REF_NAMES = (
 )
 
 
+GIT_SETTINGS = (
+    "-c",
+    "user.name=Weft tests",
+    "-c",
+    "user.email=tests@example.org",
+    "-c",
+    "commit.gpgsign=false",
+    "-c",
+    "tag.gpgsign=false",
+)
+
+
 def git(directory, *arguments):
     return subprocess.run(
-        ["git", "-C", str(directory), *arguments], capture_output=True, check=False
+        ["git", "-C", str(directory), *GIT_SETTINGS, *arguments], capture_output=True, check=False
     ).returncode
 
 
@@ -254,8 +266,8 @@ def test_a_ref_name_is_accepted_exactly_when_git_creates_it(tmp_path, table):
     if shutil.which("git") is None:
         pytest.skip("git is not on the path")
     git(tmp_path, "init", "-q")
-    identity = ("-c", "user.name=Weft tests", "-c", "user.email=tests@example.org")
-    assert git(tmp_path, *identity, "commit", "-q", "--allow-empty", "-m", "Empty") == 0
+    git(tmp_path, "symbolic-ref", "HEAD", "refs/heads/weft-tests")
+    assert git(tmp_path, "commit", "-q", "--allow-empty", "-m", "Empty") == 0
     for name in REF_NAMES:
         created = git(tmp_path, table, "--", name) == 0
         if created:
