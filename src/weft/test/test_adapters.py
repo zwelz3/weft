@@ -246,6 +246,20 @@ def test_a_table_that_is_not_utf8_fails(tmp_path, read, header, row, encoding):
 
 
 @pytest.mark.parametrize(("read", "header", "row"), CSV_TABLES)
+def test_a_byte_that_is_not_utf8_after_the_first_read_fails(tmp_path, read, header, row):
+    path = tmp_path / "table.csv"
+    path.write_bytes(f"{header}\n{chr(10) * 20000}{row}\u00e9\n".encode("latin-1"))
+    with pytest.raises(AdapterError, match="is not UTF-8"):
+        read(path, model(), CONFIGURATION)
+
+
+@pytest.mark.parametrize(("read", "header", "row"), CSV_TABLES)
+def test_a_column_the_adapter_does_not_read_may_repeat(tmp_path, read, header, row):
+    path = write(tmp_path, "table.csv", f"{header},note, note\n{row},a,b\n")
+    read(path, model(), CONFIGURATION)
+
+
+@pytest.mark.parametrize(("read", "header", "row"), CSV_TABLES)
 def test_a_header_that_names_a_column_twice_after_stripping_fails(tmp_path, read, header, row):
     column = header.rpartition(",")[2]
     path = write(tmp_path, "table.csv", f"{header}, {column}\n{row},2\n")
