@@ -2,7 +2,7 @@
 
 Run with holonic installed from the commit decision 0003 pins:
 
-    pip install "git+https://github.com/zwelz3/holonic@48e4778be2fd8700cf7b0c6fba3b6d73b0966f8d"
+    pip install "git+https://github.com/zwelz3/holonic@d82da73a7659b22f321cf8cc95a027d26198200b"
     python spike/holons/model_holon_probe.py
 
 Uses the in-memory rdflib backend. Prints one labeled result per behavior;
@@ -207,8 +207,15 @@ def main():
           "work interior:", interior(ds, work),
           "templates serving the intent:", serving(ds, capability),
           "registry violations:", registry_violations(ds))
-    ds.add_portal_template(f"{E}text-status", model, f"{E}v1", ALL,
-                           extra_ttl=f'<{E}text-status> <{CGA}isTraversable> "false" .')
+    text_false = f'<{E}text-status> <{CGA}isTraversable> "false" .'
+    try:
+        ds.add_portal_template(f"{E}text-status", model, f"{E}v1", ALL, extra_ttl=text_false)
+        print('17 add_portal_template, isTraversable "false" as a string: written')
+    except ValueError as error:
+        print('17 add_portal_template, isTraversable "false" as a string raises:',
+              type(error).__name__)
+        ds.add_portal_template(f"{E}text-status", model, f"{E}v1", ALL)
+        declare(ds, {f"{model}/boundary": text_false, ds.registry_iri: text_false})
     print('17 traverse_template, template with isTraversable "false" as a string:',
           refusal(ds.traverse_template, f"{E}text-status", work, agent_iri=AGENT),
           "work interior:", interior(ds, work),
