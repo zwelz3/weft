@@ -92,7 +92,9 @@ Current leaning is that Kotar's graphical edits reach git as changes to textual 
 - Every state passes `sysmlv2 check --strict` at the pinned toolkit commit with no finding.
 - Every declared short name, metadata usage (including `@TraceLinks`), and comment survives all four edits. Kotar's element ids are the ones the toolkit's CLI emits for the files named without a directory: a rename or a move replaces the ids of the edited element, of its owned elements, and of the `OwningMembership` through which its package owns it, and keeps all others, so the short name, not the id, carries identity through those edits (OQ2).
 
-Open are the ENTERPRISE edition's commit to GitLab, which the spike did not test, and Kotar's option to commit model states automatically, which was left off. A tool that keeps its own store and does not commit text would still need tier 2, so the question stays open for other adopters.
+Open are the ENTERPRISE edition's commit to GitLab, which the spike did not test, and Kotar's option to commit model states automatically, which was left off.
+
+Decision [0015](decisions/0015-flexo-mirror-extension.md) makes git the only integration point and keeps tier 2 out of plan. Open for other adopters is whether a tool that keeps its own store and does not commit text to git reopens decision 0015, or is unsupported.
 
 ## OQ12. Links from requirements to source passages
 
