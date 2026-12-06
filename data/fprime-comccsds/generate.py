@@ -7,7 +7,7 @@ FPRIME_CHECKOUT must be at PROVENANCE or at a commit in EXTRACTIONS (below),
 and `fpp-to-dict` from the fprime-fpp version the checkout pins in its
 requirements.txt must be on PATH. At PROVENANCE the script copies the source
 files listed in SOURCES, runs fpp-to-dict over the Ref deployment, and writes
-every table. At a commit in EXTRACTIONS it writes only the tables named there,
+every generated table. At a commit in EXTRACTIONS it writes only the tables named there,
 under at/<the commit's first seven characters>/ with the same relative paths.
 The ComCcsds slice of the dictionary is instance/comccsds-dictionary.csv and
 the test inventory is trace/tests.csv. Nothing is fetched from the network.

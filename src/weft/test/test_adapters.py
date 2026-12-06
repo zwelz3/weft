@@ -322,15 +322,17 @@ def test_no_test_before_pull_request_6174_is_tagged_with_svc_comqueue_013(
 
 @needs_checkout
 def test_pull_request_6174_adds_the_drop_count_channels_to_the_dictionary(
-    fprime_dictionary, dictionary_before_6174, dictionary_at_6174
+    dictionary_before_6174, dictionary_at_6174
 ):
+    assert set(dictionary_before_6174.graph) < set(dictionary_at_6174.graph)
     before = set(dictionary_before_6174.graph.objects(None, DICTIONARY.name))
     after = set(dictionary_at_6174.graph.objects(None, DICTIONARY.name))
-    assert before < after
     assert {str(name) for name in after - before} == DROP_COUNT_CHANNELS
     assert names(dictionary_at_6174.graph, DICTIONARY.TelemetryChannel) >= DROP_COUNT_CHANNELS
     assert dictionary_before_6174.unresolved == dictionary_at_6174.unresolved == []
-    assert set(dictionary_at_6174.graph) == set(fprime_dictionary.graph)
+    assert (AT_PULL_REQUEST_6174 / "instance" / "comccsds-dictionary.csv").read_bytes() == (
+        DICTIONARY_TABLE.read_bytes()
+    )
 
 
 @needs_checkout
