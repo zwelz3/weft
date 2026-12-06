@@ -1,0 +1,23 @@
+PREFIX sysml: <https://www.omg.org/spec/SysML/20250201/>
+PREFIX tk: <https://example.org/weft/toolkit-vocab#>
+PREFIX proj: <https://example.org/weft/projection-vocab#>
+
+# The Component metadata annotates the part usage or one of its types. The
+# inner group binds ?component first, so rdflib does not scan every part usage.
+CONSTRUCT {
+  ?component a proj:Component ;
+      proj:shortName ?shortName .
+}
+WHERE {
+  {
+    VALUES ?stereotype { "WeftProfile::Component" "StandInProfile::Component" }
+    ?general tk:qualifiedName ?stereotype .
+    ?general (^tk:superclassifier/tk:subclassifier)* ?definition .
+    ?metadata a sysml:MetadataUsage ;
+        tk:metadataDefinition ?definition ;
+        tk:annotatedElement ?annotated .
+    ?component tk:type? ?annotated .
+  }
+  ?component a sysml:PartUsage ;
+      tk:declaredShortName ?shortName .
+}

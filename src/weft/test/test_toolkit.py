@@ -1,5 +1,6 @@
 """Running the toolkit over a project's sources (docs/SPEC.md R2.4)."""
 
+import json
 import os
 import shutil
 from pathlib import Path
@@ -57,6 +58,49 @@ def test_line_ends_and_a_byte_order_mark_do_not_change_the_derived_graph(
     graphs = [derive(items, configuration) for items in elements]
     assert isomorphic(graphs[0], graphs[1])
     assert isomorphic(graphs[0], graphs[2])
+
+
+CLAIMS = """package Claims {
+    part def Box { attribute width; }
+    requirement def Narrow {
+        subject box : Box;
+        require constraint { box.width <= 10 }
+    }
+    requirement <'C-1'> narrow : Narrow;
+    requirement <'C-2'> unstated;
+    part small : Box { attribute :>> width = 4; }
+    part wide : Box { attribute :>> width = 12; }
+    satisfy narrow by small;
+    satisfy narrow by wide;
+    satisfy unstated by small;
+}
+"""
+
+
+def test_export_gives_each_satisfy_claim_the_verdict_verify_gives_it(library, tmp_path):
+    source = tmp_path / "claims.sysml"
+    source.write_text(CLAIMS, encoding="utf-8")
+    exported = toolkit.export(tmp_path, [source], library)
+    unverified = toolkit.sysmlv2.Session.from_sources([("claims.sysml", CLAIMS)])
+    unverified.load_library(str(library))
+    assert exported.elements == json.loads(unverified.to_full_json())
+    index = {element["@id"]: element for element in exported.elements}
+    claims = [
+        (
+            index[index[verdict.usage]["satisfyingFeature"]["@id"]]["declaredName"],
+            index[index[verdict.usage]["satisfiedRequirement"]["@id"]]["declaredShortName"],
+            verdict.verdict,
+        )
+        for verdict in exported.verdicts
+    ]
+    assert claims == [
+        ("small", "C-1", "satisfied"),
+        ("wide", "C-1", "violated"),
+        ("small", "C-2", "undecided"),
+    ]
+    assert {index[verdict.usage]["@type"] for verdict in exported.verdicts} == {
+        "SatisfyRequirementUsage"
+    }
 
 
 def test_a_source_is_named_by_its_path_relative_to_the_project_root(tmp_path):

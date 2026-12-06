@@ -1,0 +1,23 @@
+PREFIX sysml: <https://www.omg.org/spec/SysML/20250201/>
+PREFIX tk: <https://example.org/weft/toolkit-vocab#>
+PREFIX proj: <https://example.org/weft/projection-vocab#>
+
+# A verification case definition's objective can verify a requirement usage it
+# declares in place; that usage has no declared short name and is left out.
+CONSTRUCT {
+  ?requirement proj:verifiedBy ?case .
+  ?case a proj:VerificationCase ;
+      proj:shortName ?caseShortName .
+}
+WHERE {
+  VALUES ?caseKind { sysml:VerificationCaseUsage sysml:VerificationCaseDefinition }
+  VALUES ?requirementKind { sysml:RequirementUsage sysml:ConcernUsage }
+  ?membership a sysml:RequirementVerificationMembership ;
+      tk:verifiedRequirement ?requirement ;
+      tk:owningType ?objective .
+  ?requirement a ?requirementKind ;
+      tk:declaredShortName ?shortName .
+  ?objective tk:owner ?case .
+  ?case a ?caseKind .
+  OPTIONAL { ?case tk:declaredShortName ?caseShortName }
+}

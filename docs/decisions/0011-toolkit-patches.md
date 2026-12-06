@@ -1,7 +1,7 @@
 # 0011. Changes to sysml-toolkit are carried in Weft as a patch series for upstream
 
 - Status: accepted
-- Date: 2026-12-02, accepted 2026-12-02, revised 2026-12-05
+- Date: 2026-12-02, accepted 2026-12-02, revised 2026-12-05, revised 2026-12-06: a contribution that adds a feature is one patch carrying its own tests
 
 ## Context
 
@@ -18,6 +18,8 @@ Weft carries its changes to sysml-toolkit as a patch series in `toolkit/patches/
 Each patch is written as an upstream contribution: it follows the toolkit's conventions (its `rust-toolchain.toml`, `rustfmt.toml`, and clippy gate), adds tests in the toolkit's own suite, and updates the toolkit's documentation (`IDS.md`, the bindings' README, `CHANGELOG.md` under Unreleased) where its behavior changes. The series holds only changes intended for upstream. Weft-specific behavior stays in Weft's code.
 
 A contribution that fixes a defect starts with a test-only patch, whose tests are in the toolkit's own suite and fail against the pinned commit, followed by the patch that fixes the defect and makes them pass. A test-only patch may stay in the series before its fix exists, as the record of a defect, so the toolkit's suite run on the patched source has known failures until the fix lands. Weft's CI builds the bindings from the patched source and does not run the toolkit's suite, so those failures do not fail Weft's CI. Upstream, a test-only patch whose tests fail would fail the toolkit's CI, so it is submitted together with its fix and not alone.
+
+A contribution that adds a feature is one patch that carries its own tests in the toolkit's own suite (maintainer, 2026-12-06). Patch `0004`, which adds `Session.satisfaction_claims()` to the Python bindings, tests it in the bindings' smoke test.
 
 A patch is removed when a toolkit release that carries it is pinned. A patch that upstream declines, or accepts in a different form, is replaced by the accepted form or by Weft-side code; it is not kept indefinitely as a divergence.
 
