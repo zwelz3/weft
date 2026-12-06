@@ -1,5 +1,6 @@
 [project]
 base = "https://example.org/weft/fprime-comccsds/"
+repository = "https://github.com/zwelz3/weft"
 
 [library-package.FprimeDictionary]
 base = "https://example.org/weft/fprime-dictionary/"
@@ -30,3 +31,12 @@ base = "https://example.org/weft/fprime-comccsds/test/"
 
 [key-kind.commit]
 base = "https://github.com/nasa/fprime/commit/"
+
+[branch.main]
+current = true
+
+[tag.fprime-base]
+commit = "659059a23f926084db5d826b4342a9e156df8cd4"
+
+[tag.fprime-capture]
+commit = "59fe8e9fca405015b652983a3805d70608f6a534"

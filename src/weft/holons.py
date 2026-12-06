@@ -1,6 +1,6 @@
 """Organize a project's derived graphs and its sources as holons (decisions 0003 and 0010).
 
-Each recorded ref is a version holon, each source an adapter reads is a
+Each recorded ref is a version holon, each source graph the caller names is a
 source holon, and one model holon describes the project and reaches every
 version and source holon through an icon portal. ``docs/graph-contract.md``
 (Holons) states the IRIs this module mints and the triples it writes.
@@ -45,6 +45,16 @@ class Version(NamedTuple):
     """The projection of the normative graph."""
 
 
+class Source(NamedTuple):
+    """The graph of one source holon and the recorded ref its keys were resolved against."""
+
+    graph: Graph | SourceGraph
+    """The source holon's interior, such as an adapter's graph."""
+    resolved_against: RecordedRef | None = None
+    """The recorded ref whose normative graph the adapter resolved the source's keys
+    against, or ``None`` for a source that resolves no key against a normative graph."""
+
+
 class Intent(NamedTuple):
     """An intent the model offers, as the model holon's description states it."""
 
@@ -56,9 +66,19 @@ class Intent(NamedTuple):
     """The names of the source holons the intent reads."""
 
 
+def project_node(base: str) -> str:
+    """Return the IRI of the project with base ``base``."""
+    return f"{base}project"
+
+
 def model_holon(base: str) -> str:
     """Return the IRI of the model holon of the project with base ``base``."""
     return f"{base}holon/model"
+
+
+def policy_boundary(base: str) -> str:
+    """Return the IRI of the boundary graph every version holon of the project registers."""
+    return f"{base}holon/boundary/policy"
 
 
 def holon(base: str, kind: str, name: str) -> str:
@@ -91,6 +111,33 @@ def not_traversable(subject: str) -> str:
     return f"<{subject}> cga:isTraversable {Literal(False).n3()} ."
 
 
+def register_layer(dataset: HolonicDataset, holon: str, layer: str, graph_iri: str) -> str:
+    """Register the stored graph ``graph_iri`` as the layer ``layer`` of ``holon``.
+
+    ``layer`` is ``interior``, ``boundary``, ``projection``, or ``context``.
+    The graph's contents are kept.
+
+    Returns:
+        The graph's IRI.
+    """
+    register = {
+        "interior": dataset.add_interior,
+        "boundary": dataset.add_boundary,
+        "projection": dataset.add_projection,
+        "context": dataset.add_context,
+    }[layer]
+    return register(holon, "", graph_iri=graph_iri)
+
+
+def own_boundary(dataset: HolonicDataset, holon: str) -> str:
+    """Register the graph ``{holon}/boundary`` as a boundary of ``holon``, keeping its contents.
+
+    Returns:
+        The graph's IRI.
+    """
+    return register_layer(dataset, holon, "boundary", f"{holon}/boundary")
+
+
 def add_portal(
     dataset: HolonicDataset,
     portal: str,
@@ -101,11 +148,12 @@ def add_portal(
     sealed: bool = False,
     traversable: bool = True,
 ) -> str:
-    """Declare a portal from ``source`` to ``target`` in the graph ``{source}/boundary``.
+    """Declare a portal from ``source`` to ``target`` in the boundary graph ``{source}/boundary``.
 
-    The portal is a ``cga:IconPortal``, or of the exact type
-    ``cga:SealedPortal`` when ``sealed``. With ``traversable`` false it
-    carries ``cga:isTraversable false`` as an ``xsd:boolean``.
+    The graph is registered as a boundary of ``source``. The portal is a
+    ``cga:IconPortal``, or of the exact type ``cga:SealedPortal`` when
+    ``sealed``. With ``traversable`` false it carries ``cga:isTraversable
+    false`` as an ``xsd:boolean``.
 
     Returns:
         The portal's IRI.
@@ -117,7 +165,7 @@ def add_portal(
         portal_type=SEALED_PORTAL if sealed else ICON_PORTAL,
         extra_ttl=None if traversable else not_traversable(portal),
         label=label,
-        graph_iri=f"{source}/boundary",
+        graph_iri=own_boundary(dataset, source),
     )
 
 
@@ -134,9 +182,10 @@ def add_template(
 ) -> str:
     """Declare a portal template that the holon ``offering`` offers, in ``{offering}/boundary``.
 
-    The template is typed ``cga:PortalTemplate`` only and serves the
-    capability ``served``. With ``traversable`` false it is suspended: it
-    carries ``cga:isTraversable false`` as an ``xsd:boolean`` and keeps
+    The graph is registered as a boundary of ``offering``. The template is
+    typed ``cga:PortalTemplate`` only and serves the capability ``served``.
+    With ``traversable`` false it is suspended: it carries
+    ``cga:isTraversable false`` as an ``xsd:boolean`` and keeps
     serving the capability.
 
     Returns:
@@ -150,45 +199,46 @@ def add_template(
         capabilities=[served],
         extra_ttl=None if traversable else not_traversable(template),
         label=label,
-        graph_iri=f"{offering}/boundary",
+        graph_iri=own_boundary(dataset, offering),
     )
 
 
 def add_layer(dataset: HolonicDataset, holon: str, layer: str, graph: Graph) -> str:
     """Store ``graph`` as the graph ``{holon}/{layer}`` and register it as that layer of ``holon``.
 
-    ``layer`` is ``interior``, ``boundary``, ``projection``, or ``context``.
+    ``layer`` is as for :func:`register_layer`.
 
     Returns:
         The graph's IRI.
     """
     graph_iri = f"{holon}/{layer}"
     dataset.backend.put_graph(graph_iri, graph)
-    register = {
-        "interior": dataset.add_interior,
-        "boundary": dataset.add_boundary,
-        "projection": dataset.add_projection,
-        "context": dataset.add_context,
-    }[layer]
-    return register(holon, "", graph_iri=graph_iri)
+    return register_layer(dataset, holon, layer, graph_iri)
 
 
 def checked_inputs(
     configuration: Configuration,
     versions: Sequence[Version],
-    sources: Mapping[str, Graph | SourceGraph],
+    sources: Mapping[str, Source],
     intents: Sequence[Intent],
 ) -> None:
     """Refuse versions, sources, and intents that do not describe one model.
 
     Raises:
-        ValueError: The versions are not one per recorded ref, or an intent's
-            name repeats or it names a source holon not in ``sources``.
+        ValueError: The versions are not one per recorded ref; a source was
+            resolved against a ref the configuration does not record; or an
+            intent's name repeats or it names a source holon not in ``sources``.
     """
     recorded = sorted((ref.kind, ref.name) for ref in configuration.refs)
     given = sorted((version.ref.kind, version.ref.name) for version in versions)
     if recorded != given:
         raise ValueError(f"the versions {given} are not one per recorded ref {recorded}")
+    for name, source in sorted(sources.items()):
+        ref = source.resolved_against
+        if ref is not None and (ref.kind, ref.name) not in recorded:
+            raise ValueError(
+                f"source {name!r} was resolved against {ref.full_name}, which is not recorded"
+            )
     names = [intent.name for intent in intents]
     repeated = sorted({name for name in names if names.count(name) > 1})
     if repeated:
@@ -202,7 +252,7 @@ def checked_inputs(
 def build_holons(
     configuration: Configuration,
     versions: Sequence[Version],
-    sources: Mapping[str, Graph | SourceGraph],
+    sources: Mapping[str, Source],
     intents: Sequence[Intent] = (),
     policy: Graph | None = None,
 ) -> HolonicDataset:
@@ -213,11 +263,12 @@ def build_holons(
             project's base and repository and records the refs.
         versions: One derived version per recorded ref, such as
             ``weft.versions.derive_versions`` returns.
-        sources: The graph of each source holon by the source's name, such as
-            the graphs ``weft.adapters`` returns.
+        sources: Each source holon by its name, with the ref its graph was
+            resolved against.
         intents: The intents the model offers.
-        policy: The policy shapes each version holon's boundary holds; the
-            profile's shapes (``weft.profile.shapes()``) by default.
+        policy: The policy shapes of the boundary graph every version holon
+            registers; the profile's shapes (``weft.profile.shapes()``) by
+            default.
 
     Returns:
         A new dataset on holonic's in-memory backend holding the holons.
@@ -236,19 +287,19 @@ def build_holons(
     dataset = HolonicDataset()
     model = model_holon(base)
     description = Graph()
-    description.add((URIRef(model), MODEL.project, URIRef(base)))
+    description.add((URIRef(model), MODEL.project, URIRef(project_node(base))))
     description.add((URIRef(model), MODEL.repository, URIRef(repository)))
     description.add((URIRef(model), MODEL.currentRef, URIRef(version_holon(base, current))))
     with dataset.batch():
         for holon_type in MODEL_HOLON_TYPES:
             dataset.add_holon(model, f"Model of {base}", holon_type=holon_type)
-        add_layer(dataset, model, "boundary", Graph())
+        dataset.backend.put_graph(policy_boundary(base), policy)
         for version in versions:
             iri = version_holon(base, version.ref)
             dataset.add_holon(iri, version.ref.full_name, member_of=model, holon_type=DATA_HOLON)
             add_layer(dataset, iri, "interior", version.normative)
             add_layer(dataset, iri, "projection", version.projection.graph)
-            add_layer(dataset, iri, "boundary", policy)
+            register_layer(dataset, iri, "boundary", policy_boundary(base))
             context = Graph()
             for graph in (context, description):
                 graph.add((URIRef(iri), MODEL.refName, Literal(version.ref.full_name)))
@@ -260,9 +311,12 @@ def build_holons(
         for name, source in sorted(sources.items()):
             iri = source_holon(base, name)
             dataset.add_holon(iri, name, holon_type=DATA_HOLON)
-            graph = source.graph if isinstance(source, SourceGraph) else source
+            graph = source.graph.graph if isinstance(source.graph, SourceGraph) else source.graph
             add_layer(dataset, iri, "interior", graph)
             add_portal(dataset, model_portal(base, SOURCE, name), model, iri, name)
+            if source.resolved_against is not None:
+                resolved = URIRef(version_holon(base, source.resolved_against))
+                description.add((URIRef(iri), MODEL.resolvedAgainst, resolved))
         for intent in intents:
             offered = URIRef(capability(base, intent.name))
             description.add((URIRef(model), CGA.providesCapability, offered))

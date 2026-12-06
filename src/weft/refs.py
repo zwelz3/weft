@@ -1,7 +1,7 @@
 """Resolve a project's recorded refs and read its sources at a commit, from a git checkout.
 
-Every read goes through the ``git`` executable against the local repository,
-so no step makes a network request (AGENTS.md rule 9).
+Every function reads the local repository through the ``git`` executable and
+makes no network request.
 """
 
 from __future__ import annotations
@@ -11,11 +11,16 @@ from collections.abc import Sequence
 from fnmatch import fnmatchcase
 from pathlib import Path
 
-from weft.configuration import COMMIT_KEY, TAG_TABLE, RecordedRef, ref_setting
+from weft.configuration import BRANCH_TABLE, COMMIT_KEY, TAG_TABLE, RecordedRef, ref_setting
+
+REMOTE = "origin"
+RECURSIVE_WILDCARD = "**"
 
 
 class RefError(ValueError):
-    """A recorded ref cannot be read from the checkout, or a baseline tag resolves elsewhere."""
+    """A recorded ref or a source cannot be read from the checkout, or a baseline tag
+    resolves elsewhere.
+    """
 
 
 def git(root: Path, *arguments: str) -> bytes:
@@ -37,20 +42,49 @@ def git(root: Path, *arguments: str) -> bytes:
     return completed.stdout
 
 
+def candidate_names(ref: RecordedRef) -> list[str]:
+    """Return the full ref names ``ref`` is looked up as, in order.
+
+    A tag is ``refs/tags/{name}``. A branch is ``refs/heads/{name}``, then
+    ``refs/remotes/origin/{name}`` for a checkout that has no local branch of
+    that name.
+    """
+    if ref.kind == BRANCH_TABLE:
+        return [ref.full_name, f"refs/remotes/{REMOTE}/{ref.name}"]
+    return [ref.full_name]
+
+
+def commit_named(root: Path, name: str) -> str | None:
+    """Return the full hash of the commit the full ref name ``name`` names, or ``None``.
+
+    Raises:
+        RefError: ``git`` is not on the path.
+    """
+    try:
+        output = git(root, "rev-parse", "--verify", "--quiet", f"{name}^{{commit}}")
+    except RefError as error:
+        if isinstance(error.__cause__, FileNotFoundError):
+            raise
+        return None
+    return output.decode("ascii").strip()
+
+
 def resolve(root: Path, ref: RecordedRef) -> str:
     """Return the full hash of the commit ``ref`` resolves to in the checkout at ``root``.
 
+    The ref resolves under the first name :func:`candidate_names` returns
+    that names a commit.
+
     Raises:
-        RefError: The ref does not resolve to a commit, or it is a tag whose
+        RefError: No candidate name names a commit, or the ref is a tag whose
             configuration records another commit; the message names the
-            ref, and for a tag the setting, the recorded commit, and the
-            commit the tag resolves to.
+            names looked up, and for a tag the setting, the recorded commit,
+            and the commit the tag resolves to.
     """
-    try:
-        output = git(root, "rev-parse", "--verify", "--quiet", f"{ref.full_name}^{{commit}}")
-    except RefError as error:
-        raise RefError(f"{ref.full_name} does not resolve to a commit in {root}") from error
-    commit = output.decode("ascii").strip()
+    names = candidate_names(ref)
+    commit = next(filter(None, (commit_named(root, name) for name in names)), None)
+    if commit is None:
+        raise RefError(f"no commit in {root} is named {' or '.join(names)}")
     if ref.commit is not None and commit != ref.commit:
         raise RefError(
             f"{ref_setting(TAG_TABLE, ref.name, COMMIT_KEY)} records {ref.commit}, "
@@ -63,10 +97,23 @@ def matches(path: str, pattern: str) -> bool:
     """Return whether ``path`` matches ``pattern`` segment by segment.
 
     Both are ``/``-separated; each segment of ``pattern`` is an
-    :func:`fnmatch.fnmatchcase` pattern, so ``*`` never matches a ``/``.
+    :func:`fnmatch.fnmatchcase` pattern, so ``*`` never matches a ``/``, and
+    ``path`` has as many segments as ``pattern``.
     """
     segments, wanted = path.split("/"), pattern.split("/")
     return len(segments) == len(wanted) and all(map(fnmatchcase, segments, wanted))
+
+
+def utf8(data: bytes, what: str) -> str:
+    """Return ``data`` decoded as UTF-8.
+
+    Raises:
+        RefError: ``data`` is not UTF-8; the message names ``what``.
+    """
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError as error:
+        raise RefError(f"{what} is not UTF-8") from error
 
 
 def source_text(blob: bytes, name: str) -> str:
@@ -99,12 +146,16 @@ def sources_at(root: Path, commit: str, patterns: Sequence[str]) -> list[tuple[s
         relative to ``root``, for ``weft.toolkit.export_texts``.
 
     Raises:
-        RefError: ``root`` is not in a git working tree, the commit cannot be
-            read, a selected file is not UTF-8, or no pattern selects a file.
+        RefError: A pattern contains ``**``; ``root`` is not in a git working
+            tree; the commit cannot be read; the path or the contents of a
+            selected file is not UTF-8; or no pattern selects a file.
     """
-    prefix = git(root, "rev-parse", "--show-prefix").decode("utf-8").strip()
+    recursive = [pattern for pattern in patterns if RECURSIVE_WILDCARD in pattern]
+    if recursive:
+        raise RefError(f"the source patterns {recursive} contain {RECURSIVE_WILDCARD}")
+    prefix = utf8(git(root, "rev-parse", "--show-prefix"), f"the path of {root}").strip()
     listing = git(root, "ls-tree", "-r", "-z", "--name-only", "--full-tree", commit)
-    paths = [path.decode("utf-8") for path in listing.split(b"\0") if path]
+    paths = [path.decode("utf-8", "surrogateescape") for path in listing.split(b"\0") if path]
     names = sorted(
         path[len(prefix) :]
         for path in paths
@@ -112,6 +163,8 @@ def sources_at(root: Path, commit: str, patterns: Sequence[str]) -> list[tuple[s
     )
     if not names:
         raise RefError(f"no file at {commit} under {root} matches {list(patterns)}")
+    for name in names:
+        utf8(name.encode("utf-8", "surrogateescape"), f"the path {name!r} at {commit}")
     return [
         (name, source_text(git(root, "cat-file", "blob", f"{commit}:{prefix}{name}"), name))
         for name in names

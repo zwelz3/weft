@@ -19,7 +19,7 @@ base = "https://example.org/pump-library/"
 base = "https://gitlab.example.org/pump/-/issues/"
 ```
 
-A project's file can also name the project's repository and record the git refs the model holon describes (decision 0010, R6.4). The `[project]` table's `repository` key names the repository by an absolute IRI. A `[branch.<name>]` table records the branch `refs/heads/<name>`, and a `[tag.<name>]` table records the tag `refs/tags/<name>`. Every recorded tag is a baseline, and its `commit` key holds the full lowercase hash of the commit the tag must resolve to. A `current` key set to `true` marks a ref current, and exactly one recorded ref is marked current. A branch table holds no `commit` key.
+A project's file can also name the project's repository and record the git refs the model holon describes (decision 0010, R6.4). The `[project]` table's `repository` key names the repository by an absolute IRI. A `[branch.<name>]` table records the branch `refs/heads/<name>`, and a `[tag.<name>]` table records the tag `refs/tags/<name>`. Every recorded tag is a baseline, and its `commit` key holds the full lowercase hash of the commit the tag must resolve to. A `current` key set to `true` marks a ref current, and exactly one recorded ref is marked current. A branch table holds no `commit` key. A ref's name is one that `git branch` or `git tag` creates: `git check-ref-format` accepts `refs/heads/<name>` or `refs/tags/<name>`, the name does not begin with `-`, and a branch is not named `HEAD`. A name with revision syntax, such as `main~1`, `main^`, or `main@{1}`, is therefore refused.
 
 ```toml
 [project]
@@ -33,7 +33,7 @@ current = true
 commit = "0123456789abcdef0123456789abcdef01234567"
 ```
 
-A base is an absolute IRI that ends in `/` or `#`. A one-letter scheme is refused as a Windows drive letter, and an `http` or `https` base needs a host. Weft has no default base (decision 0009, AGENTS.md rule 4). A derivation that needs a base the configuration does not set fails, and its error names the setting (`project.base`, `library-package."PumpLibrary".base`, or `key-kind."issue".base`). A file is refused when it holds a table or key outside this format, sets the project's base a second time, or gives one library package or one key kind two different bases. A file is also refused when its repository is not an absolute IRI, a tag has no `commit` or one that is not a full lowercase hash of 40 or 64 hexadecimal digits, a `current` value is not a boolean, refs are recorded in a file without a `[project]` table, or refs are recorded and not exactly one is marked current; the error names the setting (`tag."baseline-1".commit`). Spike 1's `spike/namespace.toml` held several projects in one file and carried the minting patterns as keys; neither is part of this format, and the patterns are fixed by the next section.
+A base is an absolute IRI that ends in `/` or `#`. A one-letter scheme is refused as a Windows drive letter, and an `http` or `https` base needs a host. Weft has no default base (decision 0009, AGENTS.md rule 4). A derivation that needs a base the configuration does not set fails, and its error names the setting (`project.base`, `library-package."PumpLibrary".base`, or `key-kind."issue".base`). A file is refused when it holds a table or key outside this format, sets the project's base a second time, or gives one library package or one key kind two different bases. A file is also refused when its repository is not an absolute IRI, a tag has no `commit` or one that is not a full lowercase hash of 40 or 64 hexadecimal digits, a `current` value is not a boolean, a ref's name is not one git creates, refs are recorded in a file without a `[project]` table, or refs are recorded and not exactly one is marked current; the error names the setting (`tag."baseline-1".commit`, `branch."main~1"`). Spike 1's `spike/namespace.toml` held several projects in one file and carried the minting patterns as keys; neither is part of this format, and the patterns are fixed by the next section.
 
 ## IRI minting
 
@@ -46,10 +46,12 @@ A base is an absolute IRI that ends in `/` or `#`. A one-letter scheme is refuse
 | An object property exported from a library package | `{package base}property/{owner's declared name}/{feature name}` |
 | The target of a trace key `kind:identifier` | `{key-kind base}{identifier}` |
 | A `proj:SatisfyClaim` of the projection | `{project base}satisfy/{requirement IRI}/{satisfying element IRI}` |
+| The project the model holon describes | `{project base}project` |
 | The model holon | `{project base}holon/model` |
 | The version holon of the branch or tag `{name}` | `{project base}holon/branch/{name}` or `{project base}holon/tag/{name}` |
 | The source holon `{name}` | `{project base}holon/source/{name}` |
-| A layer graph of a holon Weft builds | `{holon IRI}/interior`, `{holon IRI}/boundary`, `{holon IRI}/projection`, or `{holon IRI}/context` |
+| The policy boundary graph every version holon registers | `{project base}holon/boundary/policy` |
+| Any other layer graph of a holon Weft builds | `{holon IRI}/interior`, `{holon IRI}/boundary`, `{holon IRI}/projection`, or `{holon IRI}/context` |
 | The model holon's portal to a version or source holon | `{model holon IRI}/portal/branch/{name}`, `{model holon IRI}/portal/tag/{name}`, or `{model holon IRI}/portal/source/{name}` |
 | The capability of the intent `{name}` | `{model holon IRI}/capability/{name}` |
 
@@ -203,26 +205,31 @@ The stand-in dictionary derives to 140 triples: 35 entries (3 commands, 21 event
 
 ## Holons
 
-`weft.versions.derive_versions` resolves every ref the configuration records to a commit in the project's git checkout, and fails before any derivation when a ref does not resolve or a tag resolves to a commit other than the one its `commit` key records (R6.4). It then reads the project's sources at each commit with `git ls-tree` and `git cat-file`, selected by patterns relative to the project root (`weft.refs.sources_at`), and derives the normative graph and the projection of each, with the configuration read from the working tree. A source read from git is named, decoded, and given LF line ends as `weft.toolkit.export` names and reads a file, so a ref derives the same IRIs as a checkout of its commit.
+`weft.versions.derive_versions` resolves every ref the configuration records to a commit in the project's git checkout, and fails before any derivation when a ref does not resolve or a tag resolves to a commit other than the one its `commit` key records (R6.4). A tag resolves as `refs/tags/<name>`. A branch resolves as `refs/heads/<name>`, or as `refs/remotes/origin/<name>` when the checkout has no local branch of that name, as in a CI checkout of a pull request. It then reads the project's sources at each commit with `git ls-tree` and `git cat-file`, selected by patterns relative to the project root (`weft.refs.sources_at`), and derives the normative graph and the projection of each, with the configuration read from the working tree. A source read from git is named, decoded, and given LF line ends as `weft.toolkit.export` names and reads a file, so a ref derives the same IRIs as a checkout of its commit. Each `/`-separated segment of a pattern is matched against one segment of a path, so `*` never matches a `/`; a pattern that contains `**` is refused, and so is a selected file whose path or contents is not UTF-8.
 
 `weft.holons.build_holons` builds the holons of one project in a new dataset on holonic's in-memory backend (decisions 0003 and 0010):
 
 | Holon | Types | Interior | Projection | Boundary | Context |
 |---|---|---|---|---|---|
-| Model holon | `cga:IndexHolon`, `cga:PersistentHolon` | The model's description (below) | None | The icon portals to the version and source holons | None |
-| Version holon, one per recorded ref, `cga:memberOf` the model holon and labeled with the ref's full name | `cga:DataHolon` | The ref's normative graph | The ref's projection | A copy of the policy shapes, the profile's `src/weft/shapes/weft-profile.ttl` by default | The ref's full name and commit |
-| Source holon, one per source graph given | `cga:DataHolon` | The source graph, such as an adapter's | None | None | None |
+| Model holon, labeled `Model of {project base}` | `cga:IndexHolon`, `cga:PersistentHolon` | The model's description (below) | None | `{model holon IRI}/boundary`, which holds the icon portals to the version and source holons | None |
+| Version holon, one per recorded ref, `cga:memberOf` the model holon and labeled with the ref's full name | `cga:DataHolon` | The ref's normative graph | The ref's projection | `{project base}holon/boundary/policy`, one graph that every version holon registers, holding the policy shapes, the profile's `src/weft/shapes/weft-profile.ttl` by default | The ref's full name and commit |
+| Source holon, one per source graph given, labeled with the source's name | `cga:DataHolon` | The source graph, such as an adapter's | None | None | None |
 
-Each holon is also typed `cga:Holon`, and each layer graph is registered on its holon in holonic's registry. The model holon has one `cga:IconPortal` to each version holon, labeled with the ref's full name, and one to each source holon, labeled with the source's name. A source holon is not `cga:memberOf` the model holon. Membrane validation of a version holon (`HolonicDataset.validate_membrane`) applies the policy shapes, SPARQL-based targets included, to the normative graph, and each result names its focus node (R6.3).
+Each holon is also typed `cga:Holon`, and each layer graph is registered on its holon in holonic's registry. The model holon has one `cga:IconPortal` to each version holon, labeled with the ref's full name, and one to each source holon, labeled with the source's name. A portal or template that `weft.holons.add_portal` or `weft.holons.add_template` declares from a holon is written to `{holon IRI}/boundary`, which is registered as a further boundary of that holon, so the shared policy graph holds only the policy shapes. A source holon is not `cga:memberOf` the model holon. Removing one version holon with holonic's `remove_holon` keeps the policy graph the others register (decision 0010, behavior 8). Membrane validation of a version holon (`HolonicDataset.validate_membrane`) applies the policy shapes, SPARQL-based targets included, to the normative graph, and each result names its focus node (R6.3).
+
+The caller of `build_holons` names each source holon, one per extraction of a source (`dictionary-fbdc473`), and states the recorded ref whose normative graph the adapter resolved the extraction's keys against (`weft.holons.Source`). The model holon's interior records that pairing with `mdl:resolvedAgainst`, from the source holon to that ref's version holon. A source that resolves no key against a normative graph, such as a test report, has no pairing. An extraction resolved against two refs is two source holons with two names. In the F Prime tests, `dictionary-fbdc473` and `test-inventory-fbdc473` are resolved against the tag `fprime-base` (`659059a`), and `dictionary-fa2fe56` and `test-inventory-fbdc473-fprime-capture` against the tag `fprime-capture` (`59fe8e9`), the pairing of the demonstration in `docs/outreach/openmbee-2027-proposal.md`.
+
+holonic also writes nodes of its own into the registry, such as `urn:holarchy:registry` and its inventory nodes with their `cga:refreshedAt` timestamps. Their IRIs and triples are holonic's and outside this contract.
 
 The model's description and a version holon's context use the draft namespace `https://example.org/weft/model-vocab#`, prefix `mdl:`, defined once in `weft.vocabulary` and declared in `src/weft/vocabularies/model.ttl` with every term labeled `vs:term_status "draft"` (R3.2). The terms of holonic's ontology keep its namespace, `urn:holonic:ontology:`, prefix `cga:`.
 
 | Term | Kind | Range | Subject and object |
 |---|---|---|---|
-| `mdl:project` | Object property | None declared | From the model holon to the project's base as an IRI |
+| `mdl:project` | Object property | None declared | From the model holon to the project, `{project base}project` |
 | `mdl:repository` | Object property | None declared | From the model holon to the configured repository |
 | `mdl:recordedRef` | Object property | `cga:Holon` | From the model holon to the version holon of each recorded ref |
 | `mdl:currentRef` | Object property | `cga:Holon` | From the model holon to the version holon of the ref marked current |
+| `mdl:resolvedAgainst` | Object property | `cga:Holon` | From a source holon to the version holon its keys were resolved against, in the model holon's interior |
 | `mdl:refName` | Datatype property | `xsd:string` | A version holon's ref, by its full name (`refs/heads/main`), in the model holon's interior and the version holon's context |
 | `mdl:commit` | Datatype property | `xsd:string` | The full hash of the commit the version holon's ref resolved to, in the same two graphs |
 | `cga:providesCapability` | Object property | `cga:Capability` | From the model holon to the capability of each intent the model offers |
@@ -244,9 +251,9 @@ The contract carries its own version, and a change to emitted triples increments
 
 Changes from 0.6.0:
 
-- The package builds holons (R6.1 to R6.3, R6.6). It mints the model holon, one version holon per recorded ref, one source holon per source graph, their layer graphs, the model holon's portals, and one capability per intent, all under the project's base (IRI minting).
+- The package builds holons (R6.1 to R6.3, R6.6). It mints the project node, the model holon, one version holon per recorded ref, one source holon per source graph, their layer graphs, one policy boundary graph shared by the version holons, the model holon's portals, and one capability per intent, all under the project's base (IRI minting).
 - The model holon's interior and each version holon's context are emitted in the draft namespace `https://example.org/weft/model-vocab#`, with holonic's `cga:providesCapability`, `cga:Capability`, `cga:producesOutput`, and `cga:requiresInput`.
-- The configuration format adds the `repository` key of the `[project]` table and the `[branch.<name>]` and `[tag.<name>]` tables, whose keys are `current` and, for a tag, `commit`. A file without them is read as before.
+- The configuration format adds the `repository` key of the `[project]` table and the `[branch.<name>]` and `[tag.<name>]` tables, whose keys are `current` and, for a tag, `commit`, and whose names are refs git creates. A file without them is read as before.
 - The access declarations are written by `weft.holons.add_portal` and `weft.holons.add_template`; their rules do not change.
 - No IRI or triple of the normative graph, the projection, or an adapter's graph changes.
 

@@ -56,6 +56,8 @@ CURRENT_KEY = "current"
 COMMIT_KEY = "commit"
 COMMIT = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 EXCLUDED_IRI_CHARACTERS = frozenset('<>"{}|\\^`')
+REF_NAME_EXCLUDED_CHARACTERS = frozenset("~^:?*[\\ \x7f") | {chr(code) for code in range(0x20)}
+REF_NAME_EXCLUDED_SEQUENCES = ("..", "@{", "//")
 HOST_SCHEMES = frozenset({"http", "https"})
 
 
@@ -86,6 +88,26 @@ def repository_setting() -> str:
 def ref_setting(table: str, name: str, key: str) -> str:
     """Return the dotted TOML key ``key`` of the recorded branch or tag ``name``."""
     return f'{table}."{name}".{key}'
+
+
+def is_ref_name(name: str, table: str) -> bool:
+    """Return whether ``name`` is a name ``git branch`` or ``git tag`` (``table``) creates.
+
+    That is, ``git check-ref-format`` accepts ``refs/heads/{name}`` for a
+    branch or ``refs/tags/{name}`` for a tag, ``name`` does not begin with
+    ``-``, and a branch is not named ``HEAD``.
+    """
+    if not name or name.startswith("-") or (table == BRANCH_TABLE and name == "HEAD"):
+        return False
+    if name.startswith("/") or name.endswith(("/", ".")):
+        return False
+    if any(sequence in name for sequence in REF_NAME_EXCLUDED_SEQUENCES):
+        return False
+    if any(character in REF_NAME_EXCLUDED_CHARACTERS for character in name):
+        return False
+    return not any(
+        component.startswith(".") or component.endswith(".lock") for component in name.split("/")
+    )
 
 
 @dataclass(frozen=True)
@@ -180,12 +202,12 @@ class Configuration:
         """Return the recorded ref the configuration marks current.
 
         Raises:
-            ConfigurationError: No ref is recorded.
+            ConfigurationError: No recorded ref is marked current.
         """
         for ref in self.refs:
             if ref.current:
                 return ref
-        raise ConfigurationError(f"no {BRANCH_TABLE} or {TAG_TABLE} table records a ref")
+        raise ConfigurationError("no recorded ref is marked current")
 
 
 def is_absolute_iri(value: str) -> bool:
@@ -265,10 +287,11 @@ def recorded_refs(document: Mapping[str, Any], path: Path) -> list[RecordedRef]:
     """Return the refs the ``[branch.<name>]`` and ``[tag.<name>]`` tables of one file record.
 
     Raises:
-        ConfigurationError: A table is not a table, holds a key other than
-            ``current`` (and ``commit`` for a tag), has a ``current`` that is
-            not a boolean, or is a tag without a ``commit`` that is a full
-            lowercase hexadecimal hash.
+        ConfigurationError: A table is not a table, is named with a name
+            :func:`is_ref_name` refuses, holds a key other than ``current``
+            (and ``commit`` for a tag), has a ``current`` that is not a
+            boolean, or is a tag without a ``commit`` that is a full lowercase
+            hexadecimal hash.
     """
     refs = []
     for table in REF_TABLES:
@@ -278,6 +301,11 @@ def recorded_refs(document: Mapping[str, Any], path: Path) -> list[RecordedRef]:
         allowed = {CURRENT_KEY, COMMIT_KEY} if table == TAG_TABLE else {CURRENT_KEY}
         for name, entry in sorted(entries.items()):
             prefix = f'{table}."{name}"'
+            if not is_ref_name(name, table):
+                raise ConfigurationError(
+                    f"{path}: {prefix} does not name a {table} git can create "
+                    "(git check-ref-format)"
+                )
             if not isinstance(entry, dict):
                 raise ConfigurationError(f"{path}: {prefix} must be a table")
             unknown = sorted(set(entry) - allowed)

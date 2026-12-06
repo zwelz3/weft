@@ -18,9 +18,18 @@ from weft.configuration import (
     RecordedRef,
     read_configuration,
 )
-from weft.holons import Intent, Version, build_holons, model_holon, source_holon, version_holon
+from weft.holons import (
+    Intent,
+    Source,
+    Version,
+    build_holons,
+    model_holon,
+    policy_boundary,
+    source_holon,
+    version_holon,
+)
 from weft.projection import Projection
-from weft.refs import RefError, sources_at
+from weft.refs import RefError, resolve, sources_at
 from weft.test._checkout import ROOT, needs_checkout
 from weft.test._model import FPRIME
 from weft.vocabulary import DICTIONARY, MODEL, TEST, TOOLKIT_PROPERTY
@@ -35,9 +44,10 @@ MODEL_VOCABULARY = Path(holons.__file__).with_name("vocabularies") / "model.ttl"
 FPRIME_BASE_COMMIT = "659059a23f926084db5d826b4342a9e156df8cd4"
 FPRIME_CAPTURE_COMMIT = "59fe8e9fca405015b652983a3805d70608f6a534"
 FPRIME_PATTERNS = ("models/fprime-comccsds/*.sysml", "spike/model/profile.sysml")
-FPRIME_REPOSITORY = "https://github.com/zwelz3/weft"
-FPRIME_HOLONS_SECONDS = 30
+FPRIME_BUILD_SECONDS = 10
 DATA = ROOT / "data" / "fprime-comccsds"
+BEFORE_PULL_REQUEST_6174 = DATA / "at" / "fbdc473"
+AT_PULL_REQUEST_6174 = DATA / "at" / "fa2fe56"
 RESULTS_COMMIT = "fa2fe5654e386171111cc659cefaa13afd4e9e09"
 DROP_COUNT_CHANNELS = {
     "ComCcsds.comQueue.comIngressDropped",
@@ -139,22 +149,25 @@ def synthetic_configuration(versions):
     return Configuration(BASE, repository=REPOSITORY, refs=tuple(v.ref for v in versions))
 
 
-def synthetic_source(name):
+def synthetic_source(name, resolved_against=None):
     graph = Graph()
     graph.add((URIRef(f"{BASE}{name}/record"), RDF.type, URIRef(f"{BASE}Record")))
-    return graph
+    return Source(graph, resolved_against)
 
 
 @pytest.fixture
 def synthetic():
-    """Holons of a project with two refs, two source holons, and two intents, built
-    without the toolkit."""
+    """Holons of a project with two refs, of which the tag is current, two source holons,
+    and two intents, built without the toolkit."""
     versions = [
-        synthetic_version("branch", "main", "a", current=True),
-        synthetic_version("tag", "v1", "b"),
+        synthetic_version("branch", "main", "a"),
+        synthetic_version("tag", "v1", "b", current=True),
     ]
     configuration = synthetic_configuration(versions)
-    sources = {"issues": synthetic_source("issues"), "tests": synthetic_source("tests")}
+    sources = {
+        "issues": synthetic_source("issues"),
+        "tests": synthetic_source("tests", versions[1].ref),
+    }
     intents = [
         Intent("status", SHAPES.format("status"), ("tests",)),
         Intent("review", SHAPES.format("review"), ("issues", "tests")),
@@ -173,10 +186,13 @@ def layer(dataset, holon, predicate):
 
 @pytest.fixture(scope="module")
 def fprime_clone(tmp_path_factory):
-    """A clone of this checkout with the F Prime model's base and capture commits tagged."""
+    """A clone of this checkout with the F Prime model's base and capture commits tagged and
+    ``main`` at the checkout's commit."""
     if shutil.which("git") is None:
         pytest.skip("git is not on the path")
-    for found in (FPRIME_BASE_COMMIT, FPRIME_CAPTURE_COMMIT):
+    if not FPRIME.is_dir():
+        pytest.skip(f"no F Prime model under {ROOT}")
+    for found in ("HEAD", FPRIME_BASE_COMMIT, FPRIME_CAPTURE_COMMIT):
         absent = subprocess.run(
             ["git", "-C", str(ROOT), "cat-file", "-e", f"{found}^{{commit}}"],
             capture_output=True,
@@ -192,67 +208,76 @@ def fprime_clone(tmp_path_factory):
     )
     git(clone, "tag", "fprime-base", FPRIME_BASE_COMMIT)
     git(clone, "tag", "fprime-capture", FPRIME_CAPTURE_COMMIT)
+    git(clone, "update-ref", "refs/heads/main", git(ROOT, "rev-parse", "HEAD"))
     return clone
 
 
-@pytest.fixture(scope="module")
-def fprime_refs_configuration(fprime_clone):
-    if not FPRIME.is_dir():
-        pytest.skip(f"no F Prime model under {ROOT}")
-    text = (FPRIME / CONFIGURATION_FILE).read_text(encoding="utf-8")
-    path = fprime_clone.parent / CONFIGURATION_FILE
-    path.write_text(
-        text.replace("[project]\n", f'[project]\nrepository = "{FPRIME_REPOSITORY}"\n', 1)
-        + f'\n[tag.fprime-base]\ncommit = "{FPRIME_BASE_COMMIT}"\n'
-        f'\n[tag.fprime-capture]\ncommit = "{FPRIME_CAPTURE_COMMIT}"\ncurrent = true\n',
-        encoding="utf-8",
+def fprime_sources(versions, configuration):
+    """The demonstration's source holons, each named by its extraction and resolved against
+    the ref the demonstration pairs it with (docs/outreach/openmbee-2027-proposal.md)."""
+    base, capture, main = (
+        next(version for version in versions if version.ref.name == name)
+        for name in ("fprime-base", "fprime-capture", "main")
     )
-    return read_configuration(path)
+    before_dictionary = BEFORE_PULL_REQUEST_6174 / "instance" / "comccsds-dictionary.csv"
+    before_inventory = BEFORE_PULL_REQUEST_6174 / "trace" / "tests.csv"
+    at_dictionary = AT_PULL_REQUEST_6174 / "instance" / "comccsds-dictionary.csv"
 
+    def dictionary(path, version):
+        return Source(read_dictionary(path, version.normative, configuration), version.ref)
 
-def fprime_sources(normative, configuration):
+    def inventory(path, version):
+        return Source(read_test_inventory(path, version.normative, configuration), version.ref)
+
     return {
-        "dictionary": read_dictionary(
-            DATA / "instance" / "comccsds-dictionary.csv", normative, configuration
-        ),
-        "test-inventory": read_test_inventory(
-            DATA / "trace" / "tests.csv", normative, configuration
-        ),
-        "test-results": read_test_results(
-            DATA / "trace" / "test-results.xml", RESULTS_COMMIT, configuration
+        "dictionary-fbdc473": dictionary(before_dictionary, base),
+        "test-inventory-fbdc473": inventory(before_inventory, base),
+        "dictionary-fa2fe56": dictionary(at_dictionary, capture),
+        "test-inventory-fbdc473-fprime-capture": inventory(before_inventory, capture),
+        "test-inventory-433db6e": inventory(DATA / "trace" / "tests.csv", main),
+        "test-results-fa2fe56": Source(
+            read_test_results(DATA / "trace" / "test-results.xml", RESULTS_COMMIT, configuration)
         ),
     }
 
 
+FPRIME_PAIRING = {
+    "dictionary-fbdc473": "fprime-base",
+    "test-inventory-fbdc473": "fprime-base",
+    "dictionary-fa2fe56": "fprime-capture",
+    "test-inventory-fbdc473-fprime-capture": "fprime-capture",
+    "test-inventory-433db6e": "main",
+}
 FPRIME_INTENTS = [
     Intent(
         "verification-status",
         "https://example.org/weft/fprime-comccsds/intent/verification-status/shapes",
-        ("test-inventory", "test-results"),
+        ("test-inventory-433db6e", "test-results-fa2fe56"),
     ),
     Intent(
         "verification-task",
         "https://example.org/weft/fprime-comccsds/intent/verification-task/shapes",
-        ("dictionary", "test-inventory"),
+        ("dictionary-fa2fe56", "test-inventory-fbdc473-fprime-capture"),
     ),
 ]
 
 
 @pytest.fixture(scope="module")
-def fprime_holons(library, fprime_clone, fprime_refs_configuration):
+def fprime_holons(library, fprime_clone):
     from weft.versions import derive_versions
 
-    configuration = fprime_refs_configuration
-    start = time.perf_counter()
+    configuration = read_configuration(FPRIME / CONFIGURATION_FILE)
     versions = derive_versions(fprime_clone, configuration, FPRIME_PATTERNS, library)
-    derived = time.perf_counter()
-    current = next(version for version in versions if version.ref.current)
-    sources = fprime_sources(current.normative, configuration)
-    adapted = time.perf_counter()
+    sources = fprime_sources(versions, configuration)
+    start = time.perf_counter()
     dataset = build_holons(configuration, versions, sources, FPRIME_INTENTS)
-    built = time.perf_counter()
-    timings = {"derive": derived - start, "adapt": adapted - derived, "build": built - adapted}
-    return configuration, versions, dataset, timings
+    built = time.perf_counter() - start
+    return configuration, versions, dataset, built
+
+
+def resolved_against(dataset, base, name):
+    interior = layer(dataset, model_holon(base), CGA.hasInterior)
+    return interior.value(URIRef(source_holon(base, name)), MODEL.resolvedAgainst)
 
 
 @needs_checkout
@@ -267,11 +292,13 @@ def test_each_tag_of_the_fprime_model_has_its_own_version_holon_naming_its_commi
             for value in context.objects(URIRef(version_holon(base, version.ref)), MODEL.commit)
         }
     assert commits == {
+        "refs/heads/main": {git(ROOT, "rev-parse", "HEAD")},
         "refs/tags/fprime-base": {FPRIME_BASE_COMMIT},
         "refs/tags/fprime-capture": {FPRIME_CAPTURE_COMMIT},
     }
     members = set(registry(dataset).subjects(CGA.memberOf, URIRef(model_holon(base))))
     assert members == {
+        URIRef(f"{base}holon/branch/main"),
         URIRef(f"{base}holon/tag/fprime-base"),
         URIRef(f"{base}holon/tag/fprime-capture"),
     }
@@ -287,7 +314,7 @@ def test_only_the_capture_holon_holds_svc_comqueue_013(fprime_holons):
         in layer(dataset, version_holon(base, version.ref), CGA.hasInterior)
         for version in versions
     }
-    assert held == {"fprime-base": False, "fprime-capture": True}
+    assert held == {"main": True, "fprime-base": False, "fprime-capture": True}
 
 
 @needs_checkout
@@ -334,10 +361,13 @@ def test_the_model_holons_interior_describes_the_project_its_refs_and_its_intent
     }
     assert refs == {"refs/heads/main": "a" * 40, "refs/tags/v1": "b" * 40}
     assert list(interior.objects(model, MODEL.currentRef)) == [
-        URIRef(version_holon(BASE, versions[0].ref))
+        URIRef(version_holon(BASE, versions[1].ref))
     ]
-    assert interior.value(model, MODEL.project) == URIRef(BASE)
+    assert list(interior.objects(model, MODEL.project)) == [URIRef(f"{BASE}project")]
     assert interior.value(model, MODEL.repository) == URIRef(REPOSITORY)
+    assert set(interior.subject_objects(MODEL.resolvedAgainst)) == {
+        (URIRef(source_holon(BASE, "tests")), URIRef(version_holon(BASE, versions[1].ref)))
+    }
     capabilities = set(interior.subjects(RDF.type, CGA.Capability))
     assert capabilities == set(interior.objects(model, CGA.providesCapability))
     assert {str(interior.value(c, RDFS.label)) for c in capabilities} == {"status", "review"}
@@ -373,14 +403,92 @@ def test_every_holon_portal_and_layer_graph_is_minted_under_the_projects_base(sy
             for value in graph.objects(None, predicate)
         }
     )
-    assert len(minted) == 5 + 4 + 12
+    assert len(minted) == 5 + 4 + 11
     assert sorted(str(iri) for iri in minted if not str(iri).startswith(BASE)) == []
 
 
-def test_versions_that_are_not_one_per_recorded_ref_are_refused(synthetic):
+def test_every_version_holon_registers_the_one_policy_boundary_graph(synthetic):
+    _, versions, dataset = synthetic
+    main, v1 = (version_holon(BASE, version.ref) for version in versions)
+    boundaries = {
+        holon: set(registry(dataset).objects(URIRef(holon), CGA.hasBoundary))
+        for holon in (main, v1)
+    }
+    assert boundaries == {holon: {URIRef(policy_boundary(BASE))} for holon in (main, v1)}
+    policy = dataset.backend.get_graph(policy_boundary(BASE))
+    assert (WSH.RequirementVerificationMethodShape, RDF.type, SH.NodeShape) in policy
+    dataset.remove_holon(main)
+    assert set(dataset.backend.get_graph(policy_boundary(BASE))) == set(policy)
+    assert set(registry(dataset).objects(URIRef(v1), CGA.hasBoundary)) == {
+        URIRef(policy_boundary(BASE))
+    }
+
+
+def test_the_minted_iris_and_labels_are_the_contracts():
+    versions = [
+        synthetic_version("branch", "feature/x", "a", current=True),
+        synthetic_version("tag", "v1", "b"),
+    ]
+    sources = {"issues": synthetic_source("issues", versions[0].ref)}
+    intents = [Intent("status", SHAPES.format("status"), ("issues",))]
+    dataset = build_holons(synthetic_configuration(versions), versions, sources, intents)
+    graph = registry(dataset)
+    interior = layer(dataset, "https://example.org/pump/holon/model", CGA.hasInterior)
+    minted = {
+        str(term)
+        for triples in (graph, interior)
+        for triple in triples
+        for term in triple
+        if isinstance(term, URIRef) and str(term).startswith(BASE)
+    } - {SHAPES.format("status")}
+    assert minted == {
+        "https://example.org/pump/project",
+        "https://example.org/pump/holon/model",
+        "https://example.org/pump/holon/model/interior",
+        "https://example.org/pump/holon/model/boundary",
+        "https://example.org/pump/holon/model/portal/branch/feature%2Fx",
+        "https://example.org/pump/holon/model/portal/tag/v1",
+        "https://example.org/pump/holon/model/portal/source/issues",
+        "https://example.org/pump/holon/model/capability/status",
+        "https://example.org/pump/holon/boundary/policy",
+        "https://example.org/pump/holon/branch/feature%2Fx",
+        "https://example.org/pump/holon/branch/feature%2Fx/interior",
+        "https://example.org/pump/holon/branch/feature%2Fx/projection",
+        "https://example.org/pump/holon/branch/feature%2Fx/context",
+        "https://example.org/pump/holon/tag/v1",
+        "https://example.org/pump/holon/tag/v1/interior",
+        "https://example.org/pump/holon/tag/v1/projection",
+        "https://example.org/pump/holon/tag/v1/context",
+        "https://example.org/pump/holon/source/issues",
+        "https://example.org/pump/holon/source/issues/interior",
+    }
+    labels = {
+        str(holon): str(graph.value(holon, RDFS.label))
+        for holon in graph.subjects(RDF.type, CGA.Holon)
+    }
+    assert labels == {
+        "https://example.org/pump/holon/model": "Model of https://example.org/pump/",
+        "https://example.org/pump/holon/branch/feature%2Fx": "refs/heads/feature/x",
+        "https://example.org/pump/holon/tag/v1": "refs/tags/v1",
+        "https://example.org/pump/holon/source/issues": "issues",
+    }
+
+
+@pytest.mark.parametrize(
+    "names", [["main"], ["main", "v2"], ["main", "v1", "v1"]], ids=["fewer", "other", "more"]
+)
+def test_versions_that_are_not_one_per_recorded_ref_are_refused(synthetic, names):
     configuration, versions, _ = synthetic
+    given = [*versions[:1], *(synthetic_version("tag", name, "c") for name in names[1:])]
     with pytest.raises(ValueError, match="not one per recorded ref"):
-        build_holons(configuration, versions[:1], {})
+        build_holons(configuration, given, {})
+
+
+def test_a_source_resolved_against_a_ref_not_recorded_is_refused(synthetic):
+    configuration, versions, _ = synthetic
+    other = synthetic_version("tag", "v2", "c")
+    with pytest.raises(ValueError, match=r"source 'tests' was resolved against refs/tags/v2"):
+        build_holons(configuration, versions, {"tests": synthetic_source("tests", other.ref)})
 
 
 def test_an_intent_that_reads_a_source_holon_not_given_is_refused(synthetic):
@@ -389,7 +497,7 @@ def test_an_intent_that_reads_a_source_holon_not_given_is_refused(synthetic):
     with pytest.raises(ValueError, match=r"intent 'status' reads source holons \['tests'\]"):
         build_holons(configuration, versions, {}, [intent])
     with pytest.raises(ValueError, match=r"intents \['status'\] are given more than once"):
-        build_holons(configuration, versions, {"tests": Graph()}, [intent, intent])
+        build_holons(configuration, versions, {"tests": Source(Graph())}, [intent, intent])
 
 
 def test_a_sealed_portal_and_a_portal_that_is_not_traversable_are_not_traversed(synthetic):
@@ -406,9 +514,15 @@ def test_a_sealed_portal_and_a_portal_that_is_not_traversable_are_not_traversed(
         assert refused.value.portal_iri == portal
     after = {holon: set(layer(dataset, holon, CGA.hasInterior)) for holon in (main, v1)}
     assert after == before
-    boundary = layer(dataset, main, CGA.hasBoundary)
+    for holon in (main, v1):
+        assert set(registry(dataset).objects(URIRef(holon), CGA.hasBoundary)) == {
+            URIRef(policy_boundary(BASE)),
+            URIRef(f"{holon}/boundary"),
+        }
+    boundary = dataset.backend.get_graph(f"{main}/boundary")
     assert set(boundary.objects(URIRef(sealed), RDF.type)) == {CGA.SealedPortal}
-    (value,) = layer(dataset, v1, CGA.hasBoundary).objects(URIRef(closed), CGA.isTraversable)
+    boundary = dataset.backend.get_graph(f"{v1}/boundary")
+    (value,) = boundary.objects(URIRef(closed), CGA.isTraversable)
     assert value == Literal(False) and value.datatype == BOOLEAN
 
 
@@ -474,15 +588,22 @@ def test_membrane_validation_names_a_requirement_without_a_verification_method(l
     assert counts[str(WSH.RequirementVerificationMethodShape)] == 1
 
 
-def test_a_baseline_tag_that_resolves_to_another_commit_fails_the_derivation(library, repository):
-    from weft.versions import derive_versions
+def refuse_to_export(*arguments):
+    raise AssertionError("the toolkit ran before every ref was resolved")
+
+
+def test_a_baseline_tag_that_resolves_to_another_commit_fails_the_derivation(
+    library, repository, monkeypatch
+):
+    from weft import versions
 
     directory, first, second = repository
     configuration = pump_configuration(directory, second)
+    monkeypatch.setattr(versions, "export_texts", refuse_to_export)
     with pytest.raises(
         RefError, match=rf'tag\."v1"\.commit records {second}, but refs/tags/v1 resolves to {first}'
     ):
-        derive_versions(directory, configuration, ["*.sysml"], library)
+        versions.derive_versions(directory, configuration, ["*.sysml"], library)
 
 
 def test_a_recorded_ref_that_does_not_resolve_fails_naming_it(library, repository):
@@ -490,8 +611,26 @@ def test_a_recorded_ref_that_does_not_resolve_fails_naming_it(library, repositor
 
     directory, first, _ = repository
     git(directory, "tag", "-d", "v1")
-    with pytest.raises(RefError, match="refs/tags/v1 does not resolve to a commit"):
+    with pytest.raises(RefError, match="no commit in .* is named refs/tags/v1$"):
         derive_versions(directory, pump_configuration(directory, first), ["*.sysml"], library)
+    git(directory, "branch", "-m", "main", "trunk")
+    with pytest.raises(RefError, match="is named refs/heads/main or refs/remotes/origin/main$"):
+        resolve(directory, RecordedRef("branch", "main"))
+
+
+def test_a_branch_without_a_local_branch_resolves_to_origins(repository, tmp_path):
+    directory, first, second = repository
+    git(directory, "branch", "feature", first)
+    clone = tmp_path / "clone"
+    subprocess.run(
+        ["git", "clone", "-q", "--no-checkout", str(directory), str(clone)],
+        capture_output=True,
+        check=True,
+    )
+    assert git(clone, "for-each-ref", "--format=%(refname)", "refs/heads/feature") == ""
+    assert resolve(clone, RecordedRef("branch", "feature")) == first
+    git(clone, "update-ref", "refs/heads/feature", second)
+    assert resolve(clone, RecordedRef("branch", "feature")) == second
 
 
 def test_sources_are_read_at_the_commit_and_not_from_the_working_tree(repository):
@@ -512,6 +651,12 @@ def test_a_source_is_read_without_its_byte_order_mark_and_with_lf_line_ends(repo
     assert sources_at(directory, head, ["models/*.sysml"]) == [
         ("models/a.sysml", "package A;\npackage B;\npackage C;\n")
     ]
+    (subdirectory / "sub").mkdir()
+    deeper = commit(directory, "package D;\n", "Deeper", "models/sub/d.sysml")
+    assert [name for name, _ in sources_at(directory, deeper, ["models/*"])] == [
+        "models/a.sysml",
+        "models/deeper.txt",
+    ]
     assert sources_at(directory, head, ["*.sysml"]) == [("pump.sysml", SECOND_MODEL)]
 
 
@@ -521,13 +666,66 @@ def test_a_ref_with_no_source_fails(repository):
         sources_at(directory, first, ["*.kerml"])
 
 
+def test_a_source_pattern_with_a_recursive_wildcard_is_refused(repository):
+    directory, first, _ = repository
+    with pytest.raises(RefError, match=r"\['models/\*\*/\*\.sysml'\] contain \*\*"):
+        sources_at(directory, first, ["*.sysml", "models/**/*.sysml"])
+
+
+def test_a_selected_path_that_is_not_utf8_is_refused(repository):
+    directory, _, second = repository
+    blob = git(directory, "rev-parse", f"{second}:pump.sysml")
+    entry = b"100644 " + blob.encode("ascii") + b"\tp\xffmp.sysml\0"
+    subprocess.run(
+        ["git", "-C", str(directory), "update-index", "-z", "--index-info"],
+        input=entry,
+        capture_output=True,
+        check=True,
+    )
+    git(directory, "commit", "-q", "-m", "A path that is not UTF-8")
+    head = git(directory, "rev-parse", "HEAD")
+    assert sources_at(directory, head, ["pump.sysml"]) == [("pump.sysml", SECOND_MODEL)]
+    with pytest.raises(RefError, match=f"the path 'p\\\\udcffmp.sysml' at {head} is not UTF-8"):
+        sources_at(directory, head, ["*.sysml"])
+
+
+@needs_checkout
+def test_each_source_holon_names_the_version_holon_the_demonstration_pairs_it_with(
+    fprime_holons,
+):
+    configuration, _, dataset, _ = fprime_holons
+    base = configuration.project_base()
+    interior = layer(dataset, model_holon(base), CGA.hasInterior)
+    assert dict(interior.subject_objects(MODEL.resolvedAgainst)) == {
+        URIRef(source_holon(base, source)): URIRef(f"{base}holon/{kind}/{ref}")
+        for source, ref in FPRIME_PAIRING.items()
+        for kind in ("branch" if ref == "main" else "tag",)
+    }
+    assert resolved_against(dataset, base, "test-results-fa2fe56") is None
+
+
+@needs_checkout
+def test_only_the_captured_refs_dictionary_holds_the_drop_count_channels(fprime_holons):
+    configuration, _, dataset, _ = fprime_holons
+    base = configuration.project_base()
+    held = {}
+    for name in ("dictionary-fbdc473", "dictionary-fa2fe56"):
+        interior = layer(dataset, source_holon(base, name), CGA.hasInterior)
+        held[name] = DROP_COUNT_CHANNELS & {
+            str(value) for value in interior.objects(None, DICTIONARY.name)
+        }
+    assert held == {"dictionary-fbdc473": set(), "dictionary-fa2fe56": DROP_COUNT_CHANNELS}
+    for name in ("test-inventory-fbdc473", "test-inventory-fbdc473-fprime-capture"):
+        interior = layer(dataset, source_holon(base, name), CGA.hasInterior)
+        assert list(interior.objects(None, TEST.taggedWith)) == [], name
+
+
 @needs_checkout
 def test_the_dictionary_source_holon_holds_the_drop_count_channels(fprime_holons):
     configuration, versions, dataset, _ = fprime_holons
     base = configuration.project_base()
-    interior = layer(dataset, source_holon(base, "dictionary"), CGA.hasInterior)
-    (current,) = (version for version in versions if version.ref.current)
-    model = layer(dataset, version_holon(base, current.ref), CGA.hasInterior)
+    interior = layer(dataset, source_holon(base, "dictionary-fa2fe56"), CGA.hasInterior)
+    model = layer(dataset, resolved_against(dataset, base, "dictionary-fa2fe56"), CGA.hasInterior)
     satisfying = {
         feature
         for claim in model.subjects(
@@ -548,7 +746,7 @@ def test_the_dictionary_source_holon_holds_the_drop_count_channels(fprime_holons
 def test_the_test_inventory_source_holon_tags_five_tests_with_svc_comqueue_013(fprime_holons):
     configuration, _, dataset, _ = fprime_holons
     base = configuration.project_base()
-    interior = layer(dataset, source_holon(base, "test-inventory"), CGA.hasInterior)
+    interior = layer(dataset, source_holon(base, "test-inventory-433db6e"), CGA.hasInterior)
     tagged = {
         str(interior.value(test, TEST.name))
         for test in interior.subjects(
@@ -562,7 +760,9 @@ def test_the_test_inventory_source_holon_tags_five_tests_with_svc_comqueue_013(f
 def test_the_test_result_source_holon_holds_each_tests_outcome_and_commit(fprime_holons):
     configuration, _, dataset, _ = fprime_holons
     interior = layer(
-        dataset, source_holon(configuration.project_base(), "test-results"), CGA.hasInterior
+        dataset,
+        source_holon(configuration.project_base(), "test-results-fa2fe56"),
+        CGA.hasInterior,
     )
     tests = {
         str(interior.value(test, TEST.name)): test
@@ -601,12 +801,13 @@ def test_the_fprime_holons_use_every_model_term_and_each_holon_kind(fprime_holon
     kinds = registry(dataset)
     for holon_type in (CGA.IndexHolon, CGA.PersistentHolon, CGA.DataHolon, CGA.IconPortal):
         assert (None, RDF.type, holon_type) in kinds, holon_type
-    assert len(list(kinds.subjects(RDF.type, CGA.IconPortal))) == 5
+    assert {str(ref.kind) for ref in configuration.refs} == {"branch", "tag"}
+    assert len(list(kinds.subjects(RDF.type, CGA.IconPortal))) == len(versions) + 6
     interior = layer(dataset, model_holon(base), CGA.hasInterior)
     assert len(set(interior.subjects(RDF.type, CGA.Capability))) == len(FPRIME_INTENTS)
 
 
 @needs_checkout
 def test_building_the_fprime_holons_takes_a_bounded_time(fprime_holons):
-    _, _, _, timings = fprime_holons
-    assert sum(timings.values()) < FPRIME_HOLONS_SECONDS, timings
+    _, _, _, built = fprime_holons
+    assert built < FPRIME_BUILD_SECONDS

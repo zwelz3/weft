@@ -15,7 +15,7 @@ mdl:project
     a owl:ObjectProperty ;
     rdfs:isDefinedBy mdl: ;
     rdfs:label "project" ;
-    rdfs:comment "The project the model holon describes, identified by the project's base." ;
+    rdfs:comment "The project the model holon describes, minted as {project base}project." ;
     rdfs:domain cga:Holon ;
     vs:term_status "draft" .
 
@@ -41,6 +41,15 @@ mdl:currentRef
     rdfs:isDefinedBy mdl: ;
     rdfs:label "current ref" ;
     rdfs:comment "The version holon of the recorded ref the project's configuration marks current." ;
+    rdfs:domain cga:Holon ;
+    rdfs:range cga:Holon ;
+    vs:term_status "draft" .
+
+mdl:resolvedAgainst
+    a owl:ObjectProperty ;
+    rdfs:isDefinedBy mdl: ;
+    rdfs:label "resolved against" ;
+    rdfs:comment "The version holon whose normative graph a source holon's keys were resolved against when its graph was built." ;
     rdfs:domain cga:Holon ;
     rdfs:range cga:Holon ;
     vs:term_status "draft" .
