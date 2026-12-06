@@ -1,0 +1,243 @@
+From bdaee734cc49362f54c21355cfca47e223907c01 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 15:35:48 +0000
+Subject: [PATCH] feat(py): satisfaction claims with their verify verdicts
+
+The Python binding has no verification call. The JavaScript binding's
+Session.verify() reports each satisfy claim with the claim's interchange
+id, and the CLI's verify reports the same verdicts as text, so a Python
+host could only match a verdict to its claim by parsing the CLI's report
+and comparing names.
+
+Session.satisfaction_claims() returns every satisfy claim of the
+session's own units, in model order, as a SatisfactionClaim: the claim's
+element, its requirement, the by spelling and the feature it resolves
+to, negated, the verdict ("satisfied", "violated" or "undecided"), the
+reason an undecided claim gives, and vacuous. The verdicts come from
+check::satisfaction_claims on the session's resolved model, the
+evaluation tier at which verify decides every claim under every option.
+
+The smoke test covers a satisfied, a violated, a negated, and an
+undecided claim; SDK.md's tour and the binding's README show the call.
+
+Claude-Session: https://claude.ai/code/session_01KZUjcXZdXupxwSbXsrw9xB
+---
+ CHANGELOG.md                     |  4 ++
+ SDK.md                           | 16 +++++++
+ crates/sysmlv2-py/README.md      |  2 +
+ crates/sysmlv2-py/src/lib.rs     | 80 ++++++++++++++++++++++++++++++++
+ crates/sysmlv2-py/tests/smoke.py | 38 +++++++++++++++
+ 5 files changed, 140 insertions(+)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 274b93b..bacd33d 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -2,6 +2,10 @@
+ 
+ ## Unreleased
+ 
++### Added
++
++- Python: `Session.satisfaction_claims()` gives each `satisfy R by x;` claim of the session's own units the verdict `sysmlv2 verify` reports for it, as a `SatisfactionClaim` with the claim's `element`, its `requirement`, the `by` spelling and the feature it resolves to (`by_element`), `negated`, the `verdict` (`"satisfied"`, `"violated"` or `"undecided"`), the `reason` an undecided claim gives, and `vacuous`. A host matches a verdict to its claim by the claim's interchange id (`element_id(claim.element)`) rather than by parsing the CLI's report. The JavaScript binding's `Session.verify()` already reports claims; the Python binding had no verification call.
++
+ ### Fixed
+ 
+ - A dependency's body keeps its annotating elements (SysML `RelationshipBody`, `'{' ( ownedRelationship += OwnedAnnotation )* '}'`). The parser read the body and dropped it, so metadata, a comment, documentation or a textual representation written there reached neither the JSON, the formatter nor the lift, and no finding said so. Each is now lowered as an `OwningMembership` of the dependency whose element annotates it, the shape prefix metadata (`#M dependency a to b;`) already had, in a `.kerml` file as in a `.sysml` one: `dependency a to b { @M; }` gives the JSON `#M dependency a to b;` gives, and named metadata in the body is no feature of the dependency, which is no type. The formatter prints the body, and the lift reads a payload dependency's annotations back into its body. A member SysML does not allow there (`dependency a to b { part x; }`, an import) is a `context` finding, `… is not allowed in a relationship body`, and so is a visibility on a member there (`private @M;`), `… takes no visibility`. A KerML dependency's body also takes owned related elements (KerML `RelationshipOwnedElement`): they are checked as bare elements, so an import, an alias or a visibility there is a `context` finding, and they are still not lowered. As with prefix metadata, each annotating element in the body has the dependency as its `owningNamespace`, and its `OwningMembership` has the dependency as its `membershipOwningNamespace`, although a `Dependency` is not a `Namespace`. Names declared in a dependency's body are not checked for distinguishability. Interchange-visible: a model with annotations in a dependency body gains their rows; no existing id moves.
+diff --git a/SDK.md b/SDK.md
+index ab9e953..417fb98 100644
+--- a/SDK.md
++++ b/SDK.md
+@@ -206,6 +206,22 @@ A quantity comes back as a `(number, unit)` tuple. A product, quotient or power
+ >>> sysmlv2.set_value_units("si")
+ ```
+ 
++`satisfaction_claims()` returns every `satisfy R by x;` claim of the session's own units, in model order, with the verdict `sysmlv2 verify` gives it: `R`'s subject is bound to `x` and the constraints reachable through `R` are evaluated. Each `SatisfactionClaim` carries the claim's `element`, the `requirement`, the `by` spelling and the feature it resolves to (`by_element`), `negated` for `not satisfy`, the `verdict` (`"satisfied"`, `"violated"` or `"undecided"`), the `reason` an undecided claim gives, and `vacuous` for a claim satisfied only because an assumption does not hold. The handles are the session's, so `element_id(claim.element)` is the claim's interchange id:
++
++```pycon
++>>> v = sysmlv2.Session.from_sources([("v.sysml", """package V {
++...     part def Box { attribute width; }
++...     requirement def Narrow { subject box : Box; require constraint { box.width <= 10 } }
++...     requirement narrow : Narrow;
++...     part small : Box { attribute :>> width = 4; }
++...     part wide : Box { attribute :>> width = 12; }
++...     satisfy narrow by small;
++...     satisfy narrow by wide;
++... }""")])
++>>> [(c.by, c.verdict) for c in v.satisfaction_claims()]
++[('small', 'satisfied'), ('wide', 'violated')]
++```
++
+ ## 5. Batch edits with verified commits
+ 
+ Edits are staged on a batch, then committed atomically. The engine splices the source text span-by-span — everything outside the edit, comments included, is preserved byte-for-byte — and the commit reparses, re-resolves, and verifies **semantic identity**: every untouched reference site must still denote the same element, else the whole batch rolls back.
+diff --git a/crates/sysmlv2-py/README.md b/crates/sysmlv2-py/README.md
+index 5e5d4c9..f5a3c2e 100644
+--- a/crates/sysmlv2-py/README.md
++++ b/crates/sysmlv2-py/README.md
+@@ -27,6 +27,8 @@ Everything the module raises derives from `sysmlv2.Error`, so `except sysmlv2.Er
+ 
+ `Session.tree_text(root)` draws the ownership tree under an element (a handle or a qualified name; none for the whole model) — the relationships it owns, the elements those own in turn, and every other end as a reference, never expanded — and `tree_json(root, depth=None, references=True, implied=False, ids=False)` is the same tree as JSON text, the document `sysmlv2 tree --format json` writes. [The tour](../../SDK.md#2-navigation) shows both.
+ 
++`Session.satisfaction_claims()` returns each `satisfy` claim of the session's own units with the verdict `sysmlv2 verify` gives it (`"satisfied"`, `"violated"` or `"undecided"` with its reason), the claim's element, its requirement, and the feature its `by` resolves to. [The tour](../../SDK.md#4-queries-and-evaluation) shows it.
++
+ `Session.to_plantuml(view=…)` renders any of seven PlantUML views (structure tree, interconnection, state, action, sequence, use case, mixed) with options for notes, metadata, inherited members, colors, and clickable source hyperlinks; `sysmlv2.check(sources, lib=None)` runs parse and structural checks in-process, adding referential and semantic checks when `lib` is supplied (a path string or a `pathlib.Path`); it releases the interpreter lock while it runs — a library-backed check takes seconds — so other threads keep going. It does not include the CLI’s unused-private-import analysis. See [the checking API](../../SDK.md#8-checking-models).
+ 
+ Every call parses on the thread that makes it, which this module neither creates nor resizes. The parser bounds how deeply a source may nest — 128 levels of braces — and that bound assumes a stack large enough to descend that far; a thread that has less overflows on input the parser accepts, and a stack overflow ends the interpreter rather than raising anything catchable. Sources written by hand never come close (the published example and library models nest ten levels), machine-generated ones can: for those, raise `threading.stack_size(16 * 1024 * 1024)` before the thread that will parse. [The tour](../../SDK.md#deeply-nested-sources) shows one way to run a call there and get its result — or its exception — back.
+diff --git a/crates/sysmlv2-py/src/lib.rs b/crates/sysmlv2-py/src/lib.rs
+index 355b6d7..5f598e7 100644
+--- a/crates/sysmlv2-py/src/lib.rs
++++ b/crates/sysmlv2-py/src/lib.rs
+@@ -176,6 +176,44 @@ impl OutsideReference {
+     }
+ }
+ 
++/// One `satisfy R by x;` claim with the verdict `sysmlv2 verify` gives it
++/// (see `Session.satisfaction_claims`).
++#[pyclass(frozen)]
++struct SatisfactionClaim {
++    /// The `satisfy` statement's own element.
++    #[pyo3(get)]
++    element: Element,
++    /// The satisfied requirement: the one the claim references, or the
++    /// claim itself when it declares its requirement in place.
++    #[pyo3(get)]
++    requirement: Element,
++    /// The satisfying feature as written after `by`.
++    #[pyo3(get)]
++    by: String,
++    /// The feature `by` resolves to, a chain's last feature.
++    #[pyo3(get)]
++    by_element: Element,
++    /// `not satisfy R by x;`: the verdict is on `x` not satisfying `R`.
++    #[pyo3(get)]
++    negated: bool,
++    /// `"satisfied"`, `"violated"` or `"undecided"`.
++    #[pyo3(get)]
++    verdict: &'static str,
++    /// Why the claim is undecided; `None` for a decided claim.
++    #[pyo3(get)]
++    reason: Option<String>,
++    /// Satisfied only because an assumption does not hold.
++    #[pyo3(get)]
++    vacuous: bool,
++}
++
++#[pymethods]
++impl SatisfactionClaim {
++    fn __repr__(&self) -> String {
++        format!("<SatisfactionClaim by {}: {}>", self.by, self.verdict)
++    }
++}
++
+ fn fidelity_name(f: sysmlv2_model::json::Derives) -> &'static str {
+     use sysmlv2_model::json::Derives;
+     match f {
+@@ -665,6 +703,47 @@ impl Session {
+         self.value_to_py(py, &value)
+     }
+ 
++    /// Every `satisfy R by x;` claim of the session's own units, in model
++    /// order, with the verdict `sysmlv2 verify` gives it: `R`'s subject is
++    /// bound to `x` and the constraints reachable through `R`'s
++    /// composition are evaluated. A claim whose requirement has nothing to
++    /// evaluate is undecided. Load the standard library first when the
++    /// model's constraints use it.
++    fn satisfaction_claims(&mut self) -> Vec<SatisfactionClaim> {
++        use sysmlv2_model::check::ConstraintVerdict;
++        let gen = self.gen;
++        let (resolved, model) = self.inner.resolved_with_model();
++        sysmlv2_model::check::satisfaction_claims(model, resolved)
++            .into_iter()
++            .map(|claim| {
++                let (verdict, reason) = match claim.verdict {
++                    ConstraintVerdict::Satisfied => ("satisfied", None),
++                    ConstraintVerdict::Violated => ("violated", None),
++                    ConstraintVerdict::Undecided(why) => ("undecided", Some(why)),
++                };
++                SatisfactionClaim {
++                    element: Element {
++                        e: claim.element,
++                        gen,
++                    },
++                    requirement: Element {
++                        e: claim.requirement_element,
++                        gen,
++                    },
++                    by: claim.by,
++                    by_element: Element {
++                        e: claim.by_element,
++                        gen,
++                    },
++                    negated: claim.negated,
++                    verdict,
++                    reason,
++                    vacuous: claim.vacuous,
++                }
++            })
++            .collect()
++    }
++
+     // ---- derived properties (the spec-name read API) ----
+ 
+     /// The derived property `name` of `e`, by its specification name
+@@ -1630,6 +1709,7 @@ fn sysmlv2(m: &Bound<'_, PyModule>) -> PyResult<()> {
+     m.add_class::<Element>()?;
+     m.add_class::<OutsideReference>()?;
+     m.add_class::<Reference>()?;
++    m.add_class::<SatisfactionClaim>()?;
+     m.add_class::<EditBatch>()?;
+     m.add_class::<CommitReport>()?;
+     m.add_class::<Finding>()?;
+diff --git a/crates/sysmlv2-py/tests/smoke.py b/crates/sysmlv2-py/tests/smoke.py
+index a51de67..5825745 100644
+--- a/crates/sysmlv2-py/tests/smoke.py
++++ b/crates/sysmlv2-py/tests/smoke.py
+@@ -166,6 +166,44 @@ assert isinstance(s.query("sqrt(2)"), float)
+ count = s.resolve("Rig::Vehicle::count")
+ assert s.evaluate(count) == 2
+ 
++# --- satisfaction claims: the verdicts `sysmlv2 verify` gives `satisfy` ---
++CLAIMS = """package Claims {
++    part def Box { attribute width; }
++    requirement def NarrowBox {
++        subject box : Box;
++        require constraint { box.width <= 10 }
++    }
++    requirement narrow : NarrowBox;
++    requirement unstated;
++    part small : Box { attribute :>> width = 4; }
++    part wide : Box { attribute :>> width = 12; }
++    satisfy narrow by small;
++    satisfy narrow by wide;
++    not satisfy narrow by wide;
++    satisfy unstated by small;
++}
++"""
++cs = sysmlv2.Session.from_sources([("claims.sysml", CLAIMS)])
++claims = cs.satisfaction_claims()
++assert [
++    (cs.name(c.requirement), c.by, cs.qualified_name(c.by_element), c.negated, c.verdict)
++    for c in claims
++] == [
++    ("narrow", "small", "Claims::small", False, "satisfied"),
++    ("narrow", "wide", "Claims::wide", False, "violated"),
++    ("narrow", "wide", "Claims::wide", True, "satisfied"),
++    ("unstated", "small", "Claims::small", False, "undecided"),
++], claims
++assert all(cs.metaclass(c.element) == "SatisfyRequirementUsage" for c in claims)
++assert len({cs.element_id(c.element) for c in claims}) == 4
++assert [c.reason for c in claims] == [
++    None,
++    None,
++    None,
++    "the requirement has no constraint to evaluate",
++]
++assert not any(c.vacuous for c in claims)
++
+ # --- edits ---
+ edit = s.edit()
+ edit.rename(wheel, "RoadWheel")
+-- 
+2.43.0
+

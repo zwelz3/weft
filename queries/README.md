@@ -10,6 +10,6 @@ The five SPARQL queries in this directory are the specification for spike 1, ste
 | [unverified-requirements.rq](unverified-requirements.rq) | Gap analysis | Which requirements have no verification case |
 | [orphan-components.rq](orphan-components.rq) | Gap analysis | Which components no requirement concerns |
 
-Each file states, in its header comment, the question it answers, the projection terms it assumes, and its expected columns. The `proj:` namespace and the terms in it are placeholders, because the projection vocabulary is open (OQ10).
+Each file states, in its header comment, the question it answers, the projection terms it uses, and its expected columns. The terms are the ones [docs/graph-contract.md](../docs/graph-contract.md) fixes under Projection vocabulary, in the draft namespace `https://example.org/weft/projection-vocab#` that `weft.vocabulary.PROJECTION` defines (R3.2).
 
-The queries are untested until [docs/graph-contract.md](../docs/graph-contract.md) exists past its skeleton and fixes the projection terms. Spike 1 fills the contract, and a test then runs each query against the corpus.
+`src/weft/test/test_projection.py` runs each query against the projection of the stand-in pump model, the F Prime ComCcsds model, and the profile corpus, and compares the row counts with the ones it records. The same file fails when a query states a namespace for Weft's own terms that differs from `weft.vocabulary`.

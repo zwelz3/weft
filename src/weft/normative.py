@@ -196,6 +196,18 @@ def mint_all(elements: Sequence[Element], bases: Mapping[str, str]) -> dict[str,
     return minted
 
 
+def element_iris(elements: Sequence[Element], configuration: Configuration) -> dict[str, URIRef]:
+    """Return the IRI :func:`derive` mints for each element, by ``@id``.
+
+    Raises:
+        weft.configuration.ConfigurationError: The project's base or a library
+            package's base is not configured.
+        DerivationError: An element has no ``elementId``, or two elements share
+            an ``@id`` or would share an IRI.
+    """
+    return mint_all(elements, element_bases(elements, configuration))
+
+
 def standard_library_iri(identifier: str) -> URIRef:
     """Return the IRI of a standard-library element from its OMG identifier.
 
@@ -541,9 +553,8 @@ def derive(
             range cannot be decided from the schema, two elements would share an
             IRI, or the trace metadata holds a value that is not a key.
     """
-    bases = element_bases(elements, configuration)
+    minted = element_iris(elements, configuration)
     metamodel = metamodel or load_metamodel()
-    minted = mint_all(elements, bases)
     graph = Graph()
     graph.bind("sysml", "https://www.omg.org/spec/SysML/20250201/")
     graph.bind("tk", TOOLKIT_PROPERTY)
