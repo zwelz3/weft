@@ -2,7 +2,7 @@
 
 - Status: accepted (2026-12-04)
 - Date: 2026-12-04
-- Amends: [0009](0009-iri-bases.md)
+- Amends: [0009](0009-iri-bases.md), [0008](0008-requirement-stereotype.md)
 
 ## Context
 
