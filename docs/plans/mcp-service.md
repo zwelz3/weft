@@ -16,7 +16,7 @@ Weft's first workflow has an agent write SysML v2, and decision 0010 makes inten
 | `lint` | Capture | A file or the project | sysml-toolkit `lint` findings with source spans |
 | `describe_element` | Both | A qualified name or a declared short name | The element's metaclass, owned features, relationships, and trace links |
 | `list_members` | Both | A package or definition | Its members with their metaclasses and short names |
-| `validate` | Capture | The working tree, or a recorded ref | The membrane validation report of a version holon derived from it, against the project's policy shapes |
+| `validate` | Capture | The working tree, or a recorded ref | The membrane validation report of a version holon derived from it, against the project's policy shapes, with the number of focus nodes each policy node shape's target selects |
 | `apply_transformation` | Capture | One of the toolkit's transformations (`rename`, `insert_member`, `remove`, `extract_definition`) and its arguments | The changed files, with untouched text byte-identical |
 | `render_view` | Both | An element and one of the toolkit's views | The PlantUML text of the view |
 | `list_intents` | Serve | None | The intents the model holon offers, with each shape's required properties |
@@ -34,11 +34,11 @@ The tool names, their input schemas, and their output schemas are Weft's first p
 
 ## Order of work
 
-The capture tools other than `validate` depend on sysml-toolkit and the stand-in model ([zwelz3/weft#22](https://github.com/zwelz3/weft/issues/22)) and on no other Weft component, so they can be built and demonstrated before the serve tools. `validate` depends on the derivation and on the policy shapes in `src/weft/shapes/weft-profile.ttl` (a requirement the thread links to has a declared short name, at Violation severity; every thread requirement has a declared short name, a verification method, and a verification case, each at Warning severity), which the profile brief states and [zwelz3/weft#21](https://github.com/zwelz3/weft/issues/21) delivers. `run_intent` and `list_intents` depend on the derivation, the model holon, and the first intent in [docs/plans/intent-examples.md](intent-examples.md).
+The capture tools other than `validate` depend on sysml-toolkit and the stand-in model ([zwelz3/weft#22](https://github.com/zwelz3/weft/issues/22)) and on no other Weft component, so they can be built and demonstrated before the serve tools. `validate` depends on the derivation, on the version holons ([zwelz3/weft#39](https://github.com/zwelz3/weft/issues/39)), and on the policy shapes in `src/weft/shapes/weft-profile.ttl` (a requirement the thread links to has a declared short name, at Violation severity; every thread requirement has a declared short name, a verification method, and a verification case, each at Warning severity), which the profile brief states and [zwelz3/weft#21](https://github.com/zwelz3/weft/issues/21) delivers. `run_intent` and `list_intents` depend on the derivation, the model holon, and the first intent in [docs/plans/intent-examples.md](intent-examples.md).
 
 1. A decision record that fixes the tool contract, the transport, the write scope, and the packaging.
 2. The capture tools other than `validate`.
-3. `validate`, once the derivation and the policy shapes exist.
+3. `validate`, once the derivation, the version holons, and the policy shapes exist.
 4. The serve tools, once the first two intents pass their acceptance criteria.
 
 Whether the toolkit's Python bindings expose the transformation API at the commit decision 0002 pins is unverified, and the decision record states how `apply_transformation` reaches it.
@@ -51,4 +51,5 @@ Whether the toolkit's Python bindings expose the transformation API at the commi
 4. `run_intent` on the verification-status intent conforms on the complete fixture and returns a Violation that names the missing property, and no content, when the test results are removed.
 5. The provenance record `run_intent` returns names the agent and the commit the ref resolved to.
 6. `validate` reports a requirement without a verification method on a model that passes sysml-toolkit's checks.
-7. A test asserts that every tool is exercised against a model in this repository (AGENTS.md rule 8).
+7. `validate` gives a policy node shape whose target matches no node a count of 0, and gives `RequirementVerificationMethodShape` a count of N on a model with N thread requirements.
+8. A test asserts that every tool is exercised against a model in this repository (AGENTS.md rule 8).
