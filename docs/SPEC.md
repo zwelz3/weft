@@ -368,11 +368,12 @@ This specification states what Weft builds, as requirements with acceptance crit
   - acceptance: Given a file with a known error, when an MCP client in the same process calls `check`, then the finding carries a source span; given the stand-in model, then there is none.
   - acceptance: Given a `rename` through `apply_transformation`, when the files are compared, then only the renamed element's text and its references changed.
 
-- R9.2 The service MUST offer `validate`, which runs the project's policy shapes over a version holon derived from the working tree or a recorded ref.
+- R9.2 The service MUST offer `validate`, which runs the project's policy shapes over a version holon derived from the working tree or a recorded ref, and its report MUST give the number of nodes each policy shape reached.
   - priority: MUST
   - implementation: not-started
   - constrains: McpService
   - acceptance: Given a model that passes sysml-toolkit's checks and has a requirement with no verification method, when `validate` runs, then it reports that requirement.
+  - acceptance: Given a policy shape whose target matches no node in the version holon, when `validate` runs, then the report gives that shape a count of 0.
 
 - R9.3 The service MUST offer `list_intents` and `run_intent`, and `run_intent` MUST read recorded refs only and return no content when the working holon's report has a Violation.
   - priority: MUST
