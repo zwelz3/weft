@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 372" width="720" height="372" font-family="Helvetica, Arial, sans-serif" font-size="12" role="img" aria-labelledby="t d">
 <title id="t">Weft architecture, built and planned parts</title>
-<desc id="d">SysML v2 text in git passes through sysml-toolkit to Weft's derivation of the normative graph with trace links and of its projection. Weft's profile shapes validate the normative graph in the test suite. Planned: adapters for tests, commits, and the dictionary; holonic version, source, model, and working holons with portals; an MCP service with capture and serve tools; PROV-O records of each run naming the agent and the commit read; the capture and development agents that use the service.</desc>
+<desc id="d">SysML v2 text in git passes through sysml-toolkit to Weft's derivation of the normative graph with trace links and of its projection. Weft's profile shapes validate the normative graph in the test suite. Weft's adapters read the tests, the test results with their commit, and the dictionary into the graphs that source holons will hold. Planned: holonic version, source, model, and working holons with portals; an MCP service with capture and serve tools; PROV-O records of each run naming the agent and the commit read; the capture and development agents that use the service.</desc>
 <defs>
 <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#333"/></marker>
 </defs>
@@ -16,9 +16,9 @@
 <rect x="196" y="56" width="150" height="82" rx="4" fill="#e9f0f9" stroke="#1d3d6b"/>
 <rect x="376" y="56" width="160" height="82" rx="4" fill="#e9f0f9" stroke="#1d3d6b"/>
 <rect x="566" y="56" width="138" height="82" rx="4" fill="#e9f0f9" stroke="#1d3d6b"/>
-<rect x="16" y="176" width="150" height="66" rx="4" fill="#e9f0f9" stroke="#1d3d6b"/>
-<rect x="196" y="176" width="150" height="66" rx="4" fill="#fff" stroke="#333" stroke-dasharray="5 3"/>
-<rect x="376" y="176" width="160" height="66" rx="4" fill="#fff" stroke="#333" stroke-dasharray="5 3"/>
+<rect x="16" y="176" width="150" height="70" rx="4" fill="#e9f0f9" stroke="#1d3d6b"/>
+<rect x="196" y="176" width="150" height="70" rx="4" fill="#e9f0f9" stroke="#1d3d6b"/>
+<rect x="376" y="176" width="160" height="70" rx="4" fill="#fff" stroke="#333" stroke-dasharray="5 3"/>
 <rect x="196" y="292" width="150" height="66" rx="4" fill="#fff" stroke="#333" stroke-dasharray="5 3"/>
 <rect x="376" y="292" width="160" height="66" rx="4" fill="#fff" stroke="#333" stroke-dasharray="5 3"/>
 <rect x="566" y="292" width="138" height="66" rx="4" fill="#fff" stroke="#333" stroke-dasharray="5 3"/>
@@ -41,7 +41,7 @@
 <text x="386" y="89">Derivation: normative</text><text x="386" y="104">graph typed with OMG</text><text x="386" y="117" font-size="11">IRIs; trace links (R2, R4.2);</text><text x="386" y="129" font-size="11">projection (R3)</text>
 <text x="576" y="89">Profile SHACL</text><text x="576" y="104">shapes (R4.6), run</text><text x="576" y="117" font-size="11">by the test suite</text>
 <text x="26" y="209">Tests, commits,</text><text x="26" y="224">dictionary</text>
-<text x="206" y="209">Adapters to source</text><text x="206" y="224">holons (R5.1, R5.2)</text>
+<text x="206" y="209">Adapters: graphs</text><text x="206" y="224">for source holons</text><text x="206" y="237" font-size="11">(R5.1 to R5.3)</text>
 <text x="386" y="209">Version, source, model,</text><text x="386" y="224">working holons; portals,</text><text x="386" y="237" font-size="11">membranes (R6, R7)</text>
 <text x="206" y="325">PROV-O records:</text><text x="206" y="340">agent, commit read</text>
 <text x="386" y="325">MCP service: capture</text><text x="386" y="340">and serve tools (R9)</text>
@@ -51,12 +51,12 @@
 <path d="M166 89H194" marker-end="url(#a)"/>
 <path d="M346 89H374" marker-end="url(#a)"/>
 <path d="M566 89H538" marker-end="url(#a)"/>
-<path d="M166 209H194" marker-end="url(#a)" stroke-dasharray="5 3"/>
+<path d="M166 209H194" marker-end="url(#a)"/>
 <path d="M346 209H374" marker-end="url(#a)" stroke-dasharray="5 3"/>
 <path d="M456 138V174" marker-end="url(#a)" stroke-dasharray="5 3"/>
 <path d="M620 138L520 174" marker-end="url(#a)" stroke-dasharray="5 3"/>
-<path d="M456 242V290" marker-start="url(#a)" marker-end="url(#a)" stroke-dasharray="5 3"/>
-<path d="M412 242L330 290" marker-end="url(#a)" stroke-dasharray="5 3"/>
+<path d="M456 246V290" marker-start="url(#a)" marker-end="url(#a)" stroke-dasharray="5 3"/>
+<path d="M412 246L330 290" marker-end="url(#a)" stroke-dasharray="5 3"/>
 <path d="M536 325H564" marker-start="url(#a)" marker-end="url(#a)" stroke-dasharray="5 3"/>
 </g>
 <g font-size="10" fill="#555">
