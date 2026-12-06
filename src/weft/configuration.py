@@ -90,12 +90,12 @@ def ref_setting(table: str, name: str, key: str) -> str:
     return f'{table}."{name}".{key}'
 
 
-def is_ref_name(name: str, table: str) -> bool:
-    """Return whether ``name`` is a name ``git branch`` or ``git tag`` (``table``) creates.
+def is_ref_name(name: str) -> bool:
+    """Return whether ``name`` is a name ``git branch`` and ``git tag`` create.
 
-    That is, ``git check-ref-format`` accepts ``refs/heads/{name}`` for a
-    branch or ``refs/tags/{name}`` for a tag, ``name`` does not begin with
-    ``-``, and ``name`` is not ``HEAD``.
+    That is, ``git check-ref-format`` accepts ``refs/heads/{name}`` and
+    ``refs/tags/{name}``, ``name`` does not begin with ``-``, and ``name`` is
+    not ``HEAD``.
     """
     if not name or name.startswith("-") or name == "HEAD":
         return False
@@ -131,7 +131,7 @@ class RecordedRef:
 
 @dataclass(frozen=True)
 class Configuration:
-    """The IRI bases configured for one project and the library packages it uses."""
+    """One project's configuration: its IRI bases, its repository, and its recorded refs."""
 
     base: str | None = None
     """The project's base, or ``None`` when no file sets it."""
@@ -301,7 +301,7 @@ def recorded_refs(document: Mapping[str, Any], path: Path) -> list[RecordedRef]:
         allowed = {CURRENT_KEY, COMMIT_KEY} if table == TAG_TABLE else {CURRENT_KEY}
         for name, entry in sorted(entries.items()):
             prefix = f'{table}."{name}"'
-            if not is_ref_name(name, table):
+            if not is_ref_name(name):
                 raise ConfigurationError(
                     f"{path}: {prefix} does not name a {table} git can create "
                     "(git check-ref-format)"

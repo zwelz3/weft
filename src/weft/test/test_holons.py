@@ -206,8 +206,8 @@ def fprime_clone(tmp_path_factory):
         capture_output=True,
         check=True,
     )
-    git(clone, "tag", "fprime-base", FPRIME_BASE_COMMIT)
-    git(clone, "tag", "fprime-capture", FPRIME_CAPTURE_COMMIT)
+    git(clone, "tag", "-f", "fprime-base", FPRIME_BASE_COMMIT)
+    git(clone, "tag", "-f", "fprime-capture", FPRIME_CAPTURE_COMMIT)
     git(clone, "update-ref", "refs/heads/main", git(ROOT, "rev-parse", "HEAD"))
     return clone
 
@@ -349,6 +349,16 @@ def test_a_version_holons_portal_is_labeled_with_its_ref(synthetic):
     }
     assert labels[version_holon(BASE, versions[1].ref)] == "refs/tags/v1"
     assert labels[source_holon(BASE, "tests")] == "tests"
+
+
+def test_a_version_holons_context_names_its_ref_and_commit(synthetic):
+    _, versions, dataset = synthetic
+    for version in versions:
+        holon = URIRef(version_holon(BASE, version.ref))
+        assert set(layer(dataset, holon, CGA.hasContext)) == {
+            (holon, MODEL.refName, Literal(version.ref.full_name)),
+            (holon, MODEL.commit, Literal(version.commit)),
+        }
 
 
 def test_the_model_holons_interior_describes_the_project_its_refs_and_its_intents(synthetic):
@@ -566,6 +576,17 @@ def test_the_registry_with_a_suspended_template_has_no_violation_of_holonics_sha
     assert value == Literal(False) and value.datatype == BOOLEAN
 
 
+def test_a_template_is_declared_in_the_boundary_graph_of_the_holon_offering_it(synthetic):
+    _, _, dataset = synthetic
+    template, _ = suspended_template(dataset)
+    model = URIRef(model_holon(BASE))
+    boundary = URIRef(f"{model}/boundary")
+    assert set(registry(dataset).objects(model, CGA.hasBoundary)) == {boundary}
+    assert set(dataset.backend.get_graph(str(boundary)).objects(URIRef(template), RDF.type)) == {
+        CGA.PortalTemplate
+    }
+
+
 def test_membrane_validation_names_a_requirement_without_a_verification_method(library, repository):
     from weft.versions import derive_versions
 
@@ -672,20 +693,50 @@ def test_a_source_pattern_with_a_recursive_wildcard_is_refused(repository):
         sources_at(directory, first, ["*.sysml", "models/**/*.sysml"])
 
 
-def test_a_selected_path_that_is_not_utf8_is_refused(repository):
-    directory, _, second = repository
-    blob = git(directory, "rev-parse", f"{second}:pump.sysml")
-    entry = b"100644 " + blob.encode("ascii") + b"\tp\xffmp.sysml\0"
+def commit_entry(directory, mode, blob, path, message):
+    """Commit the tree entry ``path``, in bytes, of ``mode`` and ``blob`` from the index alone."""
     subprocess.run(
         ["git", "-C", str(directory), "update-index", "-z", "--index-info"],
-        input=entry,
+        input=f"{mode} {blob}\t".encode("ascii") + path + b"\0",
         capture_output=True,
         check=True,
     )
-    git(directory, "commit", "-q", "-m", "A path that is not UTF-8")
-    head = git(directory, "rev-parse", "HEAD")
+    git(directory, "commit", "-q", "-m", message)
+    return git(directory, "rev-parse", "HEAD")
+
+
+def test_a_selected_path_that_is_not_utf8_is_refused(repository):
+    directory, _, second = repository
+    blob = git(directory, "rev-parse", f"{second}:pump.sysml")
+    head = commit_entry(directory, "100644", blob, b"p\xffmp.sysml", "A path that is not UTF-8")
     assert sources_at(directory, head, ["pump.sysml"]) == [("pump.sysml", SECOND_MODEL)]
     with pytest.raises(RefError, match=f"the path 'p\\\\udcffmp.sysml' at {head} is not UTF-8"):
+        sources_at(directory, head, ["*.sysml"])
+
+
+def test_a_selected_file_whose_contents_are_not_utf8_is_refused(repository):
+    directory, _, _ = repository
+    (directory / "valve.sysml").write_bytes(b"package V\xe4lve;\n")
+    git(directory, "add", "valve.sysml")
+    git(directory, "commit", "-q", "-m", "Contents that are not UTF-8")
+    head = git(directory, "rev-parse", "HEAD")
+    assert sources_at(directory, head, ["pump.sysml"]) == [("pump.sysml", SECOND_MODEL)]
+    with pytest.raises(RefError, match="^valve.sysml is not UTF-8$"):
+        sources_at(directory, head, ["*.sysml"])
+
+
+def test_a_selected_file_committed_as_a_symbolic_link_is_refused(repository):
+    directory, _, _ = repository
+    link = subprocess.run(
+        ["git", "-C", str(directory), "hash-object", "-w", "--stdin"],
+        input=b"pump.sysml",
+        capture_output=True,
+        check=True,
+    )
+    blob = link.stdout.decode("ascii").strip()
+    head = commit_entry(directory, "120000", blob, b"link.sysml", "A symbolic link")
+    assert sources_at(directory, head, ["pump.sysml"]) == [("pump.sysml", SECOND_MODEL)]
+    with pytest.raises(RefError, match=f"the source 'link.sysml' at {head} is a symbolic link"):
         sources_at(directory, head, ["*.sysml"])
 
 

@@ -275,4 +275,4 @@ def test_a_ref_name_is_accepted_exactly_when_git_creates_it(tmp_path, table):
         created = git(tmp_path, table, "--", name) == 0
         if created:
             git(tmp_path, table, "-d", "--", name)
-        assert is_ref_name(name, table) == (created and name != UNSTABLE_REF_NAME), name
+        assert is_ref_name(name) == (created and name != UNSTABLE_REF_NAME), name

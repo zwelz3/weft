@@ -15,6 +15,7 @@ from weft.configuration import BRANCH_TABLE, COMMIT_KEY, TAG_TABLE, RecordedRef,
 
 REMOTE = "origin"
 RECURSIVE_WILDCARD = "**"
+SYMBOLIC_LINK_MODE = "120000"
 
 
 class RefError(ValueError):
@@ -132,6 +133,23 @@ def source_text(blob: bytes, name: str) -> str:
     return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
+def tree_modes(root: Path, commit: str) -> dict[str, str]:
+    """Return the mode of every file in the tree of ``commit``, keyed by its full path.
+
+    A path is decoded as UTF-8 with ``surrogateescape``, so a path that is not
+    UTF-8 keeps its bytes as lone surrogates.
+
+    Raises:
+        RefError: The commit cannot be read.
+    """
+    listing = git(root, "ls-tree", "-r", "-z", "--full-tree", commit)
+    modes = {}
+    for entry in filter(None, listing.split(b"\0")):
+        header, path = entry.split(b"\t", 1)
+        modes[path.decode("utf-8", "surrogateescape")] = header.split(b" ", 1)[0].decode("ascii")
+    return modes
+
+
 def sources_at(root: Path, commit: str, patterns: Sequence[str]) -> list[tuple[str, str]]:
     """Return the project's sources as they are at ``commit``.
 
@@ -148,23 +166,25 @@ def sources_at(root: Path, commit: str, patterns: Sequence[str]) -> list[tuple[s
     Raises:
         RefError: A pattern contains ``**``; ``root`` is not in a git working
             tree; the commit cannot be read; the path or the contents of a
-            selected file is not UTF-8; or no pattern selects a file.
+            selected file is not UTF-8; a selected file is a symbolic link;
+            or no pattern selects a file.
     """
     recursive = [pattern for pattern in patterns if RECURSIVE_WILDCARD in pattern]
     if recursive:
         raise RefError(f"the source patterns {recursive} contain {RECURSIVE_WILDCARD}")
     prefix = utf8(git(root, "rev-parse", "--show-prefix"), f"the path of {root}").strip()
-    listing = git(root, "ls-tree", "-r", "-z", "--name-only", "--full-tree", commit)
-    paths = [path.decode("utf-8", "surrogateescape") for path in listing.split(b"\0") if path]
+    modes = tree_modes(root, commit)
     names = sorted(
         path[len(prefix) :]
-        for path in paths
+        for path in modes
         if path.startswith(prefix) and any(matches(path[len(prefix) :], p) for p in patterns)
     )
     if not names:
         raise RefError(f"no file at {commit} under {root} matches {list(patterns)}")
     for name in names:
         utf8(name.encode("utf-8", "surrogateescape"), f"the path {name!r} at {commit}")
+        if modes[f"{prefix}{name}"] == SYMBOLIC_LINK_MODE:
+            raise RefError(f"the source {name!r} at {commit} is a symbolic link")
     return [
         (name, source_text(git(root, "cat-file", "blob", f"{commit}:{prefix}{name}"), name))
         for name in names
