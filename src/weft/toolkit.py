@@ -43,6 +43,52 @@ def source_name(root: Path, path: Path) -> str:
     return absolute.relative_to(os.path.normpath(root.absolute())).as_posix()
 
 
+def export_texts(
+    project: Iterable[tuple[str, str]],
+    library: Path,
+    packaged: Iterable[tuple[str, str]] = (),
+) -> Export:
+    """Return what :func:`export` returns for sources given as text.
+
+    Args:
+        project: ``(source name, text)`` pairs of the project's sources, each
+            named as :func:`source_name` names it, with LF line ends and no
+            byte order mark.
+        library: The standard library directory (``sysml.library``) to resolve against.
+        packaged: ``(source name, text)`` pairs of library packages the Weft
+            package ships, as for :func:`export`.
+
+    Raises:
+        ValueError: A project source has the name of a packaged source.
+        ToolkitError: A source does not parse, the toolkit reports a reference
+            it cannot resolve, or the toolkit fails.
+    """
+    project = list(project)
+    packaged = list(packaged)
+    clashes = sorted({name for name, _ in project} & {name for name, _ in packaged})
+    if clashes:
+        raise ValueError(f"project sources {clashes} have the names of packaged sources")
+    sources = sorted(project + packaged)
+    try:
+        unresolved = [
+            f"{finding.unit}:{finding.line}:{finding.col}: {finding.message}"
+            for finding in sysmlv2.check(sources, lib=str(library))
+            if finding.stage == "referential"
+        ]
+        if unresolved:
+            raise ToolkitError("unresolved references:\n" + "\n".join(unresolved))
+        session = sysmlv2.Session.from_sources(sources)
+        session.load_library(str(library))
+        elements: list[dict[str, Any]] = json.loads(session.to_full_json())
+        verdicts = [
+            ClaimVerdict(session.element_id(claim.element), claim.verdict)
+            for claim in session.satisfaction_claims()
+        ]
+    except sysmlv2.Error as error:
+        raise ToolkitError(str(error)) from error
+    return Export(elements, verdicts)
+
+
 def export(
     root: Path,
     paths: Iterable[Path],
@@ -75,29 +121,7 @@ def export(
             it cannot resolve, or the toolkit fails.
     """
     project = [(source_name(root, path), path.read_text(encoding="utf-8-sig")) for path in paths]
-    packaged = list(packaged)
-    clashes = sorted({name for name, _ in project} & {name for name, _ in packaged})
-    if clashes:
-        raise ValueError(f"project sources {clashes} have the names of packaged sources")
-    sources = sorted(project + packaged)
-    try:
-        unresolved = [
-            f"{finding.unit}:{finding.line}:{finding.col}: {finding.message}"
-            for finding in sysmlv2.check(sources, lib=str(library))
-            if finding.stage == "referential"
-        ]
-        if unresolved:
-            raise ToolkitError("unresolved references:\n" + "\n".join(unresolved))
-        session = sysmlv2.Session.from_sources(sources)
-        session.load_library(str(library))
-        elements: list[dict[str, Any]] = json.loads(session.to_full_json())
-        verdicts = [
-            ClaimVerdict(session.element_id(claim.element), claim.verdict)
-            for claim in session.satisfaction_claims()
-        ]
-    except sysmlv2.Error as error:
-        raise ToolkitError(str(error)) from error
-    return Export(elements, verdicts)
+    return export_texts(project, library, packaged)
 
 
 def full_json(
