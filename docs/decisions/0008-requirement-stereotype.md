@@ -2,6 +2,7 @@
 
 - Status: accepted (2026-11-26)
 - Date: 2026-11-26
+- Amended by: [0014](0014-library-package-element-bases.md), which mints a requirement owned by a library package under the package's base
 
 ## Context
 
@@ -84,7 +85,7 @@ Concerns export as requirements, because SysML specializes them from requirement
 
 A user story is a requirement or a concern with a `stakeholder` member naming the persona it serves. The adopter's maturity measures are requirement-centric, so stories then appear in the traceability matrix and the gap analysis with no further mapping, and stakeholder coverage is one query over requirements. A use case with an actor remains available for behavior and links to its stories through its objective.
 
-No metadata tag for identity is needed beyond the declared short name. A short name is SysML notation and is unchanged by a rename of the declared name or a move to another package, so an IRI minted from it under the project's namespace survives both; spike 1's re-run shows the derived identifiers of named requirements change under a move. Claims are identified by their two ends, as above, and elements the thread does not link to need no stable identity.
+No metadata tag for identity is needed beyond the declared short name. A short name is SysML notation and is unchanged by a rename of the declared name or a move to another package. An IRI minted from it survives a rename, and a move between packages whose elements are minted under the same base. A move into or out of a library package changes the base the IRI is minted under, so the IRI changes (decision 0014). Spike 1's re-run shows the derived identifiers of named requirements change under a move. Claims are identified by their two ends, as above, and elements the thread does not link to need no stable identity.
 
 The alignment file declares the profile's Requirement class under the profile's namespace with one axiom to `ont00000965`, and records the CCO version IRI above. Decision 0006 and the profile brief call `ont00000965` the directive information content entity; the IRI is the same, and the documentation uses the current label when the alignment file is written.
 
