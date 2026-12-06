@@ -1,0 +1,24 @@
+PREFIX sysml: <https://www.omg.org/spec/SysML/20250201/>
+PREFIX tk: <https://example.org/weft/toolkit-vocab#>
+PREFIX proj: <https://example.org/weft/projection-vocab#>
+
+# Run with ?base bound to the project's base. ENCODE_FOR_URI keeps "." and
+# "~", which the claim's IRI escapes as a name is escaped.
+CONSTRUCT {
+  ?claim a proj:SatisfyClaim ;
+      proj:requirement ?requirement ;
+      proj:satisfiedBy ?feature .
+}
+WHERE {
+  ?usage a sysml:SatisfyRequirementUsage ;
+      tk:satisfiedRequirement ?requirement ;
+      tk:satisfyingFeature ?feature .
+  FILTER NOT EXISTS { ?usage tk:isNegated true }
+  BIND (
+    IRI(CONCAT(
+      STR(?base), "satisfy/",
+      REPLACE(REPLACE(ENCODE_FOR_URI(STR(?requirement)), "[.]", "%2E"), "~", "%7E"), "/",
+      REPLACE(REPLACE(ENCODE_FOR_URI(STR(?feature)), "[.]", "%2E"), "~", "%7E")
+    )) AS ?claim
+  )
+}

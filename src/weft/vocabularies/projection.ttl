@@ -1,0 +1,82 @@
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix proj: <https://example.org/weft/projection-vocab#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix vs: <http://www.w3.org/2003/06/sw-vocab-status/ns#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+proj:
+    a owl:Ontology ;
+    rdfs:label "Weft projection vocabulary" ;
+    rdfs:comment "The terms the projection restates the normative graph in (docs/graph-contract.md, Projection vocabulary). The namespace is a draft until zwelz3/weft#15 chooses the domain of Weft's own vocabulary, and OQ15 decides how the vocabulary is versioned." ;
+    vs:term_status "draft" .
+
+proj:Requirement
+    a owl:Class ;
+    rdfs:isDefinedBy proj: ;
+    rdfs:label "requirement" ;
+    rdfs:comment "A requirement usage or concern usage with a declared short name (decision 0008)." ;
+    vs:term_status "draft" .
+
+proj:Component
+    a owl:Class ;
+    rdfs:isDefinedBy proj: ;
+    rdfs:label "component" ;
+    rdfs:comment "A part usage with a declared short name that WeftProfile::Component, StandInProfile::Component, or a specialization of either annotates, directly or through one of its types (decision 0005)." ;
+    vs:term_status "draft" .
+
+proj:SatisfyClaim
+    a owl:Class ;
+    rdfs:isDefinedBy proj: ;
+    rdfs:label "satisfy claim" ;
+    rdfs:comment "The claim of a satisfy requirement usage that is not negated, identified by its requirement and its satisfying element (decision 0008). Two usages with the same requirement and satisfying element are one claim." ;
+    vs:term_status "draft" .
+
+proj:VerificationCase
+    a owl:Class ;
+    rdfs:isDefinedBy proj: ;
+    rdfs:label "verification case" ;
+    rdfs:comment "A verification case usage or definition whose objective verifies a requirement." ;
+    vs:term_status "draft" .
+
+proj:shortName
+    a owl:DatatypeProperty ;
+    rdfs:isDefinedBy proj: ;
+    rdfs:label "short name" ;
+    rdfs:comment "The element's declared short name." ;
+    rdfs:range xsd:string ;
+    vs:term_status "draft" .
+
+proj:requirement
+    a owl:ObjectProperty ;
+    rdfs:isDefinedBy proj: ;
+    rdfs:label "requirement" ;
+    rdfs:comment "The requirement a satisfy claim claims is satisfied." ;
+    rdfs:domain proj:SatisfyClaim ;
+    rdfs:range proj:Requirement ;
+    vs:term_status "draft" .
+
+proj:satisfiedBy
+    a owl:ObjectProperty ;
+    rdfs:isDefinedBy proj: ;
+    rdfs:label "satisfied by" ;
+    rdfs:comment "The feature a satisfy claim names as satisfying its requirement. SysML lets any feature satisfy a requirement, so no range is declared (OQ15)." ;
+    rdfs:domain proj:SatisfyClaim ;
+    vs:term_status "draft" .
+
+proj:verdict
+    a owl:DatatypeProperty ;
+    rdfs:isDefinedBy proj: ;
+    rdfs:label "verdict" ;
+    rdfs:comment "The verdict sysml-toolkit's verify gives the claim: \"satisfied\", \"violated\", or \"undecided\"." ;
+    rdfs:domain proj:SatisfyClaim ;
+    rdfs:range xsd:string ;
+    vs:term_status "draft" .
+
+proj:verifiedBy
+    a owl:ObjectProperty ;
+    rdfs:isDefinedBy proj: ;
+    rdfs:label "verified by" ;
+    rdfs:comment "A verification case whose objective verifies the requirement." ;
+    rdfs:domain proj:Requirement ;
+    rdfs:range proj:VerificationCase ;
+    vs:term_status "draft" .

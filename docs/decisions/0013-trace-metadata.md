@@ -30,7 +30,7 @@ metadata def TraceLinks {
 }
 ```
 
-`Trace` follows the form of the standard library's `Refinement`, so a trace link is written `#trace dependency a to b;`. The derivation emits no triple for it beyond the normative graph's; the projection reads the kind ([zwelz3/weft#37](https://github.com/zwelz3/weft/issues/37)).
+`Trace` follows the form of the standard library's `Refinement`, so a trace link is written `#trace dependency a to b;`. The derivation emits no triple for it beyond the normative graph's; the projection reads the kind ([zwelz3/weft#94](https://github.com/zwelz3/weft/issues/94)).
 
 `TraceLinks` is applied to the element a link concerns, and a metadata definition that specializes it is read as `TraceLinks`. Each value is a key of the form `kind:identifier`, split at the first colon. The derivation resolves a key to the IRI `{base}{identifier}`, where `{base}` is the base the project's `weft.toml` configures for the kind and the identifier is escaped as a name is (`weft.normative.escape_name`). It emits one triple from each annotated element to that IRI, under the property of the feature.
 
