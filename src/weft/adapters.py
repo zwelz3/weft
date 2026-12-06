@@ -129,21 +129,34 @@ def link(
 def rows(path: Path, columns: Sequence[str]) -> Iterator[tuple[int, dict[str, str]]]:
     """Yield each data row of a CSV file with its line number.
 
-    The file is read as UTF-8 with an optional byte order mark. Each value is
-    stripped of surrounding whitespace, and a missing value is ``""``.
+    The file is read as UTF-8 with an optional byte order mark. Each header
+    and value is stripped of surrounding whitespace, and a missing value is ``""``.
 
     Raises:
-        AdapterError: The header lacks one of ``columns``.
+        AdapterError: The file is not UTF-8, its header lacks one of ``columns``
+            or names one of them more than once, or it holds no data row.
     """
-    with path.open(encoding="utf-8-sig", newline="") as file:
-        reader = csv.DictReader(file)
-        header = [column.strip() for column in reader.fieldnames or []]
-        missing = [column for column in columns if column not in header]
-        if missing:
-            raise AdapterError(f"{path}: the header has no column {', '.join(missing)}")
-        reader.fieldnames = header
-        for row in reader:
-            yield reader.line_num, {column: (row[column] or "").strip() for column in columns}
+    try:
+        with path.open(encoding="utf-8-sig", newline="") as file:
+            reader = csv.DictReader(file)
+            header = [column.strip() for column in reader.fieldnames or []]
+            missing = [column for column in columns if column not in header]
+            if missing:
+                raise AdapterError(f"{path}: the header has no column {', '.join(missing)}")
+            repeated = [column for column in columns if header.count(column) > 1]
+            if repeated:
+                raise AdapterError(
+                    f"{path}: the header names the column {', '.join(repeated)} more than once"
+                )
+            reader.fieldnames = header
+            empty = True
+            for row in reader:
+                empty = False
+                yield reader.line_num, {column: (row[column] or "").strip() for column in columns}
+            if empty:
+                raise AdapterError(f"{path} holds no data row")
+    except UnicodeDecodeError as error:
+        raise AdapterError(f"{path} is not UTF-8") from error
 
 
 def refuse_repeated(graph: Graph, record: URIRef, where: str) -> None:
@@ -174,7 +187,8 @@ def read_dictionary(path: Path, normative: Graph, configuration: Configuration) 
         The graph, and each component instance that names no part usage or several.
 
     Raises:
-        AdapterError: The table lacks a column, or a row has another kind, a name
+        AdapterError: The table is not UTF-8, lacks a column or names one more
+            than once, or holds no data row; or a row has another kind, a name
             without a component instance, an ``id`` that is not a string of
             ASCII digits, or the kind and name of an earlier row.
         weft.configuration.ConfigurationError: A kind has no configured base.
@@ -219,8 +233,9 @@ def read_test_inventory(path: Path, normative: Graph, configuration: Configurati
         The graph, and each identifier that names no requirement or several.
 
     Raises:
-        AdapterError: The table lacks a column, or a row names no test or the
-            test of an earlier row.
+        AdapterError: The table is not UTF-8, lacks a column or names one more
+            than once, or holds no data row; or a row names no test or the test
+            of an earlier row.
         weft.configuration.ConfigurationError: The ``test`` kind has no configured base.
     """
     requirements = short_named(normative, REQUIREMENT_METACLASSES)

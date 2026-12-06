@@ -51,6 +51,11 @@ CONFIGURATION = Configuration(
     {kind: f"{BASE}{kind}/" for kind in ("command", "event", "telemetry", "test", "commit")},
 )
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
+HEX = "0123456789abcdef" * 4
+CSV_TABLES = [
+    pytest.param(read_dictionary, "kind,name,id", "command,Top.one.GO,1", id="dictionary"),
+    pytest.param(read_test_inventory, "test,requirements", "S.t,R-1", id="inventory"),
+]
 
 
 def model(**short_names):
@@ -231,6 +236,30 @@ def test_a_table_without_a_column_fails_naming_it(tmp_path):
         read_dictionary(path, model(), CONFIGURATION)
 
 
+@pytest.mark.parametrize("encoding", ["utf-16", "latin-1"])
+@pytest.mark.parametrize(("read", "header", "row"), CSV_TABLES)
+def test_a_table_that_is_not_utf8_fails(tmp_path, read, header, row, encoding):
+    path = tmp_path / "table.csv"
+    path.write_bytes(f"{header}\n{row}\u00e9\n".encode(encoding))
+    with pytest.raises(AdapterError, match="is not UTF-8"):
+        read(path, model(), CONFIGURATION)
+
+
+@pytest.mark.parametrize(("read", "header", "row"), CSV_TABLES)
+def test_a_header_that_names_a_column_twice_after_stripping_fails(tmp_path, read, header, row):
+    column = header.rpartition(",")[2]
+    path = write(tmp_path, "table.csv", f"{header}, {column}\n{row},2\n")
+    with pytest.raises(AdapterError, match=f"names the column {column} more than once"):
+        read(path, model(), CONFIGURATION)
+
+
+@pytest.mark.parametrize(("read", "header", "row"), CSV_TABLES)
+def test_a_table_with_no_data_row_fails(tmp_path, read, header, row):
+    path = write(tmp_path, "table.csv", f"{header}\n\n")
+    with pytest.raises(AdapterError, match="holds no data row"):
+        read(path, model(), CONFIGURATION)
+
+
 def test_a_kind_without_a_base_names_the_setting(tmp_path):
     path = write(tmp_path, "dictionary.csv", "kind,name,id\ncommand,Top.one.GO,1\n")
     with pytest.raises(ConfigurationError, match='key-kind."command".base'):
@@ -346,6 +375,12 @@ def test_a_junit_report_gives_each_test_its_outcome(tmp_path):
     [
         (REPORT, COMMIT[:7], "is not the full lowercase hash of a commit"),
         (REPORT, COMMIT.upper(), "is not the full lowercase hash of a commit"),
+        (REPORT, HEX[:39], "is not the full lowercase hash of a commit"),
+        (REPORT, HEX[:41], "is not the full lowercase hash of a commit"),
+        (REPORT, HEX[:63], "is not the full lowercase hash of a commit"),
+        (REPORT, f"{COMMIT}\n", "is not the full lowercase hash of a commit"),
+        (REPORT, f"{COMMIT}g", "is not the full lowercase hash of a commit"),
+        (REPORT, f" {COMMIT}", "is not the full lowercase hash of a commit"),
         ("<testsuites>", COMMIT, "no element found"),
         ('<testsuite><testcase classname="a" /></testsuite>', COMMIT, "a test case with no name"),
         (
@@ -362,11 +397,19 @@ def test_a_malformed_report_or_commit_fails(tmp_path, report, commit, message):
         read_test_results(path, commit, CONFIGURATION)
 
 
+@pytest.mark.parametrize("length", [40, 64])
+def test_a_full_sha1_or_sha256_hash_is_the_commit_the_run_tested(tmp_path, length):
+    commit = HEX[:length]
+    graph = read_test_results(write(tmp_path, "report.xml", REPORT), commit, CONFIGURATION)
+    assert set(graph.objects(None, TEST.ranAt)) == {URIRef(f"{BASE}commit/{commit}")}
+
+
 def test_googletest_attributes_mark_a_test_that_did_not_run_skipped(tmp_path):
     report = """<testsuites><testsuite name="S">
       <testcase name="DISABLED_off" status="notrun" result="suppressed" classname="S" />
       <testcase name="skipped_in_body" status="run" result="skipped" classname="S" />
       <testcase name="not_run" status="notrun" classname="S" />
+      <testcase name="suppressed" result="suppressed" classname="S" />
       <testcase name="ran" status="run" result="completed" classname="S" />
     </testsuite></testsuites>"""
     graph = read_test_results(write(tmp_path, "report.xml", report), COMMIT, CONFIGURATION)
@@ -374,8 +417,20 @@ def test_googletest_attributes_mark_a_test_that_did_not_run_skipped(tmp_path):
         "S.DISABLED_off": "skipped",
         "S.skipped_in_body": "skipped",
         "S.not_run": "skipped",
+        "S.suppressed": "skipped",
         "S.ran": "passed",
     }
+
+
+def test_an_error_or_failure_child_outranks_googletests_not_run_attributes(tmp_path):
+    report = """<testsuite name="S">
+      <testcase name="failed" status="notrun" result="suppressed" classname="S">
+        <failure />
+      </testcase>
+      <testcase name="errored" status="run" result="skipped" classname="S"><error /></testcase>
+    </testsuite>"""
+    graph = read_test_results(write(tmp_path, "report.xml", report), COMMIT, CONFIGURATION)
+    assert outcomes(graph) == {"S.failed": "failed", "S.errored": "error"}
 
 
 def test_only_a_test_cases_own_children_give_its_outcome(tmp_path):
