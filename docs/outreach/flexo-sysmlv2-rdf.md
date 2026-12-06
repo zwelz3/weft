@@ -1,6 +1,6 @@
 # RDF representation of elements for direct SPARQL consumers
 
-> Draft issue for [Open-MBEE/flexo-mms-sysmlv2](https://github.com/Open-MBEE/flexo-mms-sysmlv2), not yet filed. The maintainer files it; this copy records the text that was reviewed.
+> Draft issue for [Open-MBEE/flexo-mms-sysmlv2](https://github.com/Open-MBEE/flexo-mms-sysmlv2), not filed. Decision [0015](../decisions/0015-flexo-mirror-extension.md) keeps it as input to the Flexo mirror extension, which is built in a separate repository, and the maintainer decides whether it is filed. This copy records the text that was reviewed.
 
 ## Context
 
