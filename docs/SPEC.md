@@ -246,31 +246,34 @@ This specification states what Weft builds, as requirements with acceptance crit
 
 - R5.1 A dictionary adapter MUST turn the F Prime dictionary into a source holon whose channels, events, and commands are linked to the component that defines them.
   - priority: MUST
-  - implementation: in-progress
+  - implementation: verified
   - constrains: DictionaryAdapter
   - acceptance: Given the stand-in dictionary, when the adapter runs, then the source holon holds the four drop-count telemetry channels of the component that satisfies SVC-COMQUEUE-013.
   - verifiedBy: src/weft/test/test_adapters.py::test_the_dictionary_holds_the_drop_count_channels_of_the_component_satisfying_013
   - verifiedBy: src/weft/test/test_adapters.py::test_every_dictionary_entry_is_linked_to_the_part_named_by_its_component_instance
   - verifiedBy: src/weft/test/test_adapters.py::test_a_dictionary_entry_is_minted_as_the_target_of_its_key
   - verifiedBy: src/weft/test/test_adapters.py::test_the_fprime_data_uses_every_adapter_term_and_each_property_with_its_range
+  - verifiedBy: src/weft/test/test_holons.py::test_the_dictionary_source_holon_holds_the_drop_count_channels
 
 - R5.2 A test inventory adapter MUST turn the test inventory into a source holon in which each test is linked to the requirement identifiers it is tagged with.
   - priority: MUST
-  - implementation: in-progress
+  - implementation: verified
   - constrains: TestInventoryAdapter
   - acceptance: Given `trace/tests.csv` from the stand-in data, when the adapter runs, then five tests are linked to SVC-COMQUEUE-013.
   - verifiedBy: src/weft/test/test_adapters.py::test_five_tests_are_tagged_with_svc_comqueue_013
   - verifiedBy: src/weft/test/test_adapters.py::test_a_test_has_the_iri_a_validated_by_key_for_it_resolves_to
   - verifiedBy: src/weft/test/test_adapters.py::test_the_fprime_data_uses_every_adapter_term_and_each_property_with_its_range
+  - verifiedBy: src/weft/test/test_holons.py::test_the_test_inventory_source_holon_tags_five_tests_with_svc_comqueue_013
 
 - R5.3 A test result adapter MUST turn CI test results into a source holon recording each test's latest outcome and the commit it ran at (`docs/plans/intent-examples.md`, Candidate intents).
   - priority: MUST
-  - implementation: in-progress
+  - implementation: verified
   - constrains: TestResultAdapter
   - acceptance: Given a test report for the five tests of SVC-COMQUEUE-013, when the adapter runs, then each test's outcome and commit are in the source holon.
   - verifiedBy: src/weft/test/test_adapters.py::test_each_tagged_test_has_its_outcome_and_commit
   - verifiedBy: src/weft/test/test_adapters.py::test_a_junit_report_gives_each_test_its_outcome
   - verifiedBy: src/weft/test/test_adapters.py::test_the_fprime_data_uses_every_adapter_term_and_each_property_with_its_range
+  - verifiedBy: src/weft/test/test_holons.py::test_the_test_result_source_holon_holds_each_tests_outcome_and_commit
 
 - R5.4 An issue adapter SHOULD read issue state from an issue system as a separate step that writes a source holon with its synchronization time, and validation and reports MUST NOT call it (OQ13).
   - priority: SHOULD
@@ -282,42 +285,61 @@ This specification states what Weft builds, as requirements with acceptance crit
 
 - R6.1 Weft MUST mint one version holon per recorded ref, holding that ref's normative graph as an interior graph and its projection in the holon's projection layer (decision 0003), and naming the commit the ref resolved to.
   - priority: MUST
-  - implementation: not-started
+  - implementation: verified
   - constrains: Holons
   - acceptance: Given two tags of the stand-in model, when the holons are built, then each tag has its own version holon and each names its commit.
   - acceptance: Given a version holon, when its layers are read, then the normative graph is registered by `cga:hasInterior` and the projection by `cga:hasProjection`.
+  - verifiedBy: src/weft/test/test_holons.py::test_each_tag_of_the_fprime_model_has_its_own_version_holon_naming_its_commit
+  - verifiedBy: src/weft/test/test_holons.py::test_only_the_capture_holon_holds_svc_comqueue_013
+  - verifiedBy: src/weft/test/test_holons.py::test_a_version_holon_registers_its_normative_graph_and_its_projection
+  - verifiedBy: src/weft/test/test_holons.py::test_the_fprime_holons_use_every_model_term_and_each_holon_kind
+  - verifiedBy: src/weft/test/test_holons.py::test_building_the_fprime_holons_takes_a_bounded_time
 
 - R6.2 Weft MUST build one model holon per project configuration that reaches each version holon and each source holon through a portal.
   - priority: MUST
-  - implementation: not-started
+  - implementation: verified
   - constrains: Holons
   - acceptance: Given a project with two refs and two source holons, when the model holon is built, then a portal query from it reaches all four.
+  - verifiedBy: src/weft/test/test_holons.py::test_a_portal_query_from_the_model_holon_reaches_every_version_and_source_holon
+  - verifiedBy: src/weft/test/test_holons.py::test_a_version_holons_portal_is_labeled_with_its_ref
+  - verifiedBy: src/weft/test/test_holons.py::test_the_model_and_version_holons_carry_the_holon_types_of_decision_0010
+  - verifiedBy: src/weft/test/test_holons.py::test_every_holon_portal_and_layer_graph_is_minted_under_the_projects_base
 
 - R6.3 Membrane validation of a version holon MUST apply the project's policy shapes from its boundary to its interior and report each violation with the focus node's IRI.
   - priority: MUST
-  - implementation: not-started
+  - implementation: verified
   - constrains: Holons, Validation
   - acceptance: Given a model with a requirement that has no verification method, when the version holon is validated, then the report names that requirement.
+  - verifiedBy: src/weft/test/test_holons.py::test_membrane_validation_names_a_requirement_without_a_verification_method
 
 - R6.4 The project configuration MUST record the commit of each baseline tag, and the derivation MUST fail when a baseline tag resolves to another commit (decision 0010, References to versions).
   - priority: MUST
-  - implementation: not-started
+  - implementation: verified
   - constrains: Derivation, Holons
   - acceptance: Given a configuration that records a baseline tag's commit and a checkout in which the tag resolves to another commit, when the derivation runs, then it fails.
+  - verifiedBy: src/weft/test/test_holons.py::test_a_baseline_tag_that_resolves_to_another_commit_fails_the_derivation
+  - verifiedBy: src/weft/test/test_holons.py::test_a_recorded_ref_that_does_not_resolve_fails_naming_it
+  - verifiedBy: src/weft/test/test_holons.py::test_sources_are_read_at_the_commit_and_not_from_the_working_tree
+  - verifiedBy: src/weft/test/test_configuration.py::test_a_project_records_its_repository_branches_and_baseline_tags
+  - verifiedBy: src/weft/test/test_configuration.py::test_a_malformed_ref_or_repository_is_refused
 
 - R6.5 Weft MUST NOT traverse a portal typed `cga:SealedPortal`, a portal typed a subclass of `cga:SealedPortal` when one named graph states the whole `rdfs:subClassOf` chain from its type, a portal that has `cga:isTraversable false`, or a portal template that has `cga:isTraversable false`. Weft MUST seal a portal with the exact type `cga:SealedPortal`, MUST write `cga:isTraversable` as an `xsd:boolean`, and MUST suspend a portal template only with `cga:isTraversable false`, never by typing it `cga:SealedPortal` or a subclass of it (decision 0010, Guidance, not enforcement).
   - priority: MUST
-  - implementation: not-started
+  - implementation: in-progress
   - constrains: Holons, IntentRunner
   - acceptance: Given a sealed portal and a portal with `cga:isTraversable false`, when Weft is asked to traverse each, then it traverses neither.
   - acceptance: Given a portal template with `cga:isTraversable false`, when holonic's `traverse_template` is called on it, then it raises `SealedPortalError` naming the template and injects nothing.
   - acceptance: Given the model holon of a project whose configuration marks a source-holon input closed, when the registry is validated against holonic's `cga-shapes.ttl`, then no result has Violation severity, and the closed input's template has `cga:isTraversable "false"^^xsd:boolean` and no type but `cga:PortalTemplate`.
+  - verifiedBy: src/weft/test/test_holons.py::test_a_sealed_portal_and_a_portal_that_is_not_traversable_are_not_traversed
+  - verifiedBy: src/weft/test/test_holons.py::test_holonic_refuses_a_suspended_template_and_injects_nothing
+  - verifiedBy: src/weft/test/test_holons.py::test_the_registry_with_a_suspended_template_has_no_violation_of_holonics_shapes
 
 - R6.6 The model holon's interior MUST hold the model's description: its project and repository, its recorded refs with the commit each resolved to at the last derivation, which ref is current, and one `cga:Capability` per intent the model offers, whose `cga:producesOutput` is the intent's shape graph and whose `cga:requiresInput` values are the source holons (decision 0010, The model and its holon; Intents).
   - priority: MUST
-  - implementation: not-started
+  - implementation: verified
   - constrains: Holons
   - acceptance: Given a project configuration with two recorded refs and two intents, when the model holon is built, then its interior names both refs with their commits, marks one ref current, and holds one `cga:Capability` per intent.
+  - verifiedBy: src/weft/test/test_holons.py::test_the_model_holons_interior_describes_the_project_its_refs_and_its_intents
 
 ## R7 Intents
 

@@ -1,6 +1,6 @@
 # Graph contract
 
-Status: draft. The sections on configuration, IRI minting, the element and relationship mapping, trace links, ordered properties, the library package export, the projection vocabulary, and the adapters describe the `weft` package (`weft.configuration`, `weft.toolkit`, `weft.normative`, `weft.ontology`, `weft.profile`, `weft.projection`, `weft.adapters`). The section on holon access declarations states triples the package does not emit yet.
+Status: draft. Every section describes the `weft` package (`weft.configuration`, `weft.toolkit`, `weft.normative`, `weft.ontology`, `weft.profile`, `weft.projection`, `weft.adapters`, `weft.refs`, `weft.versions`, `weft.holons`). The section on holon access declarations states how the package writes a sealed portal and a suspended template; no holon the package builds carries either yet.
 
 This document states what Weft emits from a model: the IRIs it mints, the triples it derives, and the range of each property. Every change to it is a data migration for every user (AGENTS.md rule 3).
 
@@ -19,7 +19,21 @@ base = "https://example.org/pump-library/"
 base = "https://gitlab.example.org/pump/-/issues/"
 ```
 
-A base is an absolute IRI that ends in `/` or `#`. A one-letter scheme is refused as a Windows drive letter, and an `http` or `https` base needs a host. Weft has no default base (decision 0009, AGENTS.md rule 4). A derivation that needs a base the configuration does not set fails, and its error names the setting (`project.base`, `library-package."PumpLibrary".base`, or `key-kind."issue".base`). A file is refused when it holds a table or key outside this format, sets the project's base a second time, or gives one library package or one key kind two different bases. Spike 1's `spike/namespace.toml` held several projects in one file and carried the minting patterns as keys; neither is part of this format, and the patterns are fixed by the next section.
+A project's file can also name the project's repository and record the git refs the model holon describes (decision 0010, R6.4). The `[project]` table's `repository` key names the repository by an absolute IRI. A `[branch.<name>]` table records the branch `refs/heads/<name>`, and a `[tag.<name>]` table records the tag `refs/tags/<name>`. Every recorded tag is a baseline, and its `commit` key holds the full lowercase hash of the commit the tag must resolve to. A `current` key set to `true` marks a ref current, and exactly one recorded ref is marked current. A branch table holds no `commit` key.
+
+```toml
+[project]
+base = "https://example.org/pump-system/"
+repository = "https://gitlab.example.org/pump"
+
+[branch.main]
+current = true
+
+[tag.baseline-1]
+commit = "0123456789abcdef0123456789abcdef01234567"
+```
+
+A base is an absolute IRI that ends in `/` or `#`. A one-letter scheme is refused as a Windows drive letter, and an `http` or `https` base needs a host. Weft has no default base (decision 0009, AGENTS.md rule 4). A derivation that needs a base the configuration does not set fails, and its error names the setting (`project.base`, `library-package."PumpLibrary".base`, or `key-kind."issue".base`). A file is refused when it holds a table or key outside this format, sets the project's base a second time, or gives one library package or one key kind two different bases. A file is also refused when its repository is not an absolute IRI, a tag has no `commit` or one that is not a full lowercase hash of 40 or 64 hexadecimal digits, a `current` value is not a boolean, refs are recorded in a file without a `[project]` table, or refs are recorded and not exactly one is marked current; the error names the setting (`tag."baseline-1".commit`). Spike 1's `spike/namespace.toml` held several projects in one file and carried the minting patterns as keys; neither is part of this format, and the patterns are fixed by the next section.
 
 ## IRI minting
 
@@ -32,8 +46,14 @@ A base is an absolute IRI that ends in `/` or `#`. A one-letter scheme is refuse
 | An object property exported from a library package | `{package base}property/{owner's declared name}/{feature name}` |
 | The target of a trace key `kind:identifier` | `{key-kind base}{identifier}` |
 | A `proj:SatisfyClaim` of the projection | `{project base}satisfy/{requirement IRI}/{satisfying element IRI}` |
+| The model holon | `{project base}holon/model` |
+| The version holon of the branch or tag `{name}` | `{project base}holon/branch/{name}` or `{project base}holon/tag/{name}` |
+| The source holon `{name}` | `{project base}holon/source/{name}` |
+| A layer graph of a holon Weft builds | `{holon IRI}/interior`, `{holon IRI}/boundary`, `{holon IRI}/projection`, or `{holon IRI}/context` |
+| The model holon's portal to a version or source holon | `{model holon IRI}/portal/branch/{name}`, `{model holon IRI}/portal/tag/{name}`, or `{model holon IRI}/portal/source/{name}` |
+| The capability of the intent `{name}` | `{model holon IRI}/capability/{name}` |
 
-A name in an IRI has every character outside `[A-Za-z0-9_-]` percent-escaped as UTF-8 bytes (`weft.normative.escape_name`). A claim's IRI escapes the IRI of each of its two ends as a name, so the `/` between the two ends is the only unescaped `/` after `satisfy/`.
+A name in an IRI has every character outside `[A-Za-z0-9_-]` percent-escaped as UTF-8 bytes (`weft.normative.escape_name`), so the branch `feature/x` has the version holon `{project base}holon/branch/feature%2Fx`. A claim's IRI escapes the IRI of each of its two ends as a name, so the `/` between the two ends is the only unescaped `/` after `satisfy/`.
 
 A requirement is the only element kind minted from a name, because it is the only kind the thread links to by short name (OQ2, decision 0008). A concern is a requirement here, as decision 0008 states. A viewpoint, which SysML also specializes from requirements, and a `satisfy` usage of the normative graph are minted from `elementId`. The projection identifies a `satisfy` claim by its two ends instead (decision 0008), and mints it under the project's base whichever package owns the usage. Two elements that would receive one IRI, such as two requirements with one short name, fail the derivation, and the error names both.
 
@@ -137,7 +157,7 @@ flexo-mms-sysmlv2 (at the commit OQ7 cites) also maps SysML v2 API JSON to RDF. 
 
 ## Adapters
 
-`weft.adapters` turns one file of a source outside the model into the graph of a source holon (R5.1 to R5.3, decision 0003). The graph is the interior the source holon holds once the holons are built (R6.2); the module builds and registers no holon. Each source has its own vocabulary (OQ10), in a draft namespace defined once in `weft.vocabulary` and declared, with every term labeled `vs:term_status "draft"`, in a file of `src/weft/vocabularies/` (R3.2):
+`weft.adapters` turns one file of a source outside the model into the graph of a source holon (R5.1 to R5.3, decision 0003). The graph is the interior of the source holon `weft.holons.build_holons` registers for it (Holons); the module itself builds no holon. Each source has its own vocabulary (OQ10), in a draft namespace defined once in `weft.vocabulary` and declared, with every term labeled `vs:term_status "draft"`, in a file of `src/weft/vocabularies/` (R3.2):
 
 | Source | Namespace | Prefix | File |
 |---|---|---|---|
@@ -181,9 +201,37 @@ JUnit XML records no commit, so `read_test_results` takes the commit as an argum
 
 The stand-in dictionary derives to 140 triples: 35 entries (3 commands, 21 events, and 11 telemetry channels), each linked to one of the F Prime model's part usages. Its test inventory derives to 67 triples, 31 tests of which 5 are tagged with SVC-COMQUEUE-013. The report `data/fprime-comccsds/trace/test-results.xml`, written by hand for those 5 tests, derives to 21 triples. Every component instance and requirement tag in the stand-in data resolves to one element.
 
+## Holons
+
+`weft.versions.derive_versions` resolves every ref the configuration records to a commit in the project's git checkout, and fails before any derivation when a ref does not resolve or a tag resolves to a commit other than the one its `commit` key records (R6.4). It then reads the project's sources at each commit with `git ls-tree` and `git cat-file`, selected by patterns relative to the project root (`weft.refs.sources_at`), and derives the normative graph and the projection of each, with the configuration read from the working tree. A source read from git is named, decoded, and given LF line ends as `weft.toolkit.export` names and reads a file, so a ref derives the same IRIs as a checkout of its commit.
+
+`weft.holons.build_holons` builds the holons of one project in a new dataset on holonic's in-memory backend (decisions 0003 and 0010):
+
+| Holon | Types | Interior | Projection | Boundary | Context |
+|---|---|---|---|---|---|
+| Model holon | `cga:IndexHolon`, `cga:PersistentHolon` | The model's description (below) | None | The icon portals to the version and source holons | None |
+| Version holon, one per recorded ref, `cga:memberOf` the model holon and labeled with the ref's full name | `cga:DataHolon` | The ref's normative graph | The ref's projection | A copy of the policy shapes, the profile's `src/weft/shapes/weft-profile.ttl` by default | The ref's full name and commit |
+| Source holon, one per source graph given | `cga:DataHolon` | The source graph, such as an adapter's | None | None | None |
+
+Each holon is also typed `cga:Holon`, and each layer graph is registered on its holon in holonic's registry. The model holon has one `cga:IconPortal` to each version holon, labeled with the ref's full name, and one to each source holon, labeled with the source's name. A source holon is not `cga:memberOf` the model holon. Membrane validation of a version holon (`HolonicDataset.validate_membrane`) applies the policy shapes, SPARQL-based targets included, to the normative graph, and each result names its focus node (R6.3).
+
+The model's description and a version holon's context use the draft namespace `https://example.org/weft/model-vocab#`, prefix `mdl:`, defined once in `weft.vocabulary` and declared in `src/weft/vocabularies/model.ttl` with every term labeled `vs:term_status "draft"` (R3.2). The terms of holonic's ontology keep its namespace, `urn:holonic:ontology:`, prefix `cga:`.
+
+| Term | Kind | Range | Subject and object |
+|---|---|---|---|
+| `mdl:project` | Object property | None declared | From the model holon to the project's base as an IRI |
+| `mdl:repository` | Object property | None declared | From the model holon to the configured repository |
+| `mdl:recordedRef` | Object property | `cga:Holon` | From the model holon to the version holon of each recorded ref |
+| `mdl:currentRef` | Object property | `cga:Holon` | From the model holon to the version holon of the ref marked current |
+| `mdl:refName` | Datatype property | `xsd:string` | A version holon's ref, by its full name (`refs/heads/main`), in the model holon's interior and the version holon's context |
+| `mdl:commit` | Datatype property | `xsd:string` | The full hash of the commit the version holon's ref resolved to, in the same two graphs |
+| `cga:providesCapability` | Object property | `cga:Capability` | From the model holon to the capability of each intent the model offers |
+
+Each capability is typed `cga:Capability`, labeled with the intent's name, and has the intent's shape graph as `cga:producesOutput` and the source holon of each source the intent reads as `cga:requiresInput`. The intents are given to `build_holons` as `weft.holons.Intent` values, which name the shape graph by IRI, until intent definitions exist (R7, OQ17).
+
 ## Holon access declarations
 
-The package builds no holons yet (R6 and R7 of [docs/SPEC.md](SPEC.md)), so it emits none of the triples in this section. Decision 0010 fixes how the holons it will build declare access (R6.5, R7.7), and the release that first emits them increments the contract's version:
+`weft.holons.add_portal` and `weft.holons.add_template` write the access declarations decision 0010 fixes (R6.5, R7.7). `build_holons` writes neither a sealed portal nor a template, so no holon it builds carries one yet.
 
 - A sealed portal is typed `cga:SealedPortal`, the exact class, and not a subclass of it.
 - `cga:isTraversable` is an `xsd:boolean`.
@@ -192,7 +240,15 @@ The package builds no holons yet (R6 and R7 of [docs/SPEC.md](SPEC.md)), so it e
 
 ## Versioning of the contract
 
-The contract carries its own version, and a change to emitted triples increments it regardless of the package version (AGENTS.md rule 3). Version: **0.6.0**. Version 0.2.0 was the first version the package implements. The contract covers the configuration format, the IRI minting rules, the toolkit-JSON-to-RDF mapping, the trace links, the ordered-property representation, the library package export, the projection vocabulary, and the adapters. Shape derivation (`spike/shapes/`) is not yet covered.
+The contract carries its own version, and a change to emitted triples increments it regardless of the package version (AGENTS.md rule 3). Version: **0.7.0**. Version 0.2.0 was the first version the package implements. The contract covers the configuration format, the IRI minting rules, the toolkit-JSON-to-RDF mapping, the trace links, the ordered-property representation, the library package export, the projection vocabulary, the adapters, and the holons. Shape derivation (`spike/shapes/`) is not yet covered.
+
+Changes from 0.6.0:
+
+- The package builds holons (R6.1 to R6.3, R6.6). It mints the model holon, one version holon per recorded ref, one source holon per source graph, their layer graphs, the model holon's portals, and one capability per intent, all under the project's base (IRI minting).
+- The model holon's interior and each version holon's context are emitted in the draft namespace `https://example.org/weft/model-vocab#`, with holonic's `cga:providesCapability`, `cga:Capability`, `cga:producesOutput`, and `cga:requiresInput`.
+- The configuration format adds the `repository` key of the `[project]` table and the `[branch.<name>]` and `[tag.<name>]` tables, whose keys are `current` and, for a tag, `commit`. A file without them is read as before.
+- The access declarations are written by `weft.holons.add_portal` and `weft.holons.add_template`; their rules do not change.
+- No IRI or triple of the normative graph, the projection, or an adapter's graph changes.
 
 Changes from 0.5.0:
 
