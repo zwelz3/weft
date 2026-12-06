@@ -208,6 +208,9 @@ def test_a_malformed_ref_or_repository_is_refused(tmp_path, text, message):
         read_configuration(write(tmp_path / "weft.toml", text))
 
 
+UNSTABLE_REF_NAME = "HEAD"
+"""git refuses it as a branch; git 2.43 creates it as a tag, and git 2.56 refuses it."""
+
 REF_NAMES = (
     "main",
     "feature/x",
@@ -272,4 +275,4 @@ def test_a_ref_name_is_accepted_exactly_when_git_creates_it(tmp_path, table):
         created = git(tmp_path, table, "--", name) == 0
         if created:
             git(tmp_path, table, "-d", "--", name)
-        assert is_ref_name(name, table) == created, name
+        assert is_ref_name(name, table) == (created and name != UNSTABLE_REF_NAME), name

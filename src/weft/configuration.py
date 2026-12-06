@@ -95,9 +95,9 @@ def is_ref_name(name: str, table: str) -> bool:
 
     That is, ``git check-ref-format`` accepts ``refs/heads/{name}`` for a
     branch or ``refs/tags/{name}`` for a tag, ``name`` does not begin with
-    ``-``, and a branch is not named ``HEAD``.
+    ``-``, and ``name`` is not ``HEAD``.
     """
-    if not name or name.startswith("-") or (table == BRANCH_TABLE and name == "HEAD"):
+    if not name or name.startswith("-") or name == "HEAD":
         return False
     if name.startswith("/") or name.endswith(("/", ".")):
         return False
