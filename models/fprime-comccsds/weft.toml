@@ -15,3 +15,18 @@ base = "https://example.org/weft/fprime-svc-ccsds/"
 
 [library-package.StandInProfile]
 base = "https://example.org/weft/stand-in-profile/"
+
+[key-kind.command]
+base = "https://example.org/weft/fprime-comccsds/dictionary/command/"
+
+[key-kind.event]
+base = "https://example.org/weft/fprime-comccsds/dictionary/event/"
+
+[key-kind.telemetry]
+base = "https://example.org/weft/fprime-comccsds/dictionary/telemetry/"
+
+[key-kind.test]
+base = "https://example.org/weft/fprime-comccsds/test/"
+
+[key-kind.commit]
+base = "https://github.com/nasa/fprime/commit/"

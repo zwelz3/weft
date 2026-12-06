@@ -23,3 +23,6 @@ SHAPES = Namespace(f"{NAMESPACE}shapes#")
 
 OSLC_RM = Namespace("http://open-services.net/ns/rm#")
 """OSLC Requirements Management, whose link properties the trace metadata emits."""
+
+ADAPTER = Namespace(f"{NAMESPACE}adapter-vocab#")
+"""The draft namespace of the terms of the adapters' source holons, prefix ``adp:``."""

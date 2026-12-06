@@ -130,6 +130,36 @@ flexo-mms-sysmlv2 (at the commit OQ7 cites) also maps SysML v2 API JSON to RDF. 
 - Order. This contract keeps `ownedRelationship` order as an `rdf:List` and emits other multi-valued properties unordered. Flexo emits multi-valued properties unordered and keeps order only in a serialized JSON string.
 - Types. Both emit only the element's most specific metaclass as `rdf:type`. This contract emits no metaclass hierarchy, so its graph does not answer `?x a sysml:Feature` for a `PartUsage`. Flexo's element triples do not answer it either. Flexo seeds a metaclass hierarchy as a named graph in its compose deployment, and its query API matches an `@type` constraint with the `=` or `in` operator against every specialization of the named metaclass.
 
+## Adapters
+
+`weft.adapters` turns one file of a source outside the model into the graph of a source holon (R5.1 to R5.3, decision 0003). The graph is the interior the source holon holds once the holons are built (R6.2); the module builds and registers no holon. The terms are in the draft namespace `https://example.org/weft/adapter-vocab#`, prefix `adp:`, defined once in `weft.vocabulary` (R3.2). `src/weft/vocabularies/adapter.ttl` declares each term with its kind and range, labeled `vs:term_status "draft"`.
+
+Each record an adapter reads is minted as the target of the trace key that names it, `{key-kind base}{identifier}`, with the identifier escaped as a name is (IRI minting, decision 0013). A test that a `validatedBy` key in the model names and the same test in the test inventory or in a test report therefore have one IRI. A kind with no configured base fails the adapter, and the error names the setting (`key-kind."test".base`). An adapter mints no IRI under the project's base or a library package's base.
+
+| Function | Reads | Records and their keys |
+|---|---|---|
+| `read_dictionary` | A CSV table of an F Prime dictionary with the columns `kind`, `name`, and `id`, such as `data/fprime-comccsds/instance/comccsds-dictionary.csv` | Each row, as `command:{name}`, `event:{name}`, or `telemetry:{name}` by its `kind` |
+| `read_test_inventory` | A CSV table with the columns `test` and `requirements`, whose requirement identifiers are separated by `;`, such as `data/fprime-comccsds/trace/tests.csv` | Each row, as `test:{test}` |
+| `read_test_results` | A JUnit XML report of one run, and the full hash of the commit the run tested | Each `testcase`, as `test:{classname}.{name}`, or `test:{name}` when it has no `classname`; the commit, as `commit:{hash}` |
+
+| Term | Kind | Range | Emitted from |
+|---|---|---|---|
+| `adp:Command`, `adp:Event`, `adp:TelemetryChannel` | Class | | A dictionary row whose `kind` is `command`, `event`, or `telemetry` |
+| `adp:Test` | Class | | A row of the test inventory, or a test case of the report |
+| `adp:Commit` | Class | | The commit the report's run tested |
+| `adp:name` | Datatype property | `xsd:string` | A dictionary row's `name`, or a test's identifier |
+| `adp:identifier` | Datatype property | `xsd:integer` | A dictionary row's `id` |
+| `adp:definedBy` | Object property | None declared | From a dictionary entry to the `sysml:PartUsage` whose `tk:declaredShortName` is the entry's name before its last `.`, the component instance |
+| `adp:taggedWith` | Object property | None declared | From a test to the requirement whose `tk:declaredShortName` is an identifier the inventory tags the test with, where a requirement is an element of a metaclass the derivation mints from a short name (IRI minting) |
+| `adp:outcome` | Datatype property | `xsd:string`, one of `"passed"`, `"failed"`, `"error"`, `"skipped"` | `"error"` when the test case has an `error` child, otherwise `"failed"` when it has a `failure` child, otherwise `"skipped"` when it has a `skipped` child, and otherwise `"passed"` |
+| `adp:ranAt` | Object property | `adp:Commit` | From each test of the report to the commit |
+
+The dictionary and test inventory adapters take the model's normative graph and link a record only to an element of it, by the IRI the derivation minted for that element. A key that names no element of the kind the table states, or several, produces no link. The adapter returns it in `SourceGraph.unresolved`, with the record and the elements the key names, and the record keeps its other triples. A row of another kind, a dictionary name with no component instance, an `id` that is not an integer, a missing column, and a record a file holds twice fail the adapter, and the error names the file and line.
+
+JUnit XML records no commit, so `read_test_results` takes the commit as an argument and refuses a hash that is not 40 or 64 lowercase hexadecimal digits, since an abbreviated hash would mint a second IRI for the commit. Each test carries the outcome of its one test case in the report, which is its latest outcome when the report is of the latest run. A test case without a name, a test identifier that occurs twice, and a report that is not well-formed XML fail the adapter.
+
+The stand-in dictionary derives to 140 triples: 35 entries (3 commands, 21 events, and 11 telemetry channels), each linked to one of the F Prime model's part usages. Its test inventory derives to 67 triples, 31 tests of which 5 are tagged with SVC-COMQUEUE-013. The report `data/fprime-comccsds/trace/test-results.xml`, written by hand for those 5 tests, derives to 21 triples. Every key in the stand-in data resolves to one element.
+
 ## Holon access declarations
 
 The package builds no holons yet (R6 and R7 of [docs/SPEC.md](SPEC.md)), so it emits none of the triples in this section. Decision 0010 fixes how the holons it will build declare access (R6.5, R7.7), and the release that first emits them increments the contract's version:
@@ -141,7 +171,13 @@ The package builds no holons yet (R6 and R7 of [docs/SPEC.md](SPEC.md)), so it e
 
 ## Versioning of the contract
 
-The contract carries its own version, and a change to emitted triples increments it regardless of the package version (AGENTS.md rule 3). Version: **0.4.0**. Version 0.2.0 was the first version the package implements. The contract covers the configuration format, the IRI minting rules, the toolkit-JSON-to-RDF mapping, the trace links, the ordered-property representation, and the library package export. The projection vocabulary is still spike 1's, and shape derivation (`spike/shapes/`) is not yet covered.
+The contract carries its own version, and a change to emitted triples increments it regardless of the package version (AGENTS.md rule 3). Version: **0.5.0**. Version 0.2.0 was the first version the package implements. The contract covers the configuration format, the IRI minting rules, the toolkit-JSON-to-RDF mapping, the trace links, the ordered-property representation, the library package export, and the adapters. The projection vocabulary is still spike 1's, and shape derivation (`spike/shapes/`) is not yet covered.
+
+Changes from 0.4.0:
+
+- The dictionary, test inventory, and test result adapters emit the graphs of their source holons, in the draft namespace `https://example.org/weft/adapter-vocab#` (R5.1 to R5.3).
+- An adapter mints each record it reads as the target of the trace key that names it, so the IRI minting rule for the target of a trace key also governs the dictionary entries, tests, and commits of the adapters' graphs.
+- `models/fprime-comccsds/weft.toml` configures the key kinds `command`, `event`, `telemetry`, `test`, and `commit`. The configuration format does not change.
 
 Changes from 0.3.0:
 

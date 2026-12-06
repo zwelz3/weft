@@ -1,0 +1,95 @@
+@prefix adp: <https://example.org/weft/adapter-vocab#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix vs: <http://www.w3.org/2003/06/sw-vocab-status/ns#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+adp:
+    a owl:Ontology ;
+    rdfs:label "Weft adapter vocabulary" ;
+    rdfs:comment "The terms of the source holons the dictionary, test inventory, and test result adapters write (docs/graph-contract.md, Adapters). The namespace is a draft until zwelz3/weft#15 chooses the domain of Weft's own vocabulary." ;
+    vs:term_status "draft" .
+
+adp:Command
+    a owl:Class ;
+    rdfs:isDefinedBy adp: ;
+    rdfs:label "command" ;
+    rdfs:comment "A command entry of an F Prime dictionary." ;
+    vs:term_status "draft" .
+
+adp:Event
+    a owl:Class ;
+    rdfs:isDefinedBy adp: ;
+    rdfs:label "event" ;
+    rdfs:comment "An event entry of an F Prime dictionary." ;
+    vs:term_status "draft" .
+
+adp:TelemetryChannel
+    a owl:Class ;
+    rdfs:isDefinedBy adp: ;
+    rdfs:label "telemetry channel" ;
+    rdfs:comment "A telemetry channel entry of an F Prime dictionary." ;
+    vs:term_status "draft" .
+
+adp:Test
+    a owl:Class ;
+    rdfs:isDefinedBy adp: ;
+    rdfs:label "test" ;
+    rdfs:comment "A test of a test inventory or a test report, identified by the IRI its test key resolves to." ;
+    vs:term_status "draft" .
+
+adp:Commit
+    a owl:Class ;
+    rdfs:isDefinedBy adp: ;
+    rdfs:label "commit" ;
+    rdfs:comment "A commit a test report ran at, identified by the IRI its full hash resolves to." ;
+    vs:term_status "draft" .
+
+adp:name
+    a owl:DatatypeProperty ;
+    rdfs:isDefinedBy adp: ;
+    rdfs:label "name" ;
+    rdfs:comment "The name the source gives the record: a dictionary entry's qualified name, or a test's identifier." ;
+    rdfs:range xsd:string ;
+    vs:term_status "draft" .
+
+adp:identifier
+    a owl:DatatypeProperty ;
+    rdfs:isDefinedBy adp: ;
+    rdfs:label "identifier" ;
+    rdfs:comment "A dictionary entry's numeric identifier: a command's opcode, or an event's or a telemetry channel's id." ;
+    rdfs:range xsd:integer ;
+    vs:term_status "draft" .
+
+adp:definedBy
+    a owl:ObjectProperty ;
+    rdfs:isDefinedBy adp: ;
+    rdfs:label "defined by" ;
+    rdfs:comment "The part usage of the model whose declared short name is the component instance the dictionary entry's name begins with." ;
+    vs:term_status "draft" .
+
+adp:taggedWith
+    a owl:ObjectProperty ;
+    rdfs:isDefinedBy adp: ;
+    rdfs:label "tagged with" ;
+    rdfs:comment "A requirement of the model whose declared short name the test inventory tags the test with." ;
+    rdfs:domain adp:Test ;
+    vs:term_status "draft" .
+
+adp:outcome
+    a owl:DatatypeProperty ;
+    rdfs:isDefinedBy adp: ;
+    rdfs:label "outcome" ;
+    rdfs:comment "The test's latest outcome: \"passed\", \"failed\", \"error\", or \"skipped\"." ;
+    rdfs:domain adp:Test ;
+    rdfs:range xsd:string ;
+    vs:term_status "draft" .
+
+adp:ranAt
+    a owl:ObjectProperty ;
+    rdfs:isDefinedBy adp: ;
+    rdfs:label "ran at" ;
+    rdfs:comment "The commit the test's latest outcome was recorded at." ;
+    rdfs:domain adp:Test ;
+    rdfs:range adp:Commit ;
+    vs:term_status "draft" .

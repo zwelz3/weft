@@ -4,7 +4,7 @@ Public data for the spike's data request ([zwelz3/weft#1](https://github.com/zwe
 
 ## License
 
-F Prime is distributed under the Apache License 2.0. Its license and notice files are copied unchanged in `source/LICENSE.txt` and `source/NOTICE.txt`, and every file under `source/` is an unmodified copy from the commit above. The notice restricts use of the names Caltech and the Jet Propulsion Laboratory to endorse derived products. The tables at the top level and under `instance/` and `trace/` are derived from those files and from the repository's commit history by `generate.py`, except `trace/issues.csv` (below).
+F Prime is distributed under the Apache License 2.0. Its license and notice files are copied unchanged in `source/LICENSE.txt` and `source/NOTICE.txt`, and every file under `source/` is an unmodified copy from the commit above. The notice restricts use of the names Caltech and the Jet Propulsion Laboratory to endorse derived products. The tables at the top level and under `instance/` and `trace/` are derived from those files and from the repository's commit history by `generate.py`, except `trace/issues.csv` and `trace/test-results.xml` (below).
 
 ## Coverage of the data request
 
@@ -29,6 +29,8 @@ python generate.py fprime
 The script reads only the checkout. The repository's history must be present, because `trace/commits.csv` is computed from five commits' diffs.
 
 `trace/issues.csv` was written by hand from the six issue pages on github.com, read on 2026-11-26, because the issues are not part of the git repository. It records each issue's title, state, and closing pull request, and no author names.
+
+`trace/test-results.xml` is a JUnit XML report written by hand for the test result adapter (R5.3 of [docs/SPEC.md](../../docs/SPEC.md)), because the dataset holds no test results. It records the five tests tagged SVC-COMQUEUE-013 as passed, in the form GoogleTest's `--gtest_output=xml` writes. No CI run produced it. The commit the tests ran at is not part of the report, and the tests pass it to the adapter as `fa2fe5654e386171111cc659cefaa13afd4e9e09`, the commit that added the five tests (`trace/commits.csv`).
 
 ## Sanitization
 
