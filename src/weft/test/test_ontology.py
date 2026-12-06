@@ -13,6 +13,13 @@ from weft.ontology import export_library_package
 VOCABULARIES = (str(RDF), str(RDFS), str(OWL))
 OUTER = "https://example.org/outer/"
 INNER = "https://example.org/inner/"
+CCSDS_CLASSES = (
+    "TcDeframer",
+    "SpacePacketDeframer",
+    "TmFramer",
+    "SpacePacketFramer",
+    "ApidManager",
+)
 
 
 def element(metaclass, owner=None, **properties):
@@ -50,6 +57,29 @@ def test_every_exported_iri_starts_with_the_library_packages_base(model_elements
     assert URIRef(f"{base}property/PumpSystem/pump") in terms
     assert all(str(term).startswith(base) for term in terms)
     assert URIRef(f"{base}class/Component") not in terms
+
+
+def test_the_fprime_models_nested_library_package_mints_its_classes_under_its_own_base(
+    fprime_elements, fprime_configuration
+):
+    ccsds = fprime_configuration.library_base("Svc::Ccsds")
+    svc = fprime_configuration.library_base("Svc")
+    graph = export_library_package(fprime_elements, "Svc::Ccsds", fprime_configuration)
+    assert set(graph.subjects(RDF.type, OWL.Class)) == {
+        URIRef(f"{ccsds}class/{name}") for name in CCSDS_CLASSES
+    }
+    terms = {
+        node
+        for triple in graph
+        for node in triple
+        if isinstance(node, URIRef) and not str(node).startswith(VOCABULARIES)
+    }
+    assert all(str(term).startswith(ccsds) for term in terms)
+    assert not any(str(term).startswith(svc) for term in terms)
+    svc_classes = export_library_package(fprime_elements, "Svc", fprime_configuration)
+    assert {URIRef(f"{svc}class/{name}") for name in CCSDS_CLASSES}.isdisjoint(
+        svc_classes.subjects(RDF.type, OWL.Class)
+    )
 
 
 def test_a_library_package_with_no_base_fails_naming_the_setting(model_elements, configuration):

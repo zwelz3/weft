@@ -92,11 +92,13 @@ This specification states what Weft builds, as requirements with acceptance crit
   - verifiedBy: src/weft/test/test_normative.py::test_every_element_is_minted_under_its_project_or_library_packages_base
   - verifiedBy: src/weft/test/test_profile.py::test_the_profiles_elements_have_one_iri_in_every_project
   - verifiedBy: src/weft/test/test_normative.py::test_requirements_are_minted_from_declared_short_names
+  - verifiedBy: src/weft/test/test_normative.py::test_the_fprime_models_requirements_are_minted_from_declared_short_names
   - verifiedBy: src/weft/test/test_normative.py::test_concerns_are_minted_from_declared_short_names
   - verifiedBy: src/weft/test/test_normative.py::test_a_standard_library_reference_keeps_omgs_identifier
   - verifiedBy: src/weft/test/test_normative.py::test_a_project_without_a_configured_base_fails_and_mints_nothing
   - verifiedBy: src/weft/test/test_normative.py::test_a_source_holding_one_library_package_with_imports_or_comments_belongs_to_it
   - verifiedBy: src/weft/test/test_normative.py::test_a_source_holding_a_library_package_and_another_member_belongs_to_the_project
+  - verifiedBy: src/weft/test/test_normative.py::test_the_fprime_models_root_namespaces_take_the_base_of_a_sole_library_package
   - verifiedBy: src/weft/test/test_normative.py::test_a_membership_owning_a_library_package_and_another_element_holds_no_sole_package
 
 - R2.4 The derivation SHOULD pass the toolkit a project-relative source name for each file, so that the same project checked out at two paths derives the same element IRIs (`docs/plans/toolkit-identity-patch.md`, What changes in Weft). The source name is the file's path relative to the project root with `/` separators, and the file is read with LF line ends (`docs/graph-contract.md`, IRI minting; OQ2).
@@ -122,6 +124,7 @@ This specification states what Weft builds, as requirements with acceptance crit
   - acceptance: Given a library package whose configuration names a base, when its classes and properties are exported, then every exported IRI starts with that base.
   - acceptance: Given a library package with no configured base, when the derivation runs, then it fails and the error names the missing setting.
   - verifiedBy: src/weft/test/test_ontology.py::test_every_exported_iri_starts_with_the_library_packages_base
+  - verifiedBy: src/weft/test/test_ontology.py::test_the_fprime_models_nested_library_package_mints_its_classes_under_its_own_base
   - verifiedBy: src/weft/test/test_ontology.py::test_a_library_package_with_no_base_fails_naming_the_setting
 
 ## R3 Projection

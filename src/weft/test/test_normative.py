@@ -33,9 +33,8 @@ def ref(target):
     return {"@id": target["@id"]}
 
 
-def test_every_element_is_typed_by_its_metaclass_schema_id(
-    model_elements, model_graph, configuration
-):
+def test_every_element_is_typed_by_its_metaclass_schema_id(derived_model):
+    model_elements, model_graph, configuration = derived_model
     bases = element_bases(model_elements, configuration)
     metaclasses = load_metamodel().metaclasses
     subjects = set(model_graph.subjects(RDF.type, None))
@@ -45,9 +44,8 @@ def test_every_element_is_typed_by_its_metaclass_schema_id(
         assert types == {metaclasses[item["@type"]].iri} == {URIRef(SYSML + item["@type"])}
 
 
-def test_no_reference_valued_property_is_emitted_as_a_literal(
-    model_elements, model_graph, configuration
-):
+def test_no_reference_valued_property_is_emitted_as_a_literal(derived_model):
+    model_elements, model_graph, configuration = derived_model
     bases = element_bases(model_elements, configuration)
     metaclasses = load_metamodel().metaclasses
     checked = 0
@@ -103,9 +101,8 @@ def test_a_metaclass_outside_the_schema_fails():
         derive([element("NotAMetaclass")], Configuration(BASE))
 
 
-def test_every_element_is_minted_under_its_project_or_library_packages_base(
-    model_elements, model_graph, configuration
-):
+def test_every_element_is_minted_under_its_project_or_library_packages_base(derived_model):
+    model_elements, model_graph, configuration = derived_model
     base = configuration.project_base()
     packages = {
         item["qualifiedName"]: item for item in model_elements if item["@type"] == "LibraryPackage"
@@ -123,7 +120,7 @@ def test_every_element_is_minted_under_its_project_or_library_packages_base(
     }
     members = {}
     for subject in owners:
-        owner, depth = owners[subject], 1
+        owner, depth = subject, 0
         while owner is not None and owner not in package_iris:
             owner, depth = owners.get(owner), depth + 1
         if owner is not None:
@@ -224,6 +221,51 @@ def test_requirements_are_minted_from_declared_short_names(model_elements, model
         iri = URIRef(f"{base}requirement/{item['declaredShortName']}")
         assert (iri, RDF.type, URIRef(SYSML + item["@type"])) in model_graph
         assert (iri, TOOLKIT_PROPERTY.declaredName, Literal(item["declaredName"])) in model_graph
+
+
+def test_the_fprime_models_requirements_are_minted_from_declared_short_names(
+    fprime_elements, fprime_graph, fprime_configuration
+):
+    base = fprime_configuration.project_base()
+    requirements = [
+        item
+        for item in fprime_elements
+        if item["@type"] in {"RequirementUsage", "RequirementDefinition"}
+        and item.get("declaredShortName")
+    ]
+    assert sorted(item["declaredShortName"] for item in requirements) == [
+        *(f"SVC-COMCCSDS-{number:03}" for number in range(1, 8)),
+        *(f"SVC-COMQUEUE-{number:03}" for number in range(1, 14)),
+    ]
+    for item in requirements:
+        iri = URIRef(f"{base}requirement/{item['declaredShortName']}")
+        assert (iri, RDF.type, URIRef(SYSML + item["@type"])) in fprime_graph
+        assert (iri, TOOLKIT_PROPERTY.declaredName, Literal(item["declaredName"])) in fprime_graph
+
+
+def test_the_fprime_models_root_namespaces_take_the_base_of_a_sole_library_package(
+    fprime_elements, fprime_configuration
+):
+    by_id = {item["@id"]: item for item in fprime_elements}
+    bases = element_bases(fprime_elements, fprime_configuration)
+    held = set()
+    for root in (item for item in fprime_elements if item["@type"] == "Namespace"):
+        if root["owner"]:
+            continue
+        packages = frozenset(
+            by_id[owned["@id"]]["qualifiedName"]
+            for relationship in root["ownedRelationship"]
+            for owned in by_id[relationship["@id"]].get("ownedRelatedElement") or []
+            if by_id[owned["@id"]]["@type"] == "LibraryPackage"
+        )
+        held.add((packages, bases[root["@id"]]))
+    project = fprime_configuration.project_base()
+    assert held == {
+        (frozenset({"FprimeDictionary"}), fprime_configuration.library_base("FprimeDictionary")),
+        (frozenset({"StandInProfile"}), fprime_configuration.library_base("StandInProfile")),
+        (frozenset({"Fw", "Svc"}), project),
+        (frozenset(), project),
+    }
 
 
 def test_concerns_are_minted_from_declared_short_names(library, tmp_path):

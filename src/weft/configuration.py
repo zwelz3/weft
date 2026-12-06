@@ -27,7 +27,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 CONFIGURATION_FILE = "weft.toml"
-"""The name of a project's configuration file in its root directory."""
+"""The name of a project's configuration file; :func:`read_configuration` takes its path."""
 
 PROJECT_TABLE = "project"
 LIBRARY_TABLE = "library-package"

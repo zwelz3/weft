@@ -1,4 +1,4 @@
-"""Fixtures for tests that run sysml-toolkit's bindings over the stand-in model.
+"""Fixtures for tests that run sysml-toolkit's bindings over the repository's models.
 
 The tests that use them skip without the bindings or the standard library.
 """
@@ -12,7 +12,15 @@ from weft import profile
 from weft.configuration import CONFIGURATION_FILE, read_configuration
 from weft.normative import derive
 from weft.test._checkout import ROOT
-from weft.test._model import BUILT_LIBRARY, CORPUS, LIBRARY_VARIABLE, MODEL, model_sources
+from weft.test._model import (
+    BUILT_LIBRARY,
+    CORPUS,
+    FPRIME,
+    LIBRARY_VARIABLE,
+    MODEL,
+    fprime_sources,
+    model_sources,
+)
 
 
 @pytest.fixture(scope="session")
@@ -43,6 +51,37 @@ def model_elements(library):
 @pytest.fixture(scope="session")
 def model_graph(model_elements, configuration):
     return derive(model_elements, configuration)
+
+
+@pytest.fixture(scope="session")
+def fprime_configuration():
+    if not FPRIME.is_dir():
+        pytest.skip(f"no F Prime model under {ROOT}")
+    return read_configuration(FPRIME / CONFIGURATION_FILE)
+
+
+@pytest.fixture(scope="session")
+def fprime_elements(library, fprime_configuration):
+    from weft.toolkit import full_json
+
+    return full_json(ROOT, fprime_sources(), library)
+
+
+@pytest.fixture(scope="session")
+def fprime_graph(fprime_elements, fprime_configuration):
+    return derive(fprime_elements, fprime_configuration)
+
+
+DERIVED_MODELS = {
+    "pump-system": ("model_elements", "model_graph", "configuration"),
+    "fprime-comccsds": ("fprime_elements", "fprime_graph", "fprime_configuration"),
+}
+
+
+@pytest.fixture(params=sorted(DERIVED_MODELS))
+def derived_model(request):
+    """Return the elements, graph, and configuration of each model the derivation runs on."""
+    return tuple(request.getfixturevalue(name) for name in DERIVED_MODELS[request.param])
 
 
 @pytest.fixture(scope="session")
