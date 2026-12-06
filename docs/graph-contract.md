@@ -6,7 +6,7 @@ This document states what Weft emits from a model: the IRIs it mints, the triple
 
 ## Configuration
 
-A project's configuration is a TOML file named `weft.toml` in the project's root directory. Its `[project]` table's `base` key names the project's base. A `[library-package."<qualified name>"]` table's `base` key names the base of one library package, and the file shipped with a library package holds that table. A `[key-kind.<kind>]` table's `base` key names the base that trace keys of that kind resolve under (decision 0013); a kind matches `[A-Za-z][A-Za-z0-9_-]*`. `weft.configuration.read_configuration` reads a project's file together with the files of the library packages it uses. The profile's file is `weft.profile.CONFIGURATION`, which names the base of `WeftProfile`.
+A project's configuration is a TOML file named `weft.toml`. `weft.configuration.read_configuration` takes the file's path and `weft.toolkit.full_json` takes the project's root directory, so the file can be in a directory below the root, as `models/fprime-comccsds/weft.toml` is. Its `[project]` table's `base` key names the project's base. A `[library-package."<qualified name>"]` table's `base` key names the base of one library package, and the file shipped with a library package holds that table. A `[key-kind.<kind>]` table's `base` key names the base that trace keys of that kind resolve under (decision 0013); a kind matches `[A-Za-z][A-Za-z0-9_-]*`. `weft.configuration.read_configuration` reads a project's file together with the files of the library packages it uses. The profile's file is `weft.profile.CONFIGURATION`, which names the base of `WeftProfile`.
 
 ```toml
 [project]
