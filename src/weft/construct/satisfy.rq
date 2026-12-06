@@ -1,0 +1,15 @@
+PREFIX sysml: <https://www.omg.org/spec/SysML/20250201/>
+PREFIX tk: <https://example.org/weft/toolkit-vocab#>
+PREFIX proj: <https://example.org/weft/projection-vocab#>
+
+CONSTRUCT {
+  ?claim a proj:SatisfyClaim ;
+      proj:requirement ?requirement ;
+      proj:satisfiedBy ?feature .
+}
+WHERE {
+  ?claim a sysml:SatisfyRequirementUsage ;
+      tk:satisfiedRequirement ?requirement ;
+      tk:satisfyingFeature ?feature .
+  FILTER NOT EXISTS { ?claim tk:isNegated true }
+}

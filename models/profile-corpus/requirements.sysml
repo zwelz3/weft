@@ -65,6 +65,11 @@ package PlantRequirements {
 	}
 	satisfy pumpMass by pump1;
 
+	part pump2 : Pump {
+		attribute :>> mass = 45 [kg];
+	}
+	satisfy pumpMass by pump2;
+
 	verification def <'VER-001'> CablingInspection {
 		@VerificationMethod { kind = VerificationMethodKind::inspect; }
 		objective {

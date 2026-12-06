@@ -1,0 +1,19 @@
+PREFIX sysml: <https://www.omg.org/spec/SysML/20250201/>
+PREFIX tk: <https://example.org/weft/toolkit-vocab#>
+PREFIX proj: <https://example.org/weft/projection-vocab#>
+
+# The Component metadata annotates the part usage or one of its types.
+CONSTRUCT {
+  ?component a proj:Component ;
+      proj:shortName ?shortName .
+}
+WHERE {
+  ?stereotype a sysml:MetadataDefinition ;
+      tk:declaredName "Component" .
+  ?metadata a sysml:MetadataUsage ;
+      tk:metadataDefinition ?stereotype ;
+      tk:annotatedElement ?annotated .
+  ?component a sysml:PartUsage ;
+      tk:declaredShortName ?shortName ;
+      tk:type? ?annotated .
+}

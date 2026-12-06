@@ -59,6 +59,47 @@ def test_line_ends_and_a_byte_order_mark_do_not_change_the_derived_graph(
     assert isomorphic(graphs[0], graphs[2])
 
 
+CLAIMS = """package Claims {
+    part def Box { attribute width; }
+    requirement def Narrow {
+        subject box : Box;
+        require constraint { box.width <= 10 }
+    }
+    requirement <'C-1'> narrow : Narrow;
+    requirement <'C-2'> unstated;
+    part small : Box { attribute :>> width = 4; }
+    part wide : Box { attribute :>> width = 12; }
+    satisfy narrow by small;
+    satisfy narrow by wide;
+    satisfy unstated by small;
+}
+"""
+
+
+def test_export_gives_each_satisfy_claim_the_verdict_verify_gives_it(library, tmp_path):
+    source = tmp_path / "claims.sysml"
+    source.write_text(CLAIMS, encoding="utf-8")
+    exported = toolkit.export(tmp_path, [source], library)
+    assert exported.elements == toolkit.full_json(tmp_path, [source], library)
+    index = {element["@id"]: element for element in exported.elements}
+    claims = [
+        (
+            index[index[verdict.claim]["satisfyingFeature"]["@id"]]["declaredName"],
+            index[index[verdict.claim]["satisfiedRequirement"]["@id"]]["declaredShortName"],
+            verdict.verdict,
+        )
+        for verdict in exported.verdicts
+    ]
+    assert claims == [
+        ("small", "C-1", "satisfied"),
+        ("wide", "C-1", "violated"),
+        ("small", "C-2", "undecided"),
+    ]
+    assert {index[verdict.claim]["@type"] for verdict in exported.verdicts} == {
+        "SatisfyRequirementUsage"
+    }
+
+
 def test_a_source_is_named_by_its_path_relative_to_the_project_root(tmp_path):
     assert toolkit.source_name(tmp_path, tmp_path / "sub" / "model.sysml") == "sub/model.sysml"
 
