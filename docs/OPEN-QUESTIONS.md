@@ -66,7 +66,7 @@ Spike 2 (step 2) hand-wrote three profile shapes over the toolkit's class IRIs (
 
 ## OQ7. Flexo's RDF representation
 
-flexo-mms-sysmlv2 (at `61d1c9da77e1f0eebd4734290b8bb04fb04162f0`) maps API JSON to RDF key by key. Element IRIs are `urn:sysmlv2:element:<id>` on every deployment, each element carries only its most specific metaclass, multi-valued properties keep their order only in a serialized JSON string, and a JSON `null` is stored as `rdf:nil`. Round trips through the API are unaffected. The issues limit direct SPARQL consumers, and a report to the Flexo maintainers is drafted but not filed.
+flexo-mms-sysmlv2 (at `6fbd8c424a90307c3fb529c8c270c4839e48cccd`) maps API JSON to RDF key by key. Element IRIs are `urn:sysmlv2:element:<id>` on every deployment, multi-valued properties keep their order only in a serialized JSON string, and a JSON `null` is stored as `rdf:nil`. Each element's `rdf:type` is only its most specific metaclass. The metaclass hierarchy is seeded as the named graph `urn:sysmlv2:vocabulary:sysml-metaclasses` by the two `cluster.trig` seed files, of the compose deployment and of the tests, and no code in flexo-mms-sysmlv2 writes it. The query API matches an `@type` constraint with the `=` or `in` operator against every specialization of the named metaclass. Round trips through the API are unaffected. The issues limit direct SPARQL consumers. A report to the Flexo maintainers ([docs/outreach/flexo-sysmlv2-rdf.md](outreach/flexo-sysmlv2-rdf.md)) raises them and asks whether a SPARQL query against a branch reaches the hierarchy graph. The report is drafted but not filed, and the maintainer decided on 2026-12-06 to file it.
 
 ## OQ8. Behavioral execution
 
@@ -92,7 +92,9 @@ Current leaning is that Kotar's graphical edits reach git as changes to textual 
 - Every state passes `sysmlv2 check --strict` at the pinned toolkit commit with no finding.
 - Every declared short name, metadata usage (including `@TraceLinks`), and comment survives all four edits. Kotar's element ids are the ones the toolkit's CLI emits for the files named without a directory: a rename or a move replaces the ids of the edited element, of its owned elements, and of the `OwningMembership` through which its package owns it, and keeps all others, so the short name, not the id, carries identity through those edits (OQ2).
 
-Open are the ENTERPRISE edition's commit to GitLab, which the spike did not test, and Kotar's option to commit model states automatically, which was left off. A tool that keeps its own store and does not commit text would still need tier 2, so the question stays open for other adopters.
+Open are the ENTERPRISE edition's commit to GitLab, which the spike did not test, and Kotar's option to commit model states automatically, which was left off.
+
+Decision [0015](decisions/0015-flexo-mirror-extension.md) makes git the only integration point and keeps tier 2 out of plan. A tool that keeps its own store other than Flexo integrates within decision 0015 when it, or an exporter that converts its store to textual notation, commits text to git. Open for other adopters is whether a tool that commits no text to git, directly or through such an exporter, reopens decision 0015 or is unsupported.
 
 ## OQ12. Links from requirements to source passages
 
