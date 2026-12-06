@@ -2,7 +2,7 @@
 
 **Status.** Material removed from the draft technical paper for the OpenMBEE Workshop 2027 (OMBEE27) and kept in the repository on the maintainer's ruling of 2026-12-06. It reports a completed spike, read from its record [3].
 
-**Repository state.** Weft `main` at `d68c7f2`, read on 2026-12-06 [1]. sysml-toolkit 0.13.0 at commit `c8d256b`, built without patches for the spike [3].
+**Repository state.** Weft `main` at `25cd56c`, read on 2026-12-06 [1]. sysml-toolkit 0.13.0 at commit `c8d256b`, built without patches for the spike [3].
 
 **Citation.** The paper does not cite this appendix.
 
@@ -14,6 +14,6 @@ The result has three limits. It covers the STANDARD edition only. It covers a li
 
 ## Sources
 
-1. Weft. `https://github.com/zwelz3/weft`, `main` at commit `d68c7f2536c0f617fad2cb771d269475ff3da5b1`. Apache-2.0.
+1. Weft. `https://github.com/zwelz3/weft`, `main` at commit `25cd56cf31800c10b9c6b067f07cc5c08ef44971`. Apache-2.0.
 2. Weft open questions. `docs/OPEN-QUESTIONS.md` in [1], OQ11 (graphical editing and tier 2).
 3. The round-trip record for `https://github.com/zwelz3/weft/issues/13`, merged in `https://github.com/zwelz3/weft/pull/69` on 2026-12-05, under `docs/reviews/` in [1], with the model, the four committed diffs, the identity summary, and the browser driver under `spike/` in [1].

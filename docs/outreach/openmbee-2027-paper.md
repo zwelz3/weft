@@ -6,7 +6,7 @@
 
 **Status.** Draft of the technical paper on Weft [1] that accompanies the abstract submitted to the OpenMBEE Workshop 2027 (OMBEE27) on 2026-12-05 [2]. Results already obtained are reported with the repository file that holds them. A result that waits on planned work is a placeholder that names its work item, and the parts of the paper that describe planned work are a plan until that work ships (AGENTS.md rule 10 [1]).
 
-**Repository state.** Weft `main` at `d68c7f2`, read on 2026-12-06 [1]. sysml-toolkit 0.13.0 at commit `c8d256b` [3, 4], built with patches `0001` to `0003` [5, 6]. holonic `main` at commit `48e4778` [7, 8]. specl 1.0.0 [9].
+**Repository state.** Weft `main` at `25cd56c`, read on 2026-12-06 [1]. sysml-toolkit 0.13.0 at commit `c8d256b` [3, 4], built with patches `0001` to `0003` [5, 6]. holonic `main` at commit `48e4778` [7, 8]. specl 1.0.0 [9].
 
 **Talk plan.** The submitted abstract and the plan of the talk on `main` [10].
 
@@ -136,7 +136,7 @@ The planned guard checks reach on each model a project validates. Membrane valid
 
 ## 7 Related work
 
-Flexo MMS [39] versions RDF with a SPARQL endpoint per ref, and flexo-mms-sysmlv2 [40] implements the SysML v2 API on it. While Flexo is the stronger store for querying across versions, decision 0001 [29] keeps git as the record, because making Flexo the record requires every user to deploy a model server. Decision 0015 [41] plans a one-way mirror into Flexo as an optional extension. At `develop` commit `6fbd8c4` [40], Flexo types each element with one class in `https://www.omg.org/spec/SysML#` and mints `urn:sysmlv2:element:<id>` on every deployment, and its query API widens an `@type` constraint to specializations for the `=` and `in` operators only [42]. Weft types elements with the schema's `$id` under the project's base and emits no metaclass hierarchy [25].
+Flexo MMS [39] versions RDF with a SPARQL endpoint per ref, and flexo-mms-sysmlv2 [40] implements the SysML v2 API on it. While Flexo is the stronger store for querying across versions, decision 0001 [29] keeps git as the record, because making Flexo the record requires every user to deploy a model server. Decision 0015 [41] plans a one-way mirror into Flexo as an optional extension. At `develop` commit `6fbd8c4` [40], Flexo types each element with one class in `https://www.omg.org/spec/SysML#` and mints `urn:sysmlv2:element:<id>` on every deployment, and its query API widens an `@type` constraint to specializations for the `=` and `in` operators only [25, 42]. Weft types elements with the schema's `$id` under the project's base and emits no metaclass hierarchy [25].
 
 Hydra [43], VoID [44], and TREE [45] describe how linked data is fetched and ODRL [46] governs access by purpose, while an intent states what a process requires (decision 0010 [30]).
 
@@ -152,9 +152,9 @@ The demonstration rests on one component, a model written from FPP rather than a
 
 ## References
 
-Repository paths are relative to the root of the repository named. Weft records cited by path are read at `d68c7f2`.
+Repository paths are relative to the root of the repository named. Weft records cited by path are read at `25cd56c`.
 
-1. Weft. `https://github.com/zwelz3/weft`, `main` at commit `d68c7f2536c0f617fad2cb771d269475ff3da5b1`. Apache-2.0. Includes `AGENTS.md` (working rules) and `src/weft/ontology.py` (the OWL export).
+1. Weft. `https://github.com/zwelz3/weft`, `main` at commit `25cd56cf31800c10b9c6b067f07cc5c08ef44971`. Apache-2.0. Includes `AGENTS.md` (working rules) and `src/weft/ontology.py` (the OWL export).
 2. OpenMBEE Workshop 2027 call for contributions, read from a saved copy of `https://easychair.org/cfp/openmbee2027` on 2026-12-01, and the workshop website's source, `Open-MBEE/openmbee-workshops.github.io` at commit `a3123dc`, as recorded in [10].
 3. sysml-toolkit. `https://github.com/Open-MBEE/sysml-toolkit`, release 0.13.0 at commit `c8d256bdf6638d3f867e61850df332da43a0f9e9`. Apache-2.0. Includes `IDS.md` and `tools/fetch-spec-refs.pins`.
 4. Decision 0002, sysml-toolkit for parsing, checking, and interchange. `docs/decisions/0002-sysml-toolkit-for-parsing-and-checking.md` in [1].
@@ -194,8 +194,8 @@ Repository paths are relative to the root of the repository named. Weft records 
 38. Weft open questions. `docs/OPEN-QUESTIONS.md` in [1] (OQ1 to OQ17).
 39. Flexo MMS layer 1 service. `https://github.com/Open-MBEE/flexo-mms-layer1-service`. [REF: commit or release to cite; the repository records no review of it.]
 40. flexo-mms-sysmlv2. `https://github.com/Open-MBEE/flexo-mms-sysmlv2`, `develop` at commit `6fbd8c424a90307c3fb529c8c270c4839e48cccd` (2026-11-10), including commit `8904367be5cd829f71b9a739fd5dcb55490a3f75`, which seeds the metaclass hierarchy (`src/main/kotlin/org/openmbee/flexo/sysmlv2/MetaclassHierarchy.kt`, `src/main/resources/sysml-metaclasses.ttl`), and `src/main/kotlin/org/openmbee/flexo/sysmlv2/Namespaces.kt`.
-41. Decision 0015, the Flexo MMS mirror as an optional extension. `docs/decisions/0015-flexo-mirror-extension.md` in [1], merged in `https://github.com/zwelz3/weft/pull/84`.
-42. Draft report to the flexo-mms-sysmlv2 maintainers. `docs/outreach/flexo-sysmlv2-rdf.md` in [1], and its re-verification at [40]'s commit `6fbd8c4` in `https://github.com/zwelz3/weft/pull/87` (head `00aada93d8afa049537f399d63545852aba54f0f`, not merged), which marks it ready to file.
+41. Decision 0015, the Flexo MMS mirror as an optional extension. `docs/decisions/0015-flexo-mirror-extension.md` in [1], merged in `https://github.com/zwelz3/weft/pull/84` and revised in `https://github.com/zwelz3/weft/pull/87`.
+42. Report to the flexo-mms-sysmlv2 maintainers. `docs/outreach/flexo-sysmlv2-rdf.md` in [1], re-verified at [40]'s commit `6fbd8c4` in `https://github.com/zwelz3/weft/pull/87` (merged as `5f12b0650d1462f7f0fc7c8b0a2d162dcbe61121`); decision 0015 [41] records the maintainer's decision to file it.
 43. Hydra Core Vocabulary. Hydra W3C Community Group, living document, 4 November 2023. `https://www.hydra-cg.com/spec/latest/core/`. Read from `spec/latest/core/index.html` in `https://github.com/HydraCG/Specifications` at `ee1ee15a4245bf6bc040500502fad4bbb3a22cd6`.
 44. Describing Linked Datasets with the VoID Vocabulary. W3C Interest Group Note. [REF: URL and date; not fetched, because the drafting environment does not reach w3.org and no source repository was found.]
 45. The TREE hypermedia specification. W3C TREE Community Group, draft (status `w3c/CG-DRAFT`). `https://w3id.org/tree/specification`. Read from `01-tree-specification.bs` in `https://github.com/TREEcg/specification` at `83b943a53277ecd36c936c293406bc354419062a`.
