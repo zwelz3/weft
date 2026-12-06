@@ -27,7 +27,7 @@ An industrial case study would identify the adopter, and the talk does not name 
 
 | Title | Type | Format |
 |---|---|---|
-| "Systems engineering as the specification for agentic development: SysML v2 in git, served over MCP" | Technical presentation with a demonstration | A short talk followed by a demonstration, in one slot |
+| "How MBSE and RDF technologies combine for spec-driven development and the digital thread" | Technical presentation with a demonstration | A short talk followed by a demonstration, in one slot |
 
 Spec-driven development gives AI coding agents a written specification to work from. specl, an open-source specification language at 1.0.0 by the same maintainer, does this for software with Markdown specifications that are translated to RDF and validated with SHACL. Systems engineering already produces richer specifications (requirements decomposed with a verification method each, interface definitions, allocation of function to components, and the instance data that realizes them). SysML v2 textual notation in git makes those specifications reviewable and checkable like code. Weft, a thought experiment and working space for combining systems engineering practice with agent-assisted development, carries specl's RDF graph contract and SHACL validation to SysML v2, and it keeps the reasons for a modeling choice in decision records rather than in stored prompts (AGENTS.md rule 2). Its package derives the normative graph from the model and ships the profile's SHACL shapes for that graph ([zwelz3/weft#61](https://github.com/zwelz3/weft/pull/61)). The design links the model to the tests, commits, and instance data around it and serves it to agents in two directions through one MCP service ([docs/plans/mcp-service.md](../plans/mcp-service.md)); both directions are planned.
 
@@ -55,17 +55,19 @@ The demonstration runs on three open-source projects besides Weft (sysml-toolkit
 | Agent-written work traces back to the specification state it was given | Step 8 | | PROV-O records | Recording the agent and the resolved commit (decision 0010) |
 | Scoped context improves agent output over a Markdown specification | The measurement | | | The intent's content and the measurement |
 
-## Abstract
+## Abstract as submitted
 
-About 300 words; the call asks for a concise abstract and states no limit.
+The maintainer submitted this title, abstract, and keywords through EasyChair on 2026-12-05. The text below is the submitted text, copied unedited.
 
-> Spec-driven development gives AI coding agents a written specification to work from, usually in Markdown. Systems engineering already produces structured specifications (requirements decomposed with verification methods, interface definitions, allocation to components), and SysML v2 textual notation in git makes them reviewable and checkable like code. Weft, an open-source thought experiment and working space built on sysml-toolkit and holonic, carries the graph contract and SHACL validation of specl, a specification language for agent-driven software development, to SysML v2. Weft derives an RDF graph from the model, and its planned design links that graph to the tests, commits, and instance data around the model and serves it to agents through one MCP service. In the capture direction, an agent writes requirements as SysML v2, with sysml-toolkit's checks and Weft's policy shapes as its repair loop and a pull request as the review gate. In the serve direction, a development agent requests what a task needs through an intent, a SHACL shape of what the task requires; holonic assembles the answer from the model and its linked sources, validates it, and records which agent read which model commit. The demonstration replays a change from NASA's F Prime flight software framework, the pull request that added requirement SVC-COMQUEUE-013 with its drop-count telemetry and five unit tests. An agent captures the requirement, the thread shows the new verification gap, and a development agent given the intent's result proposes tests, which are compared with the ones F Prime's developers wrote. A measurement compares agents recovering F Prime's own requirement-to-test links from the intent's result, from F Prime's Markdown design document, and from the source tree. The talk also reports lessons from building toward this: element identifiers that change under ordinary edits to the model, and SHACL validation that passed because its shapes matched no node in the graph.
+Title: How MBSE and RDF technologies combine for spec-driven development and the digital thread
 
-Short version (about 95 words):
+Abstract (354 words):
 
-> SysML v2 in git is a structured, checkable specification that AI agents can write and read. Weft, an open-source thought experiment built on sysml-toolkit and holonic, derives RDF from the model; its planned design links the model to its tests and instance data and serves it over MCP. Agents capture requirements with checks as their repair loop and a pull request as the review gate; development agents request what a task needs through intents that holonic assembles, validates, and records. The demonstration replays an F Prime change, with a measurement against F Prime's Markdown design document.
+> While spec-driven development usually gives AI coding agents a Markdown specification, an MBSE process already produces a richer specification (requirements decomposed with a verification method each, interface definitions, allocation of function to components, and reviews that approve them). SysML v2 gives that specification a standard route into RDF, because OMG's published schema gives each metaclass an IRI and the SysML v2 API defines a JSON-LD serialization. This talk discusses and demonstrates four outcomes an MBSE process and RDF technologies (RDF, SHACL, and PROV-O) give spec-driven development and the digital thread: verification gaps found by a query over the thread, agent-written requirements checked before a person reviews them, task context that an agent receives only when it is complete, and agent work that traces to the model commit it was built from. Weft, an open-source thought experiment built on sysml-toolkit and holonic, derives an RDF graph from SysML v2 textual notation in git, types each element with OMG's metaclass IRI, and validates project policy over the graph with SHACL, carrying the graph contract of specl (a specification language for agent-driven software development) to SysML v2. Its planned design links the graph to the tests, commits, and instance data around the model and serves it to agents through one MCP service, where holonic assembles and validates what each task requests and records the run in PROV-O. The demonstration replays the pull request to NASA's F Prime flight software framework that added requirement SVC-COMQUEUE-013 with its drop-count telemetry and five unit tests. An agent captures the requirement, the thread shows the verification gap it opens, and a development agent given the service's answer proposes tests, which are compared with the ones F Prime's developers wrote. A measurement compares how completely agents recover F Prime's own requirement-to-test links from the service's answer, from F Prime's Markdown design document, and from the source tree, and the talk reports the result whichever source does best. The talk closes with two conditions a team has to meet before it can trust such a thread: links that survive ordinary edits to the model, and validation that shows its shapes reached the graph.
 
-The abstract commits to the full demonstration. The January 22 submission is the last point to narrow it to a level of the fallback ladder below.
+Keywords: SysML v2; model-based systems engineering; digital thread; RDF; SHACL; PROV-O; AI-assisted development; spec-driven development; Model Context Protocol; F Prime
+
+The submitted abstract commits to the full demonstration and to the measurement.
 
 ## Talk outline
 
@@ -144,6 +146,8 @@ Effort is stated by dependency order and risk only. The work forms three chains 
 | Floor | 1, 2, and 5 run on refs committed by hand, with capture shown as a recording | None; the measurement is described as planned | Items 1 to 4 |
 
 The floor still shows Weft's own contribution (the derived thread across the model, the dictionary, and the tests, compared across refs). A floor that showed only the capture tools would show sysml-toolkit through an MCP wrapper.
+
+The talk's scope is narrowed to a level of this ladder by 2027-01-22.
 
 ## Where Kotar fits
 
