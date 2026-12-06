@@ -1,4 +1,4 @@
-"""Write identifier-churn.svg, Figure 2 of the OpenMBEE 2027 paper.
+"""Write identifier-churn.svg, Figure 3 of the OpenMBEE 2027 paper.
 
 Reads spike/measurements/m1.json and spike/measurements/m2.json (spike 1's M1
 and M2, sysml-toolkit 0.10.2) from the repository root given as the first

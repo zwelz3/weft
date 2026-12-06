@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 372" width="720" height="372" font-family="Helvetica, Arial, sans-serif" font-size="12" role="img" aria-labelledby="t d">
 <title id="t">Weft architecture, built and planned parts</title>
-<desc id="d">SysML v2 text in git passes through sysml-toolkit to Weft's derivation of the normative graph with trace links, which Weft's profile shapes validate in the test suite. Planned: adapters for tests, commits, and the dictionary; holonic version, source, model, and working holons with portals; an MCP service with capture and serve tools; PROV-O records of each run naming the agent and the commit read.</desc>
+<desc id="d">SysML v2 text in git passes through sysml-toolkit to Weft's derivation of the normative graph with trace links, which Weft's profile shapes validate in the test suite. Planned: adapters for tests, commits, and the dictionary; holonic version, source, model, and working holons with portals; an MCP service with capture and serve tools; PROV-O records of each run naming the agent and the commit read; the capture and development agents that use the service.</desc>
 <defs>
 <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#333"/></marker>
 </defs>
@@ -21,7 +21,7 @@
 <rect x="376" y="176" width="160" height="66" rx="4" fill="#fff" stroke="#333" stroke-dasharray="5 3"/>
 <rect x="196" y="292" width="150" height="66" rx="4" fill="#fff" stroke="#333" stroke-dasharray="5 3"/>
 <rect x="376" y="292" width="160" height="66" rx="4" fill="#fff" stroke="#333" stroke-dasharray="5 3"/>
-<rect x="566" y="292" width="138" height="66" rx="4" fill="#e9f0f9" stroke="#1d3d6b"/>
+<rect x="566" y="292" width="138" height="66" rx="4" fill="#fff" stroke="#333" stroke-dasharray="5 3"/>
 </g>
 <g font-size="10" fill="#555" letter-spacing=".4">
 <text x="26" y="71">GIT</text>
