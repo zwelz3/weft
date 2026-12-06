@@ -26,3 +26,9 @@ SHAPES = Namespace(f"{NAMESPACE}shapes#")
 
 OSLC_RM = Namespace("http://open-services.net/ns/rm#")
 """OSLC Requirements Management, whose link properties the trace metadata emits."""
+
+DICTIONARY = Namespace(f"{NAMESPACE}dictionary-vocab#")
+"""The draft namespace of the dictionary adapter's source holon, prefix ``dict:``."""
+
+TEST = Namespace(f"{NAMESPACE}test-vocab#")
+"""The draft namespace of the test inventory and test result source holons, prefix ``tst:``."""
