@@ -216,12 +216,14 @@ package Stereotyped {
     private import WeftProfile::*;
     package Other { metadata def Component; }
     metadata def Software :> WeftProfile::Component;
+    metadata def Firmware :> Software;
     part def Box;
     part def Kit { @WeftProfile::Component { bearer = material; } }
     part <'X-1'> x : Box { @Other::Component; }
     part <'S-1'> s : Box { @Software { bearer = information; } }
     part <'D-1'> d : Box { @WeftProfile::Component { bearer = material; } }
     part <'T-1'> t : Kit;
+    part <'F-1'> f : Box { @Firmware { bearer = information; } }
 }
 """
 
@@ -575,6 +577,7 @@ def test_a_component_is_a_part_usage_with_the_component_stereotype_or_a_speciali
         "S-1",
         "D-1",
         "T-1",
+        "F-1",
     }
 
 

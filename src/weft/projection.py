@@ -86,7 +86,8 @@ def claims_by_usage(normative: Graph, base: str) -> dict[URIRef, URIRef]:
     """Return the ``proj:SatisfyClaim`` each ``satisfy`` usage of ``normative`` projects to.
 
     The usages are those the WHERE clause of ``satisfy.rq`` matches, so a negated
-    usage has no entry.
+    usage has no entry. Not safe to call from more than one thread at a time,
+    because the parsed query is shared within the process.
 
     Raises:
         ValueError: ``satisfy.rq`` does not have exactly one CONSTRUCT template.
@@ -119,6 +120,9 @@ def project(
     Returns:
         The graph, with each claim's verdict as ``proj:verdict``, and the
         verdicts attached to no claim.
+
+    Not safe to call from more than one thread at a time, because the parsed
+    queries are shared within the process.
     """
     graph = Graph()
     graph.bind("proj", PROJECTION)
