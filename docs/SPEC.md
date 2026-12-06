@@ -134,11 +134,18 @@ This specification states what Weft builds, as requirements with acceptance crit
   - implementation: verified
   - constrains: Projection
   - acceptance: Given the normative graph of the stand-in model, when the projection runs, then every requirement, component, satisfy claim, and verification link in the model appears in the projection.
-  - acceptance: Given a satisfy claim that sysml-toolkit's `verify` decides, when the projection runs, then the claim carries that verdict as `proj:verdict`, and a verdict that matches no claim or several claims is attached to none and is reported.
+  - acceptance: Given a satisfy claim that sysml-toolkit's `verify` decides, when the projection runs, then the claim carries that verdict as `proj:verdict`, and a verdict that matches no claim, or that differs from another verdict for the same claim, is attached to none and is reported.
+  - acceptance: Given a satisfy claim, when a member is inserted above it in its package, then the claim's IRI in the projection, which is minted from the IRIs of its requirement and its satisfying element, is unchanged (decision 0008).
   - verifiedBy: src/weft/test/test_projection.py::test_every_requirement_component_claim_and_verification_appears
   - verifiedBy: src/weft/test/test_projection.py::test_each_claim_carries_the_verdict_verify_gives_it
   - verifiedBy: src/weft/test/test_projection.py::test_the_corpus_claims_carry_a_satisfied_and_a_violated_verdict
-  - verifiedBy: src/weft/test/test_projection.py::test_a_verdict_for_no_claim_or_sharing_a_claim_is_attached_to_none_and_reported
+  - verifiedBy: src/weft/test/test_projection.py::test_a_verdict_for_no_claim_or_differing_for_one_claim_is_attached_to_none_and_reported
+  - verifiedBy: src/weft/test/test_projection.py::test_a_claims_iri_is_minted_from_its_two_ends_and_survives_an_insertion_above_it
+  - verifiedBy: src/weft/test/test_projection.py::test_two_identical_satisfy_claims_are_one_claim_with_one_verdict
+  - verifiedBy: src/weft/test/test_projection.py::test_the_projection_of_the_pump_model_and_the_corpus_holds_their_named_terms
+  - verifiedBy: src/weft/test/test_projection.py::test_a_concern_is_a_requirement_of_the_projection
+  - verifiedBy: src/weft/test/test_projection.py::test_the_thread_queries_count_a_concern_as_a_requirement
+  - verifiedBy: src/weft/test/test_projection.py::test_a_component_is_a_part_usage_with_the_component_stereotype_or_a_specialization_of_it
   - verifiedBy: src/weft/test/test_projection.py::test_a_negated_claim_is_no_satisfy_claim_and_its_verdict_is_reported
   - verifiedBy: src/weft/test/test_projection.py::test_each_projection_term_but_the_short_name_is_constructed_by_one_query
   - verifiedBy: src/weft/test/test_projection.py::test_the_thread_queries_answer_on_each_models_projection

@@ -27,7 +27,7 @@ class Export(NamedTuple):
     elements: list[dict[str, Any]]
     """The full interchange JSON, one object per element."""
     verdicts: list[ClaimVerdict]
-    """The verdict of every ``satisfy`` claim in the project's sources, in model order."""
+    """The verdict of every ``satisfy`` usage in the project's sources, in model order."""
 
 
 def source_name(root: Path, path: Path) -> str:
@@ -50,7 +50,7 @@ def export(
     packaged: Iterable[tuple[str, str]] = (),
 ) -> Export:
     """Return the toolkit's full interchange JSON for a project's sources and the
-    verdict of each ``satisfy`` claim in them.
+    verdict of each ``satisfy`` usage in them.
 
     Each source is read as UTF-8, without a leading byte order mark and with its
     line ends folded to LF, and named by :func:`source_name`, so a project
@@ -65,8 +65,8 @@ def export(
             fixed name it gives.
 
     Returns:
-        The elements, and the verdict ``verify`` gives each claim, named by the
-        claim's ``@id``.
+        The elements, and the verdict ``verify`` gives each ``satisfy`` usage,
+        named by the usage's ``@id``.
 
     Raises:
         ValueError: A path is not under ``root``, or a project source has the

@@ -14,7 +14,8 @@ WHERE {
   ?membership a sysml:RequirementVerificationMembership ;
       tk:verifiedRequirement ?requirement ;
       tk:owningType ?objective .
-  ?requirement a sysml:RequirementUsage ;
+  VALUES ?requirementKind { sysml:RequirementUsage sysml:ConcernUsage }
+  ?requirement a ?requirementKind ;
       tk:declaredShortName ?shortName .
   ?objective tk:owner ?case .
   ?case a ?caseKind .

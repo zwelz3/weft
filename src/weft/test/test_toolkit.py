@@ -1,5 +1,6 @@
 """Running the toolkit over a project's sources (docs/SPEC.md R2.4)."""
 
+import json
 import os
 import shutil
 from pathlib import Path
@@ -80,12 +81,14 @@ def test_export_gives_each_satisfy_claim_the_verdict_verify_gives_it(library, tm
     source = tmp_path / "claims.sysml"
     source.write_text(CLAIMS, encoding="utf-8")
     exported = toolkit.export(tmp_path, [source], library)
-    assert exported.elements == toolkit.full_json(tmp_path, [source], library)
+    unverified = toolkit.sysmlv2.Session.from_sources([("claims.sysml", CLAIMS)])
+    unverified.load_library(str(library))
+    assert exported.elements == json.loads(unverified.to_full_json())
     index = {element["@id"]: element for element in exported.elements}
     claims = [
         (
-            index[index[verdict.claim]["satisfyingFeature"]["@id"]]["declaredName"],
-            index[index[verdict.claim]["satisfiedRequirement"]["@id"]]["declaredShortName"],
+            index[index[verdict.usage]["satisfyingFeature"]["@id"]]["declaredName"],
+            index[index[verdict.usage]["satisfiedRequirement"]["@id"]]["declaredShortName"],
             verdict.verdict,
         )
         for verdict in exported.verdicts
@@ -95,7 +98,7 @@ def test_export_gives_each_satisfy_claim_the_verdict_verify_gives_it(library, tm
         ("wide", "C-1", "violated"),
         ("small", "C-2", "undecided"),
     ]
-    assert {index[verdict.claim]["@type"] for verdict in exported.verdicts} == {
+    assert {index[verdict.usage]["@type"] for verdict in exported.verdicts} == {
         "SatisfyRequirementUsage"
     }
 

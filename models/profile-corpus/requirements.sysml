@@ -52,6 +52,10 @@ package PlantRequirements {
 		doc /* Operators need to replace the pump without draining the tank. */
 	}
 
+	concern <'SYS-007'> pumpAccess : Maintainability {
+		doc /* The pump can be lifted out of the skid from above. */
+	}
+
 	#derivation connection {
 		end #original ::> pumpMass;
 		end #derive ::> motorMass;
@@ -74,6 +78,7 @@ package PlantRequirements {
 		@VerificationMethod { kind = VerificationMethodKind::inspect; }
 		objective {
 			verify cabling;
+			verify pumpAccess;
 		}
 	}
 

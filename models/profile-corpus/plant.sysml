@@ -50,6 +50,9 @@ package Plant {
 		}
 		part tank : Tank;
 		part controller : PumpController;
+		part <'CMP-008'> chassis {
+			@Component { bearer = material; }
+		}
 		interface <'IF-005'> supply : FluidLink connect pump.outlet to tank.inlet {
 			@Interface;
 		}

@@ -120,7 +120,12 @@ def corpus_graph(corpus_elements, corpus_configuration):
 
 
 def projection_of(exported, graph, configuration):
-    return project(graph, exported.verdicts, element_iris(exported.elements, configuration))
+    return project(
+        graph,
+        exported.verdicts,
+        element_iris(exported.elements, configuration),
+        configuration.project_base(),
+    )
 
 
 @pytest.fixture(scope="session")

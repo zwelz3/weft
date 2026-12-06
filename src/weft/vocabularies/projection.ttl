@@ -14,21 +14,21 @@ proj:Requirement
     a owl:Class ;
     rdfs:isDefinedBy proj: ;
     rdfs:label "requirement" ;
-    rdfs:comment "A requirement usage with a declared short name (decision 0008)." ;
+    rdfs:comment "A requirement usage or concern usage with a declared short name (decision 0008)." ;
     vs:term_status "draft" .
 
 proj:Component
     a owl:Class ;
     rdfs:isDefinedBy proj: ;
     rdfs:label "component" ;
-    rdfs:comment "A part usage with a declared short name that the Component metadata annotates, directly or through one of its types (decision 0005)." ;
+    rdfs:comment "A part usage with a declared short name that WeftProfile::Component, StandInProfile::Component, or a specialization of either annotates, directly or through one of its types (decision 0005)." ;
     vs:term_status "draft" .
 
 proj:SatisfyClaim
     a owl:Class ;
     rdfs:isDefinedBy proj: ;
     rdfs:label "satisfy claim" ;
-    rdfs:comment "A satisfy requirement usage that is not negated." ;
+    rdfs:comment "The claim of a satisfy requirement usage that is not negated, identified by its requirement and its satisfying element (decision 0008). Two usages with the same requirement and satisfying element are one claim." ;
     vs:term_status "draft" .
 
 proj:VerificationCase
