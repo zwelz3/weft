@@ -112,12 +112,6 @@ The profile brief stores issue keys in the model and resolves them to IRIs, whic
 
 Current leaning is an adapter per issue system that runs as its own step, in CI or on demand, and writes issue state into a source holon with the time of synchronization in its context graph. Validation and report generation read only that holon, and a report states the synchronization time it reflects. Open is whether the synchronized state is committed to git or kept as a build artifact; committing it makes reports reproducible from a checkout, and keeping it as an artifact keeps issue data out of the model's history.
 
-## OQ14. Flexo, Kotar, and the long-term architecture
-
-Decision 0001 makes git the record and Flexo MMS an optional one-way mirror (tier 1). The adopter edits in Starforge Kotar, whose support repository describes a browser workspace that commits textual notation to GitLab, with a remote Flexo marked optional (OQ11). Kotar therefore offers a second path from tools to git that does not pass through Flexo, and the two paths imply different long-term architectures. In one, Flexo is the shared query and integration layer that tools write through; in the other, git stays the only integration point and Flexo is a read mirror at most.
-
-Open is which architecture Weft commits to, and what that means for tier 1 and tier 2 in decision 0001. Two drafted upstream reports wait on the answer and are recorded as to be filed: [docs/outreach/flexo-sysmlv2-rdf.md](outreach/flexo-sysmlv2-rdf.md) and [docs/outreach/sysml-toolkit-rename-stable-identity.md](outreach/sysml-toolkit-rename-stable-identity.md). The second gains the identity evidence in [zwelz3/weft#12](https://github.com/zwelz3/weft/issues/12) before it is filed.
-
 ## OQ15. Versioning of the projection vocabulary
 
 Spike 1's projection terms live under a namespace that contains the contract version (`thread/0.1.0/`), so every contract version renames every term, which is a data migration for every user (AGENTS.md rule 3). `proj:satisfiedBy` is declared with range `proj:Component`, while SysML lets any feature satisfy a requirement, and the spike's model already has satisfiers that are not components.
