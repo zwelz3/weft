@@ -1,6 +1,6 @@
 # Graph contract
 
-Status: draft. The sections on configuration, IRI minting, the element and relationship mapping, trace links, ordered properties, the library package export, and the projection vocabulary describe the `weft` package (`weft.configuration`, `weft.toolkit`, `weft.normative`, `weft.ontology`, `weft.profile`, `weft.projection`). The section on holon access declarations states triples the package does not emit yet.
+Status: draft. The sections on configuration, IRI minting, the element and relationship mapping, trace links, ordered properties, the library package export, the projection vocabulary, and the adapters describe the `weft` package (`weft.configuration`, `weft.toolkit`, `weft.normative`, `weft.ontology`, `weft.profile`, `weft.projection`, `weft.adapters`). The section on holon access declarations states triples the package does not emit yet.
 
 This document states what Weft emits from a model: the IRIs it mints, the triples it derives, and the range of each property. Every change to it is a data migration for every user (AGENTS.md rule 3).
 
@@ -135,6 +135,52 @@ flexo-mms-sysmlv2 (at the commit OQ7 cites) also maps SysML v2 API JSON to RDF. 
 - Order. This contract keeps `ownedRelationship` order as an `rdf:List` and emits other multi-valued properties unordered. Flexo emits multi-valued properties unordered and keeps order only in a serialized JSON string.
 - Types. Both emit only the element's most specific metaclass as `rdf:type`. This contract emits no metaclass hierarchy, so its graph does not answer `?x a sysml:Feature` for a `PartUsage`. Flexo's element triples do not answer it either. Flexo seeds a metaclass hierarchy as a named graph in its compose deployment, and its query API matches an `@type` constraint with the `=` or `in` operator against every specialization of the named metaclass.
 
+## Adapters
+
+`weft.adapters` turns one file of a source outside the model into the graph of a source holon (R5.1 to R5.3, decision 0003). The graph is the interior the source holon holds once the holons are built (R6.2); the module builds and registers no holon. Each source has its own vocabulary (OQ10), in a draft namespace defined once in `weft.vocabulary` and declared, with every term labeled `vs:term_status "draft"`, in a file of `src/weft/vocabularies/` (R3.2):
+
+| Source | Namespace | Prefix | File |
+|---|---|---|---|
+| An F Prime dictionary | `https://example.org/weft/dictionary-vocab#` | `dict:` | `dictionary.ttl` |
+| A test inventory and a test report | `https://example.org/weft/test-vocab#` | `tst:` | `test.ttl` |
+
+The test vocabulary's prefix is `tst:` and not `test:`, because `test:` is the key kind of a test identifier.
+
+Each record an adapter reads is minted as the target of the trace key that names it, `{key-kind base}{identifier}`, with the identifier escaped as a name is (IRI minting, decision 0013). A kind with no configured base fails the adapter, and the error names the setting (`key-kind."test".base`). The adapters read only the key-kind bases of the configuration and never the project's base or a library package's base. A key-kind base can lie under the project's base: `models/fprime-comccsds/weft.toml` puts the `command`, `event`, `telemetry`, and `test` bases under the F Prime project's base, so the dictionary entries and tests of that project are minted under it.
+
+| Function | Reads | Records and their keys |
+|---|---|---|
+| `read_dictionary` | A CSV table of an F Prime dictionary with the columns `kind`, `name`, and `id`, such as `data/fprime-comccsds/instance/comccsds-dictionary.csv` | Each row, as `command:{name}`, `event:{name}`, or `telemetry:{name}` by its `kind` |
+| `read_test_inventory` | A CSV table with the columns `test` and `requirements`, whose requirement identifiers are separated by `;`, such as `data/fprime-comccsds/trace/tests.csv` | Each row, as `test:{test}` |
+| `read_test_results` | A JUnit XML report of one run, and the full hash of the commit the run tested | Each `testcase`, as `test:{classname}.{name}`, or `test:{name}` when it has no `classname`; the commit, as `commit:{hash}` |
+
+| Term | Kind | Range | Emitted from |
+|---|---|---|---|
+| `dict:Command`, `dict:Event`, `dict:TelemetryChannel` | Class | | A dictionary row whose `kind` is `command`, `event`, or `telemetry` |
+| `dict:name` | Datatype property | `xsd:string` | A dictionary row's `name` |
+| `dict:identifier` | Datatype property | `xsd:integer` | A dictionary row's `id` |
+| `dict:definedBy` | Object property | None declared | From a dictionary entry to the `sysml:PartUsage` whose `tk:declaredShortName` is the entry's name before its last `.`, the component instance |
+| `tst:Test` | Class | | A row of the test inventory, or a test case of the report |
+| `tst:Commit` | Class | | The commit the report's run tested |
+| `tst:name` | Datatype property | `xsd:string` | A test's identifier |
+| `tst:taggedWith` | Object property | None declared | From a test to the requirement whose `tk:declaredShortName` is an identifier the inventory tags the test with, where a requirement is an element of a metaclass the derivation mints from a short name (IRI minting) |
+| `tst:outcome` | Datatype property | `xsd:string`, one of `"passed"`, `"failed"`, `"error"`, `"skipped"` | `"error"` when the test case has an `error` child, otherwise `"failed"` when it has a `failure` child, otherwise `"skipped"` when it has a `skipped` child, a `status` of `notrun`, or a `result` of `suppressed` or `skipped`, and otherwise `"passed"`. A `status` of `notrun` gives `"skipped"` whatever the `result`, and a `result` of `suppressed` or `skipped` whatever the `status`. GoogleTest writes `status="notrun" result="suppressed"` for a disabled test, which did not run, and `status="run" result="skipped"` for a test that ran and skipped itself with `GTEST_SKIP` |
+| `tst:ranAt` | Object property | `tst:Commit` | From each test of the report to the commit |
+
+### Identity of tests and commits across the model and the adapters
+
+A trace key in the model and an adapter's record share an IRI only when the key's identifier is the identifier the adapter mints from. A test that a `validatedBy` key names is the record of a test report when the key's identifier is the report's `{classname}.{name}`, which is the form GoogleTest writes and `trace/tests.csv` uses (`OffNominal.BufferAsyncIngressDrop`). pytest's `--junitxml` writes the `classname` from the module path, so `pump/test_mass.py::test_dry_mass` is reported as `classname="pump.test_mass" name="test_dry_mass"` and minted from `pump.test_mass.test_dry_mass`. A key in pytest's node-ID form, the form decision 0013's example and the profile corpus use, therefore names a different IRI from the test's record in a pytest report. The adapter maps no node ID to a report identifier. A `commit:` key and the report's commit share an IRI only when the key holds the full hash, because the adapter accepts only a full hash and the derivation resolves an abbreviated key to an IRI of its own.
+
+### Resolution and failures
+
+The dictionary and test inventory adapters take the model's normative graph and link a record only to an element of it, by the IRI the derivation minted for that element. The match is exact on the declared short name and covers every element of the graph of the stated metaclass, including the elements of the project's library packages; a standard-library element has no subject in the graph and is never matched. A key that names no element of the kind the table states, or several, produces no link. The adapter returns it in `SourceGraph.unresolved`, with the record and the elements the key names, and the record keeps its other triples (maintainer, 2026-12-06).
+
+A CSV table is read as UTF-8 with an optional byte order mark, and each header and value is stripped of surrounding whitespace; a report's `name` and `classname` are stripped too, so ` S.t ` in an inventory and `S.t` in a report give one IRI. A table that is not UTF-8 and a table with no data row fail the adapter, and the error names the file; a table with no data row fails as a report with no test case does. A table without one of the columns an adapter reads, and a header that names one of those columns more than once after stripping (`id, id`), fail the adapter, and the error names the file and the column. A row of another kind, a dictionary name with no component instance, an `id` that is not a string of ASCII digits, an inventory row with an empty `test`, and a record a file holds twice fail the adapter, and the error names the file and the line.
+
+JUnit XML records no commit, so `read_test_results` takes the commit as an argument and refuses a hash that is not 40 or 64 lowercase hexadecimal digits. A report whose root is not an unqualified `testsuites` or `testsuite`, a report with no test case, a test case without a name, a test identifier that occurs twice, and a report that is not well-formed XML fail the adapter. GoogleTest records a failure in `SetUpTestSuite`, `TearDownTestSuite`, or a global environment as a test case with an empty name, so a report that holds one fails the adapter and none of its tests receives an outcome. The outcome and the commit are properties of the test, with no node for the result. "Latest" and the pairing of an outcome with its commit therefore hold within the graph of one report: each graph holds one report, the latest when it is read from the latest run, and the union of two reports' graphs gives a test two outcomes and two commits with nothing that pairs them.
+
+The stand-in dictionary derives to 140 triples: 35 entries (3 commands, 21 events, and 11 telemetry channels), each linked to one of the F Prime model's part usages. Its test inventory derives to 67 triples, 31 tests of which 5 are tagged with SVC-COMQUEUE-013. The report `data/fprime-comccsds/trace/test-results.xml`, written by hand for those 5 tests, derives to 21 triples. Every component instance and requirement tag in the stand-in data resolves to one element.
+
 ## Holon access declarations
 
 The package builds no holons yet (R6 and R7 of [docs/SPEC.md](SPEC.md)), so it emits none of the triples in this section. Decision 0010 fixes how the holons it will build declare access (R6.5, R7.7), and the release that first emits them increments the contract's version:
@@ -146,7 +192,14 @@ The package builds no holons yet (R6 and R7 of [docs/SPEC.md](SPEC.md)), so it e
 
 ## Versioning of the contract
 
-The contract carries its own version, and a change to emitted triples increments it regardless of the package version (AGENTS.md rule 3). Version: **0.5.0**. Version 0.2.0 was the first version the package implements. The contract covers the configuration format, the IRI minting rules, the toolkit-JSON-to-RDF mapping, the trace links, the ordered-property representation, the library package export, and the projection vocabulary. Shape derivation (`spike/shapes/`) is not yet covered.
+The contract carries its own version, and a change to emitted triples increments it regardless of the package version (AGENTS.md rule 3). Version: **0.6.0**. Version 0.2.0 was the first version the package implements. The contract covers the configuration format, the IRI minting rules, the toolkit-JSON-to-RDF mapping, the trace links, the ordered-property representation, the library package export, the projection vocabulary, and the adapters. Shape derivation (`spike/shapes/`) is not yet covered.
+
+Changes from 0.5.0:
+
+- The dictionary adapter emits the graph of its source holon in the draft namespace `https://example.org/weft/dictionary-vocab#`, and the test inventory and test result adapters emit theirs in `https://example.org/weft/test-vocab#` (R5.1 to R5.3).
+- An adapter mints each record it reads as the target of the trace key that names it, so the IRI minting rule for the target of a trace key also governs the dictionary entries, tests, and commits of the adapters' graphs.
+- `models/fprime-comccsds/weft.toml` configures the key kinds `command`, `event`, `telemetry`, `test`, and `commit`. The configuration format does not change.
+- The profile corpus's `implementedBy` key holds the full hash `commit:fee09d3824ce3b779af326e49a16b442bea487ba` in place of `commit:fee09d3`, so the corpus's `oslc_rm:implementedBy` target changes to the IRI of the full hash.
 
 Changes from 0.4.0:
 

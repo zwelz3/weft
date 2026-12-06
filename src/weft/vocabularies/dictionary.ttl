@@ -1,0 +1,55 @@
+@prefix dict: <https://example.org/weft/dictionary-vocab#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix vs: <http://www.w3.org/2003/06/sw-vocab-status/ns#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+dict:
+    a owl:Ontology ;
+    rdfs:label "Weft dictionary vocabulary" ;
+    rdfs:comment "The terms of the source holon the dictionary adapter writes from an F Prime dictionary (docs/graph-contract.md, Adapters). The namespace is a draft until zwelz3/weft#15 chooses the domain of Weft's own vocabulary." ;
+    vs:term_status "draft" .
+
+dict:Command
+    a owl:Class ;
+    rdfs:isDefinedBy dict: ;
+    rdfs:label "command" ;
+    rdfs:comment "A command entry of an F Prime dictionary." ;
+    vs:term_status "draft" .
+
+dict:Event
+    a owl:Class ;
+    rdfs:isDefinedBy dict: ;
+    rdfs:label "event" ;
+    rdfs:comment "An event entry of an F Prime dictionary." ;
+    vs:term_status "draft" .
+
+dict:TelemetryChannel
+    a owl:Class ;
+    rdfs:isDefinedBy dict: ;
+    rdfs:label "telemetry channel" ;
+    rdfs:comment "A telemetry channel entry of an F Prime dictionary." ;
+    vs:term_status "draft" .
+
+dict:name
+    a owl:DatatypeProperty ;
+    rdfs:isDefinedBy dict: ;
+    rdfs:label "name" ;
+    rdfs:comment "The entry's qualified name: its component instance, a dot, and its name in that component." ;
+    rdfs:range xsd:string ;
+    vs:term_status "draft" .
+
+dict:identifier
+    a owl:DatatypeProperty ;
+    rdfs:isDefinedBy dict: ;
+    rdfs:label "identifier" ;
+    rdfs:comment "The entry's numeric identifier: a command's opcode, or an event's or a telemetry channel's id." ;
+    rdfs:range xsd:integer ;
+    vs:term_status "draft" .
+
+dict:definedBy
+    a owl:ObjectProperty ;
+    rdfs:isDefinedBy dict: ;
+    rdfs:label "defined by" ;
+    rdfs:comment "The part usage of the model whose declared short name is the component instance the entry's name begins with." ;
+    vs:term_status "draft" .

@@ -35,6 +35,8 @@ WEFT_NAMESPACES = (
     str(vocabulary.PROFILE_PROPERTY),
     str(vocabulary.PROJECTION),
     str(vocabulary.SHAPES),
+    str(vocabulary.DICTIONARY),
+    str(vocabulary.TEST),
     vocabulary.PROFILE_BASE,
 )
 IRI = re.compile(r"""https?://[^\s<>"']+""")
