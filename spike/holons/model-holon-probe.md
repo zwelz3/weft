@@ -1,6 +1,6 @@
 # Model holon probe
 
-[model_holon_probe.py](model_holon_probe.py) tests the holonic behaviors that decision 0010 depends on. It ran on 2026-11-29 with holonic 0.9.0.dev0 installed from commit `067f5ea2bdeeb2f7415593def90188b213d029f3`, Python 3.12, and the in-memory rdflib backend, and again on 2026-12-03 at `455071071bc574e434ddf49f1289ad6410d96038`, the merge of [zwelz3/holonic#62](https://github.com/zwelz3/holonic/pull/62), with Python 3.13. It ran again on 2026-12-05 at `e2ca3877f1031b1d0e0b6167064717b1e42c957d`, the merge of [zwelz3/holonic#80](https://github.com/zwelz3/holonic/pull/80), with Python 3.13, and printed the output recorded at `4550710` for behaviors 1 to 16. The same day the probe gained behaviors 17 to 19, for [zwelz3/weft#75](https://github.com/zwelz3/weft/issues/75), and its output at `e2ca387` is recorded below. It ran again on 2026-12-05 at `48e4778be2fd8700cf7b0c6fba3b6d73b0966f8d`, the merge of [zwelz3/holonic#82](https://github.com/zwelz3/holonic/pull/82), with Python 3.13, and printed the output recorded at `e2ca387` for behaviors 1 to 19.
+[model_holon_probe.py](model_holon_probe.py) tests the holonic behaviors that decision 0010 depends on. It ran on 2026-11-29 with holonic 0.9.0.dev0 installed from commit `067f5ea2bdeeb2f7415593def90188b213d029f3`, Python 3.12, and the in-memory rdflib backend, and again on 2026-12-03 at `455071071bc574e434ddf49f1289ad6410d96038`, the merge of [zwelz3/holonic#62](https://github.com/zwelz3/holonic/pull/62), with Python 3.13. It ran again on 2026-12-05 at `e2ca3877f1031b1d0e0b6167064717b1e42c957d`, the merge of [zwelz3/holonic#80](https://github.com/zwelz3/holonic/pull/80), with Python 3.13, and printed the output recorded at `4550710` for behaviors 1 to 16. The same day the probe gained behaviors 17 to 19, for [zwelz3/weft#75](https://github.com/zwelz3/weft/issues/75), and its output at `e2ca387` is recorded below. It ran again on 2026-12-05 at `48e4778be2fd8700cf7b0c6fba3b6d73b0966f8d`, the merge of [zwelz3/holonic#82](https://github.com/zwelz3/holonic/pull/82), with Python 3.13, and printed the output recorded at `e2ca387` for behaviors 1 to 19. It ran again on 2026-12-06 at `d82da73a7659b22f321cf8cc95a027d26198200b`, the merge of [zwelz3/holonic#100](https://github.com/zwelz3/holonic/pull/100), with Python 3.13, after a change to its script for behavior 17, and its output there is recorded below.
 
 Behaviors 1 to 9 use an aggregate holon (`cga:AggregateHolon`) with version holons as `cga:memberOf` members. Each version's interior states a flow value and a label for one subject; the label is the same in every version. One boundary graph with a `sh:maxCount 1` shape on the flow is registered on every holon. Each version has a portal into the aggregate whose CONSTRUCT copies every triple it reads.
 
@@ -115,3 +115,43 @@ The first line 17 shows that a template marked `cga:isTraversable false` is refu
 The lines numbered 18 show that `find_path` and `traverse` treat the portal as sealed when one named graph states the whole chain, directly or in two steps, and as open when the two steps are stated in two graphs ([zwelz3/holonic#79](https://github.com/zwelz3/holonic/pull/79)).
 
 Line 19 shows that removing the offering holon removes both templates from every graph and keeps their source holons. `remove_holon` finds the templates through the registry's `cga:offersTemplate` triples ([zwelz3/holonic#80](https://github.com/zwelz3/holonic/pull/80)).
+
+## Output at `d82da73`
+
+At this commit `add_portal_template` refuses a `cga:isTraversable` value that is not an `xsd:boolean` ([zwelz3/holonic#97](https://github.com/zwelz3/holonic/pull/97)), so the unchanged script raised `ValueError` at the second template of behavior 17 and printed nothing after the first line 17. The script now prints the refusal, adds that template without the value, and writes `cga:isTraversable "false"` on it with an update to `urn:probe:model/boundary` and to the registry, the two graphs `add_portal_template` wrote the value to at `e2ca387`. At `48e4778` the changed script prints `17 add_portal_template, isTraversable "false" as a string: written` and then the output recorded at `e2ca387`.
+
+```
+1 shared boundary conforms on v1, v2: True True
+2 after traversals from v1 and v2: ['flow=10', 'flow=20', 'label=Pump'] conforms: False
+3 after rolling back v1: ['flow=20']
+4 derivation_chain after the rollback: ['urn:probe:v1', 'urn:probe:v2']
+5 activity recorded without agent_iri: False
+6 cleared, then traversed from v2 with the same projection: []
+6 cleared and hash deleted, then traversed: ['flow=10', 'label=Pump']
+7 sourceLayer unset, source has a projection: ['projected=yes']
+7 sourceLayer <urn:holonic:ontology:InteriorRole>, source has a projection: ['flow=10', 'label=Pump']
+8 shared boundary triples after remove_holon(v1): 5
+9 rollback after the source changed in place: ['flow=10']
+10 graphs holding the model holon's icon portal: ['urn:holarchy:registry', 'urn:probe:model/boundary'] model conforms: True
+11 traverse an icon portal: returned, v1 interior ['flow=10', 'label=Pump']
+12 find_path v1 to work: None v1 to hop: None
+13 traverse a portal with isTraversable false raises: SealedPortalError
+14 traverse_template v1 into work: ['flow=10', 'label=Pump'] plan: ['v1-status'] v1 boundary triples before, after: 5 5
+15 templates serving the intent after remove_holon(work): ['v1-status', 'v2-status']
+16 templates serving the intent after remove_holon(v1): ['v2-status']
+17 traverse_template, template with isTraversable false: SealedPortalError naming closed-status work interior: [] templates serving the intent: ['closed-status'] registry violations: []
+17 add_portal_template, isTraversable "false" as a string raises: ValueError
+17 traverse_template, template with isTraversable "false" as a string: SealedPortalError naming text-status work interior: [] registry violations: ['isTraversable must be an xsd:boolean; any value other than the boolean true blocks traversal.']
+17 template typed SealedPortal, registry violations: ['PortalTemplate must not be typed a portal (cga:Portal, cga:TransformPortal, cga:IconPortal, or cga:SealedPortal).']
+17 template typed a subclass of SealedPortal, registry violations: [] traverse_template: SealedPortalError naming withheld-status
+18 portal typed a subclass of SealedPortal, direct: find_path None traverse: SealedPortalError naming withheld work interior: []
+18 portal typed a subclass of SealedPortal, chain in one graph: find_path None traverse: SealedPortalError naming withheld work interior: []
+18 portal typed a subclass of SealedPortal, chain across two graphs: find_path ['withheld'] traverse: None work interior: ['flow=10', 'label=Pump']
+19 templates serving the intent after remove_holon(model): [] graphs typing a template: [] version holons kept: ['v1', 'v2']
+```
+
+## Reading at `d82da73`
+
+Lines 1 to 16, the line 17 for the template marked `false`, the two lines 17 for the templates typed `cga:SealedPortal` and a subclass of it, and lines 18 and 19 are as at `e2ca387`.
+
+The second line 17 shows that `add_portal_template` raises `ValueError` for a template marked with the string `"false"`. The third line 17 shows that the same template, marked by an update, is refused by `traverse_template` with `SealedPortalError` naming it and injects nothing, because traversal is blocked by any `cga:isTraversable` value other than the boolean `true` ([zwelz3/holonic#97](https://github.com/zwelz3/holonic/pull/97)). `cga:IsTraversableShape` still reports the value as a Violation, with a message that names that rule.
