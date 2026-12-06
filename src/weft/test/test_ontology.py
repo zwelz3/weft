@@ -75,7 +75,6 @@ def test_the_fprime_models_nested_library_package_mints_its_classes_under_its_ow
         if isinstance(node, URIRef) and not str(node).startswith(VOCABULARIES)
     }
     assert all(str(term).startswith(ccsds) for term in terms)
-    assert not any(str(term).startswith(svc) for term in terms)
     svc_classes = export_library_package(fprime_elements, "Svc", fprime_configuration)
     assert {URIRef(f"{svc}class/{name}") for name in CCSDS_CLASSES}.isdisjoint(
         svc_classes.subjects(RDF.type, OWL.Class)

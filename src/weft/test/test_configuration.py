@@ -12,7 +12,7 @@ def write(path, text):
     return path
 
 
-def test_the_stand_in_models_configuration_names_every_base():
+def test_the_pump_models_configuration_names_every_base():
     configuration = read_configuration(MODEL / "weft.toml")
     assert configuration.project_base() == "https://example.org/pump-system/"
     assert set(configuration.library_bases) == {"PumpLibrary", "StandInProfile"}
