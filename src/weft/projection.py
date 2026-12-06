@@ -6,11 +6,15 @@ ranges, and the normative-graph pattern each derives from.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable, Mapping
+from functools import cache
 from pathlib import Path
 from typing import NamedTuple
 
-from rdflib import RDF, Graph, Literal, URIRef
+from rdflib import Graph, Literal, URIRef, Variable
+from rdflib.plugins.sparql import prepareQuery
+from rdflib.plugins.sparql.sparql import Query
 
 from weft.vocabulary import PROJECTION
 
@@ -19,6 +23,9 @@ CONSTRUCTS = Path(__file__).with_name("construct")
 
 CLAIMS = CONSTRUCTS / "satisfy.rq"
 """The query that mints each ``proj:SatisfyClaim`` from a ``satisfy`` usage."""
+
+TEMPLATE = re.compile(r"CONSTRUCT\s*\{[^{}]*\}\s*WHERE")
+"""A CONSTRUCT query's template, up to its WHERE keyword."""
 
 VOCABULARY = Path(__file__).with_name("vocabularies") / "projection.ttl"
 """The projection vocabulary, every term labeled draft."""
@@ -54,19 +61,43 @@ def vocabulary() -> Graph:
     return Graph().parse(VOCABULARY, format="turtle")
 
 
-def claim_of(normative: Graph, usage: URIRef, base: str) -> URIRef | None:
-    """Return the ``proj:SatisfyClaim`` that a ``satisfy`` usage projects to.
+@cache
+def prepared(path: Path) -> Query:
+    """Return the query in ``path``, parsed once per process."""
+    return prepareQuery(path.read_text(encoding="utf-8"))
 
-    Returns:
-        The claim's IRI, or ``None`` when the usage is negated or is not a
-        ``satisfy`` usage of ``normative``.
+
+@cache
+def claim_selection() -> Query:
+    """Return ``satisfy.rq`` with its CONSTRUCT template replaced by ``SELECT ?usage ?claim``.
+
+    Raises:
+        ValueError: ``satisfy.rq`` does not have exactly one CONSTRUCT template.
     """
-    claims = normative.query(
-        CLAIMS.read_text(encoding="utf-8"),
-        initBindings={"base": Literal(base), "usage": usage},
-    ).graph
-    claim = claims.value(None, RDF.type, PROJECTION.SatisfyClaim) if claims else None
-    return claim if isinstance(claim, URIRef) else None
+    select, replaced = TEMPLATE.subn(
+        "SELECT ?usage ?claim WHERE", CLAIMS.read_text(encoding="utf-8")
+    )
+    if replaced != 1:
+        raise ValueError(f"{CLAIMS.name} has no single CONSTRUCT template")
+    return prepareQuery(select)
+
+
+def claims_by_usage(normative: Graph, base: str) -> dict[URIRef, URIRef]:
+    """Return the ``proj:SatisfyClaim`` each ``satisfy`` usage of ``normative`` projects to.
+
+    The usages are those the WHERE clause of ``satisfy.rq`` matches, so a negated
+    usage has no entry.
+
+    Raises:
+        ValueError: ``satisfy.rq`` does not have exactly one CONSTRUCT template.
+    """
+    claims: dict[URIRef, URIRef] = {}
+    selection = claim_selection()
+    for binding in normative.query(selection, initBindings={"base": Literal(base)}).bindings:
+        usage, claim = binding.get(Variable("usage")), binding.get(Variable("claim"))
+        if isinstance(usage, URIRef) and isinstance(claim, URIRef):
+            claims[usage] = claim
+    return claims
 
 
 def project(
@@ -93,16 +124,14 @@ def project(
     graph.bind("proj", PROJECTION)
     for path in construct_queries():
         graph += (
-            normative.query(
-                path.read_text(encoding="utf-8"), initBindings={"base": Literal(base)}
-            ).graph
-            or Graph()
+            normative.query(prepared(path), initBindings={"base": Literal(base)}).graph or Graph()
         )
+    claims = claims_by_usage(normative, base)
     found: dict[URIRef, list[ClaimVerdict]] = {}
     unattached: list[ClaimVerdict] = []
     for verdict in verdicts:
         usage = iris.get(verdict.usage)
-        claim = claim_of(normative, usage, base) if usage else None
+        claim = claims.get(usage) if usage else None
         if claim is None:
             unattached.append(verdict)
         else:

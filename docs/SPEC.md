@@ -142,6 +142,7 @@ This specification states what Weft builds, as requirements with acceptance crit
   - verifiedBy: src/weft/test/test_projection.py::test_a_verdict_for_no_claim_or_differing_for_one_claim_is_attached_to_none_and_reported
   - verifiedBy: src/weft/test/test_projection.py::test_a_claims_iri_is_minted_from_its_two_ends_and_survives_an_insertion_above_it
   - verifiedBy: src/weft/test/test_projection.py::test_two_identical_satisfy_claims_are_one_claim_with_one_verdict
+  - verifiedBy: src/weft/test/test_projection.py::test_a_claims_iri_escapes_each_end_as_a_name
   - verifiedBy: src/weft/test/test_projection.py::test_the_projection_of_the_pump_model_and_the_corpus_holds_their_named_terms
   - verifiedBy: src/weft/test/test_projection.py::test_a_concern_is_a_requirement_of_the_projection
   - verifiedBy: src/weft/test/test_projection.py::test_the_thread_queries_count_a_concern_as_a_requirement
@@ -168,6 +169,7 @@ This specification states what Weft builds, as requirements with acceptance crit
   - acceptance: Given a requirement verified inside the objective of a verification case, when the projection runs, then the requirement has a `proj:verifiedBy` link to that case.
   - verifiedBy: src/weft/test/test_projection.py::test_a_requirement_verified_in_an_objective_is_verified_by_the_case
   - verifiedBy: src/weft/test/test_projection.py::test_every_verification_case_is_typed
+  - verifiedBy: src/weft/test/test_projection.py::test_a_verify_in_an_objective_of_a_case_that_verifies_nothing_links_no_verification_case
 
 ## R4 Profile
 

@@ -2,6 +2,7 @@
 
 import re
 import shutil
+import time
 from pathlib import Path
 
 import pytest
@@ -193,6 +194,23 @@ package Concerns {
     satisfy r by x;
 }
 """
+CASE_KINDS = """
+package CaseKinds {
+    requirement <'R-1'> r;
+    requirement <'R-2'> s;
+    case def <'K-1'> Plain {
+        objective {
+            verify r;
+        }
+    }
+    verification def <'V-1'> Checked {
+        objective {
+            verify s;
+        }
+    }
+}
+"""
+FPRIME_PROJECTION_SECONDS = 10
 COMPONENTS = """
 package Stereotyped {
     private import WeftProfile::*;
@@ -702,3 +720,45 @@ def test_the_thread_queries_answer_on_each_models_projection(request, model):
         query: len(rows) if isinstance(expected[query], int) else rows
         for query, rows in found.items()
     } == expected
+
+
+def test_a_claims_iri_escapes_each_end_as_a_name():
+    base = "https://example.org/~team.models/"
+    requirement = URIRef(f"{base}requirement/R-1")
+    feature = URIRef(f"{base}element/x~y.z")
+    usage = URIRef(f"{base}element/usage")
+    normative = Graph()
+    normative.add((usage, RDF.type, SYSML.SatisfyRequirementUsage))
+    normative.add((usage, TOOLKIT_PROPERTY.satisfiedRequirement, requirement))
+    normative.add((usage, TOOLKIT_PROPERTY.satisfyingFeature, feature))
+    derived = projection.project(normative, [], {}, base)
+    claim = derived.graph.value(None, RDF.type, PROJECTION.SatisfyClaim)
+    assert claim == claim_iri(base, requirement, feature)
+    assert re.fullmatch(
+        r"[A-Za-z0-9_%-]+/[A-Za-z0-9_%-]+", str(claim).removeprefix(f"{base}satisfy/")
+    )
+
+
+def test_a_verify_in_an_objective_of_a_case_that_verifies_nothing_links_no_verification_case(
+    library, tmp_path
+):
+    _, derived, named = project_source(library, tmp_path, CASE_KINDS)
+    graph = derived.graph
+    assert {
+        (named[requirement], named[case])
+        for requirement, case in graph.subject_objects(PROJECTION.verifiedBy)
+    } == {("R-2", "V-1")}
+    assert {named[case] for case in graph.subjects(RDF.type, PROJECTION.VerificationCase)} == {
+        "V-1"
+    }
+
+
+def test_projecting_the_fprime_model_takes_a_bounded_time(
+    fprime_export, fprime_graph, fprime_configuration
+):
+    iris = element_iris(fprime_export.elements, fprime_configuration)
+    start = time.perf_counter()
+    projection.project(
+        fprime_graph, fprime_export.verdicts, iris, fprime_configuration.project_base()
+    )
+    assert time.perf_counter() - start < FPRIME_PROJECTION_SECONDS
