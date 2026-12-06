@@ -92,11 +92,13 @@ This specification states what Weft builds, as requirements with acceptance crit
   - verifiedBy: src/weft/test/test_normative.py::test_every_element_is_minted_under_its_project_or_library_packages_base
   - verifiedBy: src/weft/test/test_profile.py::test_the_profiles_elements_have_one_iri_in_every_project
   - verifiedBy: src/weft/test/test_normative.py::test_requirements_are_minted_from_declared_short_names
+  - verifiedBy: src/weft/test/test_normative.py::test_the_fprime_models_requirements_are_minted_from_declared_short_names
   - verifiedBy: src/weft/test/test_normative.py::test_concerns_are_minted_from_declared_short_names
   - verifiedBy: src/weft/test/test_normative.py::test_a_standard_library_reference_keeps_omgs_identifier
   - verifiedBy: src/weft/test/test_normative.py::test_a_project_without_a_configured_base_fails_and_mints_nothing
   - verifiedBy: src/weft/test/test_normative.py::test_a_source_holding_one_library_package_with_imports_or_comments_belongs_to_it
   - verifiedBy: src/weft/test/test_normative.py::test_a_source_holding_a_library_package_and_another_member_belongs_to_the_project
+  - verifiedBy: src/weft/test/test_normative.py::test_the_fprime_models_root_namespaces_take_the_base_of_a_sole_library_package
   - verifiedBy: src/weft/test/test_normative.py::test_a_membership_owning_a_library_package_and_another_element_holds_no_sole_package
 
 - R2.4 The derivation SHOULD pass the toolkit a project-relative source name for each file, so that the same project checked out at two paths derives the same element IRIs (`docs/plans/toolkit-identity-patch.md`, What changes in Weft). The source name is the file's path relative to the project root with `/` separators, and the file is read with LF line ends (`docs/graph-contract.md`, IRI minting; OQ2).
@@ -122,29 +124,52 @@ This specification states what Weft builds, as requirements with acceptance crit
   - acceptance: Given a library package whose configuration names a base, when its classes and properties are exported, then every exported IRI starts with that base.
   - acceptance: Given a library package with no configured base, when the derivation runs, then it fails and the error names the missing setting.
   - verifiedBy: src/weft/test/test_ontology.py::test_every_exported_iri_starts_with_the_library_packages_base
+  - verifiedBy: src/weft/test/test_ontology.py::test_the_fprime_models_nested_library_package_mints_its_classes_under_its_own_base
   - verifiedBy: src/weft/test/test_ontology.py::test_a_library_package_with_no_base_fails_naming_the_setting
 
 ## R3 Projection
 
 - R3.1 Weft MUST derive the projection terms that are graph patterns over the normative graph by CONSTRUCT queries kept as `.rq` files, one per term group, and MUST take `proj:verdict` from sysml-toolkit's `verify` result for each satisfy claim; the verdict is not derived by a query (`docs/graph-contract.md`, Projection vocabulary).
   - priority: MUST
-  - implementation: not-started
+  - implementation: verified
   - constrains: Projection
   - acceptance: Given the normative graph of the stand-in model, when the projection runs, then every requirement, component, satisfy claim, and verification link in the model appears in the projection.
-  - acceptance: Given a satisfy claim that sysml-toolkit's `verify` decides, when the projection runs, then the claim carries that verdict as `proj:verdict`, and a verdict that matches no claim or several claims is attached to none and is reported.
+  - acceptance: Given a satisfy claim that sysml-toolkit's `verify` decides, when the projection runs, then the claim carries that verdict as `proj:verdict`, and a verdict that matches no claim, or that differs from another verdict for the same claim, is attached to none and is reported.
+  - acceptance: Given a satisfy claim, when a member is inserted above it in its package, then the claim's IRI in the projection, which is minted from the IRIs of its requirement and its satisfying element, is unchanged (decision 0008).
+  - verifiedBy: src/weft/test/test_projection.py::test_every_requirement_component_claim_and_verification_appears
+  - verifiedBy: src/weft/test/test_projection.py::test_each_claim_carries_the_verdict_verify_gives_it
+  - verifiedBy: src/weft/test/test_projection.py::test_the_corpus_claims_carry_a_satisfied_and_a_violated_verdict
+  - verifiedBy: src/weft/test/test_projection.py::test_a_verdict_for_no_claim_or_differing_for_one_claim_is_attached_to_none_and_reported
+  - verifiedBy: src/weft/test/test_projection.py::test_a_claims_iri_is_minted_from_its_two_ends_and_survives_an_insertion_above_it
+  - verifiedBy: src/weft/test/test_projection.py::test_two_identical_satisfy_claims_are_one_claim_with_one_verdict
+  - verifiedBy: src/weft/test/test_projection.py::test_a_claims_iri_escapes_each_end_as_a_name
+  - verifiedBy: src/weft/test/test_projection.py::test_the_projection_of_the_pump_model_and_the_corpus_holds_their_named_terms
+  - verifiedBy: src/weft/test/test_projection.py::test_a_concern_is_a_requirement_of_the_projection
+  - verifiedBy: src/weft/test/test_projection.py::test_the_thread_queries_count_a_concern_as_a_requirement
+  - verifiedBy: src/weft/test/test_projection.py::test_a_component_is_a_part_usage_with_the_component_stereotype_or_a_specialization_of_it
+  - verifiedBy: src/weft/test/test_projection.py::test_a_negated_claim_is_no_satisfy_claim_and_its_verdict_is_reported
+  - verifiedBy: src/weft/test/test_projection.py::test_each_projection_term_but_the_short_name_is_constructed_by_one_query
+  - verifiedBy: src/weft/test/test_projection.py::test_the_thread_queries_answer_on_each_models_projection
+  - verifiedBy: src/weft/test/test_toolkit.py::test_export_gives_each_satisfy_claim_the_verdict_verify_gives_it
 
 - R3.2 Every term of Weft's own vocabulary (the projection terms, the profile terms, the adapter terms, and the model holon's terms) MUST take its namespace from one definition in the repository and MUST be labeled draft until the namespace is chosen (decision 0009, decision 0010, OQ15). The namespace is undecided, and this requirement is blocked on zwelz3/weft#15, which records the choice. The namespaces spike 1 used are not part of the contract and are not that choice (`docs/graph-contract.md`, Projection vocabulary).
   - priority: MUST
-  - implementation: not-started
+  - implementation: in-progress
   - constrains: Projection, Profile, Holons, DictionaryAdapter, TestInventoryAdapter, TestResultAdapter, IssueAdapter
   - acceptance: Given every vocabulary file Weft ships, when its terms are read, then every term in Weft's own vocabulary carries a draft status annotation.
   - acceptance: Given the one definition of the namespace and every vocabulary, shape, and query file Weft ships, when the namespace test runs, then it fails if a file states a namespace for Weft's own terms that differs from the definition.
+  - verifiedBy: src/weft/test/test_projection.py::test_every_term_of_a_shipped_vocabulary_is_labeled_draft
+  - verifiedBy: src/weft/test/test_projection.py::test_the_shipped_vocabulary_shape_and_query_files_take_weft_namespaces_from_one_definition
+  - verifiedBy: src/weft/test/test_projection.py::test_the_thread_queries_take_weft_namespaces_from_one_definition
 
-- R3.3 The projection MUST emit `proj:verifiedBy` from a requirement to each verification case that verifies it (`docs/plans/intent-examples.md`, Candidate intents). Typing the case `proj:VerificationCase` adds a triple that `docs/graph-contract.md` states the projection does not contain, so the typing is emitted only after the graph contract is revised to include it (AGENTS.md rule 3).
+- R3.3 The projection MUST emit `proj:verifiedBy` from a requirement to each verification case that verifies it (`docs/plans/intent-examples.md`, Candidate intents). The projection types the case `proj:VerificationCase`, a triple that version 0.5.0 of `docs/graph-contract.md` adds to the contract (AGENTS.md rule 3).
   - priority: MUST
-  - implementation: not-started
+  - implementation: verified
   - constrains: Projection
   - acceptance: Given a requirement verified inside the objective of a verification case, when the projection runs, then the requirement has a `proj:verifiedBy` link to that case.
+  - verifiedBy: src/weft/test/test_projection.py::test_a_requirement_verified_in_an_objective_is_verified_by_the_case
+  - verifiedBy: src/weft/test/test_projection.py::test_every_verification_case_is_typed
+  - verifiedBy: src/weft/test/test_projection.py::test_a_verify_in_an_objective_of_a_case_that_verifies_nothing_links_no_verification_case
 
 ## R4 Profile
 

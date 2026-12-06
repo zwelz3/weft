@@ -10,13 +10,24 @@ import json
 import os
 from collections.abc import Iterable
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 import sysmlv2
+
+from weft.projection import ClaimVerdict
 
 
 class ToolkitError(RuntimeError):
     """The toolkit cannot produce a project's full interchange JSON."""
+
+
+class Export(NamedTuple):
+    """What the toolkit gives for a project's sources."""
+
+    elements: list[dict[str, Any]]
+    """The full interchange JSON, one object per element."""
+    verdicts: list[ClaimVerdict]
+    """The verdict of every ``satisfy`` usage in the project's sources, in model order."""
 
 
 def source_name(root: Path, path: Path) -> str:
@@ -32,13 +43,14 @@ def source_name(root: Path, path: Path) -> str:
     return absolute.relative_to(os.path.normpath(root.absolute())).as_posix()
 
 
-def full_json(
+def export(
     root: Path,
     paths: Iterable[Path],
     library: Path,
     packaged: Iterable[tuple[str, str]] = (),
-) -> list[dict[str, Any]]:
-    """Return the toolkit's full interchange JSON for a project's sources.
+) -> Export:
+    """Return the toolkit's full interchange JSON for a project's sources and the
+    verdict of each ``satisfy`` usage in them.
 
     Each source is read as UTF-8, without a leading byte order mark and with its
     line ends folded to LF, and named by :func:`source_name`, so a project
@@ -53,7 +65,8 @@ def full_json(
             fixed name it gives.
 
     Returns:
-        One object per element of the project's sources.
+        The elements, and the verdict ``verify`` gives each ``satisfy`` usage,
+        named by the usage's ``@id``.
 
     Raises:
         ValueError: A path is not under ``root``, or a project source has the
@@ -78,6 +91,26 @@ def full_json(
         session = sysmlv2.Session.from_sources(sources)
         session.load_library(str(library))
         elements: list[dict[str, Any]] = json.loads(session.to_full_json())
+        verdicts = [
+            ClaimVerdict(session.element_id(claim.element), claim.verdict)
+            for claim in session.satisfaction_claims()
+        ]
     except sysmlv2.Error as error:
         raise ToolkitError(str(error)) from error
-    return elements
+    return Export(elements, verdicts)
+
+
+def full_json(
+    root: Path,
+    paths: Iterable[Path],
+    library: Path,
+    packaged: Iterable[tuple[str, str]] = (),
+) -> list[dict[str, Any]]:
+    """Return the toolkit's full interchange JSON for a project's sources.
+
+    The arguments and errors are those of :func:`export`.
+
+    Returns:
+        One object per element of the project's sources.
+    """
+    return export(root, paths, library, packaged).elements

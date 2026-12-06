@@ -1,4 +1,4 @@
-"""Fixtures for tests that run sysml-toolkit's bindings over the stand-in model.
+"""Fixtures for tests that run sysml-toolkit's bindings over the repository's models.
 
 The tests that use them skip without the bindings or the standard library.
 """
@@ -10,9 +10,18 @@ import pytest
 
 from weft import profile
 from weft.configuration import CONFIGURATION_FILE, read_configuration
-from weft.normative import derive
+from weft.normative import derive, element_iris
+from weft.projection import project
 from weft.test._checkout import ROOT
-from weft.test._model import BUILT_LIBRARY, CORPUS, LIBRARY_VARIABLE, MODEL, model_sources
+from weft.test._model import (
+    BUILT_LIBRARY,
+    CORPUS,
+    FPRIME,
+    LIBRARY_VARIABLE,
+    MODEL,
+    fprime_sources,
+    model_sources,
+)
 
 
 @pytest.fixture(scope="session")
@@ -34,15 +43,56 @@ def configuration():
 
 
 @pytest.fixture(scope="session")
-def model_elements(library):
-    from weft.toolkit import full_json
+def model_export(library):
+    from weft.toolkit import export
 
-    return full_json(MODEL, model_sources(MODEL), library)
+    return export(MODEL, model_sources(MODEL), library)
+
+
+@pytest.fixture(scope="session")
+def model_elements(model_export):
+    return model_export.elements
 
 
 @pytest.fixture(scope="session")
 def model_graph(model_elements, configuration):
     return derive(model_elements, configuration)
+
+
+@pytest.fixture(scope="session")
+def fprime_configuration():
+    if not FPRIME.is_dir():
+        pytest.skip(f"no F Prime model under {ROOT}")
+    return read_configuration(FPRIME / CONFIGURATION_FILE)
+
+
+@pytest.fixture(scope="session")
+def fprime_export(library, fprime_configuration):
+    from weft.toolkit import export
+
+    return export(ROOT, fprime_sources(), library)
+
+
+@pytest.fixture(scope="session")
+def fprime_elements(fprime_export):
+    return fprime_export.elements
+
+
+@pytest.fixture(scope="session")
+def fprime_graph(fprime_elements, fprime_configuration):
+    return derive(fprime_elements, fprime_configuration)
+
+
+DERIVED_MODELS = {
+    "pump-system": ("model_elements", "model_graph", "configuration"),
+    "fprime-comccsds": ("fprime_elements", "fprime_graph", "fprime_configuration"),
+}
+
+
+@pytest.fixture(params=sorted(DERIVED_MODELS))
+def derived_model(request):
+    """Return the elements, graph, and configuration of each model the derivation runs on."""
+    return tuple(request.getfixturevalue(name) for name in DERIVED_MODELS[request.param])
 
 
 @pytest.fixture(scope="session")
@@ -53,12 +103,54 @@ def corpus_configuration():
 
 
 @pytest.fixture(scope="session")
-def corpus_elements(library, corpus_configuration):
-    from weft.toolkit import full_json
+def corpus_export(library, corpus_configuration):
+    from weft.toolkit import export
 
-    return full_json(CORPUS, model_sources(CORPUS), library, [profile.source()])
+    return export(CORPUS, model_sources(CORPUS), library, [profile.source()])
+
+
+@pytest.fixture(scope="session")
+def corpus_elements(corpus_export):
+    return corpus_export.elements
 
 
 @pytest.fixture(scope="session")
 def corpus_graph(corpus_elements, corpus_configuration):
     return derive(corpus_elements, corpus_configuration)
+
+
+def projection_of(exported, graph, configuration):
+    return project(
+        graph,
+        exported.verdicts,
+        element_iris(exported.elements, configuration),
+        configuration.project_base(),
+    )
+
+
+@pytest.fixture(scope="session")
+def model_projection(model_export, model_graph, configuration):
+    return projection_of(model_export, model_graph, configuration)
+
+
+@pytest.fixture(scope="session")
+def fprime_projection(fprime_export, fprime_graph, fprime_configuration):
+    return projection_of(fprime_export, fprime_graph, fprime_configuration)
+
+
+@pytest.fixture(scope="session")
+def corpus_projection(corpus_export, corpus_graph, corpus_configuration):
+    return projection_of(corpus_export, corpus_graph, corpus_configuration)
+
+
+PROJECTED_MODELS = {
+    "pump-system": ("model_elements", "model_projection", "configuration"),
+    "fprime-comccsds": ("fprime_elements", "fprime_projection", "fprime_configuration"),
+    "profile-corpus": ("corpus_elements", "corpus_projection", "corpus_configuration"),
+}
+
+
+@pytest.fixture(params=sorted(PROJECTED_MODELS))
+def projected_model(request):
+    """Return the elements, projection, and configuration of each model the projection runs on."""
+    return tuple(request.getfixturevalue(name) for name in PROJECTED_MODELS[request.param])

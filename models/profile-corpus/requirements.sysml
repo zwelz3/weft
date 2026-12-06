@@ -52,6 +52,10 @@ package PlantRequirements {
 		doc /* Operators need to replace the pump without draining the tank. */
 	}
 
+	concern <'SYS-007'> pumpAccess : Maintainability {
+		doc /* The pump can be lifted out of the skid from above. */
+	}
+
 	#derivation connection {
 		end #original ::> pumpMass;
 		end #derive ::> motorMass;
@@ -65,10 +69,16 @@ package PlantRequirements {
 	}
 	satisfy pumpMass by pump1;
 
+	part pump2 : Pump {
+		attribute :>> mass = 45 [kg];
+	}
+	satisfy pumpMass by pump2;
+
 	verification def <'VER-001'> CablingInspection {
 		@VerificationMethod { kind = VerificationMethodKind::inspect; }
 		objective {
 			verify cabling;
+			verify pumpAccess;
 		}
 	}
 

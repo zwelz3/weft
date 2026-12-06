@@ -1,12 +1,12 @@
 # Graph contract
 
-Status: draft. The sections on configuration, IRI minting, the element and relationship mapping, trace links, ordered properties, and the library package export describe the `weft` package (`weft.configuration`, `weft.toolkit`, `weft.normative`, `weft.ontology`, `weft.profile`). The projection section describes spike 1, which R3 of [docs/SPEC.md](SPEC.md) replaces. The section on holon access declarations states triples the package does not emit yet.
+Status: draft. The sections on configuration, IRI minting, the element and relationship mapping, trace links, ordered properties, the library package export, and the projection vocabulary describe the `weft` package (`weft.configuration`, `weft.toolkit`, `weft.normative`, `weft.ontology`, `weft.profile`, `weft.projection`). The section on holon access declarations states triples the package does not emit yet.
 
 This document states what Weft emits from a model: the IRIs it mints, the triples it derives, and the range of each property. Every change to it is a data migration for every user (AGENTS.md rule 3).
 
 ## Configuration
 
-A project's configuration is a TOML file named `weft.toml` in the project's root directory. Its `[project]` table's `base` key names the project's base. A `[library-package."<qualified name>"]` table's `base` key names the base of one library package, and the file shipped with a library package holds that table. A `[key-kind.<kind>]` table's `base` key names the base that trace keys of that kind resolve under (decision 0013); a kind matches `[A-Za-z][A-Za-z0-9_-]*`. `weft.configuration.read_configuration` reads a project's file together with the files of the library packages it uses. The profile's file is `weft.profile.CONFIGURATION`, which names the base of `WeftProfile`.
+A project's configuration is a TOML file named `weft.toml`. `weft.configuration.read_configuration` takes the file's path and `weft.toolkit.full_json` takes the project's root directory, so the file can be in a directory below the root, as `models/fprime-comccsds/weft.toml` is. Its `[project]` table's `base` key names the project's base. A `[library-package."<qualified name>"]` table's `base` key names the base of one library package, and the file shipped with a library package holds that table. A `[key-kind.<kind>]` table's `base` key names the base that trace keys of that kind resolve under (decision 0013); a kind matches `[A-Za-z][A-Za-z0-9_-]*`. `weft.configuration.read_configuration` reads a project's file together with the files of the library packages it uses. The profile's file is `weft.profile.CONFIGURATION`, which names the base of `WeftProfile`.
 
 ```toml
 [project]
@@ -31,10 +31,11 @@ A base is an absolute IRI that ends in `/` or `#`. A one-letter scheme is refuse
 | A class exported from a library package | `{package base}class/{declared name}` |
 | An object property exported from a library package | `{package base}property/{owner's declared name}/{feature name}` |
 | The target of a trace key `kind:identifier` | `{key-kind base}{identifier}` |
+| A `proj:SatisfyClaim` of the projection | `{project base}satisfy/{requirement IRI}/{satisfying element IRI}` |
 
-A name in an IRI has every character outside `[A-Za-z0-9_-]` percent-escaped as UTF-8 bytes (`weft.normative.escape_name`).
+A name in an IRI has every character outside `[A-Za-z0-9_-]` percent-escaped as UTF-8 bytes (`weft.normative.escape_name`). A claim's IRI escapes the IRI of each of its two ends as a name, so the `/` between the two ends is the only unescaped `/` after `satisfy/`.
 
-A requirement is the only element kind minted from a name, because it is the only kind the thread links to by short name (OQ2, decision 0008). A concern is a requirement here, as decision 0008 states. A viewpoint, which SysML also specializes from requirements, and a `satisfy` claim are minted from `elementId`. Two elements that would receive one IRI, such as two requirements with one short name, fail the derivation, and the error names both.
+A requirement is the only element kind minted from a name, because it is the only kind the thread links to by short name (OQ2, decision 0008). A concern is a requirement here, as decision 0008 states. A viewpoint, which SysML also specializes from requirements, and a `satisfy` usage of the normative graph are minted from `elementId`. The projection identifies a `satisfy` claim by its two ends instead (decision 0008), and mints it under the project's base whichever package owns the usage. Two elements that would receive one IRI, such as two requirements with one short name, fail the derivation, and the error names both.
 
 `elementId` is the scheme 2 identifier the toolkit's Python bindings assign (`Session.to_full_json` on a session opened with the default `graph_format="legacy"`; decision 0002 pins the toolkit commit, and decision 0011 applies the patch series in `toolkit/patches/` to it).
 
@@ -46,7 +47,7 @@ An element of the standard library keeps OMG's normative identifier as the toolk
 
 `IDS.md` roots each document's identifiers in the source name the toolkit is given, and the toolkit does not normalize it. `weft.toolkit.full_json` passes each file's path relative to the project root, with `/` separators and the case the path is given in, and passes the file's text read as UTF-8 with a leading byte order mark removed and its line ends folded to LF (R2.4). The path is made absolute and normalized without following symbolic links, so a source is named by its link and not by the link's target. One project checked out at two locations therefore derives isomorphic graphs. Spike 1 passed repository-relative names (`spike/model/pump-system.sysml`), so the package's identifiers for the same model differ from the spike's.
 
-An IRI minted from `elementId` is only as stable as the identifier. M1 in `spike/RESULTS.md` measured that the identifiers of positional elements, which include the model's `satisfy` usages, change when a member is added or removed above them in their package, and that some surviving identifiers then denote different elements. `proj:SatisfyClaim` nodes are minted this way (below).
+An IRI minted from `elementId` is only as stable as the identifier. M1 in `spike/RESULTS.md` measured that the identifiers of positional elements, which include the model's `satisfy` usages, change when a member is added or removed above them in their package, and that some surviving identifiers then denote different elements. A `satisfy` usage of the normative graph is minted this way. A `proj:SatisfyClaim` is minted from the IRIs of its requirement and its satisfying element, so it keeps its IRI while those two keep theirs (below).
 
 ## Element mapping from toolkit JSON
 
@@ -102,23 +103,27 @@ A feature typed by a scalar such as `Real` exports no property, which is the gap
 
 ## Projection vocabulary
 
-This section is spike 1's; the package does not implement the projection yet (R3.1). The projection's terms are fixed here, and the placeholder `proj:` terms in [queries/](../queries/) are replaced by them (OQ10). Spike 1 used the namespace `https://weft.ghostsystems.ai/thread/0.1.0/`, prefix `proj:`; it is not part of the contract and is not the choice R3.2 waits on. The full term table, with each term's range and the normative-graph pattern it derives from, is in `spike/projection/vocabulary.md`; it is reproduced here because this section is the deliverable the thread queries depend on.
+`weft.projection.project` derives the projection of one project from its normative graph (R3.1). The projection restates the normative graph in the thread's terms. Each requirement, component, and verification case in it is the normative graph's IRI for the same element, and each `proj:SatisfyClaim` is minted from its two ends (IRI minting). The terms are in the draft namespace `https://example.org/weft/projection-vocab#`, prefix `proj:`, defined once in `weft.vocabulary` (R3.2). The namespace carries no version, and how the vocabulary is versioned before 1.0 is open (OQ15). `src/weft/vocabularies/projection.ttl` declares each term with its kind, domain, and range, labeled `vs:term_status "draft"`. Spike 1's namespace, `https://weft.ghostsystems.ai/thread/0.1.0/`, is not part of the contract.
 
-| Term | Kind | Range |
-|---|---|---|
-| `proj:Requirement` | Class | |
-| `proj:Component` | Class | |
-| `proj:shortName` | Datatype property | `xsd:string` |
-| `proj:SatisfyClaim` | Class | |
-| `proj:requirement` | Object property | `proj:Requirement` |
-| `proj:satisfiedBy` | Object property | `proj:Component` in this spike's model; the toolkit does not itself restrict a `satisfy` claim's satisfying element to a component |
-| `proj:verdict` | Datatype property | `xsd:string`, one of `"satisfied"`, `"violated"`, `"undecided"` |
-| `proj:verifiedBy` | Object property | `proj:VerificationCase` |
-| `proj:VerificationCase` | Class | |
+Every term except `proj:verdict` derives from the normative graph by a SPARQL CONSTRUCT query in `src/weft/construct/`, one file per term group, run with rdflib and with `?base` bound to the project's base.
 
-Seven of these nine terms derive from the normative graph by one SPARQL CONSTRUCT query per term group (`spike/projection/construct-*.rq`), run with `rdflib`. `proj:VerificationCase` is declared as `proj:verifiedBy`'s range, and no CONSTRUCT query types a node with it, so the projected graph contains no `proj:VerificationCase` triple. `proj:verdict` does not: `sysmlv2 verify` at 0.10.2 has no `--format json` option (unlike `check` and `lint`), so it is not a graph pattern over the JSON export: `spike/projection/project.py` parses the text report of `verify` and attaches a line's verdict to the one `proj:SatisfyClaim` whose requirement name and satisfying-element name both match the line; a line that matches no claim or several attaches nothing and is reported. A production derivation should ask the toolkit for a structured verify report rather than parse CLI text; this is carried forward against OQ6.
+| Term | Kind | Range | Derived from | Query |
+|---|---|---|---|---|
+| `proj:Requirement` | Class | | A `sysml:RequirementUsage` or a `sysml:ConcernUsage` with a `tk:declaredShortName` (decision 0008) | `requirements.rq` |
+| `proj:Component` | Class | | A `sysml:PartUsage` with a `tk:declaredShortName` that a `sysml:MetadataUsage` annotates (`tk:annotatedElement`), directly or through one of its `tk:type` values, where the metadata usage's `tk:metadataDefinition` has the `tk:qualifiedName` `WeftProfile::Component` or `StandInProfile::Component`, or specializes one through `(^tk:subclassifier/tk:superclassifier)*` as the profile's shapes read it (decision 0005) | `components.rq` |
+| `proj:shortName` | Datatype property | `xsd:string` | `tk:declaredShortName` of a requirement, a component, or a verification case | `requirements.rq`, `components.rq`, `verified-by.rq` |
+| `proj:SatisfyClaim` | Class | | The pair of a `tk:satisfiedRequirement` and a `tk:satisfyingFeature` of a `sysml:SatisfyRequirementUsage` whose `tk:isNegated` is not `true` | `satisfy.rq` |
+| `proj:requirement` | Object property | `proj:Requirement` | The claim's `tk:satisfiedRequirement` | `satisfy.rq` |
+| `proj:satisfiedBy` | Object property | None declared | The claim's `tk:satisfyingFeature` | `satisfy.rq` |
+| `proj:verdict` | Datatype property | `xsd:string`, one of `"satisfied"`, `"violated"`, `"undecided"` | The claim's verdict from sysml-toolkit's `verify` (below) | None |
+| `proj:verifiedBy` | Object property | `proj:VerificationCase` | From the `tk:verifiedRequirement` of a `sysml:RequirementVerificationMembership`, when it is a `sysml:RequirementUsage` or a `sysml:ConcernUsage` with a `tk:declaredShortName`, to the `tk:owner` of the membership's `tk:owningType` (the objective), when that owner is a `sysml:VerificationCaseUsage` or a `sysml:VerificationCaseDefinition` | `verified-by.rq` |
+| `proj:VerificationCase` | Class | | The verification case of a `proj:verifiedBy` link | `verified-by.rq` |
 
-Running the five queries in [queries/](../queries/) against the pump system's projected graph produced the expected row counts on every query: 6 satisfying-element rows (all verdict `undecided`, because the spike's requirements carry doc text rather than a bound constraint), 2 verified-by rows, 0 unsatisfied requirements, 4 unverified requirements, 1 orphan component (the pressure sensor, the one component no requirement's `satisfy` claim names). On spike 2's extended model the orphan query returns 3 rows, because the two components spike 2 adds have no `satisfy` claim either. Full rows are in `spike/projection/results.md` and the method in `spike/projection/QUESTIONS.md` (M5, step 8).
+`proj:satisfiedBy` declares no range, because SysML lets any feature satisfy a requirement; the F Prime model has a claim satisfied by an attribute usage. OQ15 leans toward `proj:Element` as its range. `proj:requirement` declares `proj:Requirement` as its range, and the projection asserts the type only for a requirement or concern usage with a declared short name. A claim on any other requirement, such as one with no declared short name, links to a node that is a `proj:Requirement` only by RDFS entailment from the range, with no `proj:shortName`. At Violation severity, the profile's shapes require a declared short name of a requirement usage that a `satisfy` claim targets (decision 0008). A `verify` in the objective of a verification case definition can declare a requirement usage in place, which has no declared short name, so the definition is linked only to the short-named requirements its objective verifies.
+
+The verdict is not a graph pattern. `weft.toolkit.export` returns, with the toolkit's JSON, the verdict `verify` gives each `satisfy` usage, read from the bindings' `Session.satisfaction_claims()`. The patch `toolkit/patches/0004-feat-py-satisfaction-claims-with-their-verify-verdicts.patch` adds that call; the pinned bindings have no verification call. Each verdict names its usage by `@id`. `weft.projection.claims_by_usage` runs the WHERE clause of `satisfy.rq` once and maps each usage it matches to the claim it constructs, and the projection attaches the verdict as `proj:verdict` to the claim of the verdict's usage. Two `satisfy` usages with the same two ends are one claim (maintainer, 2026-12-06). `verify` decides a claim from its two ends, so the claim carries the one verdict its usages share. A verdict whose usage constructs no claim, such as the verdict of a negated usage, is attached to none, and neither is any verdict of a claim whose usages were given different verdicts. `Projection.unattached` returns those verdicts. Spike 1 matched a line of the CLI's text report to a claim by the names of the requirement and the satisfying element; the package does not parse the CLI's text.
+
+The stand-in pump model projects to 53 triples, the F Prime model to 158, and the profile corpus to 36. `src/weft/test/test_projection.py` runs the five queries in [queries/](../queries/) against each projection, compares each query's columns with the ones its header states, and compares the rows on the pump model and the corpus and the row counts on the F Prime model. On the pump model, the queries return 6 satisfying-element rows, every verdict `undecided` because the model's requirements carry documentation text rather than a bound constraint, 2 verified-by rows, 0 unsatisfied requirements, 4 unverified requirements, and 3 orphan components (`CMP-3RD`, `CMP-EMBD`, and `CMP-SENS`). Spike 1's rows for the same queries are in `spike/projection/results.md`.
 
 ## Differences from Flexo's RDF
 
@@ -141,7 +146,21 @@ The package builds no holons yet (R6 and R7 of [docs/SPEC.md](SPEC.md)), so it e
 
 ## Versioning of the contract
 
-The contract carries its own version, and a change to emitted triples increments it regardless of the package version (AGENTS.md rule 3). Version: **0.4.0**. Version 0.2.0 was the first version the package implements. The contract covers the configuration format, the IRI minting rules, the toolkit-JSON-to-RDF mapping, the trace links, the ordered-property representation, and the library package export. The projection vocabulary is still spike 1's, and shape derivation (`spike/shapes/`) is not yet covered.
+The contract carries its own version, and a change to emitted triples increments it regardless of the package version (AGENTS.md rule 3). Version: **0.5.0**. Version 0.2.0 was the first version the package implements. The contract covers the configuration format, the IRI minting rules, the toolkit-JSON-to-RDF mapping, the trace links, the ordered-property representation, the library package export, and the projection vocabulary. Shape derivation (`spike/shapes/`) is not yet covered.
+
+Changes from 0.4.0:
+
+- The package derives the projection (R3.1). Its terms move from spike 1's namespace `https://weft.ghostsystems.ai/thread/0.1.0/` to the draft namespace `https://example.org/weft/projection-vocab#`.
+- A verification case of a `proj:verifiedBy` link is typed `proj:VerificationCase` and carries its declared short name as `proj:shortName` (R3.3). Spike 1 declared the class and typed no node with it.
+- A `proj:SatisfyClaim` is minted as `{project base}satisfy/{requirement IRI}/{satisfying element IRI}` from its two ends (decision 0008, maintainer 2026-12-06), and two `satisfy` usages with the same ends are one claim. Spike 1 used the IRI of the `satisfy` usage, which the toolkit's positional identifier changes when a member is inserted above it.
+- A concern usage with a declared short name is a `proj:Requirement` (decision 0008, maintainer 2026-12-06). Spike 1 typed only requirement usages.
+- The subject of `proj:verifiedBy` is a requirement or concern usage with a declared short name. Spike 1 linked any verified element with a declared short name.
+- `proj:verifiedBy` links a requirement to a verification case definition whose objective verifies it, as well as to a verification case usage. Spike 1 linked only usages.
+- A `proj:Component` is recognized by the qualified name of the Component metadata definition, `WeftProfile::Component` or `StandInProfile::Component`, or by a definition that specializes one (maintainer, 2026-12-06). Spike 1 matched any metadata definition whose declared name is `Component`.
+- A `proj:Component` is a short-named part usage that the Component metadata annotates directly, as well as one whose type it annotates. Spike 1 read only the type.
+- A negated `satisfy` usage is not a `proj:SatisfyClaim`. Spike 1 projected every `satisfy` usage.
+- `proj:satisfiedBy` declares no range, where spike 1's table gave `proj:Component`.
+- `proj:verdict` comes from the bindings' `Session.satisfaction_claims()` and is attached through the claim that the usage's `@id` constructs. The patch that adds the call changes no JSON the toolkit emits, so the normative graph is unchanged.
 
 Changes from 0.3.0:
 

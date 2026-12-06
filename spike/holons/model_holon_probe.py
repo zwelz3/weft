@@ -2,7 +2,7 @@
 
 Run with holonic installed from the commit decision 0003 pins:
 
-    pip install "git+https://github.com/zwelz3/holonic@48e4778be2fd8700cf7b0c6fba3b6d73b0966f8d"
+    pip install "git+https://github.com/zwelz3/holonic@d82da73a7659b22f321cf8cc95a027d26198200b"
     python spike/holons/model_holon_probe.py
 
 Uses the in-memory rdflib backend. Prints one labeled result per behavior;
@@ -10,7 +10,7 @@ model-holon-probe.md records the output.
 """
 
 import pyshacl
-from rdflib import Namespace
+from rdflib import Graph, Namespace
 
 from holonic import HolonicDataset, SealedPortalError
 
@@ -52,9 +52,15 @@ def serving(ds, capability):
     return sorted(str(t.iri).removeprefix(E) for t in ds.find_portal_templates(capability=capability))
 
 
-def registry_violations(ds):
-    """The messages of the Violations cga-shapes.ttl reports on the registry graph."""
-    _, report, _ = pyshacl.validate(ds.backend.get_graph(ds.registry_iri),
+def registry_violations(ds, *graphs):
+    """The messages of the Violations cga-shapes.ttl reports on the registry graph and ``graphs``."""
+    data = Graph()
+    for graph in (ds.registry_iri, *graphs):
+        source = ds.backend.get_graph(graph)
+        for prefix, namespace in source.namespaces():
+            data.bind(prefix, namespace, override=False)
+        data += source
+    _, report, _ = pyshacl.validate(data,
                                     shacl_graph=ds.backend.get_graph(f"{CGA}cga-shapes"),
                                     allow_warnings=True)
     sh = Namespace("http://www.w3.org/ns/shacl#")
@@ -207,12 +213,25 @@ def main():
           "work interior:", interior(ds, work),
           "templates serving the intent:", serving(ds, capability),
           "registry violations:", registry_violations(ds))
-    ds.add_portal_template(f"{E}text-status", model, f"{E}v1", ALL,
-                           extra_ttl=f'<{E}text-status> <{CGA}isTraversable> "false" .')
+    text_false = f'<{E}text-status> <{CGA}isTraversable> "false" .'
+    try:
+        ds.add_portal_template(f"{E}text-status", model, f"{E}v1", ALL, extra_ttl=text_false)
+        print('17 add_portal_template, isTraversable "false" as a string: written')
+    except ValueError as error:
+        print('17 add_portal_template, isTraversable "false" as a string raises:',
+              type(error).__name__)
+        ds.add_portal_template(f"{E}text-status", model, f"{E}v1", ALL)
+        declare(ds, {f"{model}/boundary": text_false, ds.registry_iri: text_false})
     print('17 traverse_template, template with isTraversable "false" as a string:',
           refusal(ds.traverse_template, f"{E}text-status", work, agent_iri=AGENT),
           "work interior:", interior(ds, work),
           "registry violations:", registry_violations(ds))
+    try:
+        ds.add_portal(f"{E}text-portal", f"{E}v1", work, ALL,
+                      extra_ttl=f'<{E}text-portal> <{CGA}isTraversable> "false" .')
+        print('17 add_portal, isTraversable "false" as a string: written')
+    except ValueError as error:
+        print('17 add_portal, isTraversable "false" as a string raises:', type(error).__name__)
     ds, model = setup([("v1", 10)])
     ds.add_portal_template(f"{E}sealed-status", model, f"{E}v1", ALL,
                            extra_ttl=f"<{E}sealed-status> a <{CGA}SealedPortal> .")
@@ -223,6 +242,8 @@ def main():
                            extra_ttl=f"<{E}withheld-status> a <{E}Withheld> .")
     print("17 template typed a subclass of SealedPortal, registry violations:", registry_violations(ds),
           "traverse_template:", refusal(ds.traverse_template, f"{E}withheld-status", working_holon(ds)))
+    print("17 template typed a subclass of SealedPortal, registry and axiom graph violations:",
+          registry_violations(ds, f"{E}vocab"))
 
     chains = {
         "direct": {f"{E}vocab": f"<{E}Withheld> {SUBCLASS_OF} <{CGA}SealedPortal> ."},

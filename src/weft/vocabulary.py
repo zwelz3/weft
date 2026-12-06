@@ -18,6 +18,9 @@ PROFILE_BASE = f"{NAMESPACE}profile/"
 PROFILE_PROPERTY = Namespace(f"{NAMESPACE}profile-vocab#")
 """The draft namespace of the trace properties the profile defines and OSLC does not."""
 
+PROJECTION = Namespace(f"{NAMESPACE}projection-vocab#")
+"""The draft namespace of the projection's classes and properties, prefix ``proj:``."""
+
 SHAPES = Namespace(f"{NAMESPACE}shapes#")
 """The draft namespace of the SHACL shapes Weft ships."""
 

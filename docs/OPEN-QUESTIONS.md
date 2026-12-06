@@ -120,6 +120,8 @@ Spike 1's projection terms live under a namespace that contains the contract ver
 
 Current leaning, chosen in the 2026-11-26 decision brief: an unversioned namespace whose ontology carries `owl:versionIRI`, and `proj:Element` as the range of `proj:satisfiedBy`. The question stays open because it blocks the 1.0 release ([docs/plans/release-1.0.md](plans/release-1.0.md)), and the namespace's domain depends on decision 0009's open choice of a domain for Weft's own vocabulary.
 
+The package's draft, version 0.5.0 of [docs/graph-contract.md](graph-contract.md), uses the unversioned namespace `https://example.org/weft/projection-vocab#`, whose ontology carries no `owl:versionIRI`, and declares no range for `proj:satisfiedBy`.
+
 ## OQ16. Properties whose JSON key holds both references and literals
 
 The toolkit's JSON uses one key for different relations in different metaclasses; `value` holds a reference to an expression in a `FeatureValue` and a literal in a `LiteralString` or `LiteralInteger`. Spike 1's contract emitted one IRI, `tk:value`, as both an object property and a datatype property. OWL 2 keeps the two property kinds disjoint, and the OWL API reports the overlap as illegal punning ([IllegalPunning.java](https://github.com/owlcs/owlapi/blob/version5/api/src/main/java/org/semanticweb/owlapi/profiles/violations/IllegalPunning.java)); a rule-based reasoner such as owlrl 7.6.2 accepts it silently, so only DL tooling catches the problem.
