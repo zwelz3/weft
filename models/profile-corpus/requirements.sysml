@@ -19,7 +19,7 @@ package PlantRequirements {
 		@VerificationMethod { kind = VerificationMethodKind::test; }
 		@TraceLinks {
 			trackedBy = "issue:21";
-			implementedBy = "commit:fee09d3";
+			implementedBy = "commit:fee09d3824ce3b779af326e49a16b442bea487ba";
 			validatedBy = ("test:pump/test_mass.py::test_dry_mass", "test:pump/test_mass.py::test_wet_mass");
 			decidedBy = "decision:0008";
 		}

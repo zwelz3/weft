@@ -132,9 +132,16 @@ flexo-mms-sysmlv2 (at the commit OQ7 cites) also maps SysML v2 API JSON to RDF. 
 
 ## Adapters
 
-`weft.adapters` turns one file of a source outside the model into the graph of a source holon (R5.1 to R5.3, decision 0003). The graph is the interior the source holon holds once the holons are built (R6.2); the module builds and registers no holon. The terms are in the draft namespace `https://example.org/weft/adapter-vocab#`, prefix `adp:`, defined once in `weft.vocabulary` (R3.2). `src/weft/vocabularies/adapter.ttl` declares each term with its kind and range, labeled `vs:term_status "draft"`.
+`weft.adapters` turns one file of a source outside the model into the graph of a source holon (R5.1 to R5.3, decision 0003). The graph is the interior the source holon holds once the holons are built (R6.2); the module builds and registers no holon. Each source has its own vocabulary (OQ10), in a draft namespace defined once in `weft.vocabulary` and declared, with every term labeled `vs:term_status "draft"`, in a file of `src/weft/vocabularies/` (R3.2):
 
-Each record an adapter reads is minted as the target of the trace key that names it, `{key-kind base}{identifier}`, with the identifier escaped as a name is (IRI minting, decision 0013). A test that a `validatedBy` key in the model names and the same test in the test inventory or in a test report therefore have one IRI. A kind with no configured base fails the adapter, and the error names the setting (`key-kind."test".base`). An adapter mints no IRI under the project's base or a library package's base.
+| Source | Namespace | Prefix | File |
+|---|---|---|---|
+| An F Prime dictionary | `https://example.org/weft/dictionary-vocab#` | `dict:` | `dictionary.ttl` |
+| A test inventory and a test report | `https://example.org/weft/test-vocab#` | `tst:` | `test.ttl` |
+
+The test vocabulary's prefix is `tst:` and not `test:`, because `test:` is the key kind of a test identifier.
+
+Each record an adapter reads is minted as the target of the trace key that names it, `{key-kind base}{identifier}`, with the identifier escaped as a name is (IRI minting, decision 0013). A kind with no configured base fails the adapter, and the error names the setting (`key-kind."test".base`). The adapters read only the key-kind bases of the configuration and never the project's base or a library package's base. A key-kind base can lie under the project's base: `models/fprime-comccsds/weft.toml` puts the `command`, `event`, `telemetry`, and `test` bases under the F Prime project's base, so the dictionary entries and tests of that project are minted under it.
 
 | Function | Reads | Records and their keys |
 |---|---|---|
@@ -144,21 +151,30 @@ Each record an adapter reads is minted as the target of the trace key that names
 
 | Term | Kind | Range | Emitted from |
 |---|---|---|---|
-| `adp:Command`, `adp:Event`, `adp:TelemetryChannel` | Class | | A dictionary row whose `kind` is `command`, `event`, or `telemetry` |
-| `adp:Test` | Class | | A row of the test inventory, or a test case of the report |
-| `adp:Commit` | Class | | The commit the report's run tested |
-| `adp:name` | Datatype property | `xsd:string` | A dictionary row's `name`, or a test's identifier |
-| `adp:identifier` | Datatype property | `xsd:integer` | A dictionary row's `id` |
-| `adp:definedBy` | Object property | None declared | From a dictionary entry to the `sysml:PartUsage` whose `tk:declaredShortName` is the entry's name before its last `.`, the component instance |
-| `adp:taggedWith` | Object property | None declared | From a test to the requirement whose `tk:declaredShortName` is an identifier the inventory tags the test with, where a requirement is an element of a metaclass the derivation mints from a short name (IRI minting) |
-| `adp:outcome` | Datatype property | `xsd:string`, one of `"passed"`, `"failed"`, `"error"`, `"skipped"` | `"error"` when the test case has an `error` child, otherwise `"failed"` when it has a `failure` child, otherwise `"skipped"` when it has a `skipped` child, and otherwise `"passed"` |
-| `adp:ranAt` | Object property | `adp:Commit` | From each test of the report to the commit |
+| `dict:Command`, `dict:Event`, `dict:TelemetryChannel` | Class | | A dictionary row whose `kind` is `command`, `event`, or `telemetry` |
+| `dict:name` | Datatype property | `xsd:string` | A dictionary row's `name` |
+| `dict:identifier` | Datatype property | `xsd:integer` | A dictionary row's `id` |
+| `dict:definedBy` | Object property | None declared | From a dictionary entry to the `sysml:PartUsage` whose `tk:declaredShortName` is the entry's name before its last `.`, the component instance |
+| `tst:Test` | Class | | A row of the test inventory, or a test case of the report |
+| `tst:Commit` | Class | | The commit the report's run tested |
+| `tst:name` | Datatype property | `xsd:string` | A test's identifier |
+| `tst:taggedWith` | Object property | None declared | From a test to the requirement whose `tk:declaredShortName` is an identifier the inventory tags the test with, where a requirement is an element of a metaclass the derivation mints from a short name (IRI minting) |
+| `tst:outcome` | Datatype property | `xsd:string`, one of `"passed"`, `"failed"`, `"error"`, `"skipped"` | `"error"` when the test case has an `error` child, otherwise `"failed"` when it has a `failure` child, otherwise `"skipped"` when it has a `skipped` child, a `status` of `notrun`, or a `result` of `suppressed` or `skipped` (the attributes GoogleTest writes for a test that did not run), and otherwise `"passed"` |
+| `tst:ranAt` | Object property | `tst:Commit` | From each test of the report to the commit |
 
-The dictionary and test inventory adapters take the model's normative graph and link a record only to an element of it, by the IRI the derivation minted for that element. A key that names no element of the kind the table states, or several, produces no link. The adapter returns it in `SourceGraph.unresolved`, with the record and the elements the key names, and the record keeps its other triples. A table without one of the columns an adapter reads fails the adapter, and the error names the file and the column. A row of another kind, a dictionary name with no component instance, an `id` that is not an integer, and a record a file holds twice fail the adapter, and the error names the file and the line.
+### Identity of tests and commits across the model and the adapters
 
-JUnit XML records no commit, so `read_test_results` takes the commit as an argument and refuses a hash that is not 40 or 64 lowercase hexadecimal digits, since an abbreviated hash would mint a second IRI for the commit. Each test carries the outcome of its one test case in the report, which is its latest outcome when the report is of the latest run. A test case without a name, a test identifier that occurs twice, and a report that is not well-formed XML fail the adapter.
+A trace key in the model and an adapter's record share an IRI only when the key's identifier is the identifier the adapter mints from. A test that a `validatedBy` key names is the record of a test report when the key's identifier is the report's `{classname}.{name}`, which is the form GoogleTest writes and `trace/tests.csv` uses (`OffNominal.BufferAsyncIngressDrop`). pytest's `--junitxml` writes the `classname` from the module path, so `pump/test_mass.py::test_dry_mass` is reported as `classname="pump.test_mass" name="test_dry_mass"` and minted from `pump.test_mass.test_dry_mass`. A key in pytest's node-ID form, the form decision 0013's example and the profile corpus use, therefore names a different IRI from the test's record in a pytest report. The adapter maps no node ID to a report identifier. A `commit:` key and the report's commit share an IRI only when the key holds the full hash, because the adapter accepts only a full hash and the derivation resolves an abbreviated key to an IRI of its own.
 
-The stand-in dictionary derives to 140 triples: 35 entries (3 commands, 21 events, and 11 telemetry channels), each linked to one of the F Prime model's part usages. Its test inventory derives to 67 triples, 31 tests of which 5 are tagged with SVC-COMQUEUE-013. The report `data/fprime-comccsds/trace/test-results.xml`, written by hand for those 5 tests, derives to 21 triples. Every key in the stand-in data resolves to one element.
+### Resolution and failures
+
+The dictionary and test inventory adapters take the model's normative graph and link a record only to an element of it, by the IRI the derivation minted for that element. The match is exact on the declared short name and covers every element of the graph of the stated metaclass, including the elements of the project's library packages; a standard-library element has no subject in the graph and is never matched. A key that names no element of the kind the table states, or several, produces no link. The adapter returns it in `SourceGraph.unresolved`, with the record and the elements the key names, and the record keeps its other triples (maintainer, 2026-12-06).
+
+A CSV table is read as UTF-8 with an optional byte order mark, and each header and value is stripped of surrounding whitespace; a report's `name` and `classname` are stripped too, so ` S.t ` in an inventory and `S.t` in a report give one IRI. A table without one of the columns an adapter reads fails the adapter, and the error names the file and the column. A row of another kind, a dictionary name with no component instance, an `id` that is not a string of ASCII digits, and a record a file holds twice fail the adapter, and the error names the file and the line.
+
+JUnit XML records no commit, so `read_test_results` takes the commit as an argument and refuses a hash that is not 40 or 64 lowercase hexadecimal digits. A report whose root is not an unqualified `testsuites` or `testsuite`, a report with no test case, a test case without a name, a test identifier that occurs twice, and a report that is not well-formed XML fail the adapter. The outcome and the commit are properties of the test, with no node for the result. "Latest" and the pairing of an outcome with its commit therefore hold within the graph of one report: each graph holds one report, the latest when it is read from the latest run, and the union of two reports' graphs gives a test two outcomes and two commits with nothing that pairs them.
+
+The stand-in dictionary derives to 140 triples: 35 entries (3 commands, 21 events, and 11 telemetry channels), each linked to one of the F Prime model's part usages. Its test inventory derives to 67 triples, 31 tests of which 5 are tagged with SVC-COMQUEUE-013. The report `data/fprime-comccsds/trace/test-results.xml`, written by hand for those 5 tests, derives to 21 triples. Every component instance and requirement tag in the stand-in data resolves to one element.
 
 ## Holon access declarations
 
@@ -175,9 +191,10 @@ The contract carries its own version, and a change to emitted triples increments
 
 Changes from 0.4.0:
 
-- The dictionary, test inventory, and test result adapters emit the graphs of their source holons, in the draft namespace `https://example.org/weft/adapter-vocab#` (R5.1 to R5.3).
+- The dictionary adapter emits the graph of its source holon in the draft namespace `https://example.org/weft/dictionary-vocab#`, and the test inventory and test result adapters emit theirs in `https://example.org/weft/test-vocab#` (R5.1 to R5.3).
 - An adapter mints each record it reads as the target of the trace key that names it, so the IRI minting rule for the target of a trace key also governs the dictionary entries, tests, and commits of the adapters' graphs.
 - `models/fprime-comccsds/weft.toml` configures the key kinds `command`, `event`, `telemetry`, `test`, and `commit`. The configuration format does not change.
+- The profile corpus's `implementedBy` key holds the full hash `commit:fee09d3824ce3b779af326e49a16b442bea487ba` in place of `commit:fee09d3`, so the corpus's `oslc_rm:implementedBy` target changes to the IRI of the full hash.
 
 Changes from 0.3.0:
 

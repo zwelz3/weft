@@ -1,0 +1,59 @@
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix tst: <https://example.org/weft/test-vocab#> .
+@prefix vs: <http://www.w3.org/2003/06/sw-vocab-status/ns#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+tst:
+    a owl:Ontology ;
+    rdfs:label "Weft test vocabulary" ;
+    rdfs:comment "The terms of the source holons the test inventory and test result adapters write (docs/graph-contract.md, Adapters). The namespace is a draft until zwelz3/weft#15 chooses the domain of Weft's own vocabulary." ;
+    vs:term_status "draft" .
+
+tst:Test
+    a owl:Class ;
+    rdfs:isDefinedBy tst: ;
+    rdfs:label "test" ;
+    rdfs:comment "A test of a test inventory or a test report, identified by the IRI its test key resolves to." ;
+    vs:term_status "draft" .
+
+tst:Commit
+    a owl:Class ;
+    rdfs:isDefinedBy tst: ;
+    rdfs:label "commit" ;
+    rdfs:comment "The commit a test report's run tested, identified by the IRI its full hash resolves to." ;
+    vs:term_status "draft" .
+
+tst:name
+    a owl:DatatypeProperty ;
+    rdfs:isDefinedBy tst: ;
+    rdfs:label "name" ;
+    rdfs:comment "The test's identifier." ;
+    rdfs:range xsd:string ;
+    vs:term_status "draft" .
+
+tst:taggedWith
+    a owl:ObjectProperty ;
+    rdfs:isDefinedBy tst: ;
+    rdfs:label "tagged with" ;
+    rdfs:comment "A requirement of the model whose declared short name the test inventory tags the test with." ;
+    rdfs:domain tst:Test ;
+    vs:term_status "draft" .
+
+tst:outcome
+    a owl:DatatypeProperty ;
+    rdfs:isDefinedBy tst: ;
+    rdfs:label "outcome" ;
+    rdfs:comment "The test's outcome in the report the graph was read from: \"passed\", \"failed\", \"error\", or \"skipped\"." ;
+    rdfs:domain tst:Test ;
+    rdfs:range xsd:string ;
+    vs:term_status "draft" .
+
+tst:ranAt
+    a owl:ObjectProperty ;
+    rdfs:isDefinedBy tst: ;
+    rdfs:label "ran at" ;
+    rdfs:comment "The commit the run of the report the graph was read from tested." ;
+    rdfs:domain tst:Test ;
+    rdfs:range tst:Commit ;
+    vs:term_status "draft" .

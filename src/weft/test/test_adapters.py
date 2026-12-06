@@ -1,5 +1,6 @@
 """The dictionary, test inventory, and test result adapters (docs/SPEC.md R5.1 to R5.3)."""
 
+import re
 from pathlib import Path
 
 import pytest
@@ -7,7 +8,9 @@ from rdflib import OWL, RDF, RDFS, Graph, Literal, URIRef
 
 from weft import vocabulary
 from weft.adapters import (
+    DICTIONARY_CLASSES,
     SYSML,
+    VOCABULARIES,
     AdapterError,
     UnresolvedKey,
     read_dictionary,
@@ -18,10 +21,10 @@ from weft.adapters import vocabulary as adapter_vocabulary
 from weft.configuration import Configuration, ConfigurationError
 from weft.normative import resolve_key
 from weft.test._checkout import ROOT, needs_checkout
-from weft.vocabulary import ADAPTER, TOOLKIT_PROPERTY
+from weft.vocabulary import DICTIONARY, TEST, TOOLKIT_PROPERTY
 
 DATA = ROOT / "data" / "fprime-comccsds"
-DICTIONARY = DATA / "instance" / "comccsds-dictionary.csv"
+DICTIONARY_TABLE = DATA / "instance" / "comccsds-dictionary.csv"
 INVENTORY = DATA / "trace" / "tests.csv"
 RESULTS = DATA / "trace" / "test-results.xml"
 RESULTS_COMMIT = "fa2fe5654e386171111cc659cefaa13afd4e9e09"
@@ -71,10 +74,18 @@ def write(directory: Path, name: str, text: str) -> Path:
 
 
 def names(graph, cls, predicate=None, target=None):
+    name = DICTIONARY.name if cls in DICTIONARY_CLASSES.values() else TEST.name
     return {
-        str(graph.value(record, ADAPTER.name))
+        str(graph.value(record, name))
         for record in graph.subjects(RDF.type, cls)
         if predicate is None or (record, predicate, target) in graph
+    }
+
+
+def outcomes(graph):
+    return {
+        str(graph.value(test, TEST.name)): str(graph.value(test, TEST.outcome))
+        for test in graph.subjects(RDF.type, TEST.Test)
     }
 
 
@@ -97,7 +108,7 @@ def requirement_iri(normative, short_name):
 
 @pytest.fixture(scope="module")
 def fprime_dictionary(fprime_graph, fprime_configuration):
-    return read_dictionary(DICTIONARY, fprime_graph, fprime_configuration)
+    return read_dictionary(DICTIONARY_TABLE, fprime_graph, fprime_configuration)
 
 
 @pytest.fixture(scope="module")
@@ -117,7 +128,7 @@ def test_the_dictionary_holds_the_drop_count_channels_of_the_component_satisfyin
     requirement = requirement_iri(fprime_graph, REQUIREMENT)
     (component,) = satisfying_elements(fprime_graph, requirement)
     graph = fprime_dictionary.graph
-    channels = names(graph, ADAPTER.TelemetryChannel, ADAPTER.definedBy, component)
+    channels = names(graph, DICTIONARY.TelemetryChannel, DICTIONARY.definedBy, component)
     assert {channel for channel in channels if channel.endswith("Dropped")} == DROP_COUNT_CHANNELS
     assert len(channels) == 6
 
@@ -130,12 +141,12 @@ def test_every_dictionary_entry_is_linked_to_the_part_named_by_its_component_ins
     assert fprime_dictionary.unresolved == []
     counts = {
         cls: len(set(graph.subjects(RDF.type, cls)))
-        for cls in (ADAPTER.Command, ADAPTER.Event, ADAPTER.TelemetryChannel)
+        for cls in (DICTIONARY.Command, DICTIONARY.Event, DICTIONARY.TelemetryChannel)
     }
-    assert counts == {ADAPTER.Command: 3, ADAPTER.Event: 21, ADAPTER.TelemetryChannel: 11}
-    for entry in graph.subjects(ADAPTER.name, None):
-        (component,) = graph.objects(entry, ADAPTER.definedBy)
-        instance = str(graph.value(entry, ADAPTER.name)).rpartition(".")[0]
+    assert counts == {DICTIONARY.Command: 3, DICTIONARY.Event: 21, DICTIONARY.TelemetryChannel: 11}
+    for entry in graph.subjects(DICTIONARY.name, None):
+        (component,) = graph.objects(entry, DICTIONARY.definedBy)
+        instance = str(graph.value(entry, DICTIONARY.name)).rpartition(".")[0]
         assert (component, RDF.type, SYSML.PartUsage) in fprime_graph
         assert fprime_graph.value(component, TOOLKIT_PROPERTY.declaredShortName) == Literal(
             instance
@@ -153,8 +164,8 @@ def test_a_dictionary_entry_is_minted_as_the_target_of_its_key(
         "https://example.org/weft/fprime-comccsds/dictionary/telemetry/"
         "ComCcsds%2EcomQueue%2EcomIngressDropped"
     )
-    assert (record, ADAPTER.name, Literal(name)) in graph
-    assert (record, ADAPTER.identifier, Literal(33554434)) in graph
+    assert (record, DICTIONARY.name, Literal(name)) in graph
+    assert (record, DICTIONARY.identifier, Literal(33554434)) in graph
 
 
 def test_a_component_instance_that_names_no_part_or_several_is_reported(tmp_path):
@@ -188,10 +199,10 @@ def test_a_component_instance_that_names_no_part_or_several_is_reported(tmp_path
         UnresolvedKey(record["Top.twin.depth"], "Top.twin", (element("twin1"), element("twin2"))),
         UnresolvedKey(record["Top.definition.depth"], "Top.definition", ()),
     ]
-    assert set(source.graph.subject_objects(ADAPTER.definedBy)) == {
+    assert set(source.graph.subject_objects(DICTIONARY.definedBy)) == {
         (record["Top.one.GO"], element("one"))
     }
-    assert len(set(source.graph.subjects(ADAPTER.name, None))) == 4
+    assert len(set(source.graph.subjects(DICTIONARY.name, None))) == 4
 
 
 @pytest.mark.parametrize(
@@ -199,8 +210,11 @@ def test_a_component_instance_that_names_no_part_or_several_is_reported(tmp_path
     [
         ("parameter,Top.one.P,1", "has the kind 'parameter'"),
         ("command,GO,1", "names 'GO', which has no component instance"),
-        ("command,Top.one.GO,0x10", "has the id '0x10', which is not an integer"),
-        ("command,Top.one.GO", "has the id '', which is not an integer"),
+        ("command,Top.one.GO,0x10", "has the id '0x10', which is not ASCII digits"),
+        ("command,Top.one.GO", "has the id '', which is not ASCII digits"),
+        ("command,Top.one.GO,1_000", "has the id '1_000', which is not ASCII digits"),
+        ("command,Top.one.GO,\u0661\u0662", "which is not ASCII digits"),
+        ("command,Top.one.GO,-1", "has the id '-1', which is not ASCII digits"),
         ("command,Top.one.GO,1\ncommand,Top.one.GO,2", "repeats the record"),
     ],
 )
@@ -227,9 +241,9 @@ def test_a_kind_without_a_base_names_the_setting(tmp_path):
 def test_five_tests_are_tagged_with_svc_comqueue_013(fprime_graph, fprime_inventory):
     requirement = requirement_iri(fprime_graph, REQUIREMENT)
     graph = fprime_inventory.graph
-    assert names(graph, ADAPTER.Test, ADAPTER.taggedWith, requirement) == TAGGED_TESTS
-    assert set(graph.objects(None, ADAPTER.taggedWith)) == {requirement}
-    assert len(set(graph.subjects(RDF.type, ADAPTER.Test))) == 31
+    assert names(graph, TEST.Test, TEST.taggedWith, requirement) == TAGGED_TESTS
+    assert set(graph.objects(None, TEST.taggedWith)) == {requirement}
+    assert len(set(graph.subjects(RDF.type, TEST.Test))) == 31
     assert fprime_inventory.unresolved == []
 
 
@@ -239,8 +253,8 @@ def test_a_test_has_the_iri_a_validated_by_key_for_it_resolves_to(
 ):
     for test in TAGGED_TESTS:
         record = resolve_key(f"test:{test}", fprime_configuration, "test")
-        assert (record, RDF.type, ADAPTER.Test) in fprime_inventory.graph
-        assert (record, RDF.type, ADAPTER.Test) in fprime_results
+        assert (record, RDF.type, TEST.Test) in fprime_inventory.graph
+        assert (record, RDF.type, TEST.Test) in fprime_results
 
 
 def test_a_tag_that_names_no_requirement_or_several_is_reported(tmp_path):
@@ -265,7 +279,7 @@ def test_a_tag_that_names_no_requirement_or_several_is_reported(tmp_path):
         resolve_key(f"test:Suite.{name}", CONFIGURATION, "test")
         for name in ("one", "two", "three", "four")
     )
-    assert set(source.graph.subject_objects(ADAPTER.taggedWith)) == {
+    assert set(source.graph.subject_objects(TEST.taggedWith)) == {
         (one, element("usage")),
         (one, element("concern")),
     }
@@ -274,8 +288,8 @@ def test_a_tag_that_names_no_requirement_or_several_is_reported(tmp_path):
         UnresolvedKey(two, "R-2", (element("twin1"), element("twin2"))),
         UnresolvedKey(two, "R-9", ()),
     ]
-    assert (three, RDF.type, ADAPTER.Test) in source.graph
-    assert (four, RDF.type, ADAPTER.Test) in source.graph
+    assert (three, RDF.type, TEST.Test) in source.graph
+    assert (four, RDF.type, TEST.Test) in source.graph
 
 
 @pytest.mark.parametrize(
@@ -293,11 +307,11 @@ def test_a_malformed_inventory_row_fails_naming_the_line(tmp_path, rows, message
 def test_each_tagged_test_has_its_outcome_and_commit(fprime_results, fprime_configuration):
     commit = resolve_key(f"commit:{RESULTS_COMMIT}", fprime_configuration, "test")
     assert str(commit) == f"https://github.com/nasa/fprime/commit/{RESULTS_COMMIT}"
-    assert (commit, RDF.type, ADAPTER.Commit) in fprime_results
-    assert names(fprime_results, ADAPTER.Test) == TAGGED_TESTS
-    for test in fprime_results.subjects(RDF.type, ADAPTER.Test):
-        assert list(fprime_results.objects(test, ADAPTER.outcome)) == [Literal("passed")]
-        assert list(fprime_results.objects(test, ADAPTER.ranAt)) == [commit]
+    assert (commit, RDF.type, TEST.Commit) in fprime_results
+    assert names(fprime_results, TEST.Test) == TAGGED_TESTS
+    for test in fprime_results.subjects(RDF.type, TEST.Test):
+        assert list(fprime_results.objects(test, TEST.outcome)) == [Literal("passed")]
+        assert list(fprime_results.objects(test, TEST.ranAt)) == [commit]
 
 
 REPORT = """<?xml version="1.0" encoding="UTF-8"?>
@@ -316,11 +330,7 @@ REPORT = """<?xml version="1.0" encoding="UTF-8"?>
 
 def test_a_junit_report_gives_each_test_its_outcome(tmp_path):
     graph = read_test_results(write(tmp_path, "report.xml", REPORT), COMMIT, CONFIGURATION)
-    outcomes = {
-        str(graph.value(test, ADAPTER.name)): str(graph.value(test, ADAPTER.outcome))
-        for test in graph.subjects(RDF.type, ADAPTER.Test)
-    }
-    assert outcomes == {
+    assert outcomes(graph) == {
         "pkg.test_mod.test_pass": "passed",
         "pkg.test_mod.test_fail": "failed",
         "pkg.test_mod.test_error": "error",
@@ -328,7 +338,7 @@ def test_a_junit_report_gives_each_test_its_outcome(tmp_path):
         "pkg.test_mod.test_both": "error",
         "bare": "passed",
     }
-    assert set(graph.objects(None, ADAPTER.ranAt)) == {URIRef(f"{BASE}commit/{COMMIT}")}
+    assert set(graph.objects(None, TEST.ranAt)) == {URIRef(f"{BASE}commit/{COMMIT}")}
 
 
 @pytest.mark.parametrize(
@@ -352,37 +362,127 @@ def test_a_malformed_report_or_commit_fails(tmp_path, report, commit, message):
         read_test_results(path, commit, CONFIGURATION)
 
 
-def test_every_adapter_term_is_in_the_draft_namespace_and_labeled_draft():
-    graph = adapter_vocabulary()
-    assert dict(graph.namespaces())["adp"] == URIRef(str(ADAPTER))
-    assert str(ADAPTER).startswith(vocabulary.NAMESPACE)
+def test_googletest_attributes_mark_a_test_that_did_not_run_skipped(tmp_path):
+    report = """<testsuites><testsuite name="S">
+      <testcase name="DISABLED_off" status="notrun" result="suppressed" classname="S" />
+      <testcase name="skipped_in_body" status="run" result="skipped" classname="S" />
+      <testcase name="not_run" status="notrun" classname="S" />
+      <testcase name="ran" status="run" result="completed" classname="S" />
+    </testsuite></testsuites>"""
+    graph = read_test_results(write(tmp_path, "report.xml", report), COMMIT, CONFIGURATION)
+    assert outcomes(graph) == {
+        "S.DISABLED_off": "skipped",
+        "S.skipped_in_body": "skipped",
+        "S.not_run": "skipped",
+        "S.ran": "passed",
+    }
+
+
+def test_only_a_test_cases_own_children_give_its_outcome(tmp_path):
+    report = """<testsuite name="S">
+      <testcase name="failed_and_skipped" classname="S"><failure /><skipped /></testcase>
+      <testcase name="nested" classname="S">
+        <properties><error /><failure /><skipped /></properties>
+      </testcase>
+    </testsuite>"""
+    graph = read_test_results(write(tmp_path, "report.xml", report), COMMIT, CONFIGURATION)
+    assert outcomes(graph) == {"S.failed_and_skipped": "failed", "S.nested": "passed"}
+
+
+@pytest.mark.parametrize(
+    ("report", "message"),
+    [
+        ("<html><body /></html>", "has the root 'html'"),
+        (
+            '<testsuites xmlns="urn:x"><testsuite><testcase name="a" /></testsuite></testsuites>',
+            "has the root '{urn:x}testsuites'",
+        ),
+        ("<testsuites><testsuite /></testsuites>", "holds no test case"),
+        ("<testsuite />", "holds no test case"),
+    ],
+)
+def test_a_report_that_is_not_junit_or_holds_no_test_case_fails(tmp_path, report, message):
+    with pytest.raises(AdapterError, match=re.escape(message)):
+        read_test_results(write(tmp_path, "report.xml", report), COMMIT, CONFIGURATION)
+
+
+def test_surrounding_whitespace_does_not_change_a_records_iri(tmp_path):
+    normative = model(usage=("RequirementUsage", "R-1"), part=("PartUsage", "Top.one"))
+    inventory = write(tmp_path, "tests.csv", " test , requirements \n S.t , R-1 \n")
+    report = write(
+        tmp_path, "report.xml", '<testsuite><testcase classname=" S " name=" t " /></testsuite>'
+    )
+    dictionary = write(tmp_path, "dictionary.csv", "kind,name,id\n command , Top.one.GO , 7 \n")
+    test = resolve_key("test:S.t", CONFIGURATION, "test")
+    entry = resolve_key("command:Top.one.GO", CONFIGURATION, "test")
+    tests = read_test_inventory(inventory, normative, CONFIGURATION).graph
+    assert set(tests.triples((None, None, None))) == {
+        (test, RDF.type, TEST.Test),
+        (test, TEST.name, Literal("S.t")),
+        (test, TEST.taggedWith, element("usage")),
+    }
+    assert (test, TEST.name, Literal("S.t")) in read_test_results(report, COMMIT, CONFIGURATION)
+    entries = read_dictionary(dictionary, normative, CONFIGURATION).graph
+    assert (entry, DICTIONARY.name, Literal("Top.one.GO")) in entries
+    assert (entry, DICTIONARY.identifier, Literal(7)) in entries
+    assert (entry, DICTIONARY.definedBy, element("part")) in entries
+
+
+def test_a_table_with_a_byte_order_mark_is_read(tmp_path):
+    path = tmp_path / "dictionary.csv"
+    path.write_bytes("kind,name,id\ncommand,Top.one.GO,1\n".encode("utf-8-sig"))
+    entries = read_dictionary(path, model(), CONFIGURATION).graph
+    assert len(set(entries.subjects(RDF.type, DICTIONARY.Command))) == 1
+
+
+@pytest.mark.parametrize(("namespace", "prefix"), [(DICTIONARY, "dict"), (TEST, "tst")])
+def test_every_adapter_term_is_in_its_draft_namespace_and_labeled_draft(namespace, prefix):
+    graph = adapter_vocabulary(namespace)
+    assert dict(graph.namespaces())[prefix] == URIRef(str(namespace))
+    assert str(namespace).startswith(vocabulary.NAMESPACE)
     terms = {term for term in graph.subjects(RDF.type, None) if isinstance(term, URIRef)}
-    assert URIRef(str(ADAPTER)) in terms
+    assert URIRef(str(namespace)) in terms
     for term in terms:
-        assert str(term).startswith(str(ADAPTER)), term
+        assert str(term).startswith(str(namespace)), term
         assert (term, VOCABULARY_STATUS, Literal("draft")) in graph, term
+
+
+def test_the_adapter_vocabularies_are_the_shipped_files_of_their_namespaces():
+    assert set(VOCABULARIES) == {str(DICTIONARY), str(TEST)}
+    for namespace, path in VOCABULARIES.items():
+        assert path.parent.name == "vocabularies"
+        assert f"<{namespace}>" in path.read_text(encoding="utf-8")
+
+
+def declared_terms(declared):
+    return {
+        kind: set(declared.subjects(RDF.type, kind))
+        for kind in (OWL.Class, OWL.ObjectProperty, OWL.DatatypeProperty)
+    }
 
 
 @needs_checkout
 def test_the_fprime_data_uses_every_adapter_term_and_each_property_with_its_range(
     fprime_dictionary, fprime_inventory, fprime_results
 ):
-    declared = adapter_vocabulary()
-    graphs = [fprime_dictionary.graph, fprime_inventory.graph, fprime_results]
-    used = {
-        term
-        for graph in graphs
-        for subject, predicate, value in graph
-        for term in ((value,) if predicate == RDF.type else (predicate,))
+    sources = {
+        DICTIONARY: [fprime_dictionary.graph],
+        TEST: [fprime_inventory.graph, fprime_results],
     }
-    classes = set(declared.subjects(RDF.type, OWL.Class))
-    objects = set(declared.subjects(RDF.type, OWL.ObjectProperty))
-    literals = set(declared.subjects(RDF.type, OWL.DatatypeProperty))
-    assert used - {RDF.type} == classes | objects | literals
-    for graph in graphs:
-        for _, predicate, value in graph:
-            if predicate in objects:
-                assert isinstance(value, URIRef), (predicate, value)
-            if predicate in literals:
-                assert isinstance(value, Literal), (predicate, value)
-                assert (value.datatype or STRING) == declared.value(predicate, RDFS.range)
+    for namespace, graphs in sources.items():
+        declared = adapter_vocabulary(namespace)
+        terms = declared_terms(declared)
+        used = {
+            term
+            for graph in graphs
+            for _, predicate, value in graph
+            for term in ((value,) if predicate == RDF.type else (predicate,))
+        }
+        assert used - {RDF.type} == set().union(*terms.values()), namespace
+        for graph in graphs:
+            for _, predicate, value in graph:
+                if predicate in terms[OWL.ObjectProperty]:
+                    assert isinstance(value, URIRef), (predicate, value)
+                if predicate in terms[OWL.DatatypeProperty]:
+                    assert isinstance(value, Literal), (predicate, value)
+                    assert (value.datatype or STRING) == declared.value(predicate, RDFS.range)
