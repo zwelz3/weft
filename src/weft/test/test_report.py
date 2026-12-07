@@ -11,7 +11,7 @@ import pytest
 from rdflib import Graph, URIRef
 
 from weft import profile, report
-from weft.cli import main, source_option
+from weft.cli import main, one_line, source_option
 from weft.configuration import CONFIGURATION_FILE, RecordedRef, read_configuration
 from weft.normative import derive, element_iris
 from weft.projection import project
@@ -63,7 +63,9 @@ CASE_METHODS = {
     "M-3": ("inspect",),
     "M-4": ("demo",),
     "M-5": ("analyze",),
+    "M-6": ("analyze", "test"),
 }
+ADDED_GAPS = {"unsatisfied", "unverified", "untracked"}
 SVC_COMQUEUE_013_GAPS = {
     ("unverified", SVC_COMQUEUE_013),
     ("untested", SVC_COMQUEUE_013),
@@ -297,6 +299,12 @@ def test_the_method_is_read_wherever_the_profile_accepts_it(cases_analysis):
     assert {label: row_of(rows, label).methods for label in CASE_METHODS} == CASE_METHODS
 
 
+def test_a_usage_of_a_verification_case_is_listed_with_the_case(cases_analysis):
+    rows = cases_analysis.rows
+    assert [case.label for case in row_of(rows, "M-2").verification_cases] == ["VC-1"]
+    assert [case.label for case in row_of(rows, "M-4").verification_cases] == ["VC-3", "VD-3"]
+
+
 def test_subrequirements_and_framed_concerns_are_satisfied_at_any_depth(cases_analysis):
     rows = cases_analysis.rows
     expected = {"1": "S-1", "1.1": "S-1", "C-0": "S-1", "C-1": "S-2"}
@@ -304,6 +312,7 @@ def test_subrequirements_and_framed_concerns_are_satisfied_at_any_depth(cases_an
         (claim,) = row_of(rows, label).satisfied_by
         assert (claim.element.label, claim.through.label) == ("P-1", through), label
     assert [parent.label for parent in row_of(rows, "1.1").parents] == ["1"]
+    assert [parent.label for parent in row_of(rows, "C-0").parents] == ["S-1"]
     assert by_kind(cases_analysis.gaps)["unsatisfied"] == {
         "D-1.1",
         "M-1",
@@ -311,8 +320,29 @@ def test_subrequirements_and_framed_concerns_are_satisfied_at_any_depth(cases_an
         "M-3",
         "M-4",
         "M-5",
+        "M-6",
         "ReportCases::noShortName",
     }
+
+
+def test_concerns_that_frame_each_other_cover_each_other_once(cases_analysis):
+    rows = cases_analysis.rows
+    assert [(claim.element.label, claim.through) for claim in row_of(rows, "C-2").satisfied_by] == [
+        ("P-1", None)
+    ]
+    (claim,) = row_of(rows, "C-3").satisfied_by
+    assert claim.through is not None and claim.through.label == "C-2"
+
+
+def test_components_include_unstereotyped_satisfying_elements_and_unnamed_components(
+    cases_analysis,
+):
+    plain = component_of(cases_analysis.components, "P-2")
+    assert [requirement.label for requirement in plain.requirements] == ["S-3"]
+    assert (
+        component_of(cases_analysis.components, "ReportCases::noShortNamePump").requirements == ()
+    )
+    assert by_kind(cases_analysis.gaps)["unconcerned-component"] == {"ReportCases::noShortNamePump"}
 
 
 def test_a_requirement_with_no_short_name_has_a_row_by_its_qualified_name(cases_analysis):
@@ -322,6 +352,7 @@ def test_a_requirement_with_no_short_name_has_a_row_by_its_qualified_name(cases_
     assert ("untracked", "ReportCases::noShortName") in gap_pairs(cases_analysis.gaps)
     labels = {row.requirement.label for row in cases_analysis.rows}
     assert "ReportCases::specification::unnamedPart" not in labels
+    assert "ReportCases::Budget::unnamedShare" not in labels
     assert [parent.label for parent in row_of(cases_analysis.rows, "D-1.1").parents] == ["D-1"]
 
 
@@ -437,13 +468,25 @@ def report_arguments(directory, library, *more):
 
 def test_weft_report_renders_a_ref_and_its_comparison(library, tmp_path, capsys):
     directory = gap_repository(tmp_path)
-    assert main(report_arguments(directory, library, "--compare", "refs/heads/main")) == 0
-    output = capsys.readouterr().out
-    assert output.startswith("# Traceability of refs/heads/main\n")
-    assert "# Comparison of refs/heads/main with refs/heads/main" in output
+    commit = git(directory, "rev-parse", "HEAD")
+    git(directory, "tag", "v1")
+    with (directory / CONFIGURATION_FILE).open("a", encoding="utf-8") as configuration:
+        configuration.write(f'\n[tag.v1]\ncommit = "{commit}"\n')
+    (directory / "added.sysml").write_text(
+        "package Added {\n\trequirement <'GAP-9'> added;\n}\n", encoding="utf-8"
+    )
+    git(directory, "add", ".")
+    git(directory, "commit", "-q", "-m", "Add GAP-9")
+    assert main(report_arguments(directory, library, "--compare", "v1")) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[0] == "# Traceability of refs/heads/main"
+    assert "# Comparison of refs/tags/v1 with refs/heads/main" in lines
+    assert "| new | GAP-9 | |" in lines
+    assert "| new | Requirements with no issue | GAP-9 |" in lines
     for kind in GAP_KINDS:
         (expected,) = FIXTURE_GAPS[kind.name]
-        assert f"| {kind.title} | 1 | {expected} |" in output.splitlines()
+        entries = sorted({expected, "GAP-9"}) if kind.name in ADDED_GAPS else [expected]
+        assert f"| {kind.title} | {len(entries)} | {'<br>'.join(entries)} |" in lines
 
 
 def test_weft_report_writes_json(library, tmp_path, capsys):
@@ -506,3 +549,58 @@ def test_weft_report_fails_on_a_source_file_it_cannot_read(library, tmp_path, ca
     error = capsys.readouterr().err
     assert error.startswith(f"weft: {missing}: ")
     assert error.count("\n") == 1
+
+
+def test_weft_report_writes_a_toolkit_error_of_several_lines_as_one_line(library, tmp_path, capsys):
+    directory = gap_repository(tmp_path)
+    arguments = [
+        argument for argument in report_arguments(directory, library) if argument != "--profile"
+    ]
+    assert main(arguments) == 1
+    error = capsys.readouterr().err
+    assert error.startswith("weft: unresolved references: gaps.sysml:")
+    assert re.search(r" \(and \d+ more\)\n$", error)
+    assert error.count("\n") == 1
+
+
+def test_weft_report_names_a_standard_library_path_that_is_not_a_directory(
+    library, tmp_path, capsys
+):
+    directory = gap_repository(tmp_path)
+    missing = tmp_path / "no-library"
+    arguments = report_arguments(directory, library)
+    arguments[arguments.index("--library") + 1] = str(missing)
+    assert main(arguments) == 1
+    assert capsys.readouterr().err == (
+        f"weft: the standard library directory {missing} is not a directory\n"
+    )
+
+
+def test_one_line_keeps_the_first_line_and_counts_the_rest():
+    assert one_line("one line") == "one line"
+    assert one_line("references:\n a\n b\n c\n") == "references: a (and 2 more)"
+    assert one_line("first\nsecond") == "first (and 1 more)"
+
+
+def test_a_table_cell_escapes_the_column_separator():
+    assert report.markdown_cell(["a|b", "c"]) == "a\\|b<br>c"
+    assert report.markdown_cell([]) == "none"
+
+
+def test_two_violated_claims_on_one_requirement_are_two_gaps_across_refs():
+    requirement = report.Labeled("urn:r", "R")
+    first, second = report.Labeled("urn:a", "A"), report.Labeled("urn:b", "B")
+    base = Report(
+        "refs/tags/v1", "a" * 40, (), (), (), (report.Gap("violated-claim", requirement, first),)
+    )
+    other = Report(
+        "refs/heads/main",
+        "b" * 40,
+        (),
+        (),
+        (),
+        (report.Gap("violated-claim", requirement, second),),
+    )
+    comparison = compare(base, other)
+    assert [gap.element for gap in comparison.opened] == [second]
+    assert [gap.element for gap in comparison.closed] == [first]

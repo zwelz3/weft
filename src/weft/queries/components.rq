@@ -1,14 +1,27 @@
-# Question: which elements are stereotyped as components? (Component
-# sections; gap analysis, components no requirement concerns.)
+# Question: which part usages are stereotyped as components? (Component
+# sections; gap analysis, components no requirement concerns.) The pattern is
+# that of construct/components.rq, which mints proj:Component, without its
+# condition that the part has a declared short name.
 # Expected columns: ?component
 #
-# Projection terms (docs/graph-contract.md, Projection vocabulary):
-# proj:Component.
+# Normative graph: sysml:MetadataUsage, sysml:PartUsage, tk:metadataDefinition,
+# tk:annotatedElement, tk:type, tk:superclassifier, tk:subclassifier,
+# tk:qualifiedName.
 
-PREFIX proj: <https://example.org/weft/projection-vocab#>
+PREFIX sysml: <https://www.omg.org/spec/SysML/20250201/>
+PREFIX tk: <https://example.org/weft/toolkit-vocab#>
 
-SELECT ?component
+SELECT DISTINCT ?component
 WHERE {
-  ?component a proj:Component .
+  {
+    VALUES ?stereotype { "WeftProfile::Component" "StandInProfile::Component" }
+    ?general tk:qualifiedName ?stereotype .
+    ?general (^tk:superclassifier/tk:subclassifier)* ?definition .
+    ?metadata a sysml:MetadataUsage ;
+        tk:metadataDefinition ?definition ;
+        tk:annotatedElement ?annotated .
+    ?component tk:type? ?annotated .
+  }
+  ?component a sysml:PartUsage .
 }
 ORDER BY ?component

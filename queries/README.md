@@ -32,16 +32,16 @@ The matrix has one row per thread requirement, as `wsh:RequirementVerificationMe
 | Parent | The requirement or concern, or the definition of either, that owns it | `requirement-owners.rq` |
 | Derived | The requirements at a `#derive` end of a derivation connection whose `#original` end is the requirement | `derivations.rq` |
 | Satisfied by (verdict) | Each satisfying element of a `proj:SatisfyClaim` on the requirement, with the claim's `proj:verdict`, and each satisfying element of a claim on a requirement that covers it, with the claim's verdict and that requirement | `satisfy-claims.rq`, `requirement-owners.rq`, `framed-concerns.rq` |
-| Verification cases | Each verification case whose objective holds a `verify` of the requirement | `verifications.rq` |
+| Verification cases | Each verification case whose objective holds a `verify` of the requirement, and each verification case usage typed by such a case | `verifications.rq` |
 | Issues | Each `oslc_rm:trackedBy` target | `requirement-links.rq` |
 | Commits | Each `oslc_rm:implementedBy` target | `requirement-links.rq` |
 | Tests | Each `oslc_rm:validatedBy` target (basis `validatedBy`), and each test that a paired test inventory tags with the requirement by `tst:taggedWith` (basis `tag`) | `requirement-links.rq` |
 
-A requirement covers each requirement and concern it owns and each concern it frames, at any depth, because the standard library's `RequirementCheck::subrequirements` subsets `constraints` and `concerns` subsets `subrequirements` (`Requirements.sysml`). A satisfy claim on a requirement therefore asserts the requirements it covers, and the matrix renders such a claim as `element (verdict, through requirement)`. A tagged test is reported in the Tests column and not as verification (maintainer, 2026-12-04).
+A requirement covers each requirement and concern it owns and each concern it frames, at any depth, and a satisfy claim on a requirement counts for the requirements it covers. The matrix renders such a claim as `element (verdict, through requirement)`. The standard library's `RequirementCheck::subrequirements` subsets `constraints`, and `concerns` subsets `subrequirements` (`Requirements.sysml`), so a satisfy claim asserts these requirements. A requirement that another references by `require` is a required constraint of it by the same definitions, yet the report does not count a claim on the referencing requirement for it; whether it should is open. A tagged test is reported in the Tests column and not as verification (maintainer, 2026-12-04).
 
 ### Components
 
-`weft.report.analyze` returns one section per element that is a `proj:Component` or the satisfying element of a satisfy claim (`components.rq`, `satisfy-claims.rq`), ordered by label.
+`weft.report.analyze` returns one section per part usage stereotyped as a component and per satisfying element of a satisfy claim (`components.rq`, `satisfy-claims.rq`), ordered by label. `components.rq` selects a component by the stereotype pattern of `construct/components.rq`, without that query's condition that the part has a declared short name, so a component with no short name has a section labeled by its qualified name, as a requirement with no short name has a row.
 
 | Column | Values | Query |
 |---|---|---|
@@ -60,11 +60,11 @@ A dictionary entry is attached to the component that defines it and not to the r
 | `unverified` | Rows with no verification case |
 | `untested` | Rows whose methods include `test` and that have no test |
 | `untracked` | Rows with no issue |
-| `unconcerned-component` | `proj:Component` elements whose section satisfies no requirement |
+| `unconcerned-component` | Stereotyped components whose section satisfies no requirement |
 | `derived-without-original` | Rows at a `#derive` end of a derivation connection that has no `#original` end (`derivations-without-original.rq`) |
 | `violated-claim` | Satisfy claims whose `proj:verdict` is `violated`, with the requirement and the satisfying element |
 
-The `untested` kind is step 5 of the demonstration ([docs/outreach/openmbee-2027-proposal.md](../docs/outreach/openmbee-2027-proposal.md)): a requirement that states the method `test` and has no traced test. The seventh kind R8.2 names, issue keys in the model that resolve to no synchronized issue, is not computed, because no source holon holds synchronized issues until the issue adapter exists (R5.4). The rendered gap analysis says so. The model in `src/weft/test/data/gaps/` has exactly one gap of each computed kind, and the model in `src/weft/test/data/report-cases/` holds a method at each place the profile accepts one, nested and framed requirements of satisfied requirements, and a requirement with no short name.
+The `untested` kind is step 5 of the demonstration ([docs/outreach/openmbee-2027-proposal.md](../docs/outreach/openmbee-2027-proposal.md)): a requirement that states the method `test` and has no traced test. The seventh kind R8.2 names, issue keys in the model that resolve to no synchronized issue, is not computed, because no source holon holds synchronized issues until the issue adapter exists (R5.4). The rendered gap analysis says so. The model in `src/weft/test/data/gaps/` has exactly one gap of each computed kind, and the model in `src/weft/test/data/report-cases/` holds a method at each place the profile accepts one and a method given as a sequence, a usage of a verification case definition, nested and framed requirements of satisfied requirements, two concerns that frame each other, a requirement and a component with no short name, and a satisfying element that is not stereotyped.
 
 ### Comparison of two refs
 
@@ -72,7 +72,7 @@ The `untested` kind is step 5 of the demonstration ([docs/outreach/openmbee-2027
 
 ### The command
 
-`weft report REF` derives every ref the configuration records from a git checkout, builds the holons with the source holons its options name, and writes the matrix, the component sections, and the gap analysis of `REF` as Markdown, or as JSON with `--json`. `--compare BASE` adds the comparison of `BASE` with `REF`. `--dictionary NAME=PATH@REF` and `--test-inventory NAME=PATH@REF` each add a source holon named `NAME`, read from `PATH` and resolved against the recorded ref `REF`. `weft report --help` lists the other options. The command makes no network request (AGENTS.md rules 1 and 9). A failure, including a source file that cannot be read, is written to standard error as one line, and the command exits with status 1.
+`weft report REF` derives every ref the configuration records from a git checkout, builds the holons with the source holons its options name, and writes the matrix, the component sections, and the gap analysis of `REF` as Markdown, or as JSON with `--json`. `--compare BASE` adds the comparison of `BASE` with `REF`. `--dictionary NAME=PATH@REF` and `--test-inventory NAME=PATH@REF` each add a source holon named `NAME`, read from `PATH` and resolved against the recorded ref `REF`. `weft report --help` lists the other options. The command makes no network request (AGENTS.md rules 1 and 9). A failure, including a source file that cannot be read and a toolkit error of several lines, is written to standard error as one line, and the command exits with status 1. A message of several lines is shortened to its first line, with its second when the first ends with a colon, and the count of the lines left out.
 
 The F Prime demonstration pairs the base ref with the dictionary and the test inventory at `fa2fe56`'s parent, and the captured ref with the dictionary at `fa2fe56` and the test inventory at its parent ([docs/outreach/openmbee-2027-proposal.md](../docs/outreach/openmbee-2027-proposal.md)). In a checkout where the tags `fprime-base` and `fprime-capture` point at the commits `models/fprime-comccsds/weft.toml` records, this command writes the report of the captured ref and its comparison with the base ref:
 

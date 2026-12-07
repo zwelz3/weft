@@ -135,8 +135,8 @@ def run_report(arguments: argparse.Namespace) -> str:
     """Return the output of ``weft report``.
 
     Raises:
-        CommandError: No standard library directory is given, a ref is not
-            recorded, or two source holons have one name.
+        CommandError: No standard library directory is given or it is not a
+            directory, a ref is not recorded, or two source holons have one name.
         weft.configuration.ConfigurationError: The configuration is invalid.
         weft.refs.RefError: A ref or a source cannot be read from the checkout.
         weft.toolkit.ToolkitError: The toolkit cannot export the sources.
@@ -150,6 +150,8 @@ def run_report(arguments: argparse.Namespace) -> str:
     library = arguments.library or os.environ.get(LIBRARY_VARIABLE)
     if not library:
         raise CommandError(f"give --library or set {LIBRARY_VARIABLE}")
+    if not Path(library).is_dir():
+        raise CommandError(f"the standard library directory {library} is not a directory")
     files = [arguments.configuration, *([profile.CONFIGURATION] if arguments.profile else [])]
     configuration = read_configuration(*files)
     ref = recorded(configuration, arguments.ref)
@@ -192,6 +194,21 @@ def run_report(arguments: argparse.Namespace) -> str:
     return render_report(rendered) + "\n" + render_comparison(comparison)
 
 
+def one_line(message: str) -> str:
+    """Return ``message`` as one line.
+
+    A message of several lines becomes its first line, followed by its second
+    when the first ends with a colon, and a count of the lines left out.
+    """
+    lines = [line.strip() for line in message.splitlines() if line.strip()]
+    if len(lines) <= 1:
+        return lines[0] if lines else message
+    shown = 2 if lines[0].endswith(":") else 1
+    text = " ".join(lines[:shown])
+    left = len(lines) - shown
+    return f"{text} (and {left} more)" if left else text
+
+
 COMMANDS: dict[str, Callable[[argparse.Namespace], str]] = {"report": run_report}
 """The function that runs each subcommand and returns its output."""
 
@@ -210,10 +227,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         output = COMMANDS[arguments.command](arguments)
     except OSError as error:
         described = f"{error.filename}: {error.strerror}" if error.filename else str(error)
-        print(f"weft: {described}", file=sys.stderr)
+        print(f"weft: {one_line(described)}", file=sys.stderr)
         return 1
     except (ValueError, ToolkitError) as error:
-        print(f"weft: {error}", file=sys.stderr)
+        print(f"weft: {one_line(str(error))}", file=sys.stderr)
         return 1
     sys.stdout.write(output if output.endswith("\n") else output + "\n")
     return 0

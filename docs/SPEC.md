@@ -414,6 +414,7 @@ This specification states what Weft builds, as requirements with acceptance crit
   - verifiedBy: src/weft/test/test_report.py::test_the_fixtures_rows_carry_each_column
   - verifiedBy: src/weft/test/test_report.py::test_a_subrequirement_of_a_satisfied_requirement_is_satisfied_through_it
   - verifiedBy: src/weft/test/test_report.py::test_the_method_is_read_wherever_the_profile_accepts_it
+  - verifiedBy: src/weft/test/test_report.py::test_a_usage_of_a_verification_case_is_listed_with_the_case
   - verifiedBy: src/weft/test/test_report.py::test_a_requirement_with_no_short_name_has_a_row_by_its_qualified_name
   - verifiedBy: src/weft/test/test_report.py::test_the_repositorys_models_use_every_column_and_every_gap_kind
   - verifiedBy: src/weft/test/test_report.py::test_weft_report_renders_a_ref_and_its_comparison
@@ -425,6 +426,7 @@ This specification states what Weft builds, as requirements with acceptance crit
   - acceptance: Given a model with exactly one gap of each of the seven kinds, when the gap analysis is rendered, then each gap appears under its kind and no other entry appears.
   - verifiedBy: src/weft/test/test_report.py::test_each_gap_of_the_fixture_appears_under_its_kind_and_no_other_entry
   - verifiedBy: src/weft/test/test_report.py::test_subrequirements_and_framed_concerns_are_satisfied_at_any_depth
+  - verifiedBy: src/weft/test/test_report.py::test_components_include_unstereotyped_satisfying_elements_and_unnamed_components
   - verifiedBy: src/weft/test/test_report.py::test_the_repositorys_models_use_every_column_and_every_gap_kind
 
 - R8.3 Weft SHOULD measure architecture maturity with a registry of query files, each with an identifier, a description, and the element kinds it applies to, and a test MUST run every registered query against the corpus.
@@ -473,6 +475,7 @@ This specification states what Weft builds, as requirements with acceptance crit
   - acceptance: Given the stand-in project in a git checkout with network access disabled, when each report's command runs, then it renders the report.
   - verifiedBy: src/weft/test/test_report.py::test_weft_report_renders_a_ref_and_its_comparison
   - verifiedBy: src/weft/test/test_report.py::test_weft_report_fails_on_a_source_file_it_cannot_read
+  - verifiedBy: src/weft/test/test_report.py::test_weft_report_writes_a_toolkit_error_of_several_lines_as_one_line
 
 ## R11 Toolkit identity patch series
 

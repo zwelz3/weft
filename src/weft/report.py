@@ -140,7 +140,7 @@ class Row(NamedTuple):
     """The elements that satisfy it or a requirement it is a subrequirement or a
     framed concern of, at any depth, with each claim's verdict."""
     verification_cases: tuple[Labeled, ...]
-    """The verification cases that verify it."""
+    """The verification cases that verify it, and the verification case usages typed by them."""
     issues: tuple[Link, ...]
     """The issues that track it."""
     commits: tuple[Link, ...]
@@ -415,8 +415,11 @@ def analyze(graph: Graph) -> Analysis:
             through = label(graph, ancestor)
             for element, verdict in claims.get(str(ancestor), ()):
                 satisfied.add(Claim(label(graph, element), verdict, through))
-    for iri, cases in pairs(graph, "verifications.rq", "requirement", "verificationCase").items():
-        columns[iri]["verification_cases"].update(label(graph, case) for case in cases)
+    for solution in select(graph, "verifications.rq"):
+        cases = columns[str(solution["requirement"])]["verification_cases"]
+        cases.add(label(graph, solution["verificationCase"]))
+        if "usage" in solution:
+            cases.add(label(graph, solution["usage"]))
     for solution in select(graph, "requirement-links.rq"):
         link = Link(label(graph, solution["target"]), str(solution["basis"]))
         columns[str(solution["requirement"])][str(solution["column"])].add(link)

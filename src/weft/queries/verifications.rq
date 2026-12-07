@@ -1,7 +1,10 @@
 # Question: which verification cases verify each requirement, through a
-# `verify` in the case's objective? (Traceability matrix, verification
-# cases.)
-# Expected columns: ?requirement ?verificationCase
+# `verify` in the case's objective or in the objective of a case it is a
+# usage of? (Traceability matrix, verification cases.)
+# Expected columns: ?requirement ?verificationCase ?usage
+#   ?usage is each verification case usage typed by ?verificationCase, directly
+#   or through other cases, and is unbound when there is none; the report
+#   lists it as a verification case of the requirement too.
 #
 # Normative graph: the pattern construct/verified-by.rq projects to
 # proj:verifiedBy, without its condition that the requirement has a declared
@@ -12,7 +15,7 @@
 PREFIX sysml: <https://www.omg.org/spec/SysML/20250201/>
 PREFIX tk: <https://example.org/weft/toolkit-vocab#>
 
-SELECT DISTINCT ?requirement ?verificationCase
+SELECT DISTINCT ?requirement ?verificationCase ?usage
 WHERE {
   VALUES ?caseKind { sysml:VerificationCaseUsage sysml:VerificationCaseDefinition }
   ?membership a sysml:RequirementVerificationMembership ;
@@ -20,5 +23,9 @@ WHERE {
               tk:owningType ?objective .
   ?objective tk:owner ?verificationCase .
   ?verificationCase a ?caseKind .
+  OPTIONAL {
+    ?usage a sysml:VerificationCaseUsage ;
+           tk:definition+ ?verificationCase .
+  }
 }
-ORDER BY ?requirement ?verificationCase
+ORDER BY ?requirement ?verificationCase ?usage

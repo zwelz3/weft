@@ -4,6 +4,8 @@ package ReportCases {
 
 	part def Pump;
 	part <'P-1'> pump : Pump { @Component { bearer = material; } }
+	part noShortNamePump : Pump { @Component { bearer = material; } }
+	part <'P-2'> plainPump : Pump;
 
 	requirement def <'MD-1'> Measured {
 		@VerificationMethod { kind = VerificationMethodKind::analyze; }
@@ -13,6 +15,11 @@ package ReportCases {
 	requirement <'M-3'> onObjective;
 	requirement <'M-4'> onCaseUsage;
 	requirement <'M-5'> onDefinitionObjective;
+	requirement <'M-6'> onSequence {
+		@VerificationMethod {
+			kind = (VerificationMethodKind::test, VerificationMethodKind::analyze);
+		}
+	}
 
 	verification <'VC-1'> caseUsage {
 		@VerificationMethod { kind = VerificationMethodKind::test; }
@@ -45,11 +52,19 @@ package ReportCases {
 	satisfy specification by pump;
 	satisfy framing by pump;
 
+	concern <'C-2'> firstOfCycle { frame secondOfCycle; }
+	concern <'C-3'> secondOfCycle { frame firstOfCycle; }
+	satisfy firstOfCycle by pump;
+
+	requirement <'S-3'> plainlySatisfied;
+	satisfy plainlySatisfied by plainPump;
+
 	requirement noShortName {
 		doc /* A requirement with no short name. */
 	}
 	requirement def <'D-1'> Budget {
 		requirement <'D-1.1'> share;
+		requirement unnamedShare;
 	}
 	requirement <'U-1'> budget : Budget;
 	satisfy budget by pump;
