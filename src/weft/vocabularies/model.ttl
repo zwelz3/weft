@@ -1,0 +1,73 @@
+@prefix cga: <urn:holonic:ontology:> .
+@prefix mdl: <https://example.org/weft/model-vocab#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix vs: <http://www.w3.org/2003/06/sw-vocab-status/ns#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+mdl:
+    a owl:Ontology ;
+    rdfs:label "Weft model vocabulary" ;
+    rdfs:comment "The terms of the model holon's description and of a version holon's context (docs/graph-contract.md, Holons; decision 0010). The namespace is a draft until zwelz3/weft#15 chooses the domain of Weft's own vocabulary." ;
+    vs:term_status "draft" .
+
+mdl:project
+    a owl:ObjectProperty ;
+    rdfs:isDefinedBy mdl: ;
+    rdfs:label "project" ;
+    rdfs:comment "The project the model holon describes, minted as {project base}project." ;
+    rdfs:domain cga:Holon ;
+    vs:term_status "draft" .
+
+mdl:repository
+    a owl:ObjectProperty ;
+    rdfs:isDefinedBy mdl: ;
+    rdfs:label "repository" ;
+    rdfs:comment "The git repository that holds the project, as the project's configuration names it." ;
+    rdfs:domain cga:Holon ;
+    vs:term_status "draft" .
+
+mdl:recordedRef
+    a owl:ObjectProperty ;
+    rdfs:isDefinedBy mdl: ;
+    rdfs:label "recorded ref" ;
+    rdfs:comment "The version holon of a branch or tag the project's configuration records." ;
+    rdfs:domain cga:Holon ;
+    rdfs:range cga:Holon ;
+    vs:term_status "draft" .
+
+mdl:currentRef
+    a owl:ObjectProperty ;
+    rdfs:isDefinedBy mdl: ;
+    rdfs:label "current ref" ;
+    rdfs:comment "The version holon of the recorded ref the project's configuration marks current." ;
+    rdfs:domain cga:Holon ;
+    rdfs:range cga:Holon ;
+    vs:term_status "draft" .
+
+mdl:resolvedAgainst
+    a owl:ObjectProperty ;
+    rdfs:isDefinedBy mdl: ;
+    rdfs:label "resolved against" ;
+    rdfs:comment "The version holon whose normative graph a source holon's keys were resolved against when its graph was built." ;
+    rdfs:domain cga:Holon ;
+    rdfs:range cga:Holon ;
+    vs:term_status "draft" .
+
+mdl:refName
+    a owl:DatatypeProperty ;
+    rdfs:isDefinedBy mdl: ;
+    rdfs:label "ref name" ;
+    rdfs:comment "The full name of the git ref a version holon holds, such as refs/heads/main or refs/tags/baseline-1." ;
+    rdfs:domain cga:Holon ;
+    rdfs:range xsd:string ;
+    vs:term_status "draft" .
+
+mdl:commit
+    a owl:DatatypeProperty ;
+    rdfs:isDefinedBy mdl: ;
+    rdfs:label "commit" ;
+    rdfs:comment "The full hash of the commit the version holon's ref resolved to when it was derived." ;
+    rdfs:domain cga:Holon ;
+    rdfs:range xsd:string ;
+    vs:term_status "draft" .

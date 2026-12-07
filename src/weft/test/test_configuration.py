@@ -1,8 +1,17 @@
 """Reading a project's Weft configuration (decision 0009)."""
 
+import shutil
+import subprocess
+
 import pytest
 
-from weft.configuration import Configuration, ConfigurationError, read_configuration
+from weft.configuration import (
+    Configuration,
+    ConfigurationError,
+    RecordedRef,
+    is_ref_name,
+    read_configuration,
+)
 from weft.test._checkout import needs_checkout
 from weft.test._model import FPRIME, MODEL
 
@@ -29,6 +38,12 @@ def test_the_fprime_models_configuration_names_every_base():
         "Svc::Ccsds": "https://example.org/weft/fprime-svc-ccsds/",
         "StandInProfile": "https://example.org/weft/stand-in-profile/",
     }
+    assert configuration.repository_iri() == "https://github.com/zwelz3/weft"
+    assert configuration.refs == (
+        RecordedRef("branch", "main", current=True),
+        RecordedRef("tag", "fprime-base", "659059a23f926084db5d826b4342a9e156df8cd4"),
+        RecordedRef("tag", "fprime-capture", "59fe8e9fca405015b652983a3805d70608f6a534"),
+    )
 
 
 def test_a_library_packages_file_combines_with_the_projects(tmp_path):
@@ -109,3 +124,155 @@ def test_two_bases_for_one_key_kind_are_refused(tmp_path):
     second = write(tmp_path / "b.toml", '[key-kind.issue]\nbase = "https://example.org/b/"\n')
     with pytest.raises(ConfigurationError, match=r'key-kind\."issue"\.base differs'):
         read_configuration(first, second)
+
+
+HASH = "0123456789abcdef0123456789abcdef01234567"
+PROJECT = '[project]\nbase = "https://example.org/p/"\n'
+
+
+def test_a_project_records_its_repository_branches_and_baseline_tags(tmp_path):
+    path = write(
+        tmp_path / "weft.toml",
+        '[project]\nbase = "https://example.org/p/"\nrepository = "https://example.org/p.git"\n'
+        f'[branch.main]\ncurrent = true\n[branch."feature/x"]\n[tag.v1]\ncommit = "{HASH}"\n',
+    )
+    configuration = read_configuration(path)
+    assert configuration.repository_iri() == "https://example.org/p.git"
+    assert configuration.refs == (
+        RecordedRef("branch", "feature/x"),
+        RecordedRef("branch", "main", current=True),
+        RecordedRef("tag", "v1", HASH),
+    )
+    assert configuration.current_ref().full_name == "refs/heads/main"
+    assert [ref.full_name for ref in configuration.refs][2] == "refs/tags/v1"
+
+
+def test_an_unset_repository_and_no_recorded_ref_name_what_is_missing():
+    with pytest.raises(ConfigurationError, match=r"^project\.repository is not set"):
+        read_configuration().repository_iri()
+    with pytest.raises(ConfigurationError, match="no recorded ref is marked current"):
+        read_configuration().current_ref()
+    unmarked = Configuration("https://example.org/p/", refs=(RecordedRef("branch", "main"),))
+    with pytest.raises(ConfigurationError, match="no recorded ref is marked current"):
+        unmarked.current_ref()
+
+
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        (f"{PROJECT}[tag.v1]\ncurrent = true\n", r'tag\."v1"\.commit must be the full'),
+        (f'{PROJECT}[tag.v1]\ncommit = "0123abc"\ncurrent = true\n', r'tag\."v1"\.commit'),
+        (f'{PROJECT}[tag.v1]\ncommit = "{HASH.upper()}"\ncurrent = true\n', r"tag\."),
+        (
+            f'{PROJECT}[branch.main]\ncommit = "{HASH}"\ncurrent = true\n',
+            r"branch\.\"main\" has unknown keys \['commit'\]",
+        ),
+        (
+            f'{PROJECT}[branch.main]\ncurrent = "yes"\n',
+            r'branch\."main"\.current must be a boolean',
+        ),
+        (f"{PROJECT}[branch.main]\n[branch.next]\n", "marked by: none"),
+        (
+            f"{PROJECT}[branch.main]\ncurrent = true\n"
+            f'[tag.v1]\ncommit = "{HASH}"\ncurrent = true\n',
+            r'marked by: branch\."main"\.current, tag\."v1"\.current',
+        ),
+        (f"branch = 1\n{PROJECT}", "branch must be a table"),
+        (f"{PROJECT}[branch]\nmain = 1\n", r'branch\."main" must be a table'),
+        (
+            '[project]\nbase = "https://example.org/p/"\nrepository = "p.git"\n',
+            r"project\.repository must be an absolute IRI",
+        ),
+        ("[branch.main]\ncurrent = true\n", "belong in the file that holds the project table"),
+        *(
+            (f'{PROJECT}[branch."{name}"]\ncurrent = true\n', rf'branch\."{escaped}" does not name')
+            for name, escaped in (
+                ("main~1", "main~1"),
+                ("main^", r"main\^"),
+                ("main@{1}", r"main@\{1\}"),
+                ("HEAD", "HEAD"),
+                ("-main", "-main"),
+                ("a..b", r"a\.\.b"),
+                ("main.lock", r"main\.lock"),
+                ("feature/", "feature/"),
+            )
+        ),
+        (
+            f'{PROJECT}[tag."v1:x"]\ncommit = "{HASH}"\ncurrent = true\n',
+            r'tag\."v1:x" does not name a tag',
+        ),
+    ],
+)
+def test_a_malformed_ref_or_repository_is_refused(tmp_path, text, message):
+    with pytest.raises(ConfigurationError, match=message):
+        read_configuration(write(tmp_path / "weft.toml", text))
+
+
+UNSTABLE_REF_NAME = "HEAD"
+"""git refuses it as a branch; git 2.43 creates it as a tag, and git 2.56 refuses it."""
+
+REF_NAMES = (
+    "main",
+    "feature/x",
+    "@",
+    "x/@",
+    "a@b",
+    "HEAD",
+    "-x",
+    "",
+    "main~1",
+    "main^",
+    "main@{1}",
+    "@{",
+    "a..b",
+    ".x",
+    "a/.b",
+    "x.",
+    "a/.",
+    "x.lock",
+    "a.lock/b",
+    "x/",
+    "/x",
+    "a//b",
+    "a b",
+    "a\tb",
+    "a\x7fb",
+    "a:b",
+    "a?b",
+    "a*b",
+    "a[b",
+    "a\\b",
+    "\u00e9",
+)
+
+
+GIT_SETTINGS = (
+    "-c",
+    "user.name=Weft tests",
+    "-c",
+    "user.email=tests@example.org",
+    "-c",
+    "commit.gpgsign=false",
+    "-c",
+    "tag.gpgsign=false",
+)
+
+
+def git(directory, *arguments):
+    return subprocess.run(
+        ["git", "-C", str(directory), *GIT_SETTINGS, *arguments], capture_output=True, check=False
+    ).returncode
+
+
+@pytest.mark.parametrize("table", ["branch", "tag"])
+def test_a_ref_name_is_accepted_exactly_when_git_creates_it(tmp_path, table):
+    if shutil.which("git") is None:
+        pytest.skip("git is not on the path")
+    git(tmp_path, "init", "-q")
+    git(tmp_path, "symbolic-ref", "HEAD", "refs/heads/weft-tests")
+    assert git(tmp_path, "commit", "-q", "--allow-empty", "-m", "Empty") == 0
+    for name in REF_NAMES:
+        created = git(tmp_path, table, "--", name) == 0
+        if created:
+            git(tmp_path, table, "-d", "--", name)
+        assert is_ref_name(name) == (created and name != UNSTABLE_REF_NAME), name

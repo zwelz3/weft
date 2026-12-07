@@ -1,7 +1,7 @@
 # 0010. The model holon describes a model and the paths to the data its processes need
 
 - Status: accepted
-- Date: 2026-11-27, revised and accepted 2026-11-30, revised and accepted 2026-12-03 for holonic `4550710`, revised and accepted 2026-12-05 for holonic `e2ca387` and again for holonic `48e4778`, revised and accepted 2026-12-06 for holonic `d82da73`
+- Date: 2026-11-27, revised and accepted 2026-11-30, revised and accepted 2026-12-03 for holonic `4550710`, revised and accepted 2026-12-05 for holonic `e2ca387` and again for holonic `48e4778`, revised and accepted 2026-12-06 for holonic `d82da73`, amended 2026-12-06 with what [zwelz3/weft#101](https://github.com/zwelz3/weft/pull/101) builds
 
 ## Context
 
@@ -132,6 +132,23 @@ On a persistent store (the Fuseki backend), re-deriving a version holon in place
 A version holon's IRI identifies a ref, and its content is the state of the commit recorded in its context. Renaming a branch changes the IRI of its version holon, which is a data migration for anything that links to it (AGENTS.md rule 3), so a link that must survive a rename points at the model holon or at a baseline tag. Removing a ref from the configuration removes its version holon and the templates whose source it is (behavior 16), and the boundary graphs it shares with the other version holons stay (behavior 8).
 
 Decision 0003 and OQ3 refer to the model holon this record defines. Portals that carry a source's records into a version holon for validation against derived shapes (decision 0003, OQ6, spike step 7) are unchanged by this record.
+
+## Built and deferred
+
+[zwelz3/weft#101](https://github.com/zwelz3/weft/pull/101) builds the version holons, the source holons, and the model holon's interior and portals (R6.1 to R6.4 and R6.6 of [docs/SPEC.md](../SPEC.md)). [docs/graph-contract.md](../graph-contract.md) (Holons) states the IRIs and triples it emits. The following parts of this record are built as stated here:
+
+- Every version holon registers one boundary graph, `{project base}holon/boundary/policy`, which holds the project's policy shapes. Removing a ref's version holon therefore keeps the boundary graph the other version holons register (behavior 8).
+- A tag resolves as `refs/tags/<name>`. A branch resolves as `refs/heads/<name>`, or as `refs/remotes/origin/<name>` when the checkout has no local branch of that name.
+- The project the model holon's description names is minted as `{project base}project`. A ref's resolved commit is recorded as a string holding the full hash; an IRI for the commit would be a separate property ([zwelz3/weft#102](https://github.com/zwelz3/weft/issues/102)).
+- The caller of `weft.holons.build_holons` names each source holon, one per extraction of a source, and states the recorded ref whose normative graph the extraction's keys were resolved against. The model holon's interior records that ref's version holon with `mdl:resolvedAgainst`. A source holon is not `cga:memberOf` the model holon.
+
+The following parts are not built:
+
+- The project configuration does not name the source holons, and a key kind names no source holon (References to other sources).
+- The model holon's boundary holds no shapes for its description and no portal templates. The templates wait on the intent definitions of [zwelz3/weft#40](https://github.com/zwelz3/weft/issues/40) (R7.6).
+- The model holon has no projection layer and no context layer. Version membership is holonic's `cga:memberOf` in the registry, each version holon's context holds its ref and commit, and no derivation provenance is written.
+- Intents are arguments to `build_holons`, not definitions kept in git (Intents), until zwelz3/weft#40 and OQ17 decide where they live.
+- No configuration setting closes an intent's input (R7.7).
 
 ## Open points
 
