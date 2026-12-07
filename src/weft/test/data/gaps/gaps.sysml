@@ -46,7 +46,6 @@ package GapFixture {
 	}
 	satisfy pumpMass by mainPump;
 	satisfy pumpMass by heavyPump;
-	satisfy pumpMass.pumpMassMargin by mainPump;
 
 	requirement <'GAP-3'> unsatisfied {
 		doc /* Has no satisfying element. */
@@ -63,23 +62,33 @@ package GapFixture {
 
 	requirement <'GAP-5'> untracked {
 		doc /* No issue tracks it. */
-		@VerificationMethod { kind = VerificationMethodKind::test; }
+		@VerificationMethod { kind = VerificationMethodKind::analyze; }
 	}
 	satisfy untracked by mainPump;
 
 	requirement <'GAP-6'> flowDown {
 		doc /* Derived from GAP-1. */
 		@VerificationMethod { kind = VerificationMethodKind::test; }
-		@TraceLinks { trackedBy = "issue:6"; }
+		@TraceLinks {
+			trackedBy = "issue:6";
+			validatedBy = "test:pump.test_flow";
+		}
 	}
 	satisfy flowDown by mainPump;
 
 	requirement <'GAP-7'> orphanFlowDown {
 		doc /* Derived, with no original requirement. */
-		@VerificationMethod { kind = VerificationMethodKind::test; }
+		@VerificationMethod { kind = VerificationMethodKind::inspect; }
 		@TraceLinks { trackedBy = "issue:7"; }
 	}
 	satisfy orphanFlowDown by mainPump;
+
+	requirement <'GAP-8'> untested {
+		doc /* Its method is test, and no test is traced to it. */
+		@VerificationMethod { kind = VerificationMethodKind::test; }
+		@TraceLinks { trackedBy = "issue:8"; }
+	}
+	satisfy untested by mainPump;
 
 	#derivation connection {
 		end #original ::> pumpMass;
@@ -99,6 +108,7 @@ package GapFixture {
 			verify untracked;
 			verify flowDown;
 			verify orphanFlowDown;
+			verify untested;
 		}
 	}
 }

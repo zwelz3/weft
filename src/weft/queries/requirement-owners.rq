@@ -1,0 +1,23 @@
+# Question: which requirement, concern, or definition of either owns each
+# requirement or concern usage? (Traceability matrix, parent; the
+# subrequirements a satisfy claim covers.)
+# Expected columns: ?requirement ?owner
+#
+# Normative graph: sysml:RequirementUsage, sysml:ConcernUsage,
+# sysml:RequirementDefinition, sysml:ConcernDefinition, tk:owningNamespace.
+
+PREFIX sysml: <https://www.omg.org/spec/SysML/20250201/>
+PREFIX tk: <https://example.org/weft/toolkit-vocab#>
+
+SELECT DISTINCT ?requirement ?owner
+WHERE {
+  VALUES ?metaclass { sysml:RequirementUsage sysml:ConcernUsage }
+  VALUES ?ownerKind {
+    sysml:RequirementUsage sysml:ConcernUsage
+    sysml:RequirementDefinition sysml:ConcernDefinition
+  }
+  ?requirement a ?metaclass ;
+               tk:owningNamespace ?owner .
+  ?owner a ?ownerKind .
+}
+ORDER BY ?requirement ?owner

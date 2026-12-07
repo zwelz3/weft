@@ -5,19 +5,22 @@ its projection) and the interior of each source holon the model holon pairs
 with that ref by ``mdl:resolvedAgainst``, and runs the SELECT queries in
 ``src/weft/queries/`` over the union of those graphs (R8.1, R8.2). A source
 holon with no pairing, such as a test report, is not read. A report reads
-graphs and emits no triple. ``queries/README.md`` states each column and each
-gap kind with the query that answers it.
+graphs and emits no triple. ``queries/README.md`` states each column, each
+component column, and each gap kind.
 
-The comparison matches rows by the requirement's IRI and gaps by their kind
-and the IRIs they name. A requirement is minted from its short name, so its
-IRI is the same on every ref; a satisfying element whose toolkit identifier
-changes between two refs is reported as one value removed and one added.
+The gaps about requirements and components are computed from the rows and
+the component sections, so a gap and the row or section it is about agree.
+
+The comparison matches rows and components by IRI and gaps by their kind and
+the IRIs they name. A requirement with a short name is minted from it, so its
+IRI is the same on every ref; an element whose toolkit identifier changes
+between two refs is reported as one removed and one added.
 """
 
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -56,29 +59,18 @@ class GapKind(NamedTuple):
     """The kind's identifier."""
     title: str
     """The heading the kind is rendered under."""
-    query: str
-    """The query file that selects the kind's entries."""
 
 
 GAP_KINDS = (
-    GapKind(
-        "unsatisfied", "Requirements with no satisfying element", "unsatisfied-requirements.rq"
-    ),
-    GapKind("unverified", "Requirements with no verification case", "unverified-requirements.rq"),
-    GapKind("untracked", "Requirements with no issue", "requirements-without-issue.rq"),
-    GapKind(
-        "unconcerned-component",
-        "Components no requirement concerns",
-        "orphan-components.rq",
-    ),
-    GapKind(
-        "derived-without-original",
-        "Derived requirements with no original",
-        "derived-requirements-without-original.rq",
-    ),
-    GapKind("violated-claim", "Satisfy claims verify reports as violated", "violated-claims.rq"),
+    GapKind("unsatisfied", "Requirements with no satisfying element"),
+    GapKind("unverified", "Requirements with no verification case"),
+    GapKind("untested", "Requirements with the method test and no traced test"),
+    GapKind("untracked", "Requirements with no issue"),
+    GapKind("unconcerned-component", "Components no requirement concerns"),
+    GapKind("derived-without-original", "Derived requirements with no original"),
+    GapKind("violated-claim", "Satisfy claims verify reports as violated"),
 )
-"""The gap kinds of R8.2 that the gap analysis computes, in the order it lists them."""
+"""The gap kinds the gap analysis computes, in the order it lists them."""
 
 NOT_COMPUTED = (
     "Issue keys in the model that resolve to no synchronized issue are not listed, "
@@ -103,6 +95,10 @@ class Claim(NamedTuple):
     """The satisfying element."""
     verdict: str | None
     """``proj:verdict`` of the claim, or ``None`` when the claim has none."""
+    through: Labeled | None = None
+    """The requirement the claim names when the row's requirement is one of its
+    subrequirements or framed concerns, and ``None`` when the claim names the
+    row's requirement."""
 
 
 class Link(NamedTuple):
@@ -116,31 +112,33 @@ class Link(NamedTuple):
 
 
 class Entry(NamedTuple):
-    """A dictionary entry that an element satisfying a requirement defines."""
+    """A dictionary entry an element defines."""
 
     entry: Labeled
     """The entry, labeled by its ``dict:name``."""
     kind: str
     """``command``, ``event``, or ``telemetry``."""
-    element: Labeled
-    """The satisfying element that defines the entry."""
 
 
 class Row(NamedTuple):
     """One row of the traceability matrix, each column sorted."""
 
     requirement: Labeled
-    """The requirement, labeled by its short name."""
+    """The requirement, labeled by its short name, or by its qualified name when
+    it has none."""
     name: str | None
     """The requirement's declared name."""
+    text: tuple[str, ...]
+    """The requirement's documentation text, each with its whitespace collapsed."""
     methods: tuple[str, ...]
-    """The verification methods stated on the requirement or its definition."""
+    """The verification methods the model states for it (``verification-methods.rq``)."""
     parents: tuple[Labeled, ...]
-    """The requirements that own it."""
+    """The requirements, concerns, and definitions of either that own it."""
     derived: tuple[Labeled, ...]
     """The requirements derived from it."""
     satisfied_by: tuple[Claim, ...]
-    """The elements that satisfy it, with each claim's verdict."""
+    """The elements that satisfy it or a requirement it is a subrequirement or a
+    framed concern of, at any depth, with each claim's verdict."""
     verification_cases: tuple[Labeled, ...]
     """The verification cases that verify it."""
     issues: tuple[Link, ...]
@@ -149,12 +147,11 @@ class Row(NamedTuple):
     """The commits that implement it."""
     tests: tuple[Link, ...]
     """The tests that validate it or are tagged with it."""
-    dictionary: tuple[Entry, ...]
-    """The dictionary entries its satisfying elements define."""
 
 
 COLUMNS: Mapping[str, str] = {
     "name": "Name",
+    "text": "Text",
     "methods": "Method",
     "parents": "Parent",
     "derived": "Derived",
@@ -163,9 +160,26 @@ COLUMNS: Mapping[str, str] = {
     "issues": "Issues",
     "commits": "Commits",
     "tests": "Tests",
-    "dictionary": "Dictionary rows",
 }
 """The heading of each column of a row after the requirement, in rendering order."""
+
+
+class Component(NamedTuple):
+    """A component section: an element stereotyped as a component or named by a satisfy claim."""
+
+    component: Labeled
+    """The element."""
+    requirements: tuple[Labeled, ...]
+    """The requirements its satisfy claims name."""
+    dictionary: tuple[Entry, ...]
+    """The entries of the paired dictionaries that it defines by ``dict:definedBy``."""
+
+
+COMPONENT_COLUMNS: Mapping[str, str] = {
+    "requirements": "Satisfies",
+    "dictionary": "Dictionary rows",
+}
+"""The heading of each column of a component after the component, in rendering order."""
 
 
 class Gap(NamedTuple):
@@ -179,8 +193,19 @@ class Gap(NamedTuple):
     """The satisfying element of a violated claim, and ``None`` for every other kind."""
 
 
+class Analysis(NamedTuple):
+    """The traceability matrix, the component sections, and the gap analysis of a graph."""
+
+    rows: tuple[Row, ...]
+    """One row per requirement, by label."""
+    components: tuple[Component, ...]
+    """One section per component, by label."""
+    gaps: tuple[Gap, ...]
+    """The gaps, by kind in ``GAP_KINDS`` order and then by label."""
+
+
 class Report(NamedTuple):
-    """The traceability matrix and the gap analysis of one ref."""
+    """The traceability matrix, the component sections, and the gap analysis of one ref."""
 
     ref: str
     """The ref's full name."""
@@ -189,29 +214,31 @@ class Report(NamedTuple):
     sources: tuple[str, ...]
     """The names of the source holons read with the ref."""
     rows: tuple[Row, ...]
-    """One row per requirement, by short name."""
+    """As in ``Analysis``."""
+    components: tuple[Component, ...]
+    """As in ``Analysis``."""
     gaps: tuple[Gap, ...]
-    """The gaps, by kind in ``GAP_KINDS`` order and then by label."""
+    """As in ``Analysis``."""
 
 
 class Change(NamedTuple):
-    """How one column of a requirement's row differs between two refs."""
+    """How one column of a row or a component differs between two refs."""
 
     column: str
-    """The column's key in ``COLUMNS``."""
+    """The column's key in ``COLUMNS`` or ``COMPONENT_COLUMNS``."""
     added: tuple[str, ...]
-    """The rendered values only the second ref's row has."""
+    """The rendered values only the second ref has."""
     removed: tuple[str, ...]
-    """The rendered values only the first ref's row has."""
+    """The rendered values only the first ref has."""
 
 
-class ChangedRow(NamedTuple):
-    """A requirement both refs have a row for, and how the rows differ."""
+class Changed(NamedTuple):
+    """A requirement or a component both refs have, and how it differs."""
 
-    requirement: Labeled
-    """The requirement."""
+    subject: Labeled
+    """The requirement or the component."""
     changes: tuple[Change, ...]
-    """One change per column that differs, in ``COLUMNS`` order."""
+    """One change per column that differs, in column order."""
 
 
 class Comparison(NamedTuple):
@@ -225,8 +252,14 @@ class Comparison(NamedTuple):
     """The rows of requirements only ``other`` has."""
     removed: tuple[Row, ...]
     """The rows of requirements only ``base`` has."""
-    changed: tuple[ChangedRow, ...]
+    changed: tuple[Changed, ...]
     """The requirements whose rows differ."""
+    added_components: tuple[Component, ...]
+    """The components only ``other`` has."""
+    removed_components: tuple[Component, ...]
+    """The components only ``base`` has."""
+    changed_components: tuple[Changed, ...]
+    """The components whose sections differ."""
     opened: tuple[Gap, ...]
     """The gaps only ``other`` has."""
     closed: tuple[Gap, ...]
@@ -244,6 +277,14 @@ def select(graph: Graph, query: str) -> list[dict[str, Node]]:
         {str(name): value for name, value in solution.items() if isinstance(name, Variable)}
         for solution in graph.query(prepared(QUERIES / query)).bindings
     ]
+
+
+def pairs(graph: Graph, query: str, first: str, second: str) -> dict[str, set[Node]]:
+    """Return the nodes ``query`` binds to ``second``, by the IRI it binds to ``first``."""
+    found: dict[str, set[Node]] = defaultdict(set)
+    for solution in select(graph, query):
+        found[str(solution[first])].add(solution[second])
+    return found
 
 
 def label(graph: Graph, node: Node) -> Labeled:
@@ -277,11 +318,14 @@ def gap_text(gap: Gap) -> str:
 
 
 def cell_value(value: Any) -> str:
-    """Return the text one value of a row's column is rendered as."""
+    """Return the text one value of a row's or a component's column is rendered as."""
     if isinstance(value, Labeled):
         return value.label
     if isinstance(value, Claim):
-        return f"{value.element.label} ({value.verdict or 'no verdict'})"
+        verdict = value.verdict or "no verdict"
+        if value.through is None:
+            return f"{value.element.label} ({verdict})"
+        return f"{value.element.label} ({verdict}, through {value.through.label})"
     if isinstance(value, Link):
         return f"{value.target.label} ({value.basis})"
     if isinstance(value, Entry):
@@ -292,89 +336,156 @@ def cell_value(value: Any) -> str:
 
 
 def sort_key(value: Any) -> tuple[str, ...]:
-    """Return the key a column's values are sorted by: their rendered text, then their IRIs."""
+    """Return the key values are sorted by: their rendered text, then their IRIs."""
     return (cell_value(value), *iris(value))
 
 
-def matrix(graph: Graph) -> tuple[Row, ...]:
-    """Return the traceability matrix of the union of a ref's graphs (R8.1).
+def ordered(values: Iterable[Any]) -> tuple[Any, ...]:
+    """Return ``values`` sorted by :func:`sort_key`."""
+    return tuple(sorted(values, key=sort_key))
+
+
+def coverers(graph: Graph, owners: Mapping[str, set[Node]]) -> dict[str, set[Node]]:
+    """Return, by requirement IRI, the requirements whose satisfy claims cover it.
+
+    Args:
+        graph: As for :func:`analyze`.
+        owners: The owners of each requirement, by its IRI.
+
+    Returns:
+        For each requirement, the requirements that own it and the
+        requirements that frame it, when it is a concern.
+    """
+    covering: dict[str, set[Node]] = defaultdict(set)
+    for iri, found in owners.items():
+        covering[iri].update(found)
+    for owner, concerns in pairs(graph, "framed-concerns.rq", "requirement", "concern").items():
+        for concern in concerns:
+            covering[str(concern)].add(URIRef(owner))
+    return covering
+
+
+def ancestors(covering: Mapping[str, set[Node]], iri: str) -> set[Node]:
+    """Return the requirements that cover ``iri``, directly or through others."""
+    found: set[Node] = set()
+    pending = list(covering.get(iri, ()))
+    while pending:
+        node = pending.pop()
+        if node not in found and str(node) != iri:
+            found.add(node)
+            pending.extend(covering.get(str(node), ()))
+    return found
+
+
+def analyze(graph: Graph) -> Analysis:
+    """Return the traceability matrix (R8.1), the component sections, and the gap
+    analysis (R8.2) of the union of a ref's graphs.
 
     Args:
         graph: A normative graph, its projection, and the interiors of the
             source holons paired with it, in one graph.
-
-    Returns:
-        One row per ``proj:Requirement`` with a ``proj:shortName``, by short name.
     """
-    columns: dict[str, dict[str, set[Any]]] = defaultdict(lambda: defaultdict(set))
-    names: dict[str, str | None] = {}
     requirements: dict[str, Labeled] = {}
+    names: dict[str, str | None] = {}
+    columns: dict[str, dict[str, set[Any]]] = defaultdict(lambda: defaultdict(set))
     for solution in select(graph, "requirements.rq"):
         iri = str(solution["requirement"])
-        requirements[iri] = Labeled(iri, str(solution["shortName"]))
+        requirements[iri] = label(graph, solution["requirement"])
         names[iri] = text(solution.get("name"))
-    for solution in select(graph, "requirement-verification-methods.rq"):
-        columns[str(solution["requirement"])]["methods"].add(str(solution["method"]))
-    for solution in select(graph, "requirement-parents.rq"):
-        parent = label(graph, solution["parent"])
-        columns[str(solution["requirement"])]["parents"].add(parent)
-    for solution in select(graph, "derived-requirements.rq"):
-        derived = label(graph, solution["derived"])
-        columns[str(solution["requirement"])]["derived"].add(derived)
-    for solution in select(graph, "requirement-satisfied-by.rq"):
-        claim = Claim(label(graph, solution["element"]), text(solution.get("verdict")))
-        columns[str(solution["requirement"])]["satisfied_by"].add(claim)
-    for solution in select(graph, "requirement-verified-by.rq"):
-        case = label(graph, solution["verificationCase"])
-        columns[str(solution["requirement"])]["verification_cases"].add(case)
+        if "text" in solution:
+            columns[iri]["text"].add(" ".join(str(solution["text"]).split()))
+    for iri, methods in pairs(graph, "verification-methods.rq", "requirement", "method").items():
+        columns[iri]["methods"].update(str(method) for method in methods)
+    owners = pairs(graph, "requirement-owners.rq", "requirement", "owner")
+    for iri, found_owners in owners.items():
+        columns[iri]["parents"].update(label(graph, owner) for owner in found_owners)
+    for iri, derived in pairs(graph, "derivations.rq", "requirement", "derived").items():
+        columns[iri]["derived"].update(label(graph, node) for node in derived)
+    claims: dict[str, set[tuple[Node, str | None]]] = defaultdict(set)
+    for solution in select(graph, "satisfy-claims.rq"):
+        claims[str(solution["requirement"])].add(
+            (solution["element"], text(solution.get("verdict")))
+        )
+    covering = coverers(graph, owners)
+    for iri in requirements:
+        satisfied = columns[iri]["satisfied_by"]
+        for element, verdict in claims.get(iri, ()):
+            satisfied.add(Claim(label(graph, element), verdict))
+        for ancestor in ancestors(covering, iri):
+            through = label(graph, ancestor)
+            for element, verdict in claims.get(str(ancestor), ()):
+                satisfied.add(Claim(label(graph, element), verdict, through))
+    for iri, cases in pairs(graph, "verifications.rq", "requirement", "verificationCase").items():
+        columns[iri]["verification_cases"].update(label(graph, case) for case in cases)
     for solution in select(graph, "requirement-links.rq"):
         link = Link(label(graph, solution["target"]), str(solution["basis"]))
         columns[str(solution["requirement"])][str(solution["column"])].add(link)
-    for solution in select(graph, "requirement-dictionary-entries.rq"):
-        entry = Entry(
-            Labeled(str(solution["entry"]), str(solution["name"])),
-            str(solution["kind"]),
-            label(graph, solution["element"]),
+    rows = tuple(
+        sorted(
+            (
+                Row(
+                    requirement,
+                    names[iri],
+                    **{column: ordered(columns[iri][column]) for column in list(COLUMNS)[1:]},
+                )
+                for iri, requirement in requirements.items()
+            ),
+            key=lambda row: (row.requirement.label, row.requirement.iri),
         )
-        columns[str(solution["requirement"])]["dictionary"].add(entry)
-    rows = [
-        Row(
-            requirement,
-            names[iri],
-            **{
-                column: tuple(sorted(columns[iri][column], key=sort_key))
-                for column in list(COLUMNS)[1:]
-            },
+    )
+    stereotyped = {str(solution["component"]) for solution in select(graph, "components.rq")}
+    satisfies: dict[str, set[Labeled]] = defaultdict(set)
+    for requirement, claimed in claims.items():
+        for element, _ in claimed:
+            satisfies[str(element)].add(label(graph, URIRef(requirement)))
+    entries: dict[str, set[Entry]] = defaultdict(set)
+    for solution in select(graph, "dictionary-entries.rq"):
+        entry = Entry(Labeled(str(solution["entry"]), str(solution["name"])), str(solution["kind"]))
+        entries[str(solution["element"])].add(entry)
+    components = tuple(
+        sorted(
+            (
+                Component(
+                    label(graph, URIRef(iri)),
+                    ordered(satisfies.get(iri, ())),
+                    ordered(entries.get(iri, ())),
+                )
+                for iri in stereotyped | set(satisfies)
+            ),
+            key=lambda component: (component.component.label, component.component.iri),
         )
-        for iri, requirement in requirements.items()
-    ]
-    return tuple(sorted(rows, key=lambda row: (row.requirement.label, row.requirement.iri)))
-
-
-def gaps(graph: Graph) -> tuple[Gap, ...]:
-    """Return the gap analysis of the union of a ref's graphs (R8.2).
-
-    Args:
-        graph: As for :func:`matrix`.
-
-    Returns:
-        Each gap of each kind in ``GAP_KINDS``, by kind and then by label.
-    """
-    found: list[Gap] = []
-    for kind in GAP_KINDS:
-        entries = set()
-        for solution in select(graph, kind.query):
-            subject = solution["requirement" if "requirement" in solution else "component"]
-            short_name = solution.get("shortName")
-            labeled = (
-                label(graph, subject)
-                if short_name is None
-                else Labeled(str(subject), str(short_name))
+    )
+    by_kind: dict[str, set[Gap]] = defaultdict(set)
+    for row in rows:
+        for kind, missing in (
+            ("unsatisfied", not row.satisfied_by),
+            ("unverified", not row.verification_cases),
+            ("untested", "test" in row.methods and not row.tests),
+            ("untracked", not row.issues),
+        ):
+            if missing:
+                by_kind[kind].add(Gap(kind, row.requirement))
+    for component in components:
+        if component.component.iri in stereotyped and not component.requirements:
+            by_kind["unconcerned-component"].add(Gap("unconcerned-component", component.component))
+    for solution in select(graph, "derivations-without-original.rq"):
+        iri = str(solution["requirement"])
+        if iri in requirements:
+            by_kind["derived-without-original"].add(
+                Gap("derived-without-original", requirements[iri])
             )
-            element = solution.get("element")
-            entries.add(Gap(kind.name, labeled, None if element is None else label(graph, element)))
-        found.extend(sorted(entries, key=sort_key))
-    return tuple(found)
+    for requirement, claimed in claims.items():
+        for element, verdict in claimed:
+            if verdict == "violated":
+                by_kind["violated-claim"].add(
+                    Gap(
+                        "violated-claim",
+                        label(graph, URIRef(requirement)),
+                        label(graph, element),
+                    )
+                )
+    gaps = tuple(gap for kind in GAP_KINDS for gap in ordered(by_kind[kind.name]))
+    return Analysis(rows, components, gaps)
 
 
 def ref_graph(dataset: HolonicDataset, base: str, ref: RecordedRef) -> tuple[Graph, str, list[str]]:
@@ -422,12 +533,12 @@ def ref_graph(dataset: HolonicDataset, base: str, ref: RecordedRef) -> tuple[Gra
 
 
 def report(dataset: HolonicDataset, base: str, ref: RecordedRef) -> Report:
-    """Return the traceability matrix and the gap analysis of ``ref``.
+    """Return the traceability matrix, the component sections, and the gap analysis of ``ref``.
 
     The arguments and errors are those of :func:`ref_graph`.
     """
     graph, commit, sources = ref_graph(dataset, base, ref)
-    return Report(ref.full_name, commit, tuple(sources), matrix(graph), gaps(graph))
+    return Report(ref.full_name, commit, tuple(sources), *analyze(graph))
 
 
 def cells(row: Row) -> dict[str, tuple[str, ...]]:
@@ -438,6 +549,52 @@ def cells(row: Row) -> dict[str, tuple[str, ...]]:
     return values
 
 
+def component_cells(component: Component) -> dict[str, tuple[str, ...]]:
+    """Return each column of ``component`` after the component as its rendered values."""
+    return {
+        column: tuple(cell_value(value) for value in getattr(component, column))
+        for column in COMPONENT_COLUMNS
+    }
+
+
+def changes(
+    old: Mapping[str, tuple[str, ...]], new: Mapping[str, tuple[str, ...]]
+) -> tuple[Change, ...]:
+    """Return one change per column whose rendered values differ, in column order."""
+    return tuple(
+        Change(
+            column,
+            tuple(value for value in new[column] if value not in old[column]),
+            tuple(value for value in old[column] if value not in new[column]),
+        )
+        for column in new
+        if old[column] != new[column]
+    )
+
+
+def differences(
+    before: Mapping[str, Any],
+    after: Mapping[str, Any],
+    subject: Callable[[Any], Labeled],
+    rendered: Callable[[Any], dict[str, tuple[str, ...]]],
+) -> tuple[tuple[Any, ...], tuple[Any, ...], tuple[Changed, ...]]:
+    """Return the items only ``after`` has, those only ``before`` has, and how shared ones differ.
+
+    Items are matched by their IRI, the key of each mapping.
+    """
+    changed = []
+    for iri, item in after.items():
+        if iri in before:
+            found = changes(rendered(before[iri]), rendered(item))
+            if found:
+                changed.append(Changed(subject(item), found))
+    return (
+        tuple(item for iri, item in after.items() if iri not in before),
+        tuple(item for iri, item in before.items() if iri not in after),
+        tuple(changed),
+    )
+
+
 def gap_key(gap: Gap) -> tuple[str, str, str | None]:
     """Return what identifies a gap across refs: its kind and the IRIs it names."""
     return gap.kind, gap.subject.iri, None if gap.element is None else gap.element.iri
@@ -446,35 +603,29 @@ def gap_key(gap: Gap) -> tuple[str, str, str | None]:
 def compare(base: Report, other: Report) -> Comparison:
     """Return what differs between the reports of two refs.
 
-    Rows are matched by the requirement's IRI and gaps by their kind and the
-    IRIs they name. A column differs when its rendered values differ.
+    Rows are matched by the requirement's IRI, components by the component's
+    IRI, and gaps by their kind and the IRIs they name. A column differs when
+    its rendered values differ.
     """
-    before = {row.requirement.iri: row for row in base.rows}
-    after = {row.requirement.iri: row for row in other.rows}
-    changed = []
-    for iri, row in after.items():
-        if iri not in before:
-            continue
-        old, new = cells(before[iri]), cells(row)
-        changes = tuple(
-            Change(
-                column,
-                tuple(value for value in new[column] if value not in old[column]),
-                tuple(value for value in old[column] if value not in new[column]),
-            )
-            for column in COLUMNS
-            if old[column] != new[column]
-        )
-        if changes:
-            changed.append(ChangedRow(row.requirement, changes))
+    rows = differences(
+        {row.requirement.iri: row for row in base.rows},
+        {row.requirement.iri: row for row in other.rows},
+        lambda row: row.requirement,
+        cells,
+    )
+    components = differences(
+        {component.component.iri: component for component in base.components},
+        {component.component.iri: component for component in other.components},
+        lambda component: component.component,
+        component_cells,
+    )
     base_gaps = {gap_key(gap) for gap in base.gaps}
     other_gaps = {gap_key(gap) for gap in other.gaps}
     return Comparison(
         base,
         other,
-        tuple(row for iri, row in after.items() if iri not in before),
-        tuple(row for iri, row in before.items() if iri not in after),
-        tuple(changed),
+        *rows,
+        *components,
         tuple(gap for gap in other.gaps if gap_key(gap) not in base_gaps),
         tuple(gap for gap in base.gaps if gap_key(gap) not in other_gaps),
     )
@@ -486,8 +637,14 @@ def markdown_cell(values: Iterable[str]) -> str:
     return joined or "none"
 
 
+def table(headings: Iterable[str]) -> list[str]:
+    """Return the heading and delimiter lines of a Markdown table."""
+    headings = list(headings)
+    return ["| " + " | ".join(headings) + " |", "|---" * len(headings) + "|"]
+
+
 def render_report(report: Report) -> str:
-    """Return the traceability matrix and the gap analysis of one ref as Markdown."""
+    """Return the matrix, the component sections, and the gap analysis of one ref as Markdown."""
     sources = ", ".join(report.sources) or "none"
     lines = [
         f"# Traceability of {report.ref}",
@@ -496,8 +653,7 @@ def render_report(report: Report) -> str:
         "",
         "## Traceability matrix",
         "",
-        "| Requirement | " + " | ".join(COLUMNS.values()) + " |",
-        "|---" * (len(COLUMNS) + 1) + "|",
+        *table(["Requirement", *COLUMNS.values()]),
     ]
     for row in report.rows:
         values = cells(row)
@@ -506,12 +662,31 @@ def render_report(report: Report) -> str:
             + " | ".join(markdown_cell(values[column]) for column in COLUMNS)
             + " |"
         )
-    lines += ["", "## Gap analysis", "", "| Gap | Count | Entries |", "|---|---|---|"]
+    lines += ["", "## Components", "", *table(["Component", *COMPONENT_COLUMNS.values()])]
+    for component in report.components:
+        values = component_cells(component)
+        lines.append(
+            f"| {markdown_cell([component.component.label])} | "
+            + " | ".join(markdown_cell(values[column]) for column in COMPONENT_COLUMNS)
+            + " |"
+        )
+    lines += ["", "## Gap analysis", "", *table(["Gap", "Count", "Entries"])]
     for kind in GAP_KINDS:
         entries = [gap_text(gap) for gap in report.gaps if gap.kind == kind.name]
         lines.append(f"| {kind.title} | {len(entries)} | {markdown_cell(entries)} |")
     lines += ["", NOT_COMPUTED, ""]
     return "\n".join(lines)
+
+
+def described(changed: Changed, headings: Mapping[str, str]) -> str:
+    """Return the changes of one requirement or component as one Markdown table cell."""
+    return markdown_cell(
+        f"{headings[change.column]}: "
+        + ", ".join(
+            [f"+{value}" for value in change.added] + [f"-{value}" for value in change.removed]
+        )
+        for change in changed.changes
+    )
 
 
 def render_comparison(comparison: Comparison) -> str:
@@ -524,25 +699,26 @@ def render_comparison(comparison: Comparison) -> str:
         "",
         "## Requirements",
         "",
-        "| Change | Requirement | Columns |",
-        "|---|---|---|",
+        *table(["Change", "Requirement", "Columns"]),
     ]
-    for row in comparison.added:
-        lines.append(f"| new | {markdown_cell([row.requirement.label])} | |")
-    for row in comparison.removed:
-        lines.append(f"| removed | {markdown_cell([row.requirement.label])} | |")
+    for change, rows in (("new", comparison.added), ("removed", comparison.removed)):
+        for row in rows:
+            lines.append(f"| {change} | {markdown_cell([row.requirement.label])} | |")
     for changed in comparison.changed:
-        described = [
-            f"{COLUMNS[change.column]}: "
-            + ", ".join(
-                [f"+{value}" for value in change.added] + [f"-{value}" for value in change.removed]
-            )
-            for change in changed.changes
-        ]
-        requirement = markdown_cell([changed.requirement.label])
-        lines.append(f"| changed | {requirement} | {markdown_cell(described)} |")
+        subject = markdown_cell([changed.subject.label])
+        lines.append(f"| changed | {subject} | {described(changed, COLUMNS)} |")
+    lines += ["", "## Components", "", *table(["Change", "Component", "Columns"])]
+    for change, components in (
+        ("new", comparison.added_components),
+        ("removed", comparison.removed_components),
+    ):
+        for component in components:
+            lines.append(f"| {change} | {markdown_cell([component.component.label])} | |")
+    for changed in comparison.changed_components:
+        subject = markdown_cell([changed.subject.label])
+        lines.append(f"| changed | {subject} | {described(changed, COMPONENT_COLUMNS)} |")
     titles = {kind.name: kind.title for kind in GAP_KINDS}
-    lines += ["", "## Gaps", "", "| Change | Gap | Entry |", "|---|---|---|"]
+    lines += ["", "## Gaps", "", *table(["Change", "Gap", "Entry"])]
     for change, found in (("new", comparison.opened), ("closed", comparison.closed)):
         for gap in found:
             lines.append(f"| {change} | {titles[gap.kind]} | {markdown_cell([gap_text(gap)])} |")

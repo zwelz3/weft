@@ -1,0 +1,17 @@
+# Question: which concerns does each requirement frame? (The concerns a
+# satisfy claim covers.)
+# Expected columns: ?requirement ?concern
+#
+# Normative graph: sysml:FramedConcernMembership,
+# tk:membershipOwningNamespace, tk:referencedConcern.
+
+PREFIX sysml: <https://www.omg.org/spec/SysML/20250201/>
+PREFIX tk: <https://example.org/weft/toolkit-vocab#>
+
+SELECT DISTINCT ?requirement ?concern
+WHERE {
+  ?membership a sysml:FramedConcernMembership ;
+              tk:membershipOwningNamespace ?requirement ;
+              tk:referencedConcern ?concern .
+}
+ORDER BY ?requirement ?concern

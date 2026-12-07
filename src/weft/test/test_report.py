@@ -1,5 +1,5 @@
-"""The traceability matrix, the gap analysis, and the comparison of two refs
-(docs/SPEC.md R8.1 and R8.2)."""
+"""The traceability matrix, the component sections, the gap analysis, and the
+comparison of two refs (docs/SPEC.md R8.1 and R8.2)."""
 
 import argparse
 import json
@@ -8,6 +8,7 @@ import shutil
 from pathlib import Path
 
 import pytest
+from rdflib import Graph, URIRef
 
 from weft import profile, report
 from weft.cli import main, source_option
@@ -16,26 +17,31 @@ from weft.normative import derive, element_iris
 from weft.projection import project
 from weft.report import (
     COLUMNS,
+    COMPONENT_COLUMNS,
     GAP_KINDS,
+    Report,
+    analyze,
     as_data,
     compare,
-    gaps,
-    matrix,
     render_comparison,
     render_report,
     report_queries,
 )
-from weft.test._checkout import ROOT, needs_checkout
+from weft.test._checkout import needs_checkout
 from weft.test._fprime import DROP_COUNT_CHANNELS, TAGGED_TESTS, git
 from weft.test._model import model_sources
 
-GAPS = Path(__file__).parent / "data" / "gaps"
+DATA = Path(__file__).parent / "data"
+GAPS = DATA / "gaps"
+CASES = DATA / "report-cases"
 EXPECTED_COLUMNS = re.compile(r"^# Expected columns: (.+)$", re.MULTILINE)
-THREAD_QUERIES = ROOT / "queries"
+TRACKED_BY = URIRef("http://open-services.net/ns/rm#trackedBy")
 SVC_COMQUEUE_013 = "SVC-COMQUEUE-013"
+COM_QUEUE = "ComCcsds.comQueue"
 FIXTURE_GAPS = {
     "unsatisfied": {"GAP-3"},
     "unverified": {"GAP-4"},
+    "untested": {"GAP-8"},
     "untracked": {"GAP-5"},
     "unconcerned-component": {"CMP-3"},
     "derived-without-original": {"GAP-7"},
@@ -46,18 +52,30 @@ FIXTURE_METHODS = {
     "GAP-2": ("analyze",),
     "GAP-3": ("inspect",),
     "GAP-4": ("demo",),
-    "GAP-5": ("test",),
+    "GAP-5": ("analyze",),
     "GAP-6": ("test",),
-    "GAP-7": ("test",),
+    "GAP-7": ("inspect",),
+    "GAP-8": ("test",),
+}
+CASE_METHODS = {
+    "M-1": ("analyze",),
+    "M-2": ("test",),
+    "M-3": ("inspect",),
+    "M-4": ("demo",),
+    "M-5": ("analyze",),
+}
+SVC_COMQUEUE_013_GAPS = {
+    ("unverified", SVC_COMQUEUE_013),
+    ("untested", SVC_COMQUEUE_013),
+    ("untracked", SVC_COMQUEUE_013),
 }
 
 
-@pytest.fixture(scope="module")
-def fixture_graph(library):
-    configuration = read_configuration(GAPS / CONFIGURATION_FILE, profile.CONFIGURATION)
+def derived_graph(directory, library):
+    configuration = read_configuration(directory / CONFIGURATION_FILE, profile.CONFIGURATION)
     from weft.toolkit import export
 
-    exported = export(GAPS, model_sources(GAPS), library, [profile.source()])
+    exported = export(directory, model_sources(directory), library, [profile.source()])
     normative = derive(exported.elements, configuration)
     projection = project(
         normative,
@@ -69,15 +87,35 @@ def fixture_graph(library):
 
 
 @pytest.fixture(scope="module")
+def fixture_graph(library):
+    return derived_graph(GAPS, library)
+
+
+@pytest.fixture(scope="module")
+def fixture_analysis(fixture_graph):
+    return analyze(fixture_graph)
+
+
+@pytest.fixture(scope="module")
+def cases_analysis(library):
+    return analyze(derived_graph(CASES, library))
+
+
+@pytest.fixture(scope="module")
 def fprime_reports(fprime_holons):
     configuration, _, dataset, _ = fprime_holons
     base = configuration.project_base()
     return {ref.name: report.report(dataset, base, ref) for ref in configuration.refs}
 
 
-def row_of(rows, short_name):
-    (row,) = [row for row in rows if row.requirement.label == short_name]
+def row_of(rows, label):
+    (row,) = [row for row in rows if row.requirement.label == label]
     return row
+
+
+def component_of(components, label):
+    (component,) = [component for component in components if component.component.label == label]
+    return component
 
 
 def by_kind(found):
@@ -87,13 +125,31 @@ def by_kind(found):
     return entries
 
 
+def gap_pairs(found):
+    return {(gap.kind, gap.subject.label) for gap in found}
+
+
+def fixture_report(analysis, ref="refs/heads/main"):
+    return Report(ref, "0" * 40, (), *analysis)
+
+
+def matrix_line(rendered, label):
+    (line,) = [line for line in rendered.splitlines() if line.startswith(f"| {label} |")]
+    return line
+
+
 @needs_checkout
 def test_svc_comqueue_013s_row_lists_its_satisfying_component_and_its_five_tests(fprime_reports):
-    row = row_of(fprime_reports["main"].rows, SVC_COMQUEUE_013)
-    assert [claim.element.label for claim in row.satisfied_by] == ["ComCcsds.comQueue"]
+    main_report = fprime_reports["main"]
+    row = row_of(main_report.rows, SVC_COMQUEUE_013)
+    assert [claim.element.label for claim in row.satisfied_by] == [COM_QUEUE]
     assert {link.target.label for link in row.tests} == TAGGED_TESTS
     assert {link.basis for link in row.tests} == {"tag"}
     assert row.methods == ("test",)
+    line = matrix_line(render_report(main_report), SVC_COMQUEUE_013)
+    assert f"{COM_QUEUE} (" in line
+    for test in TAGGED_TESTS:
+        assert f"{test} (tag)" in line
 
 
 @needs_checkout
@@ -104,12 +160,17 @@ def test_the_captured_ref_shows_svc_comqueue_013_with_method_test_and_no_traced_
     row = row_of(captured.rows, SVC_COMQUEUE_013)
     assert row.methods == ("test",)
     assert row.tests == ()
-    assert [claim.element.label for claim in row.satisfied_by] == ["ComCcsds.comQueue"]
-    assert DROP_COUNT_CHANNELS <= {entry.entry.label for entry in row.dictionary}
+    assert row.text
+    assert [claim.element.label for claim in row.satisfied_by] == [COM_QUEUE]
+    queue = component_of(captured.components, COM_QUEUE)
+    assert SVC_COMQUEUE_013 in {requirement.label for requirement in queue.requirements}
+    assert DROP_COUNT_CHANNELS <= {entry.entry.label for entry in queue.dictionary}
+    assert SVC_COMQUEUE_013_GAPS <= gap_pairs(captured.gaps)
     assert captured.sources == ("dictionary-fa2fe56", "test-inventory-fbdc473-fprime-capture")
     rendered = render_report(captured)
-    (line,) = [line for line in rendered.splitlines() if line.startswith(f"| {SVC_COMQUEUE_013} ")]
-    assert "| test |" in line and "ComCcsds.comQueue (undecided)" in line
+    line = matrix_line(rendered, SVC_COMQUEUE_013)
+    assert "| test |" in line and f"{COM_QUEUE} (undecided)" in line
+    assert "ComCcsds.comQueue.comIngressDropped (telemetry)" in matrix_line(rendered, COM_QUEUE)
 
 
 @needs_checkout
@@ -125,21 +186,49 @@ def test_svc_comqueue_013_is_new_between_the_base_and_the_captured_ref(fprime_re
     comparison = compare(fprime_reports["fprime-base"], fprime_reports["fprime-capture"])
     assert [row.requirement.label for row in comparison.added] == [SVC_COMQUEUE_013]
     assert comparison.removed == ()
+    assert comparison.changed == ()
     assert comparison.closed == ()
-    assert {gap.subject.label for gap in comparison.opened} == {SVC_COMQUEUE_013}
-    for changed in comparison.changed:
-        assert [change.column for change in changed.changes] == ["dictionary"]
-        assert {value.split(" ")[0] for value in changed.changes[0].added} == DROP_COUNT_CHANNELS
-        assert changed.changes[0].removed == ()
-    rendered = render_comparison(comparison)
-    assert f"| new | {SVC_COMQUEUE_013} | |" in rendered.splitlines()
+    assert gap_pairs(comparison.opened) == SVC_COMQUEUE_013_GAPS
+    assert comparison.added_components == comparison.removed_components == ()
+    (changed,) = comparison.changed_components
+    assert changed.subject.label == COM_QUEUE
+    assert [(change.column, change.added, change.removed) for change in changed.changes] == [
+        ("requirements", (SVC_COMQUEUE_013,), ()),
+        ("dictionary", tuple(f"{name} (telemetry)" for name in sorted(DROP_COUNT_CHANNELS)), ()),
+    ]
+    lines = render_comparison(comparison).splitlines()
+    assert f"| new | {SVC_COMQUEUE_013} | |" in lines
+    assert (
+        f"| new | Requirements with the method test and no traced test | {SVC_COMQUEUE_013} |"
+        in (lines)
+    )
+    (line,) = [line for line in lines if line.startswith(f"| changed | {COM_QUEUE} |")]
+    assert f"Satisfies: +{SVC_COMQUEUE_013}" in line
+
+
+@needs_checkout
+def test_svc_comqueue_013_is_removed_between_the_captured_and_the_base_ref(fprime_reports):
+    comparison = compare(fprime_reports["fprime-capture"], fprime_reports["fprime-base"])
+    assert comparison.added == comparison.changed == comparison.opened == ()
+    assert [row.requirement.label for row in comparison.removed] == [SVC_COMQUEUE_013]
+    assert gap_pairs(comparison.closed) == SVC_COMQUEUE_013_GAPS
+    (changed,) = comparison.changed_components
+    assert [(change.column, change.added) for change in changed.changes] == [
+        ("requirements", ()),
+        ("dictionary", ()),
+    ]
+    assert changed.changes[0].removed == (SVC_COMQUEUE_013,)
+    assert {value.split(" ")[0] for value in changed.changes[1].removed} == DROP_COUNT_CHANNELS
+    lines = render_comparison(comparison).splitlines()
+    assert f"| removed | {SVC_COMQUEUE_013} | |" in lines
+    assert f"| closed | Requirements with no issue | {SVC_COMQUEUE_013} |" in lines
 
 
 @needs_checkout
 def test_a_ref_compared_with_itself_has_no_difference(fprime_reports):
     captured = fprime_reports["fprime-capture"]
     comparison = compare(captured, captured)
-    assert comparison[2:] == ((), (), (), (), ())
+    assert comparison[2:] == ((),) * 8
 
 
 @needs_checkout
@@ -151,51 +240,134 @@ def test_a_ref_the_model_holon_does_not_record_is_refused(fprime_holons):
         report.report(dataset, "https://example.org/other/", RecordedRef("branch", "main"))
 
 
-def test_each_gap_of_the_fixture_appears_under_its_kind_and_no_other_entry(fixture_graph):
-    assert by_kind(gaps(fixture_graph)) == FIXTURE_GAPS
-    rendered = render_report(
-        report.Report("refs/heads/main", "0" * 40, (), matrix(fixture_graph), gaps(fixture_graph))
-    )
-    lines = rendered.splitlines()
+def test_each_gap_of_the_fixture_appears_under_its_kind_and_no_other_entry(fixture_analysis):
+    assert by_kind(fixture_analysis.gaps) == FIXTURE_GAPS
+    lines = render_report(fixture_report(fixture_analysis)).splitlines()
     for kind in GAP_KINDS:
         (expected,) = FIXTURE_GAPS[kind.name]
         assert f"| {kind.title} | 1 | {expected} |" in lines
 
 
-def test_the_fixtures_rows_carry_each_column(fixture_graph):
-    rows = matrix(fixture_graph)
+def test_the_fixtures_rows_carry_each_column(fixture_analysis):
+    rows = fixture_analysis.rows
     assert {row.requirement.label: row.methods for row in rows} == FIXTURE_METHODS
     first = row_of(rows, "GAP-1")
     assert first.name == "pumpMass"
+    assert first.text == ("The pump shall have a mass of no more than 40 kg.",)
+    assert first.parents == ()
     assert [derived.label for derived in first.derived] == ["GAP-6"]
     assert [parent.label for parent in row_of(rows, "GAP-2").parents] == ["GAP-1"]
-    assert {(claim.element.label, claim.verdict) for claim in first.satisfied_by} == {
-        ("CMP-1", "satisfied"),
-        ("CMP-2", "violated"),
+    assert {
+        (claim.element.label, claim.verdict, claim.through) for claim in first.satisfied_by
+    } == {
+        ("CMP-1", "satisfied", None),
+        ("CMP-2", "violated", None),
     }
     assert [case.label for case in first.verification_cases] == ["VER-1"]
     assert [link.basis for link in first.issues] == ["trackedBy"]
     assert [link.basis for link in first.commits] == ["implementedBy"]
     assert [link.basis for link in first.tests] == ["validatedBy"]
     assert first.issues[0].target.iri == "https://example.org/weft/gap-fixture/issue/1"
+    pump = component_of(fixture_analysis.components, "CMP-1")
+    assert {requirement.label for requirement in pump.requirements} == {
+        "GAP-1",
+        "GAP-4",
+        "GAP-5",
+        "GAP-6",
+        "GAP-7",
+        "GAP-8",
+    }
+    assert component_of(fixture_analysis.components, "CMP-3").requirements == ()
+
+
+def test_a_subrequirement_of_a_satisfied_requirement_is_satisfied_through_it(fixture_analysis):
+    nested = row_of(fixture_analysis.rows, "GAP-2")
+    assert {
+        (claim.element.label, claim.verdict, claim.through.label)
+        for claim in nested.satisfied_by
+        if claim.through is not None
+    } == {("CMP-1", "satisfied", "GAP-1"), ("CMP-2", "violated", "GAP-1")}
+    assert len(nested.satisfied_by) == 2
+    line = matrix_line(render_report(fixture_report(fixture_analysis)), "GAP-2")
+    assert "CMP-1 (satisfied, through GAP-1)" in line
+
+
+def test_the_method_is_read_wherever_the_profile_accepts_it(cases_analysis):
+    rows = cases_analysis.rows
+    assert {label: row_of(rows, label).methods for label in CASE_METHODS} == CASE_METHODS
+
+
+def test_subrequirements_and_framed_concerns_are_satisfied_at_any_depth(cases_analysis):
+    rows = cases_analysis.rows
+    expected = {"1": "S-1", "1.1": "S-1", "C-0": "S-1", "C-1": "S-2"}
+    for label, through in expected.items():
+        (claim,) = row_of(rows, label).satisfied_by
+        assert (claim.element.label, claim.through.label) == ("P-1", through), label
+    assert [parent.label for parent in row_of(rows, "1.1").parents] == ["1"]
+    assert by_kind(cases_analysis.gaps)["unsatisfied"] == {
+        "D-1.1",
+        "M-1",
+        "M-2",
+        "M-3",
+        "M-4",
+        "M-5",
+        "ReportCases::noShortName",
+    }
+
+
+def test_a_requirement_with_no_short_name_has_a_row_by_its_qualified_name(cases_analysis):
+    row = row_of(cases_analysis.rows, "ReportCases::noShortName")
+    assert row.name == "noShortName"
+    assert row.text == ("A requirement with no short name.",)
+    assert ("untracked", "ReportCases::noShortName") in gap_pairs(cases_analysis.gaps)
+    labels = {row.requirement.label for row in cases_analysis.rows}
+    assert "ReportCases::specification::unnamedPart" not in labels
+    assert [parent.label for parent in row_of(cases_analysis.rows, "D-1.1").parents] == ["D-1"]
+
+
+def test_a_row_that_loses_a_value_and_a_gap_that_closes_are_reported(fixture_graph):
+    before = fixture_report(analyze(fixture_graph), "refs/tags/v1")
+    untracked = Graph()
+    untracked += fixture_graph
+    untracked.remove(
+        (URIRef("https://example.org/weft/gap-fixture/requirement/GAP-1"), TRACKED_BY, None)
+    )
+    after = fixture_report(analyze(untracked))
+    comparison = compare(before, after)
+    (changed,) = comparison.changed
+    assert changed.subject.label == "GAP-1"
+    assert [(change.column, change.added, change.removed) for change in changed.changes] == [
+        ("issues", (), ("https://example.org/weft/gap-fixture/issue/1 (trackedBy)",)),
+    ]
+    assert gap_pairs(comparison.opened) == {("untracked", "GAP-1")}
+    assert gap_pairs(compare(after, before).closed) == {("untracked", "GAP-1")}
+    assert (
+        "| changed | GAP-1 | Issues: -https://example.org/weft/gap-fixture/issue/1 (trackedBy) |"
+        in render_comparison(comparison).splitlines()
+    )
 
 
 @needs_checkout
-def test_the_repositorys_models_use_every_column_and_every_gap_kind(fixture_graph, fprime_reports):
-    rows = [*matrix(fixture_graph), *fprime_reports["main"].rows]
-    rows += fprime_reports["fprime-capture"].rows
+def test_the_repositorys_models_use_every_column_and_every_gap_kind(
+    fixture_analysis, cases_analysis, fprime_reports
+):
+    reports = [fprime_reports["main"], fprime_reports["fprime-capture"]]
+    rows = [*fixture_analysis.rows, *cases_analysis.rows]
+    components = [*fixture_analysis.components]
+    for found in reports:
+        rows += found.rows
+        components += found.components
     unused = {column for column in COLUMNS if not any(getattr(row, column) for row in rows)}
     assert unused == set()
+    assert {
+        column
+        for column in COMPONENT_COLUMNS
+        if not any(getattr(component, column) for component in components)
+    } == set()
     bases = {link.basis for row in rows for link in (*row.issues, *row.commits, *row.tests)}
     assert bases == {"trackedBy", "implementedBy", "validatedBy", "tag"}
-    assert {gap.kind for gap in gaps(fixture_graph)} == {kind.name for kind in GAP_KINDS}
-
-
-@needs_checkout
-def test_the_package_carries_the_thread_queries_unchanged():
-    for path in sorted(THREAD_QUERIES.glob("*.rq")):
-        shipped = report.QUERIES / path.name
-        assert shipped.read_text(encoding="utf-8") == path.read_text(encoding="utf-8"), path.name
+    assert any(claim.through for row in rows for claim in row.satisfied_by)
+    assert {gap.kind for gap in fixture_analysis.gaps} == {kind.name for kind in GAP_KINDS}
 
 
 def test_every_report_query_selects_the_columns_its_header_states(fixture_graph):
@@ -207,16 +379,10 @@ def test_every_report_query_selects_the_columns_its_header_states(fixture_graph)
         assert [f"?{variable}" for variable in result.vars or []] == stated[1].split(), path.name
 
 
-def test_every_gap_kind_has_a_query_of_its_own():
-    queries = {path.name for path in report_queries()}
-    assert {kind.query for kind in GAP_KINDS} <= queries
-    assert len({kind.name for kind in GAP_KINDS}) == len(GAP_KINDS)
-
-
-def test_a_report_and_a_comparison_serialize_as_json(fixture_graph):
-    rows, found = matrix(fixture_graph), gaps(fixture_graph)
-    first = report.Report("refs/tags/v1", "a" * 40, ("tests-v1",), rows[:1], found[:1])
-    second = report.Report("refs/heads/main", "b" * 40, (), rows, found)
+def test_a_report_and_a_comparison_serialize_as_json(fixture_analysis):
+    rows, components, found = fixture_analysis
+    first = Report("refs/tags/v1", "a" * 40, ("tests-v1",), rows[:1], components[:1], found[:1])
+    second = Report("refs/heads/main", "b" * 40, (), rows, components, found)
     data = json.loads(json.dumps(as_data(compare(first, second))))
     assert [row["requirement"]["label"] for row in data["added"]] == [
         row.requirement.label for row in rows[1:]
@@ -225,6 +391,12 @@ def test_a_report_and_a_comparison_serialize_as_json(fixture_graph):
         "iri": rows[0].requirement.iri,
         "label": rows[0].requirement.label,
     }
+    assert len(data["added_components"]) == len(components) - 1
+    lines = render_comparison(compare(second, first)).splitlines()
+    for row in rows[1:]:
+        assert f"| removed | {row.requirement.label} | |" in lines
+    for component in components[1:]:
+        assert f"| removed | {component.component.label} | |" in lines
 
 
 def gap_repository(tmp_path):
@@ -324,3 +496,13 @@ def test_weft_report_fails_on_two_source_holons_with_one_name(library, tmp_path,
     )
     assert main(arguments) == 1
     assert "two source holons are named 'inventory'" in capsys.readouterr().err
+
+
+def test_weft_report_fails_on_a_source_file_it_cannot_read(library, tmp_path, capsys):
+    directory = gap_repository(tmp_path)
+    missing = tmp_path / "missing.csv"
+    option = f"inventory={missing}@main"
+    assert main(report_arguments(directory, library, "--test-inventory", option)) == 1
+    error = capsys.readouterr().err
+    assert error.startswith("weft: ") and str(missing) in error
+    assert error.count("\n") == 1

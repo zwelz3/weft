@@ -1,0 +1,24 @@
+# Question: which verification cases verify each requirement, through a
+# `verify` in the case's objective? (Traceability matrix, verification
+# cases.)
+# Expected columns: ?requirement ?verificationCase
+#
+# Normative graph: the pattern construct/verified-by.rq projects to
+# proj:verifiedBy, without its condition that the requirement has a declared
+# short name: sysml:RequirementVerificationMembership,
+# tk:verifiedRequirement, tk:owningType, tk:owner,
+# sysml:VerificationCaseUsage, sysml:VerificationCaseDefinition.
+
+PREFIX sysml: <https://www.omg.org/spec/SysML/20250201/>
+PREFIX tk: <https://example.org/weft/toolkit-vocab#>
+
+SELECT DISTINCT ?requirement ?verificationCase
+WHERE {
+  VALUES ?caseKind { sysml:VerificationCaseUsage sysml:VerificationCaseDefinition }
+  ?membership a sysml:RequirementVerificationMembership ;
+              tk:verifiedRequirement ?requirement ;
+              tk:owningType ?objective .
+  ?objective tk:owner ?verificationCase .
+  ?verificationCase a ?caseKind .
+}
+ORDER BY ?requirement ?verificationCase

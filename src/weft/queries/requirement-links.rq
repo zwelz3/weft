@@ -1,24 +1,20 @@
 # Question: which issues, commits, and tests does each requirement link to?
 # (Traceability matrix, issues, commits, and tests.)
-# Expected columns: ?requirement ?shortName ?column ?target ?basis
+# Expected columns: ?requirement ?column ?target ?basis
 #   ?column is "issues", "commits", or "tests". ?basis is the trace feature of
 #   the model's TraceLinks metadata ("trackedBy", "implementedBy",
 #   "validatedBy"), or "tag" for a test that a test inventory tags with the
 #   requirement's short name.
 #
-# Projection terms (docs/graph-contract.md, Projection vocabulary):
-# proj:Requirement, proj:shortName. Normative graph (Trace links):
-# oslc_rm:trackedBy, oslc_rm:implementedBy, oslc_rm:validatedBy. Test
-# inventory source holon (Adapters): tst:taggedWith.
+# Normative graph (Trace links): oslc_rm:trackedBy, oslc_rm:implementedBy,
+# oslc_rm:validatedBy. Test inventory source holon (Adapters):
+# tst:taggedWith.
 
-PREFIX proj: <https://example.org/weft/projection-vocab#>
 PREFIX oslc_rm: <http://open-services.net/ns/rm#>
 PREFIX tst: <https://example.org/weft/test-vocab#>
 
-SELECT DISTINCT ?requirement ?shortName ?column ?target ?basis
+SELECT DISTINCT ?requirement ?column ?target ?basis
 WHERE {
-  ?requirement a proj:Requirement ;
-               proj:shortName ?shortName .
   {
     ?requirement oslc_rm:trackedBy ?target .
     BIND ("issues" AS ?column) BIND ("trackedBy" AS ?basis)
@@ -33,4 +29,4 @@ WHERE {
     BIND ("tests" AS ?column) BIND ("tag" AS ?basis)
   }
 }
-ORDER BY ?shortName ?column ?target ?basis
+ORDER BY ?requirement ?column ?target ?basis

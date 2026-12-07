@@ -410,7 +410,11 @@ This specification states what Weft builds, as requirements with acceptance crit
   - verifiedBy: src/weft/test/test_report.py::test_svc_comqueue_013s_row_lists_its_satisfying_component_and_its_five_tests
   - verifiedBy: src/weft/test/test_report.py::test_the_captured_ref_shows_svc_comqueue_013_with_method_test_and_no_traced_test
   - verifiedBy: src/weft/test/test_report.py::test_svc_comqueue_013_is_new_between_the_base_and_the_captured_ref
+  - verifiedBy: src/weft/test/test_report.py::test_svc_comqueue_013_is_removed_between_the_captured_and_the_base_ref
   - verifiedBy: src/weft/test/test_report.py::test_the_fixtures_rows_carry_each_column
+  - verifiedBy: src/weft/test/test_report.py::test_a_subrequirement_of_a_satisfied_requirement_is_satisfied_through_it
+  - verifiedBy: src/weft/test/test_report.py::test_the_method_is_read_wherever_the_profile_accepts_it
+  - verifiedBy: src/weft/test/test_report.py::test_a_requirement_with_no_short_name_has_a_row_by_its_qualified_name
   - verifiedBy: src/weft/test/test_report.py::test_the_repositorys_models_use_every_column_and_every_gap_kind
   - verifiedBy: src/weft/test/test_report.py::test_weft_report_renders_a_ref_and_its_comparison
 
@@ -420,6 +424,7 @@ This specification states what Weft builds, as requirements with acceptance crit
   - constrains: Reports
   - acceptance: Given a model with exactly one gap of each of the seven kinds, when the gap analysis is rendered, then each gap appears under its kind and no other entry appears.
   - verifiedBy: src/weft/test/test_report.py::test_each_gap_of_the_fixture_appears_under_its_kind_and_no_other_entry
+  - verifiedBy: src/weft/test/test_report.py::test_subrequirements_and_framed_concerns_are_satisfied_at_any_depth
   - verifiedBy: src/weft/test/test_report.py::test_the_repositorys_models_use_every_column_and_every_gap_kind
 
 - R8.3 Weft SHOULD measure architecture maturity with a registry of query files, each with an identifier, a description, and the element kinds it applies to, and a test MUST run every registered query against the corpus.
@@ -462,10 +467,12 @@ This specification states what Weft builds, as requirements with acceptance crit
 
 - R10.1 Weft MUST expose the agent's tool surface (check, lint, describe an element, list members, apply a transformation, render a view) as a CLI, and MUST render each report by a command that runs on a git checkout (`docs/plans/adopter-capabilities.md`, C1 and C4).
   - priority: MUST
-  - implementation: not-started
+  - implementation: in-progress
   - constrains: Cli
   - acceptance: Given the stand-in project in a git checkout, when the CLI's check runs on a file with a known error, then it reports the finding with its source span.
   - acceptance: Given the stand-in project in a git checkout with network access disabled, when each report's command runs, then it renders the report.
+  - verifiedBy: src/weft/test/test_report.py::test_weft_report_renders_a_ref_and_its_comparison
+  - verifiedBy: src/weft/test/test_report.py::test_weft_report_fails_on_a_source_file_it_cannot_read
 
 ## R11 Toolkit identity patch series
 

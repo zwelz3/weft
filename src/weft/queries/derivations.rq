@@ -1,20 +1,17 @@
 # Question: which requirements are derived from each requirement through a
 # derivation connection? (Traceability matrix, derived requirements.)
-# Expected columns: ?requirement ?shortName ?derived
+# Expected columns: ?requirement ?derived
 #
-# Projection terms (docs/graph-contract.md, Projection vocabulary):
-# proj:Requirement, proj:shortName. Normative graph: a connection that
-# RequirementDerivation::DerivationMetadata
+# Normative graph: a connection that RequirementDerivation::DerivationMetadata
 # (urn:uuid:29dd1e66-15fb-5ae5-b208-ef5bddc8a416) annotates, whose end that
 # OriginalRequirementMetadata (urn:uuid:5ef82706-d17f-5400-8a7b-69b0ce919d1a)
 # annotates references the requirement and whose end that
 # DerivedRequirementMetadata (urn:uuid:a115191d-b821-5a34-b5c0-af125754d725)
 # annotates references the derived requirement.
 
-PREFIX proj: <https://example.org/weft/projection-vocab#>
 PREFIX tk: <https://example.org/weft/toolkit-vocab#>
 
-SELECT DISTINCT ?requirement ?shortName ?derived
+SELECT DISTINCT ?requirement ?derived
 WHERE {
   ?derivation tk:metadataDefinition <urn:uuid:29dd1e66-15fb-5ae5-b208-ef5bddc8a416> ;
               tk:annotatedElement ?connection .
@@ -25,8 +22,5 @@ WHERE {
                tk:annotatedElement ?derivedEnd .
   ?originalEnd tk:ownedReferenceSubsetting/tk:referencedFeature ?requirement .
   ?derivedEnd tk:ownedReferenceSubsetting/tk:referencedFeature ?derived .
-  ?requirement a proj:Requirement ;
-               proj:shortName ?shortName .
-  ?derived a proj:Requirement .
 }
-ORDER BY ?shortName ?derived
+ORDER BY ?requirement ?derived

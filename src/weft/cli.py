@@ -2,9 +2,9 @@
 
 ``weft report`` derives every ref a project's configuration records from a
 git checkout, builds the holons with the source holons it is given, and
-writes the traceability matrix and the gap analysis of one ref, and with
-``--compare`` what differs from another ref, as Markdown or JSON. It makes no
-network request.
+writes the traceability matrix, the component sections, and the gap analysis
+of one ref, and with ``--compare`` what differs from another ref, as Markdown
+or JSON. It makes no network request.
 """
 
 from __future__ import annotations
@@ -142,6 +142,7 @@ def run_report(arguments: argparse.Namespace) -> str:
         weft.toolkit.ToolkitError: The toolkit cannot export the sources.
         weft.normative.DerivationError: The derivation fails.
         weft.adapters.AdapterError: A source file does not hold what its adapter reads.
+        OSError: A source file cannot be read.
     """
     from weft.holons import Source, build_holons
     from weft.versions import derive_versions
@@ -207,7 +208,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     try:
         output = COMMANDS[arguments.command](arguments)
-    except (ValueError, ToolkitError) as error:
+    except (ValueError, OSError, ToolkitError) as error:
         print(f"weft: {error}", file=sys.stderr)
         return 1
     sys.stdout.write(output if output.endswith("\n") else output + "\n")

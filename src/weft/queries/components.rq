@@ -1,0 +1,14 @@
+# Question: which elements are stereotyped as components? (Component
+# sections; gap analysis, components no requirement concerns.)
+# Expected columns: ?component
+#
+# Projection terms (docs/graph-contract.md, Projection vocabulary):
+# proj:Component.
+
+PREFIX proj: <https://example.org/weft/projection-vocab#>
+
+SELECT ?component
+WHERE {
+  ?component a proj:Component .
+}
+ORDER BY ?component

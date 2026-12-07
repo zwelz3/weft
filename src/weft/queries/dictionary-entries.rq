@@ -1,0 +1,22 @@
+# Question: which dictionary entries does each element define? (Component
+# sections, dictionary rows.)
+# Expected columns: ?element ?entry ?name ?kind
+#   ?kind is "command", "event", or "telemetry".
+#
+# Dictionary source holon (Adapters): dict:Command, dict:Event,
+# dict:TelemetryChannel, dict:name, dict:definedBy.
+
+PREFIX dict: <https://example.org/weft/dictionary-vocab#>
+
+SELECT DISTINCT ?element ?entry ?name ?kind
+WHERE {
+  VALUES (?class ?kind) {
+    (dict:Command "command")
+    (dict:Event "event")
+    (dict:TelemetryChannel "telemetry")
+  }
+  ?entry dict:definedBy ?element ;
+         a ?class ;
+         dict:name ?name .
+}
+ORDER BY ?element ?kind ?name
