@@ -208,7 +208,11 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     try:
         output = COMMANDS[arguments.command](arguments)
-    except (ValueError, OSError, ToolkitError) as error:
+    except OSError as error:
+        described = f"{error.filename}: {error.strerror}" if error.filename else str(error)
+        print(f"weft: {described}", file=sys.stderr)
+        return 1
+    except (ValueError, ToolkitError) as error:
         print(f"weft: {error}", file=sys.stderr)
         return 1
     sys.stdout.write(output if output.endswith("\n") else output + "\n")

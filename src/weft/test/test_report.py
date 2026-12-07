@@ -504,5 +504,5 @@ def test_weft_report_fails_on_a_source_file_it_cannot_read(library, tmp_path, ca
     option = f"inventory={missing}@main"
     assert main(report_arguments(directory, library, "--test-inventory", option)) == 1
     error = capsys.readouterr().err
-    assert error.startswith("weft: ") and str(missing) in error
+    assert error.startswith(f"weft: {missing}: ")
     assert error.count("\n") == 1
