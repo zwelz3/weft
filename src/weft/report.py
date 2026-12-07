@@ -67,7 +67,7 @@ GAP_KINDS = (
     GapKind("untested", "Requirements with the method test and no traced test"),
     GapKind("untracked", "Requirements with no issue"),
     GapKind("unconcerned-component", "Components no requirement concerns"),
-    GapKind("derived-without-original", "Derived requirements with no original"),
+    GapKind("derived-without-original", "Derivations with no original end"),
     GapKind("violated-claim", "Satisfy claims verify reports as violated"),
 )
 """The gap kinds the gap analysis computes, in the order it lists them."""

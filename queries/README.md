@@ -52,7 +52,7 @@ A dictionary entry is attached to the component that defines it and not to the r
 
 ### Gap analysis
 
-`weft.report.analyze` computes the gaps about requirements from the rows and the gap about components from the component sections, so a gap and the row or section it is about agree. It lists six of the seven kinds R8.2 names, and one kind R8.2 does not name.
+`weft.report.analyze` computes the gaps about requirements from the rows and the gap about components from the component sections, so a gap and the row or section it is about agree. It lists seven of the eight kinds R8.2 names.
 
 | Kind | Entries |
 |---|---|
@@ -64,7 +64,7 @@ A dictionary entry is attached to the component that defines it and not to the r
 | `derived-without-original` | Rows at a `#derive` end of a derivation connection that has no `#original` end (`derivations-without-original.rq`) |
 | `violated-claim` | Satisfy claims whose `proj:verdict` is `violated`, with the requirement and the satisfying element |
 
-The `untested` kind is step 5 of the demonstration ([docs/outreach/openmbee-2027-proposal.md](../docs/outreach/openmbee-2027-proposal.md)): a requirement that states the method `test` and has no traced test. The seventh kind R8.2 names, issue keys in the model that resolve to no synchronized issue, is not computed, because no source holon holds synchronized issues until the issue adapter exists (R5.4). The rendered gap analysis says so. The model in `src/weft/test/data/gaps/` has exactly one gap of each computed kind, and the model in `src/weft/test/data/report-cases/` holds a method at each place the profile accepts one and a method given as a sequence, a usage of a verification case definition, nested and framed requirements of satisfied requirements, two concerns that frame each other, a requirement and a component with no short name, and a satisfying element that is not stereotyped.
+The `untested` kind is step 5 of the demonstration ([docs/outreach/openmbee-2027-proposal.md](../docs/outreach/openmbee-2027-proposal.md)): a requirement that states the method `test` and has no traced test. The eighth kind R8.2 names, issue keys in the model that resolve to no synchronized issue, is not computed, because no source holon holds synchronized issues until the issue adapter exists (R5.4). The rendered gap analysis says so. The model in `src/weft/test/data/gaps/` has exactly one gap of each computed kind, and the model in `src/weft/test/data/report-cases/` holds a method at each place the profile accepts one and a method given as a sequence, a usage of a verification case definition, nested and framed requirements of satisfied requirements, two concerns that frame each other, a requirement and a component with no short name, and a satisfying element that is not stereotyped.
 
 ### Comparison of two refs
 
