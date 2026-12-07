@@ -4,15 +4,18 @@ The tests that use them skip without the bindings or the standard library.
 """
 
 import os
+import time
 from pathlib import Path
 
 import pytest
 
 from weft import profile
 from weft.configuration import CONFIGURATION_FILE, read_configuration
+from weft.holons import build_holons
 from weft.normative import derive, element_iris
 from weft.projection import project
 from weft.test._checkout import ROOT
+from weft.test._fprime import FPRIME_INTENTS, FPRIME_PATTERNS, clone, source_holons
 from weft.test._model import (
     BUILT_LIBRARY,
     CORPUS,
@@ -154,3 +157,23 @@ PROJECTED_MODELS = {
 def projected_model(request):
     """Return the elements, projection, and configuration of each model the projection runs on."""
     return tuple(request.getfixturevalue(name) for name in PROJECTED_MODELS[request.param])
+
+
+@pytest.fixture(scope="session")
+def fprime_clone(tmp_path_factory):
+    """A clone of this checkout with the F Prime model's base and capture commits tagged and
+    ``main`` at the checkout's commit."""
+    return clone(tmp_path_factory.mktemp("fprime"))
+
+
+@pytest.fixture(scope="session")
+def fprime_holons(library, fprime_clone):
+    from weft.versions import derive_versions
+
+    configuration = read_configuration(FPRIME / CONFIGURATION_FILE)
+    versions = derive_versions(fprime_clone, configuration, FPRIME_PATTERNS, library)
+    sources = source_holons(versions, configuration)
+    start = time.perf_counter()
+    dataset = build_holons(configuration, versions, sources, FPRIME_INTENTS)
+    built = time.perf_counter() - start
+    return configuration, versions, dataset, built
