@@ -1,0 +1,18 @@
+# Question: which requirements does the matrix have a row for, and what is
+# each one's declared name? (Traceability matrix, rows.)
+# Expected columns: ?requirement ?shortName ?name
+#   ?name is unbound when the requirement has no declared name.
+#
+# Projection terms (docs/graph-contract.md, Projection vocabulary):
+# proj:Requirement, proj:shortName. Normative graph: tk:declaredName.
+
+PREFIX proj: <https://example.org/weft/projection-vocab#>
+PREFIX tk: <https://example.org/weft/toolkit-vocab#>
+
+SELECT ?requirement ?shortName ?name
+WHERE {
+  ?requirement a proj:Requirement ;
+               proj:shortName ?shortName .
+  OPTIONAL { ?requirement tk:declaredName ?name }
+}
+ORDER BY ?shortName

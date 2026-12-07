@@ -1,0 +1,16 @@
+# Question: which requirements have no verification case?
+# (Gap analysis, requirements with no verification.)
+# Expected columns: ?requirement ?shortName
+#
+# Projection terms (docs/graph-contract.md, Projection vocabulary):
+# proj:Requirement, proj:shortName, proj:verifiedBy.
+
+PREFIX proj: <https://example.org/weft/projection-vocab#>
+
+SELECT ?requirement ?shortName
+WHERE {
+  ?requirement a proj:Requirement ;
+               proj:shortName ?shortName .
+  FILTER NOT EXISTS { ?requirement proj:verifiedBy ?verificationCase }
+}
+ORDER BY ?shortName

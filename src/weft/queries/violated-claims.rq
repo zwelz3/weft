@@ -1,0 +1,20 @@
+# Question: which satisfy claims does `sysmlv2 verify` report as violated?
+# (Gap analysis, violated satisfy claims.)
+# Expected columns: ?claim ?requirement ?shortName ?element
+#   ?shortName is unbound when the requirement has no declared short name.
+#
+# Projection terms (docs/graph-contract.md, Projection vocabulary):
+# proj:shortName, proj:SatisfyClaim, proj:requirement,
+# proj:satisfiedBy, proj:verdict.
+
+PREFIX proj: <https://example.org/weft/projection-vocab#>
+
+SELECT ?claim ?requirement ?shortName ?element
+WHERE {
+  ?claim a proj:SatisfyClaim ;
+         proj:requirement ?requirement ;
+         proj:satisfiedBy ?element ;
+         proj:verdict "violated" .
+  OPTIONAL { ?requirement proj:shortName ?shortName }
+}
+ORDER BY ?shortName ?element

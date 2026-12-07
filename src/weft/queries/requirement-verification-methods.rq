@@ -1,0 +1,33 @@
+# Question: which verification method does each requirement state, on itself
+# or on its definition? (Traceability matrix, verification method.)
+# Expected columns: ?requirement ?shortName ?method
+#   ?method is one of "inspect", "analyze", "demo", and "test".
+#
+# Projection terms (docs/graph-contract.md, Projection vocabulary):
+# proj:Requirement, proj:shortName. Normative graph: the
+# VerificationCases::VerificationMethod metadata usage
+# (urn:uuid:0066c1c7-55af-52b8-8197-37c386a91db1) and the literals of
+# VerificationCases::VerificationMethodKind its `kind` feature references,
+# each by the identifier the standard library gives it.
+
+PREFIX proj: <https://example.org/weft/projection-vocab#>
+PREFIX tk: <https://example.org/weft/toolkit-vocab#>
+
+SELECT DISTINCT ?requirement ?shortName ?method
+WHERE {
+  VALUES (?literal ?method) {
+    (<urn:uuid:867675bc-4492-589a-8147-1928c675f9ea> "inspect")
+    (<urn:uuid:4bbba10e-c3e7-56a8-ad84-6e943c21cd81> "analyze")
+    (<urn:uuid:b17e13ec-e813-5071-acff-c6f298ffcf3e> "demo")
+    (<urn:uuid:9724fb7d-1635-5bc8-af13-098b3f879a1c> "test")
+  }
+  ?metadata tk:metadataDefinition <urn:uuid:0066c1c7-55af-52b8-8197-37c386a91db1> ;
+            tk:annotatedElement ?annotated ;
+            tk:ownedFeature ?kind .
+  ?kind tk:name "kind" ;
+        ^tk:featureWithValue/tk:value/(tk:input/^tk:featureWithValue/tk:value)*/tk:referent ?literal .
+  ?requirement tk:definition? ?annotated ;
+               a proj:Requirement ;
+               proj:shortName ?shortName .
+}
+ORDER BY ?shortName ?method

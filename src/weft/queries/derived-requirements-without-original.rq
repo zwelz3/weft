@@ -1,0 +1,29 @@
+# Question: which requirements are derived through a derivation connection
+# that has no original requirement? (Gap analysis, derived requirements with
+# no original.)
+# Expected columns: ?requirement ?shortName
+#
+# Projection terms (docs/graph-contract.md, Projection vocabulary):
+# proj:Requirement, proj:shortName. Normative graph: the derivation
+# connections of derived-requirements.rq.
+
+PREFIX proj: <https://example.org/weft/projection-vocab#>
+PREFIX tk: <https://example.org/weft/toolkit-vocab#>
+
+SELECT DISTINCT ?requirement ?shortName
+WHERE {
+  ?derivation tk:metadataDefinition <urn:uuid:29dd1e66-15fb-5ae5-b208-ef5bddc8a416> ;
+              tk:annotatedElement ?connection .
+  ?connection tk:connectorEnd ?derivedEnd .
+  ?derivedMark tk:metadataDefinition <urn:uuid:a115191d-b821-5a34-b5c0-af125754d725> ;
+               tk:annotatedElement ?derivedEnd .
+  ?derivedEnd tk:ownedReferenceSubsetting/tk:referencedFeature ?requirement .
+  ?requirement a proj:Requirement ;
+               proj:shortName ?shortName .
+  FILTER NOT EXISTS {
+    ?connection tk:connectorEnd ?originalEnd .
+    ?originalMark tk:metadataDefinition <urn:uuid:5ef82706-d17f-5400-8a7b-69b0ce919d1a> ;
+                  tk:annotatedElement ?originalEnd .
+  }
+}
+ORDER BY ?shortName

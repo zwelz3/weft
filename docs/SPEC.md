@@ -404,15 +404,23 @@ This specification states what Weft builds, as requirements with acceptance crit
 
 - R8.1 Weft MUST render a requirements traceability matrix with one row per requirement, listing its parent, derived requirements, satisfying elements with the verdict of each claim, verification cases, issues, commits, and tests.
   - priority: MUST
-  - implementation: not-started
+  - implementation: verified
   - constrains: Reports
   - acceptance: Given the stand-in model and its adapters, when the matrix is rendered, then SVC-COMQUEUE-013's row lists its satisfying component and its five tests.
+  - verifiedBy: src/weft/test/test_report.py::test_svc_comqueue_013s_row_lists_its_satisfying_component_and_its_five_tests
+  - verifiedBy: src/weft/test/test_report.py::test_the_captured_ref_shows_svc_comqueue_013_with_method_test_and_no_traced_test
+  - verifiedBy: src/weft/test/test_report.py::test_svc_comqueue_013_is_new_between_the_base_and_the_captured_ref
+  - verifiedBy: src/weft/test/test_report.py::test_the_fixtures_rows_carry_each_column
+  - verifiedBy: src/weft/test/test_report.py::test_the_repositorys_models_use_every_column_and_every_gap_kind
+  - verifiedBy: src/weft/test/test_report.py::test_weft_report_renders_a_ref_and_its_comparison
 
 - R8.2 Weft MUST render a gap analysis listing requirements with no satisfying element, no verification, or no issue; elements stereotyped as components that no requirement concerns; derived requirements with no original; issue keys in the model that resolve to no synchronized issue; and satisfy claims that `verify` reports as violated (`docs/plans/adopter-capabilities.md`, C4).
   - priority: MUST
-  - implementation: not-started
+  - implementation: in-progress
   - constrains: Reports
   - acceptance: Given a model with exactly one gap of each of the seven kinds, when the gap analysis is rendered, then each gap appears under its kind and no other entry appears.
+  - verifiedBy: src/weft/test/test_report.py::test_each_gap_of_the_fixture_appears_under_its_kind_and_no_other_entry
+  - verifiedBy: src/weft/test/test_report.py::test_the_repositorys_models_use_every_column_and_every_gap_kind
 
 - R8.3 Weft SHOULD measure architecture maturity with a registry of query files, each with an identifier, a description, and the element kinds it applies to, and a test MUST run every registered query against the corpus.
   - priority: SHOULD

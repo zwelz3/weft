@@ -1,0 +1,16 @@
+# Question: which verification cases verify each requirement?
+# (Traceability matrix, verification cases.)
+# Expected columns: ?requirement ?shortName ?verificationCase
+#
+# Projection terms (docs/graph-contract.md, Projection vocabulary):
+# proj:Requirement, proj:shortName, proj:verifiedBy.
+
+PREFIX proj: <https://example.org/weft/projection-vocab#>
+
+SELECT ?requirement ?shortName ?verificationCase
+WHERE {
+  ?requirement a proj:Requirement ;
+               proj:shortName ?shortName ;
+               proj:verifiedBy ?verificationCase .
+}
+ORDER BY ?shortName ?verificationCase
