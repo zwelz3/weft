@@ -401,7 +401,7 @@ This specification states what Weft builds, as requirements with acceptance crit
 
 - R7.3 Weft MUST ship the verification task intent for a requirement, which holds the requirement, its verification method, the satisfying component, the dictionary rows that component defines, and its existing tests.
   - priority: MUST
-  - implementation: verified
+  - implementation: in-progress
   - constrains: IntentRunner
   - acceptance: Given the stand-in model, dictionary, and test inventory, when the intent runs on SVC-COMQUEUE-013, then the working holon conforms and holds the four drop-count channels.
   - acceptance: Given the dictionary removed, when the intent runs, then the report has a Violation that names the missing property.
