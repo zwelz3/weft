@@ -1,0 +1,264 @@
+# 0017. A local MCP service gives agents Weft's capture and serve tools
+
+- Status: accepted 2026-12-08, with every numbered choice under Decisions for the maintainer at its default (for [zwelz3/weft#42](https://github.com/zwelz3/weft/issues/42), step 1 of [docs/plans/mcp-service.md](../plans/mcp-service.md))
+- Amends: [0002](0002-sysml-toolkit-for-parsing-and-checking.md), which no longer uses the toolkit's CLI in CI (choice 4)
+- Date: 2026-12-08
+- Implements: the contract of R9.1 to R9.4 of [docs/SPEC.md](../SPEC.md); [zwelz3/weft#42](https://github.com/zwelz3/weft/issues/42), [zwelz3/weft#90](https://github.com/zwelz3/weft/issues/90), and [zwelz3/weft#43](https://github.com/zwelz3/weft/issues/43) build the tools
+
+## Context
+
+[docs/plans/mcp-service.md](../plans/mcp-service.md) states an MCP service with nine tools in two directions. Capture tools let an agent edit SysML v2 text in a checkout until sysml-toolkit's checks and the project's policy shapes pass. Serve tools run an intent on a recorded ref (decision [0010](0010-model-holon.md)). R9.1 to R9.4 of [docs/SPEC.md](../SPEC.md) state the requirements, and the brief asks for a record that fixes the tool contract, the transport, the write scope, the packaging, and how `apply_transformation` reaches the toolkit. The brief left open whether the toolkit's Python bindings expose the transformation API at the commit decision [0002](0002-sysml-toolkit-for-parsing-and-checking.md) pins.
+
+The facts below were established on 2026-12-08 against sysml-toolkit `c8d256b` with the patch series of `toolkit/patches/` (patches `0001` to `0004`), the standard library at `de1070a`, holonic `4bb7e46`, and `models/fprime-comccsds/` at `e326850` with the packaged profile (`weft.profile.source()`). Timings are from a Linux container with the toolkit's library cache warm unless stated.
+
+### The toolkit's Python bindings
+
+The bindings (`crates/sysmlv2-py/src/lib.rs`, with patch `0004`) export the classes `Session`, `EditBatch`, `CommitReport`, `Element`, `Reference`, `OutsideReference`, `Finding`, `SatisfactionClaim`, and `LspServer`; the exceptions `Error`, `RefusedError`, and `FailedError`; and the functions `check`, `set_unit_spelling_expansion`, `store_delta_cbor`, `set_value_units`, and `value_units`. `Session` and `LspServer` are declared `#[pyclass(unsendable)]`, so an instance is usable only on the thread that created it. The table gives each tool of R9.1 against the bindings.
+
+| Tool | Binding at the pin | Result on `models/fprime-comccsds/` | Source positions |
+|---|---|---|---|
+| `check` | `sysmlv2.check(sources, lib=None) -> list[Finding]`, over `(unit name, text)` pairs | No finding with the standard library, in 0.4 to 0.6 s. With `subject queue : NoSuchType;` written into `comqueue-requirements.sysml`, one referential warning, `unresolved reference`, at line 13, column 19, with `rule` `None`. The binding takes no strict flag, so `--strict` is the caller's reading of warnings as failures. The binding reports no unused private import (next paragraph). | `Finding` carries the start (`line`, `col`) and no end. The Rust `CheckFinding` it is built from carries the byte span (`span`), and the binding drops it. `col` counts UTF-8 bytes. |
+| `lint` | None. The lint crate (`sysmlv2-lint`) reaches the bindings only through `LspServer`, whose push mode publishes parse and context diagnostics and no lint diagnostic. A `didOpen` of a unit with an import that declares no visibility, and a definition named `spare_wheel`, published one diagnostic from source `sysmlv2` and none from source `sysmlv2 lint`. | Not reachable from Python; through the CLI, 13 `info` findings (below) | The CLI's `lint --format json` gives byte offsets and start and end lines and columns (`CLI.md`, section 2a). |
+| `describe_element` | Composed from `Session.resolve`, `metaclass`, `name`, `qualified_name`, `owner`, `features`, `typings`, `members`, `references`, `derived(element, "shortName")`, and `tree_json(root=..., ids=True)` | `ComQueueRequirements::queueIncomingBuffers` is a `RequirementUsage` with short name `SVC-COMQUEUE-001`, one feature `queue` (`ReferenceUsage`), and one reference to it, from its `satisfy`. `resolve` takes a qualified name whose segments may be short names (`ComQueueRequirements::'SVC-COMQUEUE-001'`) and returns `None` for a bare short name. | `Reference.span` is a byte span. `tree_json` gives each element's `site` (file, line, column of its name), a position without an end. |
+| `list_members` | `Session.members(element)` | `ComQueueRequirements` has 26 members: 13 requirement usages, each followed by an unnamed `SatisfyRequirementUsage`. | As for `describe_element` |
+| `apply_transformation` | `Session.edit() -> EditBatch` with `rename(element, new_name)`, `insert_member(owner, text)`, `remove(element)`, and `extract_definition(usage, name=None)`, applied by `Session.commit(batch) -> CommitReport`, which raises `RefusedError` and leaves the session unchanged. `EditBatch` also has `set_feature_value`, `insert_top_level`, `retarget`, and `inline_definition`. `CommitReport` gives `id_map`, the `(old, new)` interchange identifiers of the elements whose identifier the commit moved, and `findings`, the toolkit's non-fatal observations. | `rename` of `queueIncomingBuffers` changed two lines of one unit, the declaration and the `satisfy` that references it, and `id_map` held two entries. `insert_member` and `remove` committed. `extract_definition` was refused on 104 usages without an inline body, 20 requirement usages, and 51 metadata usages, and committed on `ComCcsds::comCcsdsConfig` once a definition name was given; without one, the name clashed. | Not applicable; `Session.units()` and `Session.source(unit)` give each unit's text after a commit. |
+| `render_view` | `Session.to_plantuml(element=None, view="tree", ...)`, with the views `tree`, `interconnection`, `state`, `action`, `sequence`, `case`, and `mixed` | `ComCcsds` rendered as 5,754 characters of PlantUML in the tree view and 2,762 in the interconnection view | Not applicable |
+
+The transformation API is therefore exposed at the pin, and `apply_transformation` reaches it in process. `lint` has no binding, and `check` findings have no end position.
+
+The bindings' `check` also reports less than the CLI's `check`. The CLI computes unused private imports with `sysmlv2_transform::unused_private_imports_with` over the model it resolved, and reports each as a `referential` warning. `sysmlv2_transform::check_sources`, which the binding calls, does not compute them. For the unit `package U {` / `private import ScalarValues::*;` / `part def A;` / `}` with the standard library, the CLI built from the pin reports `warning: unused private import` at 2:2 and exits 1 under `--strict`, and the binding returns no finding. `unused_private_imports_with` is public in `sysmlv2-transform`, which the bindings crate depends on, but it needs the `ResolvedModel` of the checked sources. `check_sources_with_graph_format` builds that model and does not return it, and `load_library_into`, which a caller would need to build one, is private. `Session::unused_private_imports` computes the same findings over a session's model. The toolkit's language server worker calls `check_sources` and then builds a session over the same sources for `unused_private_imports` (`crates/sysmlv2-lsp/src/worker.rs`), so a change that made `check_sources` report unused imports would report them twice there.
+
+No `sysmlv2` executable is built for Weft. `scripts/build_toolkit.py` builds the bindings wheel with maturin, CI caches only that wheel, and no `sysmlv2` executable is on the path or in the toolkit's build tree. Decision 0002 states that Weft uses the toolkit "through its CLI in CI"; that sentence has not matched `.github/workflows/ci.yml` since the bindings became the only toolkit build. A release build of `sysmlv2-cli` from the pinned source without the patch series, into a separate target directory, took 3 minutes 14 seconds. That executable's `check --strict --lib` exits 0 on the F Prime model and its profile. Its `lint --format json --lib` reports 13 findings, all `naming-convention` at `info`, each with byte offsets and start and end positions: 8 are enumeration literals that F Prime names in snake or upper case (such as `on_change` and `ACTIVITY_HI`), and 5 are item usages that carry the names of F Prime commands and events (such as `FLUSH_QUEUE` and `QueueOverflow`). A `sysmlint.json` that turns `naming-convention` off in the scopes `EnumerationUsage` and `ItemUsage` leaves no finding, and `lint --strict` then exits 0.
+
+### The MCP Python SDK
+
+The PyPI package `mcp` is at 2.3.0, its latest release, under the MIT license, and requires Python 3.10 or later. Version 2 renamed `FastMCP` to `mcp.server.mcpserver.MCPServer` and changed other interfaces, so code written for 1.x (latest 1.30.0) does not run on it. On Linux, its dependency closure is the same 28 distributions on Python 3.11, 3.12, and 3.13, each with the license its metadata declares.
+
+| License | Distributions |
+|---|---|
+| MIT | `mcp` 2.3.0, `mcp-types` 2.3.0, `annotated-types` 0.8.0, `anyio` 4.16.0, `attrs` 26.1.0, `h11` 0.16.0, `jsonschema` 4.26.0, `jsonschema-specifications` 2025.9.1, `pydantic` 2.14.4, `pydantic_core` 2.50.5, `PyJWT` 2.15.1, `referencing` 0.37.0, `rpds-py` 2026.9.1, `truststore` 0.10.5, `typing-inspection` 0.4.5 |
+| MIT-0 | `cffi` 2.1.1 |
+| BSD-3-Clause | `click` 8.5.1, `httpcore2` 2.18.1, `httpx2` 2.18.1, `idna` 3.21, `pycparser` 3.12, `sse-starlette` 3.7.1, `starlette` 1.10.0, `uvicorn` 0.56.0 |
+| Apache-2.0 | `opentelemetry-api` 1.46.1, `python-multipart` 0.0.34 |
+| Apache-2.0 OR BSD-3-Clause | `cryptography` 51.0.1 |
+| PSF-2.0 | `typing_extensions` 4.16.0 |
+
+Each of these is compatible with Apache-2.0 (AGENTS.md rule 13). On Windows the closure adds `pywin32` (312), whose metadata declares the PSF license and whose wheel also carries `adodbapi` under LGPL-2.1, Scintilla under a permissive notice, and a Microsoft stub library under MIT. Weft would declare `pywin32` through `mcp` and not ship it, so the LGPL-2.1 component is installed beside Weft and not redistributed with it. It is recorded here because Weft's CI runs on Windows. `weft[mcp]`, with `pyshacl`, `rdflib`, and holonic at `4bb7e46`, resolves on Python 3.11 and 3.13 with `uv pip compile`.
+
+A throwaway server built with `MCPServer` and one tool with a structured output answered `list_tools` and `call_tool` from the SDK's `Client` in the same process (`Client(server)`), and over standard input and output from a subprocess (`Client(StdioServerParameters(...))`), on Python 3.11.18, 3.12.3, and 3.13.18, each run in a network namespace without interfaces and with the proxy variables unset. The tool's input and output schemas were generated from its signature. On Python 3.11, pydantic refuses `typing.TypedDict` in an output type and requires `typing_extensions.TypedDict`; the SDK logs the refusal and registers the tool without an output schema, so registration does not fail.
+
+On Python 3.11 and 3.13, in process and over standard input and output, the SDK's `Client` negotiated protocol version `2026-07-28`. Under it the client's name and version travel in each request's `_meta` (`io.modelcontextprotocol/clientInfo`), which the SDK treats as optional (`mcp/server/connection.py`, `Connection.from_envelope`). The client reports them about itself, and the SDK's own `Client` sends the name `mcp` when its caller gives none.
+
+### Where the toolkit writes
+
+`Session.commit` changes the text of the units the session holds and writes no file. `insert_top_level` names an existing unit: a commit naming `../../outside.sysml` was refused with `no unit named`. The toolkit refuses an edit to a library element (`library elements are read-only: ScalarValues::Real`). The packaged profile is not a library element to the toolkit: `insert_top_level` into `weft/library/WeftProfile.sysml` commits.
+
+The only files the bindings write are the two files of the standard library cache, `stdlib-<key>.libcache` (`crates/sysmlv2-model/src/libcache.rs`) and its `stdlib-<key>.prepared` sibling (`crates/sysmlv2-model/src/prepared.rs`). Each is written to a temporary file beside it and renamed (`write_atomically_parts` in `libcache.rs`). The directory is `$SYSMLV2_CACHE_DIR`, else `$XDG_CACHE_HOME/sysmlv2`, else `$HOME/.cache/sysmlv2`; on Windows, where neither of the last two variables is set, it is `%LOCALAPPDATA%\sysmlv2`, else `%USERPROFILE%\.cache\sysmlv2` (`default_cache_dir` in `libcache.rs`; read from the source, not run on Windows). `SYSMLV2_LIB_CACHE=off` turns both files off, and under `strace` the bindings then opened no file for writing. On the F Prime model, turning the cache off raised `check` from 0.4 to 0.6 s to 2.0 to 2.2 s, a session with the library loaded from 0.02 s to 1.1 to 1.4 s, and the export and derivation of the working tree (`weft.toolkit.export_texts` and `weft.normative.derive`) from 2.3 to 2.6 s to 8.1 to 8.9 s. Writing an edited unit back to the checkout is therefore Weft's code, and confining writes to the checkout is Weft's responsibility.
+
+### holonic and `validate`
+
+[zwelz3/weft#90](https://github.com/zwelz3/weft/issues/90) recorded that holonic's `run_shacl` called pyshacl without `advanced=True`, so no shape with an `sh:SPARQLTarget` applied. At `4bb7e46`, the commit decision [0003](0003-holonic-for-graph-organization.md) pins, `src/holonic/_membrane.py` line 105 calls `pyshacl.validate(..., allow_infos=True, advanced=True, inplace=True)`. `HolonicDataset.validate_membrane` returns a `MembraneResult` whose `focus_node_counts` maps each boundary node shape named by an IRI that has a target, `0` included, to the number of focus nodes its targets select, and gives no entry to a property shape, a blank-node shape, or a shape with `sh:deactivated true`. A node shape named by an IRI that has a target gets an entry even when it is a member of another shape's `sh:or` list; the profile's only `sh:or` lists blank property shapes. It raises `holonic.ShapeTargetError` when a shape's targets cannot be evaluated. `src/weft/test/test_holons.py` asserts the counts for `ComponentBearerShape` and `StereotypedElementShortNameShape` on the F Prime model's version holon.
+
+`_parse_shacl_report` (`src/holonic/client.py`) puts a result at `sh:Info` only into `MembraneResult.infos`, as formatted text that gives the message, the focus node, and the path, and leaves it out of the structured `shape_violations`, so its shape and value are not available. No profile shape is at Info; a project policy shape can be. `MembraneResult.untargeted` lists the typed interior nodes no boundary shape targets, each with the severity the holon's `cga:untargetedTypeSeverity` gives it (Info by default), and `MembraneResult.health` is `compromised` when that severity is Violation while `conforms` stays true (OQ6).
+
+`weft.holons.build_holons` builds the version holons of every recorded ref together and cannot build one alone. It refuses versions that are not one per recorded ref and sources that are not every configured source (`checked_inputs`), and it mints version holons only as `{project base}holon/branch/{name}` or `{project base}holon/tag/{name}` with a commit. On one holon built by hand from the working tree's normative graph (72,541 triples) and the profile's shapes, `validate_membrane` took 68 to 70 s, and `pyshacl.validate` on the same graph and shapes alone took 67.5 s; the review of this record measured 82.6 s and 79.4 s in another container. Under a profiler, nearly all of that time was spent in rdflib's evaluation of the two `sh:sparql` constraints of `ComponentBearerShape`. The result held 20 results at Warning, 3,017 untargeted nodes at Info, health `weakened`, and counts for the profile's seven node shapes.
+
+## Decision
+
+Weft offers the tools of R9.1 to R9.3 as an MCP server that runs as a local process over standard input and output. The service is a tier 0 feature (decision [0001](0001-git-is-the-record.md)).
+
+### Process and project
+
+The service is started on one project, with the options `weft report` takes: `--root` (the project's root directory, in a git working tree; `.` by default), `--configuration` (the project's `weft.toml`), `--sources` (repeatable patterns that select the model's sources), `--profile` (add the profile the Weft package ships to the sources), and `--library` (the standard library directory; `$WEFT_SYSML_LIBRARY` by default). The checkout is the git working tree that holds `--root`, at its top level. Options are fixed for the life of the process, and the service does not read MCP roots from the client (choice 17).
+
+Every tool call reads what it needs from disk when it runs and keeps no model state between calls, so an edit the agent makes with its own tools is visible to the next call (choice 5). The capture tools read the project's sources with `weft.versions.working_tree_sources`, a function Weft does not have yet, which is the working tree's counterpart of `weft.refs.sources_at` (choices 6 and 22). It takes the `--sources` patterns relative to `--root`, refuses a pattern with `**`, and selects the files the index tracks under `--root` that the patterns match, as `sources_at` selects them from a commit's tree. It names each source by its path relative to `--root`, as `sources_at` does, and returns the bytes it read from the working tree. A selected file that is a symbolic link, lies under one, or is not a regular file in the index or the working tree refuses the whole call, as `weft.versions.check_tracked_file` checks it. Each source is decoded as UTF-8 without a byte order mark and with its line ends folded to LF (`weft.refs.source_text`), and is passed to the toolkit under its name, so the working tree derives the identifiers `derive_version` derives from the same text at a commit (R2.4; [docs/graph-contract.md](../graph-contract.md), IRI minting). `weft.versions.working_tree_files` is not used for sources, because it matches patterns against paths from the checkout's top level and names files by those paths, which differ from the names `sources_at` gives whenever `--root` is not the top level. A path in an input or output is relative to the checkout's top level; the service maps it to a source name by removing `--root`'s path from the top level. The packaged profile is added under `--profile`. `describe_element`, `list_members`, and `render_view` read the working tree only, and their outputs name no commit (choice 15).
+
+Toolkit calls run in one worker thread, one call at a time. A call creates its `Session` on that thread and drops it before the call returns, because a `Session` is usable only on the thread that created it.
+
+### The tool contract
+
+The tool names, their input schemas, and their output schemas are a public interface of Weft, as the options of the `weft` command and the JSON `weft report --json` writes are. This record calls that interface the service's API contract: a change to it is visible in a pull request (Consequences), and before 1.0 it needs no data migration. An IRI in an output is one the graph contract defines (AGENTS.md rule 3) or one the profile's or the project's shapes declare; the service mints no IRI of its own into an output. Each input and output is a JSON object, and the service publishes its JSON Schema through the MCP `tools/list` result. A field marked optional may be omitted; an output field documented as nullable is present with `null`.
+
+Three types recur.
+
+- A position is `{"path": string, "line": integer, "column": integer}`. `path` is relative to the checkout's top level with `/` separators, or, for a source the Weft package ships, its fixed name (such as `weft/library/WeftProfile.sysml`) with `packaged: true` beside it. `line` and `column` are 1-based, and `column` counts Unicode code points (choice 9).
+- A span is `{"path": string, "start": {"line", "column"}, "end": {"line", "column"}}`, with `end` exclusive and `path` as in a position.
+- An element summary is `{"qualified_name": string | null, "name": string | null, "short_name": string | null, "metaclass": string, "site": position | null}`. `site` is the position of the element's name, or `null` for an element with none.
+
+An element is named in an input by its qualified name (`ComQueueRequirements::queueIncomingBuffers`, whose segments may be short names) or by its declared short name alone (`SVC-COMQUEUE-001`) (choice 18). The bindings' `resolve` does not accept a bare short name, so Weft looks it up among the declared short names of the project's elements; a name that matches none or more than one is refused, and the refusal lists the matches.
+
+A tool that cannot do what it is asked returns an MCP tool error (`isError: true`) whose text states why: an element that does not resolve, a refused transformation, a write outside the scope below, a source that does not parse when the tool needs a model, or an unreadable configuration. A finding about the model is not an error; it is data in the output.
+
+`check`, `lint`, and `validate` each give `untracked` in their output: the files under `--root` that git neither tracks nor ignores and that the source patterns match as `working_tree_sources` matches them, none of which the call read (choice 6).
+
+#### `check`
+
+Runs sysml-toolkit's check over the project's sources with the standard library, and reports the findings `sysmlv2 check --strict --lib` reports, unused private imports included.
+
+- Input: `{"paths"?: [string]}`. The check always resolves every project source; `paths`, relative to the checkout's top level, limits the findings reported to those sources.
+- Output: `{"passed": boolean, "findings": [finding], "untracked": [string]}`, where a finding is `{"severity": "error" | "warning", "stage": "parse" | "context" | "referential" | "semantic", "rule": string | null, "message": string, "span": span}`. `passed` is true when the project has no finding at all, because `--strict` fails on warnings.
+
+#### `lint`
+
+Runs sysml-toolkit's lint over the project's sources with the standard library, under the project's `sysmlint.json` beside `weft.toml` when there is one and the toolkit's default rules otherwise (choice 16).
+
+- Input: `{"paths"?: [string]}`, as for `check`.
+- Output: `{"passed": boolean, "findings": [finding], "untracked": [string]}`, where a finding is `{"severity": "error" | "warn" | "info" | "hint", "rule": string, "message": string, "element": string | null, "span": span | null}`. `passed` is true when there is no finding at all, as `sysmlv2 lint --strict` reads them (choice 12). `element` is the toolkit's spelling of the element the finding is about. A `lint-config` finding has no span. The service applies no lint fix.
+
+#### `describe_element`
+
+- Input: `{"element": string}`.
+- Output: the element summary of the element, and `{"iri": string | null, "owner": element summary | null, "features": [element summary], "typed_by": [element summary], "specializes": [element summary], "referenced_from": [span], "trace_links": [{"property": string, "target": string}]}`. `iri` is the IRI the derivation mints for the element (decisions [0009](0009-iri-bases.md) and [0014](0014-library-package-element-bases.md)), and `null` for an element the derivation mints none for. `trace_links` gives each trace link the normative graph derived from the working tree emits for the element, as property IRI and target IRI ([docs/graph-contract.md](../graph-contract.md), Trace links).
+
+#### `list_members`
+
+- Input: `{"element": string}`, a package or a definition.
+- Output: `{"element": element summary, "members": [element summary]}`, the element's owned members in source order, unnamed members included.
+
+#### `apply_transformation`
+
+Applies one transformation through the toolkit's transformation API and writes the changed sources.
+
+- Input: `{"operation": "rename" | "insert_member" | "remove" | "extract_definition", "element": string, "new_name"?: string, "text"?: string, "definition_name"?: string}`. `rename` requires `new_name`; `insert_member` requires `text`, the textual notation of the member to insert into `element`; `extract_definition` takes `definition_name` optionally.
+- Output: `{"changed": [{"path": string, "diff": string}], "moved_ids": [{"old": string, "new": string}], "notes": [string]}`. `diff` is a unified diff of the file's text before and after, with line ends folded to LF. `moved_ids` is the commit's `CommitReport.id_map`, each element whose interchange identifier the edit moved (choice 14). `notes` are the commit's `CommitReport.findings`. A file whose text the edit does not change is not written.
+
+One call applies one operation (choice 10). A refused transformation writes no file.
+
+The toolkit edits the text the service passed it, which has LF line ends and no byte order mark, so the service maps each changed unit back onto the bytes it read (choice 20). A line end is CR, LF, or CRLF, the three sequences `weft.refs.source_text` folds to LF, and no other character ends a line; the file as read is split into lines at those three sequences, and each line keeps its own line end. The text passed to the toolkit then has exactly one line for each line of the file as read. The service pairs the lines of the text before the commit with the lines of `Session.source(unit)` after it by a line diff (`difflib.SequenceMatcher` with `autojunk=False`), not by position, so a line the edit removes or inserts does not shift the pairing of the lines after it.
+
+- A line the diff pairs as unchanged is written as the bytes it was read as, its line end included.
+- A line the edit adds or changes ends with the first line end of the file as read, or with LF in a file that has none.
+- The last line of the written file ends as the toolkit's text ends: when that text does not end with LF, the last line has no line end.
+- A line that the file as read leaves without a line end (only its last line can) is given the file's line end when the edit places a line after it.
+- A byte order mark the file began with is kept.
+
+A `rename` in a file with CRLF line ends therefore writes the lines the toolkit changed and leaves every other byte of the file as it was. The service's tests cover each rule:
+
+- a `rename` in a source with CRLF line ends, and in a source that begins with a byte order mark;
+- an `insert_member` and a `remove` in a source with mixed line ends, whose unchanged lines keep their own line ends;
+- a `rename` of an element named on a last line that has no line end, which stays without one;
+- the mapping alone, given a last line without a line end and a toolkit text that adds a line after it, which writes the file's line end between the two (the four operations did not produce this case in the review's probes, so the test calls the mapping directly).
+
+#### `render_view`
+
+- Input: `{"view": "tree" | "interconnection" | "state" | "action" | "sequence" | "case" | "mixed", "element"?: string, "horizontal"?: boolean, "show_values"?: boolean, "show_notes"?: boolean, "show_metadata"?: boolean, "show_inherited"?: boolean}`. Without `element` the view covers the whole project.
+- Output: `{"plantuml": string}`. The service does not run PlantUML.
+
+#### `validate`
+
+Runs the project's policy shapes over a version holon, as R9.2 states.
+
+- Input: `{"ref"?: string}`, a recorded ref by its name or full name. Without `ref`, the version holon is derived from the working tree.
+- Output: `{"holon": string | null, "commit": string | null, "configured_at": string | null, "passed": boolean, "conforms": boolean, "health": "intact" | "weakened" | "compromised", "results": [{"severity": "Violation" | "Warning", "shape": string | null, "focus_node": string | null, "path": string | null, "value": string | null, "message": string}], "infos": [string], "focus_node_counts": {shape IRI: integer}, "untargeted": {"count": integer, "severity": "Violation" | "Warning" | "Info"}, "untracked": [string]}`.
+
+`holon` is the version holon's IRI for a recorded ref, and `null` for the working tree (choice 8). `commit` is the commit the ref resolved to, `null` for the working tree. `configured_at` is the commit whose `weft.toml` the derivation used, `null` when it used the working tree's (decision 0010, as amended for W3). `passed` is true when `health` is not `compromised`: no result is at Violation and no untargeted node is at Violation (choice 23). `conforms` is pyshacl's verdict, which holonic obtains without `allow_warnings`, so a Warning result makes it false; on the F Prime working tree the profile gives 20 Warning results and no Violation, so `conforms` is false and `passed` is true. `health` is holonic's `MembraneResult.health`, which also reflects untargeted nodes. `results` holds the Violation and Warning results with the fields holonic's `ShapeViolation` gives. `infos` gives each Info result as the text holonic formats for it, because holonic keeps no structured Info result (choice 19). `focus_node_counts` has an entry for each policy node shape named by an IRI that has a target, `0` included. The service removes the entry of a node shape that is a member of an `sh:or` list in the policy shapes, so a property shape, a blank-node shape, and an `sh:or` member have no count (R9.2). `untargeted` gives the number of typed interior nodes no shape targets and the severity holonic gives them; the nodes themselves are not listed. `untracked` is empty when `ref` is given.
+
+A recorded ref is derived with `weft.versions.derive_version`, and only that ref is derived. The working tree is derived from the sources the capture tools read, with the working tree's configuration and policy shapes. The holon a working-tree call validates exists only in the call's in-memory dataset, at `{project base}holon/working-tree` under the project's base (AGENTS.md rule 4). That IRI also names the holon's interior graph and its project policy boundary graph, as for a version holon, and it is in no output (choices 8 and 24).
+
+#### `list_intents` and `run_intent`
+
+The names are fixed here. `list_intents` takes no input. `run_intent` takes `{"intent": string, "ref": string, "focus"?: string}` and reads recorded refs only (R9.3). Their outputs depend on the intent definitions of [zwelz3/weft#40](https://github.com/zwelz3/weft/issues/40) and OQ17, and the revision of this record that [zwelz3/weft#43](https://github.com/zwelz3/weft/issues/43) makes fixes them (choice 11).
+
+The agent the provenance names is the client's name and version that the `run_intent` request carries in its `_meta` (choice 13). A `run_intent` request without them is refused with a tool error, so every provenance record names an agent. A request whose client name is one an MCP SDK sends when its caller gives none is refused the same way, and the error says to configure the client's name. The service holds that list of default names, which at `mcp` 2.3.0 is `mcp`, and a test asserts it against the SDK's `Client`. Any other name is the client's report about itself, and the provenance records it as reported.
+
+#### Tool annotations
+
+Every tool except `apply_transformation` is declared `readOnlyHint: true`. `apply_transformation` is declared `readOnlyHint: false`, `destructiveHint: true`, and `idempotentHint: false`, because `remove` deletes text.
+
+### Write scope
+
+Only `apply_transformation` writes, and it writes only sources the capture tools read. Before it writes, Weft checks that each changed source is still, after resolving symbolic links, a regular file under the checkout's top level, that it is not a source the Weft package ships, and that its bytes on disk equal the bytes the call read. A source that fails a check refuses the whole call. The changed files are written each to a temporary file in its own directory and renamed over the original, and a failure before the last rename restores the files already renamed, so a call writes all its files or none.
+
+A selected source that is a symbolic link refuses the call when the sources are read, before the toolkit runs, so the write-time check is reached only when a file changes between the read and the write. R9.4's acceptance criterion is tested twice. A source pattern that selects a tracked symbolic link to a file outside the checkout refuses every tool call, and no file is written. A test replaces a selected source with a symbolic link to a file outside the checkout after `apply_transformation` reads the sources and before it writes, and asserts that the call is refused, that the file outside the checkout is unchanged, and that no source is written.
+
+R11.2 adds a sidecar of the element identifiers that diverge from the derived ones. Under identity change 2 a commit returns the updated sidecar, and a CI check in a Weft project fails when the committed sidecar differs from the one the text implies (`docs/plans/toolkit-identity-patch.md`, What changes in Weft). Until identity change 2 lands, there is no sidecar to write. The revision of this record that adopts identity change 2 widens the write scope to that sidecar, which `apply_transformation` then writes in the same all-or-none write as the sources (choice 14).
+
+The toolkit's library cache is the one place the toolkit writes. The service turns the cache off (`SYSMLV2_LIB_CACHE=off`) unless the person who starts the service sets `SYSMLV2_CACHE_DIR`, so by default no tool writes outside the checkout (choice 7).
+
+The service does not commit, stage, push, or open a pull request. The agent's harness or the person does.
+
+### How the capture tools reach the toolkit
+
+`check`, `describe_element`, `list_members`, `apply_transformation`, and `render_view` call the bindings in process, as the table under Context gives them. `describe_element` reads the IRI and the trace links from Weft's derivation of the working tree (`weft.toolkit.export_texts` and `weft.normative.derive`), which took 2.3 to 2.6 s on the F Prime model, and every other field from a `Session`.
+
+`check` and `lint` reach the toolkit through two patches to the bindings, each a feature patch with its own test in the bindings' smoke test (decision [0011](0011-toolkit-patches.md); choice 4). The `check` patch makes the bindings' `check` report what the CLI's `check` reports ([zwelz3/weft#125](https://github.com/zwelz3/weft/issues/125)). It adds `span` (byte offsets) and the end line and column to `Finding`. When the library is given, it also builds a `Session` over the same sources and library, as the language server worker does, and reports each import `Session::unused_private_imports` returns as a `referential` warning, `unused private import`, with no rule. The patch changes the bindings crate only, so `check_sources` and its other callers report what they report now; the cost is a second model build per call. The `lint` patch adds `sysmlv2.lint(sources, lib=None, config=None)`, which returns the CLI's lint findings with their spans ([zwelz3/weft#126](https://github.com/zwelz3/weft/issues/126)).
+
+Provisional ([zwelz3/weft#125](https://github.com/zwelz3/weft/issues/125)): until the `check` patch lands, `check` returns a span whose `end` equals its `start`, which departs from R9.1's source span, and reports no unused private import, which departs from `sysmlv2 check --strict`. Provisional ([zwelz3/weft#126](https://github.com/zwelz3/weft/issues/126)): until the `lint` patch lands, `lint` is not offered, which departs from R9.1.
+
+### How `validate` reaches holonic
+
+`validate` builds one version holon on holonic's in-memory backend, with no model holon and no source holon, and calls `HolonicDataset.validate_membrane` on it. `build_holons` is not used, because it requires a derived version of every recorded ref and every configured source, and mints no working-tree holon. Two functions Weft does not have are written for [zwelz3/weft#90](https://github.com/zwelz3/weft/issues/90) (choice 21):
+
+- `weft.holons.build_version_holon`, which stores one normative graph as a holon's interior and registers the profile's shapes and the project's policy shapes as its boundaries, as `build_holons` does for each version, under a holon IRI its caller gives.
+- `weft.versions.derive_working_tree`, which derives the normative graph of the sources `working_tree_sources` selects, with the working tree's configuration and policy shapes, as `derive_version` derives a commit.
+
+A call costs one derivation (2.3 to 2.6 s on the F Prime model) and one membrane validation: 68 to 70 s on the F Prime model's working tree in one container, and 82.6 s in the review's. Under a profiler, 202.7 of 205 s were spent in the two `sh:sparql` constraints of `ComponentBearerShape`. Choice 25 states what is done about that cost; the demonstration's `validate` step runs live. A `ShapeTargetError` is a tool error that names the shape. `validate` relies on holonic `4bb7e46` for SPARQL-based targets and per-shape counts, and needs no holonic change.
+
+### Packaging
+
+The service is the module `weft.service` in the `weft` package, behind the optional extra `weft[mcp]`, which requires `mcp>=2.3,<3` (choices 1 and 3). It starts with `weft mcp`, a subcommand of the existing `weft` console script, which imports `mcp` only when that subcommand runs and states the extra to install when it is missing (choice 2). The tools are functions in `weft.service` that take and return the schemas above, so the command surface of R10.1 can call them without MCP.
+
+The pull request that adds the extra adds `mcp` to `pyproject.toml` and `pixi.toml` and a row to [docs/VERSIONS.md](../VERSIONS.md) with the version reviewed here.
+
+### What the service does not do
+
+The service makes no network request (AGENTS.md rule 9): it offers no HTTP or SSE transport, and it starts none of the SDK's HTTP components. It does not commit, stage, push, or open pull requests. It offers no open query endpoint: no tool takes SPARQL or a toolkit query expression (`Session.query`), and the serve direction reaches the model only through the intents the model holon offers. It offers MCP tools only, and no resources or prompts. It does not record the arguments of a call or the prompt that led to it (AGENTS.md rule 2), and writes diagnostics only to standard error.
+
+## Decisions for the maintainer
+
+Each choice below states the default this record takes and its alternative. The maintainer confirmed every default on 2026-12-08.
+
+1. **Packaging.** Default: the optional extra `weft[mcp]` in the `weft` package. Alternative: a separate package in its own repository, as decision [0015](0015-flexo-mirror-extension.md) places the Flexo mirror, which keeps `mcp` and its 27 dependencies out of `weft`'s extras entirely.
+2. **Entry point.** Default: the subcommand `weft mcp` of the existing `weft` console script. Alternative: a second console script, `weft-mcp`, so that an agent harness's configuration names one executable with no subcommand.
+3. **SDK major version.** Default: `mcp>=2.3,<3`. Alternative: `mcp<2`, the 1.x line (1.30.0) with `FastMCP`, which a later move to 2.x would rewrite.
+4. **How `check` and `lint` reach the toolkit.** Default: two feature patches to the bindings in `toolkit/patches/` (decision 0011): a `check` that reports what the CLI's `check` reports, with end positions and unused private imports ([zwelz3/weft#125](https://github.com/zwelz3/weft/issues/125)), and a `lint` function ([zwelz3/weft#126](https://github.com/zwelz3/weft/issues/126)). Decision 0002's "through its CLI in CI" is then amended to state that Weft uses the toolkit through its Python bindings, which is what CI does. Alternative A: run the toolkit's CLI as a subprocess with `--format json`, which gives both now and is the use decision 0002 states, but requires CI to build and every installation to provide a `sysmlv2` executable at the pinned commit with the patch series. Alternative B: ship `check` with start positions and without unused private imports, and defer `lint` until the toolkit releases a binding for it.
+5. **State between calls.** Default: each call reads the sources from disk and keeps no session. Alternative: one session for the life of the process, held by one dedicated thread because a `Session` is usable only on the thread that created it, and updated by `apply_transformation`; it is faster and does not see an edit the agent makes with its own tools until a reload.
+6. **Which files are sources.** Default: tracked files only, as `weft.versions.working_tree_sources` selects them (choice 22), so a new file is checked once the agent or the person adds it to the index; `check`, `lint`, and `validate` list as `untracked` the files git neither tracks nor ignores that the source patterns match, so a new file the call skipped is named in its output. Alternative: also read untracked files that git does not ignore, which sees a new file at once and adds a second selection rule beside the one recorded refs use.
+7. **The toolkit's library cache.** Default: turned off unless `SYSMLV2_CACHE_DIR` is set, so the service writes nothing outside the checkout without being told to. On the F Prime model this costs about 1.5 s per `check` call and about 6 s per `describe_element` or `validate` call. Alternative: the toolkit's default location (`$XDG_CACHE_HOME/sysmlv2` or `$HOME/.cache/sysmlv2`, and `%LOCALAPPDATA%\sysmlv2` on Windows), with R9.4 read as covering the model files only.
+8. **The working tree's holon in `validate`.** Default: `holon` is `null` for the working tree, and the holon the call validates has an IRI in no output, so no unrecorded IRI reaches a consumer. Alternative: `holon` is `{project base}holon/working-tree`, which exists for one call, under the `holon/` prefix the graph contract's holon patterns use; the rule that an output IRI is one the graph contract defines then needs an exception for it.
+9. **Column unit in positions.** Default: Unicode code points. Alternative: UTF-8 bytes, as the toolkit counts them, which is exact for byte-oriented tools and off by one or more on any line with a non-ASCII character before the position.
+10. **Operations per `apply_transformation` call.** Default: one. Alternative: a list applied as one toolkit batch, atomic across operations, in which every element is named as it is before the batch.
+11. **Serve tool outputs.** Default: names and inputs fixed here, outputs fixed when #43 revises this record after #40. Alternative: fix the outputs now from decision 0010's description of a run, and change them in #43 if #40 requires.
+12. **`lint` on the stand-in model.** The brief's acceptance criterion 2 expects no `lint` finding on the stand-in model, and the F Prime model has 13 `info` findings from `naming-convention`. Default: `models/fprime-comccsds/` gains a `sysmlint.json` beside its `weft.toml` that turns `naming-convention` off in the scopes `EnumerationUsage` and `ItemUsage`, where the model keeps F Prime's names, so the model reports none; `passed` is true when there is no finding at all, as `lint --strict` reads them, and the corpus carries a `sysmlint.json` (AGENTS.md rule 8). Alternative: no `sysmlint.json`; the criterion counts findings at `warn` and `error` only, and `info` and `hint` findings are reported and do not fail.
+13. **The agent's identity in provenance.** Default: the client name and version each `run_intent` request carries in its `_meta`, recorded as reported; a request without them, or with a name an MCP SDK sends by default (`mcp` at 2.3.0), is refused with an error that says to configure the client's name. Alternative A: a default name is recorded as reported, so a provenance record can name the SDK and not the agent. Alternative B: a `--agent` option given by the person who starts the service, recorded when a request carries no client information or a default name.
+14. **The identity sidecar and moved identifiers.** Default: `apply_transformation` returns the toolkit's `id_map` as `moved_ids` now, and once identity change 2 (R11.2) lands, the write scope widens to its sidecar, which `apply_transformation` writes with the sources. Alternative: the service writes sources only, and the sidecar is rebased from the text with identity change 3 (R11.3), as the CI check the identity plan describes rebases it.
+15. **Recorded refs in the reading capture tools.** The brief marks `describe_element`, `list_members`, and `render_view` as serve tools too. Default: they read the working tree only, their outputs name no commit, and a consumer reads a recorded ref through an intent. Alternative: an optional `ref` input that reads the sources at the ref's commit, with the commit in the output.
+16. **Where `lint` reads `sysmlint.json`.** Default: beside the project's `weft.toml`. Alternative: beside the first source, as the toolkit's CLI reads it, or at the checkout's top level, as its language server reads it at the workspace root.
+17. **The project the service serves.** Default: fixed by start-up options for the life of the process. Alternative: the MCP roots the client sends, so one service follows the client's workspace.
+18. **Bare short names as element inputs.** Default: accepted, and looked up by Weft among the project's declared short names, because the bindings' `resolve` does not accept them. Alternative: qualified names only, whose segments may be short names, which the bindings resolve directly.
+19. **Info results in `validate`.** Default: `infos` gives each Info result as holonic's text, and `results` holds Violation and Warning results only, so `validate` needs no holonic change. Alternative: a holonic pull request (AGENTS.md rule 20) that adds Info results to the structured list, after which `results` carries them with their shape, path, and value.
+20. **Line ends and the byte order mark in a written file.** Default: the service maps the toolkit's edit back onto the bytes it read, keeping each unchanged line's bytes and the mark. Alternative: `apply_transformation` refuses a file whose bytes differ from the text the toolkit edits (a file with CRLF line ends or a byte order mark), so no mapping is needed and such a project cannot use the tool.
+21. **How `validate` builds a version holon.** Default: two new functions, `weft.holons.build_version_holon` and `weft.versions.derive_working_tree`, that build one holon from one derivation. Alternative: derive every recorded ref and build every holon with `build_holons` on each call, which needs no new holon builder, costs one derivation per recorded ref, and still needs a working-tree holon builder.
+22. **The base of the source patterns.** Default: `--sources` patterns and source names are relative to `--root`, as `weft report` and `weft.refs.sources_at` take them, through a new function `weft.versions.working_tree_sources`, so a service started in a subdirectory derives the identifiers `derive_version` derives. Alternative: the service requires `--root` to be the checkout's top level and selects with `working_tree_files`, which needs no new function and refuses a start in a subdirectory.
+23. **Whether a Warning fails `validate`.** Default: `passed` is true when no result and no untargeted node is at Violation, so Warning results are reported and do not fail, as the profile places its thread-requirement completeness shapes at Warning; the F Prime working tree passes with 20 Warning results. Alternative: `passed` is pyshacl's `conforms`, so any Warning fails and the working loop ends only when the model has no result, which the stand-in model does not reach today.
+24. **The IRI of the working tree's in-memory holon.** Default: `{project base}holon/working-tree`, under the project's base, used only inside one call's dataset and in no output (choice 8). Alternative: an IRI under the project's base outside the `holon/` prefix, such as `{project base}service/working-tree`, so that no IRI under the graph contract's holon prefix exists outside the contract, even in memory.
+25. **The cost of `validate`.** About 70 to 83 s per call on the F Prime model, nearly all in the two `sh:sparql` constraints of `ComponentBearerShape`. Default: rewrite those constraints as a change to the profile's shapes (`src/weft/shapes/weft-profile.ttl`), as SPARQL-free shapes or a cheaper query that gives the same verdicts on the corpus, in [zwelz3/weft#90](https://github.com/zwelz3/weft/issues/90) before `validate` ships, because the demonstration's `validate` step runs live and the capture loop validates the working tree, which no cache keyed by commit covers. Alternative A: accept the cost. Alternative B: cache the validation of a recorded ref by its commit, which speeds repeated serve-side calls and leaves the working tree's cost unchanged.
+
+## Consequences
+
+The tool names and schemas are an API contract that the service's tests assert against the `tools/list` result, so a change to them is visible in a pull request.
+
+The bindings gain two patches before `check` reports end positions and unused private imports and before `lint` is offered. Each changes no JSON the toolkit emits and is not a graph-contract change.
+
+`describe_element` and `validate` derive the working tree on every call, which took 2.3 to 2.6 s on the F Prime model, and 8.1 to 8.9 s with the library cache off. `validate` adds a membrane validation of 68 to 83 s on that model until choice 25 is acted on.
+
+An agent's working loop is: edit text with its own tools or `apply_transformation`, `check` and `lint` until they pass, `validate` until it passes (no result at Violation), and hand the change to a person or harness, which commits it and opens the pull request (decision 0001). Nothing the service does reaches the record without that commit.
+
+`weft[mcp]` brings 28 distributions on Linux, and `pywin32` besides on Windows. The structured-output types the tools use come from `typing_extensions`, because pydantic refuses `typing.TypedDict` on Python 3.11 and the SDK then registers a tool without an output schema; the schema test above catches that.
+
+This record settles no open question in [docs/OPEN-QUESTIONS.md](../OPEN-QUESTIONS.md). OQ17's question of how a consumer without an intent discovers what to collect stays open; `list_intents` lists offered intents and does not answer it. OQ2 stays open; choice 14 states the service's part in it.
+
+## Follow-up work
+
+- [zwelz3/weft#125](https://github.com/zwelz3/weft/issues/125): a toolkit patch that makes the bindings' `check` report end positions and unused private imports (choice 4).
+- [zwelz3/weft#126](https://github.com/zwelz3/weft/issues/126): a toolkit patch that adds `sysmlv2.lint` to the bindings (choice 4).
+- [zwelz3/weft#42](https://github.com/zwelz3/weft/issues/42): `weft.service`, `weft.versions.working_tree_sources`, the capture tools other than `validate`, the extra, the subcommand, and their tests through the SDK's in-process client.
+- [zwelz3/weft#90](https://github.com/zwelz3/weft/issues/90): `validate`, with `weft.holons.build_version_holon`, `weft.versions.derive_working_tree`, and, under choice 25's default, the rewrite of `ComponentBearerShape`'s two `sh:sparql` constraints.
+- [zwelz3/weft#43](https://github.com/zwelz3/weft/issues/43): `list_intents` and `run_intent`, with the revision of this record that fixes their outputs.
+
+## Alternatives considered
+
+- A networked transport (streamable HTTP or SSE). It needs a listening socket and authentication, and is a tier 1 addition if a shared deployment asks for it (decision 0001).
+- Exposing the toolkit's `LspServer` to agents instead of tools. An agent's harness speaks MCP, not LSP, and the push server does not publish lint findings.
+- A tool that runs a SPARQL query or a toolkit query expression over the model. It is an open query endpoint, which the serve direction rules out in favor of intents (decision 0010).
+- Writing through `Session.from_files`, so that the toolkit names units by their paths on disk. Unit names are part of element identity (OQ2), and the derivation names each source relative to the project root, so the service passes texts under those names and writes the files itself.
