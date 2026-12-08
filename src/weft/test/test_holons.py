@@ -41,8 +41,8 @@ STRING = URIRef("http://www.w3.org/2001/XMLSchema#string")
 WSH = Namespace("https://example.org/weft/shapes#")
 MODEL_VOCABULARY = Path(holons.__file__).with_name("vocabularies") / "model.ttl"
 
-FPRIME_BASE_COMMIT = "659059a23f926084db5d826b4342a9e156df8cd4"
-FPRIME_CAPTURE_COMMIT = "59fe8e9fca405015b652983a3805d70608f6a534"
+FPRIME_BASE_COMMIT = "4cf4ab5f556f9a602fa09e9e2b3af746c0054724"
+FPRIME_CAPTURE_COMMIT = "e0cdfafbc0db15f5b588d363a4b8aa3d4971bb46"
 FPRIME_PATTERNS = ("models/fprime-comccsds/*.sysml",)
 FPRIME_BUILD_SECONDS = 10
 FPRIME_COMPONENT_ANNOTATIONS = 13

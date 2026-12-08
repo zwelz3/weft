@@ -40,8 +40,8 @@ def test_the_fprime_models_configuration_names_every_base():
     assert configuration.repository_iri() == "https://github.com/zwelz3/weft"
     assert configuration.refs == (
         RecordedRef("branch", "main", current=True),
-        RecordedRef("tag", "fprime-base", "659059a23f926084db5d826b4342a9e156df8cd4"),
-        RecordedRef("tag", "fprime-capture", "59fe8e9fca405015b652983a3805d70608f6a534"),
+        RecordedRef("tag", "fprime-base", "4cf4ab5f556f9a602fa09e9e2b3af746c0054724"),
+        RecordedRef("tag", "fprime-capture", "e0cdfafbc0db15f5b588d363a4b8aa3d4971bb46"),
     )
 
 
