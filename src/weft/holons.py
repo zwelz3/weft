@@ -1,22 +1,29 @@
 """Organize a project's derived graphs and its sources as holons (decisions 0003 and 0010).
 
-Each recorded ref is a version holon, each source graph the caller names is a
-source holon, and one model holon describes the project and reaches every
-version and source holon through an icon portal. ``docs/graph-contract.md``
+Each recorded ref is a version holon, each source the project's configuration
+names is a source holon, and one model holon describes the project and reaches
+every version and source holon through an icon portal. ``docs/graph-contract.md``
 (Holons) states the IRIs this module mints and the triples it writes.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from typing import NamedTuple
 
 from holonic import HolonicDataset
 from rdflib import RDF, RDFS, Graph, Literal, Namespace, URIRef
 
-from weft import profile
+from weft import __version__, profile
 from weft.adapters import SourceGraph
-from weft.configuration import Configuration, RecordedRef
+from weft.configuration import (
+    REF_KEY,
+    Configuration,
+    ConfigurationError,
+    ConfiguredSource,
+    RecordedRef,
+    source_setting,
+)
 from weft.normative import escape_name
 from weft.projection import Projection
 from weft.vocabulary import MODEL
@@ -43,13 +50,25 @@ class Version(NamedTuple):
     """The normative graph."""
     projection: Projection
     """The projection of the normative graph."""
+    configuration: Configuration
+    """The configuration the ref was derived with."""
+    configured_at: str | None
+    """The full hash of the commit whose ``weft.toml`` :attr:`configuration` was read
+    from, or ``None`` when it was read from the working tree."""
+    policy: Graph | None = None
+    """The project's policy shapes as :attr:`configuration` selects them, or ``None``
+    when it selects none."""
 
 
 class Source(NamedTuple):
-    """The graph of one source holon and the recorded ref its keys were resolved against."""
+    """The graph of one source holon the project's configuration names."""
 
+    configured: ConfiguredSource
+    """The source as the configuration names it."""
     graph: Graph | SourceGraph
     """The source holon's interior, such as an adapter's graph."""
+    read_at: str
+    """The full hash of the commit the source's file was read at."""
     resolved_against: RecordedRef | None = None
     """The recorded ref whose normative graph the adapter resolved the source's keys
     against, or ``None`` for a source that resolves no key against a normative graph."""
@@ -79,6 +98,11 @@ def model_holon(base: str) -> str:
 def policy_boundary(base: str) -> str:
     """Return the IRI of the boundary graph every version holon of the project registers."""
     return f"{base}holon/boundary/policy"
+
+
+def project_policy(holon: str) -> str:
+    """Return the IRI of the boundary graph holding a version holon's project policy shapes."""
+    return f"{holon}/boundary/policy"
 
 
 def holon(base: str, kind: str, name: str) -> str:
@@ -214,55 +238,130 @@ def add_layer(
     return dataset.register_layer(holon, graph_iri, layer)
 
 
+def configured_sources(
+    configuration: Configuration, versions: Sequence[Version]
+) -> list[tuple[ConfiguredSource, Version | None]]:
+    """Return the source holons of a project, each with the version its keys resolve against.
+
+    A ref's source holons are the dictionaries and test inventories that the
+    configuration the ref was derived with (``Version.configuration``) pairs
+    with that ref. The source holons that pair with no ref, the test reports,
+    are those of ``configuration``. A source a configuration pairs with
+    another ref is not read for this one.
+
+    Args:
+        configuration: The project's configuration, read from the working tree.
+        versions: One derived version per recorded ref.
+
+    Returns:
+        Each source holon with its version, or ``None`` for a test report, in
+        name order.
+
+    Raises:
+        weft.configuration.ConfigurationError: ``configuration`` pairs a source
+            with a ref it does not record; a source names a branch and a tag
+            that are both recorded; or two refs' configurations name different
+            sources with one name.
+    """
+    found: dict[str, tuple[ConfiguredSource, Version | None]] = {}
+    for source in configuration.sources:
+        if source.ref is None:
+            found[source.name] = (source, None)
+        elif configuration.recorded_ref(source) is None:
+            raise ConfigurationError(
+                f"{source_setting(source.name, REF_KEY)} names {source.ref!r}, which is not "
+                "a recorded ref"
+            )
+    for version in versions:
+        for source in version.configuration.sources:
+            if source.ref is None or configuration.recorded_ref(source) != version.ref:
+                continue
+            earlier, paired_version = found.setdefault(source.name, (source, version))
+            if (earlier, paired_version and paired_version.ref) != (source, version.ref):
+                paired = "no ref" if paired_version is None else paired_version.ref.full_name
+                raise ConfigurationError(
+                    f"source {source.name!r} is named for {version.ref.full_name} and for "
+                    f"{paired} with different settings; a source holon's name is unique "
+                    "in the model"
+                )
+    return [found[name] for name in sorted(found)]
+
+
 def checked_inputs(
     configuration: Configuration,
     versions: Sequence[Version],
-    sources: Mapping[str, Source],
+    sources: Sequence[Source],
     intents: Sequence[Intent],
 ) -> None:
     """Refuse versions, sources, and intents that do not describe one model.
 
     Raises:
-        ValueError: The versions are not one per recorded ref; a source was
-            resolved against a ref the configuration does not record; or an
-            intent's name repeats or it names a source holon not in ``sources``.
+        weft.configuration.ConfigurationError: The sources the configurations
+            name are malformed as :func:`configured_sources` states.
+        ValueError: The versions are not one per recorded ref; the sources
+            are not exactly those :func:`configured_sources` returns, each
+            resolved against the ref it names; or an intent's name repeats or
+            it names a source holon not in ``sources``.
     """
     recorded = sorted((ref.kind, ref.name) for ref in configuration.refs)
     given = sorted((version.ref.kind, version.ref.name) for version in versions)
     if recorded != given:
         raise ValueError(f"the versions {given} are not one per recorded ref {recorded}")
-    for name, source in sorted(sources.items()):
-        ref = source.resolved_against
-        if ref is not None and (ref.kind, ref.name) not in recorded:
-            raise ValueError(
-                f"source {name!r} was resolved against {ref.full_name}, which is not recorded"
-            )
+    expected = {
+        (source, None if version is None else version.ref)
+        for source, version in configured_sources(configuration, versions)
+    }
+    supplied = [(source.configured, source.resolved_against) for source in sources]
+    unexpected = sorted(source.name for source, ref in supplied if (source, ref) not in expected)
+    if unexpected:
+        raise ValueError(
+            f"the sources {unexpected} are not configured as given, or not resolved against "
+            "the ref their configuration names"
+        )
+    missing = sorted({source.name for source, _ in expected} - {s.name for s, _ in supplied})
+    if missing or len(supplied) != len(expected):
+        raise ValueError(f"the configured sources {missing} are not given once each")
     names = [intent.name for intent in intents]
     repeated = sorted({name for name in names if names.count(name) > 1})
     if repeated:
         raise ValueError(f"intents {repeated} are given more than once")
     for intent in intents:
-        missing = sorted(set(intent.sources) - set(sources))
+        missing = sorted(set(intent.sources) - {source.configured.name for source in sources})
         if missing:
             raise ValueError(f"intent {intent.name!r} reads source holons {missing} not given")
+
+
+def version_context(version: Version, holon: URIRef) -> Graph:
+    """Return the context graph of the version holon ``holon`` of ``version``."""
+    context = Graph()
+    context.add((holon, MODEL.refName, Literal(version.ref.full_name)))
+    context.add((holon, MODEL.commit, Literal(version.commit)))
+    if version.configured_at is None:
+        context.add((holon, MODEL.configuredFromWorkingTree, Literal(True)))
+    else:
+        context.add((holon, MODEL.configurationCommit, Literal(version.configured_at)))
+    context.add((holon, MODEL.weftVersion, Literal(__version__)))
+    context.add((holon, MODEL.profileVersion, Literal(profile.VERSION)))
+    return context
 
 
 def build_holons(
     configuration: Configuration,
     versions: Sequence[Version],
-    sources: Mapping[str, Source],
+    sources: Sequence[Source],
     intents: Sequence[Intent] = (),
     policy: Graph | None = None,
 ) -> HolonicDataset:
     """Build the version holons, the source holons, and the model holon of one project.
 
     Args:
-        configuration: The project's configuration, which names the
-            project's base and repository and records the refs.
+        configuration: The project's configuration, read from the working
+            tree, which names the project's base and repository, records the
+            refs, and names the source holons that pair with no ref.
         versions: One derived version per recorded ref, such as
             ``weft.versions.derive_versions`` returns.
-        sources: Each source holon by its name, with the ref its graph was
-            resolved against.
+        sources: The source holons :func:`configured_sources` names, each
+            once, such as ``weft.sources.read_sources`` returns.
         intents: The intents the model offers.
         policy: The policy shapes of the boundary graph every version holon
             registers; the profile's shapes (``weft.profile.shapes()``) by
@@ -273,7 +372,9 @@ def build_holons(
 
     Raises:
         weft.configuration.ConfigurationError: The project's base or
-            repository is not configured, or no ref is recorded.
+            repository is not configured, no ref is recorded, or the
+            configured sources are malformed as :func:`configured_sources`
+            states.
         ValueError: The inputs do not describe one model, as
             :func:`checked_inputs` states.
     """
@@ -299,20 +400,25 @@ def build_holons(
             add_layer(dataset, iri, "projection", version.projection.graph)
             add_layer(dataset, iri, "projection", version.projection.report, report_graph(iri))
             dataset.register_layer(iri, policy_boundary(base), "boundary")
-            context = Graph()
-            for graph in (context, description):
-                graph.add((URIRef(iri), MODEL.refName, Literal(version.ref.full_name)))
-                graph.add((URIRef(iri), MODEL.commit, Literal(version.commit)))
-            add_layer(dataset, iri, "context", context)
+            if version.policy is not None:
+                dataset.backend.put_graph(project_policy(iri), version.policy)
+                dataset.register_layer(iri, project_policy(iri), "boundary")
+            description.add((URIRef(iri), MODEL.refName, Literal(version.ref.full_name)))
+            description.add((URIRef(iri), MODEL.commit, Literal(version.commit)))
+            add_layer(dataset, iri, "context", version_context(version, URIRef(iri)))
             description.add((URIRef(model), MODEL.recordedRef, URIRef(iri)))
             portal = model_portal(base, version.ref.kind, version.ref.name)
             add_portal(dataset, portal, model, iri, version.ref.full_name)
-        for name, source in sorted(sources.items()):
+        for source in sorted(sources, key=lambda source: source.configured.name):
+            name = source.configured.name
             iri = source_holon(base, name)
             dataset.add_holon(iri, name, holon_type=DATA_HOLON)
             graph = source.graph.graph if isinstance(source.graph, SourceGraph) else source.graph
             add_layer(dataset, iri, "interior", graph)
             add_portal(dataset, model_portal(base, SOURCE, name), model, iri, name)
+            description.add((URIRef(iri), MODEL.adapter, Literal(source.configured.adapter)))
+            description.add((URIRef(iri), MODEL.sourcePath, Literal(source.configured.path)))
+            description.add((URIRef(iri), MODEL.sourceCommit, Literal(source.read_at)))
             if source.resolved_against is not None:
                 resolved = URIRef(version_holon(base, source.resolved_against))
                 description.add((URIRef(iri), MODEL.resolvedAgainst, resolved))

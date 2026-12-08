@@ -12,6 +12,7 @@ from weft.adapters import (
     SYSML,
     VOCABULARIES,
     AdapterError,
+    Document,
     UnresolvedKey,
     read_dictionary,
     read_test_inventory,
@@ -600,3 +601,28 @@ def test_the_fprime_data_uses_every_adapter_term_and_each_property_with_its_rang
                 if predicate in terms[OWL.DatatypeProperty]:
                     assert isinstance(value, Literal), (predicate, value)
                     assert (value.datatype or STRING) == declared.value(predicate, RDFS.range)
+
+
+@needs_checkout
+def test_an_adapter_reads_a_documents_contents_as_it_reads_the_file(
+    fprime_graph, fprime_configuration
+):
+    for path, adapter in (
+        (DICTIONARY_TABLE, read_dictionary),
+        (INVENTORY, read_test_inventory),
+    ):
+        given = Document(f"0123:{path.name}", path.read_bytes())
+        from_file = adapter(path, fprime_graph, fprime_configuration)
+        from_document = adapter(given, fprime_graph, fprime_configuration)
+        assert set(from_document.graph) == set(from_file.graph)
+        assert from_document.unresolved == from_file.unresolved
+    report = Document("0123:results.xml", RESULTS.read_bytes())
+    assert set(read_test_results(report, RESULTS_COMMIT, fprime_configuration)) == set(
+        read_test_results(RESULTS, RESULTS_COMMIT, fprime_configuration)
+    )
+    with pytest.raises(AdapterError, match=r"^0123:bad\.csv:3 names no test$"):
+        read_test_inventory(
+            Document("0123:bad.csv", b"test,requirements\nT,\n,\n"),
+            fprime_graph,
+            fprime_configuration,
+        )
