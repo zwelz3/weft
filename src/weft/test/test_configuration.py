@@ -36,7 +36,6 @@ def test_the_fprime_models_configuration_names_every_base():
         "Fw": "https://example.org/weft/fprime-fw/",
         "Svc": "https://example.org/weft/fprime-svc/",
         "Svc::Ccsds": "https://example.org/weft/fprime-svc-ccsds/",
-        "StandInProfile": "https://example.org/weft/stand-in-profile/",
     }
     assert configuration.repository_iri() == "https://github.com/zwelz3/weft"
     assert configuration.refs == (

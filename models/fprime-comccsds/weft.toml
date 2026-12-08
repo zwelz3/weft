@@ -14,9 +14,6 @@ base = "https://example.org/weft/fprime-svc/"
 [library-package."Svc::Ccsds"]
 base = "https://example.org/weft/fprime-svc-ccsds/"
 
-[library-package.StandInProfile]
-base = "https://example.org/weft/stand-in-profile/"
-
 [key-kind.command]
 base = "https://example.org/weft/fprime-comccsds/dictionary/command/"
 

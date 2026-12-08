@@ -8,7 +8,7 @@ package ComCcsds {
 	private import ScalarValues::*;
 	private import ModelingMetadata::*;
 	private import VerificationCases::*;
-	private import StandInProfile::*;
+	private import WeftProfile::*;
 	private import Svc::*;
 	private import Svc::Ccsds::*;
 

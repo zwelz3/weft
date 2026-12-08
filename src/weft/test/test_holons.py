@@ -10,7 +10,7 @@ from holonic import SealedPortalError
 from pyshacl import validate
 from rdflib import OWL, RDF, RDFS, Graph, Literal, Namespace, URIRef
 
-from weft import holons
+from weft import holons, profile
 from weft.adapters import read_dictionary, read_test_inventory, read_test_results
 from weft.configuration import (
     CONFIGURATION_FILE,
@@ -43,8 +43,15 @@ MODEL_VOCABULARY = Path(holons.__file__).with_name("vocabularies") / "model.ttl"
 
 FPRIME_BASE_COMMIT = "659059a23f926084db5d826b4342a9e156df8cd4"
 FPRIME_CAPTURE_COMMIT = "59fe8e9fca405015b652983a3805d70608f6a534"
-FPRIME_PATTERNS = ("models/fprime-comccsds/*.sysml", "spike/model/profile.sysml")
+FPRIME_PATTERNS = ("models/fprime-comccsds/*.sysml",)
 FPRIME_BUILD_SECONDS = 10
+FPRIME_COMPONENT_ANNOTATIONS = 13
+COMPONENT_METADATA = """
+    SELECT ?usage ?element WHERE {
+        ?usage tk:metadataDefinition/tk:qualifiedName "WeftProfile::Component" ;
+            tk:annotatedElement ?element .
+    }
+"""
 DATA = ROOT / "data" / "fprime-comccsds"
 BEFORE_PULL_REQUEST_6174 = DATA / "at" / "fbdc473"
 AT_PULL_REQUEST_6174 = DATA / "at" / "fa2fe56"
@@ -266,8 +273,10 @@ FPRIME_INTENTS = [
 def fprime_holons(library, fprime_clone):
     from weft.versions import derive_versions
 
-    configuration = read_configuration(FPRIME / CONFIGURATION_FILE)
-    versions = derive_versions(fprime_clone, configuration, FPRIME_PATTERNS, library)
+    configuration = read_configuration(FPRIME / CONFIGURATION_FILE, profile.CONFIGURATION)
+    versions = derive_versions(
+        fprime_clone, configuration, FPRIME_PATTERNS, library, [profile.source()]
+    )
     sources = fprime_sources(versions, configuration)
     start = time.perf_counter()
     dataset = build_holons(configuration, versions, sources, FPRIME_INTENTS)
@@ -315,6 +324,33 @@ def test_only_the_capture_holon_holds_svc_comqueue_013(fprime_holons):
         for version in versions
     }
     assert held == {"main": True, "fprime-base": False, "fprime-capture": True}
+
+
+@needs_checkout
+def test_the_profiles_component_shapes_reach_each_component_of_the_capture_ref(fprime_holons):
+    configuration, versions, dataset, _ = fprime_holons
+    (capture,) = (version for version in versions if version.ref.name == "fprime-capture")
+    stereotyped = {
+        (usage, element)
+        for usage, element in capture.normative.query(
+            COMPONENT_METADATA, initNs={"tk": TOOLKIT_PROPERTY}
+        )
+    }
+    result = dataset.validate_membrane(version_holon(configuration.project_base(), capture.ref))
+    assert len(stereotyped) == FPRIME_COMPONENT_ANNOTATIONS
+    assert result.focus_node_counts[str(WSH.ComponentBearerShape)] == len(stereotyped)
+    assert result.focus_node_counts[str(WSH.StereotypedElementShortNameShape)] >= len(
+        {element for _, element in stereotyped}
+    )
+    assert result.violations == []
+
+
+@needs_checkout
+def test_no_model_file_at_a_recorded_ref_imports_the_stand_in_profile(fprime_holons):
+    _, versions, _, _ = fprime_holons
+    for version in versions:
+        for name, text in sources_at(ROOT, version.commit, ["models/*/*.sysml"]):
+            assert "StandInProfile" not in text, (version.ref.name, name)
 
 
 @needs_checkout

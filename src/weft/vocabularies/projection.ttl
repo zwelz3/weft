@@ -21,7 +21,7 @@ proj:Component
     a owl:Class ;
     rdfs:isDefinedBy proj: ;
     rdfs:label "component" ;
-    rdfs:comment "A part usage with a declared short name that WeftProfile::Component, StandInProfile::Component, or a specialization of either annotates, directly or through one of its types (decision 0005)." ;
+    rdfs:comment "A part usage with a declared short name that WeftProfile::Component or a specialization of it annotates, directly or through one of its types (decision 0005)." ;
     vs:term_status "draft" .
 
 proj:SatisfyClaim

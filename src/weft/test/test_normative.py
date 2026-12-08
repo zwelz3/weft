@@ -262,7 +262,7 @@ def test_the_fprime_models_root_namespaces_take_the_base_of_a_sole_library_packa
     project = fprime_configuration.project_base()
     assert held == {
         (frozenset({"FprimeDictionary"}), fprime_configuration.library_base("FprimeDictionary")),
-        (frozenset({"StandInProfile"}), fprime_configuration.library_base("StandInProfile")),
+        (frozenset({"WeftProfile"}), fprime_configuration.library_base("WeftProfile")),
         (frozenset({"Fw", "Svc"}), project),
         (frozenset(), project),
     }

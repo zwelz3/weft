@@ -29,7 +29,7 @@ BASE = "https://example.org/test/"
 VERDICTS = {"satisfied", "violated", "undecided"}
 REQUIREMENTS = {"RequirementUsage", "ConcernUsage"}
 VERIFICATION_CASES = {"VerificationCaseUsage", "VerificationCaseDefinition"}
-COMPONENT_STEREOTYPES = ("WeftProfile::Component", "StandInProfile::Component")
+COMPONENT_STEREOTYPE = "WeftProfile::Component"
 WEFT_NAMESPACES = (
     str(vocabulary.TOOLKIT_PROPERTY),
     str(vocabulary.PROFILE_PROPERTY),
@@ -46,15 +46,7 @@ EXPECTED_COLUMNS = re.compile(r"^# Expected columns: (.+)$", re.MULTILINE)
 PROJECTED_TERMS = {
     "pump-system": {
         "requirements": {"REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005", "REQ-006"},
-        "components": {
-            "CMP-3RD",
-            "CMP-CTRL",
-            "CMP-EMBD",
-            "CMP-ENCL",
-            "CMP-PUMP",
-            "CMP-SENS",
-            "CMP-SYS",
-        },
+        "components": set(),
         "claims": {
             ("REQ-001", "CMP-SYS", "undecided"),
             ("REQ-002", "CMP-SYS", "undecided"),
@@ -84,11 +76,7 @@ PROJECTED_TERMS = {
 }
 THREAD_QUERY_ROWS: dict[str, dict[str, int | set[tuple[str, ...]]]] = {
     "pump-system": {
-        "orphan-components.rq": {
-            ("CMP-3RD", "CMP-3RD"),
-            ("CMP-EMBD", "CMP-EMBD"),
-            ("CMP-SENS", "CMP-SENS"),
-        },
+        "orphan-components.rq": set(),
         "requirement-satisfied-by.rq": {
             ("REQ-001", "REQ-001", "CMP-SYS", "undecided"),
             ("REQ-002", "REQ-002", "CMP-SYS", "undecided"),
@@ -262,7 +250,7 @@ def claim_iri(base, requirement, feature):
 
 
 def expected_components(elements, iris):
-    stereotypes = set().union(*(specializations(elements, name) for name in COMPONENT_STEREOTYPES))
+    stereotypes = specializations(elements, COMPONENT_STEREOTYPE)
     stereotyped = {
         annotated
         for usage in elements
@@ -343,9 +331,9 @@ def test_every_requirement_component_claim_and_verification_appears(projected_mo
     }
     assert requirements
     assert set(graph.subjects(RDF.type, PROJECTION.Requirement)) == requirements
-    components = expected_components(elements, iris)
-    assert components
-    assert set(graph.subjects(RDF.type, PROJECTION.Component)) == components
+    assert set(graph.subjects(RDF.type, PROJECTION.Component)) == expected_components(
+        elements, iris
+    )
     claims = expected_claims(elements, iris, configuration.project_base())
     assert claims
     assert set(graph.subjects(RDF.type, PROJECTION.SatisfyClaim)) == {

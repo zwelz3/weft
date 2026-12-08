@@ -312,6 +312,7 @@ This specification states what Weft builds, as requirements with acceptance crit
   - constrains: Holons, Validation
   - acceptance: Given a model with a requirement that has no verification method, when the version holon is validated, then the report names that requirement.
   - verifiedBy: src/weft/test/test_holons.py::test_membrane_validation_names_a_requirement_without_a_verification_method
+  - verifiedBy: src/weft/test/test_holons.py::test_the_profiles_component_shapes_reach_each_component_of_the_capture_ref
   - verifiedBy: src/weft/test/test_holons.py::test_every_version_holon_registers_the_one_policy_boundary_graph
 
 - R6.4 The project configuration MUST record the commit of each baseline tag, and the derivation MUST fail when a baseline tag resolves to another commit (decision 0010, References to versions).
