@@ -46,6 +46,7 @@ package PlantRequirements {
 
 	requirement <'SYS-005'> cabling {
 		doc /* The pump and the tank shall be joined by one fluid link. */
+		frame pumpAccess;
 	}
 
 	concern def <'SYS-006'> Maintainability {

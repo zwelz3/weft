@@ -136,6 +136,7 @@ This specification states what Weft builds, as requirements with acceptance crit
   - acceptance: Given the normative graph of the stand-in model, when the projection runs, then every requirement, component, satisfy claim, and verification link in the model appears in the projection.
   - acceptance: Given a satisfy claim that sysml-toolkit's `verify` decides, when the projection runs, then the claim carries that verdict as `proj:verdict`, and a verdict that matches no claim, or that differs from another verdict for the same claim, is attached to none and is reported.
   - acceptance: Given a satisfy claim, when a member is inserted above it in its package, then the claim's IRI in the projection, which is minted from the IRIs of its requirement and its satisfying element, is unchanged (decision 0008).
+  - acceptance: Given the normative graph of a model, when the projection runs, then each report term of decision 0016 is emitted in the report graph and in no other graph, and the report graph shares no term with the projection graph but `proj:shortName`.
   - verifiedBy: src/weft/test/test_projection.py::test_every_requirement_component_claim_and_verification_appears
   - verifiedBy: src/weft/test/test_projection.py::test_each_claim_carries_the_verdict_verify_gives_it
   - verifiedBy: src/weft/test/test_projection.py::test_the_corpus_claims_carry_a_satisfied_and_a_violated_verdict
@@ -151,6 +152,12 @@ This specification states what Weft builds, as requirements with acceptance crit
   - verifiedBy: src/weft/test/test_projection.py::test_each_projection_term_but_the_short_name_is_constructed_by_one_query
   - verifiedBy: src/weft/test/test_projection.py::test_the_thread_queries_answer_on_each_models_projection
   - verifiedBy: src/weft/test/test_toolkit.py::test_export_gives_each_satisfy_claim_the_verdict_verify_gives_it
+  - verifiedBy: src/weft/test/test_projection.py::test_the_report_graph_of_the_corpus_and_the_report_fixtures_holds_their_report_terms
+  - verifiedBy: src/weft/test/test_projection.py::test_the_report_graph_restates_every_trace_link_of_the_normative_graph
+  - verifiedBy: src/weft/test/test_projection.py::test_a_dependency_the_profiles_trace_kind_annotates_is_a_trace_dependency_with_its_ends
+  - verifiedBy: src/weft/test/test_projection.py::test_each_thread_requirement_carries_its_documentation_text
+  - verifiedBy: src/weft/test/test_projection.py::test_the_report_graph_labels_each_element_a_report_term_or_a_claim_names
+  - verifiedBy: src/weft/test/test_projection.py::test_the_report_graph_shares_only_the_short_name_with_the_projection_graph
 
 - R3.2 Every term of Weft's own vocabulary (the projection terms, the profile terms, the adapter terms, and the model holon's terms) MUST take its namespace from one definition in the repository and MUST be labeled draft until the namespace is chosen (decision 0009, decision 0010, OQ15). The namespace is undecided, and this requirement is blocked on zwelz3/weft#15, which records the choice. The namespaces spike 1 used are not part of the contract and are not that choice (`docs/graph-contract.md`, Projection vocabulary).
   - priority: MUST
@@ -283,15 +290,16 @@ This specification states what Weft builds, as requirements with acceptance crit
 
 ## R6 Holons
 
-- R6.1 Weft MUST mint one version holon per recorded ref, holding that ref's normative graph as an interior graph and its projection in the holon's projection layer (decision 0003), and naming the commit the ref resolved to.
+- R6.1 Weft MUST mint one version holon per recorded ref, holding that ref's normative graph as an interior graph and its projection in the holon's projection layer (decision 0003), and naming the commit the ref resolved to. The projection layer holds two graphs, the projection and the report graph (decision 0016).
   - priority: MUST
   - implementation: verified
   - constrains: Holons
   - acceptance: Given two tags of the stand-in model, when the holons are built, then each tag has its own version holon and each names its commit.
-  - acceptance: Given a version holon, when its layers are read, then the normative graph is registered by `cga:hasInterior` and the projection by `cga:hasProjection`.
+  - acceptance: Given a version holon, when its layers are read, then the normative graph is registered by `cga:hasInterior` and the projection and the report graph by `cga:hasProjection`.
   - verifiedBy: src/weft/test/test_holons.py::test_each_tag_of_the_fprime_model_has_its_own_version_holon_naming_its_commit
   - verifiedBy: src/weft/test/test_holons.py::test_only_the_capture_holon_holds_svc_comqueue_013
   - verifiedBy: src/weft/test/test_holons.py::test_a_version_holon_registers_its_normative_graph_and_its_projection
+  - verifiedBy: src/weft/test/test_holons.py::test_each_version_holons_report_graph_is_a_projection_layer_under_the_holons_iri
   - verifiedBy: src/weft/test/test_holons.py::test_the_fprime_holons_use_every_model_term_and_each_holon_kind
   - verifiedBy: src/weft/test/test_holons.py::test_building_the_fprime_holons_takes_a_bounded_time
 
@@ -507,7 +515,7 @@ This specification states what Weft builds, as requirements with acceptance crit
 - DN4 Adapters (R5). An adapter turns a source outside the model into a source holon. The stand-in data is under `data/fprime-comccsds/`.
 - DN5 Holons (R6). Decision 0010 places each recorded ref's derived graphs in a version holon and the project's description in one model holon, which reaches the version and source holons through portals.
 - DN6 Intents (R7). An intent is a SHACL shape graph of what a consumer must hold to carry out one process, with one CONSTRUCT query per input, run in an ephemeral working holon (decision 0010, `docs/plans/intent-examples.md`).
-- DN7 Reports (R8). Each report is a set of SPARQL queries over the projection and the adapter holons, rendered by a command on a git checkout (`docs/plans/adopter-capabilities.md`, capability C4).
+- DN7 Reports (R8). Each report is a set of SPARQL queries over the version holon's projection graphs (the projection and the report graph, decision 0016) and the adapter holons, rendered by a command on a git checkout (`docs/plans/adopter-capabilities.md`, capability C4).
 - DN8 MCP service (R9). One local MCP service gives an agent a capture direction (write and check the model) and a serve direction (run intents) (`docs/plans/mcp-service.md`). A decision record fixes the tool contract, transport, write scope, and packaging before its code.
 - DN9 Toolkit identity patch series (R11). `docs/plans/toolkit-identity-patch.md` states the series. Identity follows the source text, so an element keeps its id across edits that do not change it.
 

@@ -1,0 +1,12 @@
+PREFIX sysml: <https://www.omg.org/spec/SysML/20250201/>
+PREFIX tk: <https://example.org/weft/toolkit-vocab#>
+PREFIX proj: <https://example.org/weft/projection-vocab#>
+
+CONSTRUCT {
+  ?requirement proj:frames ?concern .
+}
+WHERE {
+  ?membership a sysml:FramedConcernMembership ;
+      tk:membershipOwningNamespace ?requirement ;
+      tk:referencedConcern ?concern .
+}
