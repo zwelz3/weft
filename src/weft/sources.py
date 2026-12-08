@@ -21,13 +21,15 @@ from weft.adapters import (
     read_test_results,
 )
 from weft.configuration import (
+    AT_KEY,
     DICTIONARY_ADAPTER,
     TEST_INVENTORY_ADAPTER,
     Configuration,
     ConfiguredSource,
+    source_setting,
 )
 from weft.holons import Source, Version, configured_sources
-from weft.refs import RefError, file_at
+from weft.refs import RefError, commit_named, file_at
 
 PAIRED_READERS: Mapping[str, Callable[[Document, Graph, Configuration], SourceGraph]] = {
     DICTIONARY_ADAPTER: read_dictionary,
@@ -55,8 +57,9 @@ def read_source(
         set, at the commit ``version`` resolved to.
 
     Raises:
-        weft.refs.RefError: No commit is named to read the file at, or the
-            file is absent at that commit or is not a regular file.
+        weft.refs.RefError: No commit is named to read the file at, the
+            commit ``source.at`` names is not in the clone, or the file is
+            absent at that commit or is not a regular file.
         weft.adapters.AdapterError: The file does not hold what its adapter
             reads, or the adapter needs a version and none is given.
         weft.configuration.ConfigurationError: A key kind has no configured base.
@@ -64,6 +67,11 @@ def read_source(
     at = source.at if source.at is not None else None if version is None else version.commit
     if at is None:
         raise RefError(f"source {source.name!r} names no commit to read {source.path} at")
+    if source.at is not None and commit_named(root, source.at) is None:
+        raise RefError(
+            f"{source_setting(source.name, AT_KEY)} names {source.at}, "
+            f"which is not a commit in the clone at {root}"
+        )
     data = file_at(root, at, source.path)
     if data is None:
         raise RefError(f"source {source.name!r}: no file {source.path} at {at}")

@@ -23,38 +23,80 @@ from weft.configuration import (
 from weft.holons import Version
 from weft.normative import derive, element_iris
 from weft.projection import project
-from weft.refs import RefError, file_at, files_at, matches, resolve, sources_at, top_level, utf8
+from weft.refs import (
+    FILE_MODES,
+    RefError,
+    file_at,
+    files_at,
+    index_modes,
+    matches,
+    resolve,
+    sources_at,
+    top_level,
+    utf8,
+)
 from weft.toolkit import export_texts
 
 
+def configuration_path(root: Path, configuration_file: str | Path) -> str:
+    """Return the ``/``-separated path of the project's ``weft.toml`` from the top level.
+
+    Args:
+        root: A directory inside the project's git working tree.
+        configuration_file: The path of the working tree's ``weft.toml``,
+            absolute or relative to the top level of the repository.
+
+    Returns:
+        The path the file has in the working tree, relative to its top level.
+
+    Raises:
+        weft.refs.RefError: ``root`` is not in a git working tree, or
+            ``configuration_file`` names no regular file inside it; the
+            message names ``configuration_file``.
+    """
+    top = top_level(root).resolve()
+    given = Path(configuration_file)
+    candidate = given if given.is_absolute() else top / given
+    located = candidate.parent.resolve() / candidate.name
+    if not located.is_relative_to(top) or located.is_symlink() or not located.is_file():
+        raise RefError(
+            f"the configuration file {str(configuration_file)!r} is not a regular file in "
+            f"the working tree at {top}; a relative path is read from that top level"
+        )
+    return located.relative_to(top).as_posix()
+
+
 def configuration_at(
-    root: Path, commit: str, configuration_file: str, libraries: Sequence[Path] = ()
+    root: Path, commit: str, configuration_file: str | Path, libraries: Sequence[Path] = ()
 ) -> Configuration | None:
     """Return the project's configuration as it is at ``commit``.
 
     Args:
         root: A directory inside the project's git working tree.
         commit: The commit to read.
-        configuration_file: The ``/``-separated path of the project's
-            ``weft.toml`` from the top level of the repository.
+        configuration_file: The path of the working tree's ``weft.toml``, as
+            :func:`configuration_path` takes it. The file is read at
+            ``commit`` at the path it has in the working tree.
         libraries: The configuration files of the library packages the
             project uses, read from the installed package, as
             ``weft.configuration.read_configuration`` takes them.
 
     Returns:
         The configuration, or ``None`` when the tree of ``commit`` holds no
-        file at ``configuration_file``.
+        file at that path.
 
     Raises:
-        weft.refs.RefError: The commit cannot be read, or the entry at
-            ``configuration_file`` is not a regular file or not UTF-8.
+        weft.refs.RefError: ``configuration_file`` names no file in the
+            working tree, the commit cannot be read, or the entry at
+            ``commit`` is not a regular file or not UTF-8.
         weft.configuration.ConfigurationError: The configuration is invalid; the
-            message names the file as ``{commit}:{configuration_file}``.
+            message names the file as ``{commit}:{path}``.
     """
-    data = file_at(root, commit, configuration_file)
+    path = configuration_path(root, configuration_file)
+    data = file_at(root, commit, path)
     if data is None:
         return None
-    name = f"{commit}:{configuration_file}"
+    name = f"{commit}:{path}"
     return parse_configuration(
         (name, utf8(data, name)),
         *((str(path), path.read_text(encoding="utf-8")) for path in libraries),
@@ -80,27 +122,28 @@ def parsed_shapes(files: Iterable[tuple[str, bytes]]) -> Graph:
 
 
 def working_tree_files(root: Path, patterns: Sequence[str]) -> list[tuple[str, bytes]]:
-    """Return the files ``patterns`` select in the working tree that holds ``root``.
+    """Return the tracked files ``patterns`` select, with their working tree contents.
 
     Patterns are relative to the top level of the working tree and matched as
-    ``weft.refs.matches`` states.
+    ``weft.refs.matches`` states, against the paths the index holds, so an
+    untracked or ignored file is never selected.
 
     Raises:
-        weft.refs.RefError: ``root`` is not in a git working tree, or no
-            pattern selects a file.
+        weft.refs.RefError: ``root`` is not in a git working tree; no
+            pattern selects a file; or a selected file is not a regular file
+            in the index, or is a symbolic link or lies under one in the
+            working tree.
     """
-    top = top_level(root)
-    found = sorted(
-        {
-            path.relative_to(top).as_posix(): path
-            for pattern in patterns
-            for path in top.glob(pattern)
-            if path.is_file() and matches(path.relative_to(top).as_posix(), pattern)
-        }.items()
-    )
-    if not found:
-        raise RefError(f"no file in the working tree at {top} matches {list(patterns)}")
-    return [(name, path.read_bytes()) for name, path in found]
+    top = top_level(root).resolve()
+    modes = index_modes(root)
+    paths = sorted(path for path in modes if any(matches(path, pattern) for pattern in patterns))
+    if not paths:
+        raise RefError(f"no tracked file in the working tree at {top} matches {list(patterns)}")
+    for path in paths:
+        located = top / path
+        if modes[path] not in FILE_MODES or located.resolve() != located or not located.is_file():
+            raise RefError(f"{path} in the working tree at {top} is not a regular file")
+    return [(path, (top / path).read_bytes()) for path in paths]
 
 
 def policy_at(root: Path, commit: str | None, configuration: Configuration) -> Graph | None:
@@ -134,7 +177,7 @@ def derive_version(
     patterns: Sequence[str],
     library: Path,
     configuration: Configuration,
-    configuration_file: str,
+    configuration_file: str | Path,
     packaged: Iterable[tuple[str, str]] = (),
     libraries: Sequence[Path] = (),
 ) -> Version:
@@ -152,8 +195,8 @@ def derive_version(
             ``weft.refs.sources_at`` reads them.
         library: The standard library directory.
         configuration: The project's configuration, read from the working tree.
-        configuration_file: The ``/``-separated path of the project's
-            ``weft.toml`` from the top level of the repository.
+        configuration_file: The path of the working tree's ``weft.toml``, as
+            :func:`configuration_path` takes it.
         packaged: Library packages the Weft package ships, as for
             ``weft.toolkit.export``.
         libraries: The configuration files of the library packages the
@@ -163,7 +206,8 @@ def derive_version(
         The version of ``ref`` at ``commit``.
 
     Raises:
-        weft.refs.RefError: The sources, the configuration, or the policy
+        weft.refs.RefError: ``configuration_file`` names no file in the
+            working tree, or the sources, the configuration, or the policy
             shapes cannot be read at ``commit``.
         weft.toolkit.ToolkitError: The toolkit cannot export the sources.
         weft.configuration.ConfigurationError: The configuration at ``commit``
@@ -185,7 +229,7 @@ def derive_version(
 def derive_versions(
     root: Path,
     configuration: Configuration,
-    configuration_file: str,
+    configuration_file: str | Path,
     patterns: Sequence[str],
     library: Path,
     packaged: Iterable[tuple[str, str]] = (),
@@ -204,10 +248,12 @@ def derive_versions(
         One version per recorded ref.
 
     Raises:
-        weft.refs.RefError: A ref does not resolve, or a tag resolves to a
+        weft.refs.RefError: ``configuration_file`` names no file in the
+            working tree, a ref does not resolve, or a tag resolves to a
             commit other than the one the configuration records.
     """
     packaged = list(packaged)
+    path = configuration_path(root, configuration_file)
     commits = [(ref, resolve(root, ref)) for ref in configuration.refs]
     return [
         derive_version(
@@ -217,7 +263,7 @@ def derive_versions(
             patterns,
             library,
             configuration,
-            configuration_file,
+            path,
             packaged,
             libraries,
         )

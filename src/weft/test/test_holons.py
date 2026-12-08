@@ -1,5 +1,7 @@
 """Version holons, source holons, and the model holon (docs/SPEC.md R6.1 to R6.6)."""
 
+import os
+import re
 import shutil
 import subprocess
 import time
@@ -215,8 +217,9 @@ def layer(dataset, holon, predicate):
 
 @pytest.fixture(scope="module")
 def fprime_clone(tmp_path_factory):
-    """A clone of this checkout with the F Prime model's base and capture commits tagged and
-    ``main`` at the checkout's commit."""
+    """A clone of this checkout with the F Prime model's base and capture commits tagged,
+    ``main`` at the checkout's commit, and the checkout's F Prime configuration as the only
+    file of its working tree."""
     if shutil.which("git") is None:
         pytest.skip("git is not on the path")
     if not FPRIME.is_dir():
@@ -238,6 +241,8 @@ def fprime_clone(tmp_path_factory):
     git(clone, "tag", "-f", "fprime-base", FPRIME_BASE_COMMIT)
     git(clone, "tag", "-f", "fprime-capture", FPRIME_CAPTURE_COMMIT)
     git(clone, "update-ref", "refs/heads/main", git(ROOT, "rev-parse", "HEAD"))
+    (clone / FPRIME_CONFIGURATION).parent.mkdir(parents=True)
+    shutil.copyfile(FPRIME / CONFIGURATION_FILE, clone / FPRIME_CONFIGURATION)
     return clone
 
 
@@ -1230,6 +1235,7 @@ def test_a_commit_without_a_configuration_uses_the_working_trees_and_records_it(
     directory, first, _ = repository
     (directory / "policy").mkdir()
     (directory / "policy" / "named.ttl").write_text(NAMED_FLOW.format(base=BASE), "utf-8")
+    git(directory, "add", "policy/named.ttl")
     pump_configuration(directory, first)
     with (directory / CONFIGURATION_FILE).open("a", encoding="utf-8") as file:
         file.write('\n[key-kind.test]\nbase = "https://example.org/pump/test/"\n')
@@ -1255,6 +1261,146 @@ def test_a_commit_without_a_configuration_uses_the_working_trees_and_records_it(
         assert {
             v.focus_node for v in report.shape_violations if v.message == NAMED_FLOW_MESSAGE
         } == {f"{BASE}requirement/P-1"}
+
+
+def test_a_configuration_path_the_working_tree_holds_is_read_at_each_commit(library, reconfigured):
+    from weft.versions import derive_versions
+
+    directory, first, second = reconfigured
+    configuration = read_configuration(directory / CONFIGURATION_FILE)
+    versions = derive_versions(directory, configuration, "./weft.toml", ["*.sysml"], library)
+    by_name = {version.ref.name: version for version in versions}
+    assert {name: version.configured_at for name, version in by_name.items()} == {
+        "main": second,
+        "v1": first,
+    }
+    assert (URIRef(f"{OTHER_BASE}requirement/P-1"), None, None) in by_name["v1"].normative
+
+
+@pytest.mark.parametrize(
+    "given",
+    [
+        lambda top: "weft.toml",
+        lambda top: "./weft.toml",
+        lambda top: "policy/../weft.toml",
+        lambda top: str(top / "weft.toml"),
+        lambda top: top / "weft.toml",
+    ],
+    ids=["top-level", "dot", "dot-dot", "absolute", "path"],
+)
+def test_a_configuration_path_is_normalized_from_the_top_level(reconfigured, given):
+    from weft.versions import configuration_at, configuration_path
+
+    directory, first, _ = reconfigured
+    assert configuration_path(directory / "policy", given(directory)) == "weft.toml"
+    configured = configuration_at(directory, first, given(directory))
+    assert configured is not None and configured.project_base() == OTHER_BASE
+
+
+@pytest.fixture
+def nested(tmp_path):
+    """A repository whose project, with its ``weft.toml``, lies below the top level."""
+    if shutil.which("git") is None:
+        pytest.skip("git is not on the path")
+    directory = tmp_path / "repository"
+    project = directory / "models" / "pump"
+    project.mkdir(parents=True)
+    git(directory, "init", "-q")
+    commit_files(
+        directory,
+        {"models/pump/pump.sysml": FIRST_MODEL, "models/pump/weft.toml": project_file(BASE, [])},
+        "Add the pump below the top level",
+    )
+    outside = tmp_path / "weft.toml"
+    outside.write_text(project_file(BASE, []), encoding="utf-8")
+    return directory, project, outside
+
+
+@pytest.mark.parametrize(
+    "given",
+    [
+        lambda nested: "missing.toml",
+        lambda nested: "weft.toml",
+        lambda nested: str(nested[2]),
+        lambda nested: "models",
+        lambda nested: "../weft.toml",
+    ],
+    ids=["missing", "relative-to-project", "outside", "directory", "parent"],
+)
+def test_a_configuration_path_the_working_tree_does_not_hold_is_refused(nested, given):
+    from weft.versions import configuration_at
+
+    directory, project, _ = nested
+    path = given(nested)
+    with pytest.raises(RefError, match=re.escape(f"the configuration file {path!r}")):
+        configuration_at(project, git(directory, "rev-parse", "HEAD"), path)
+
+
+def test_a_configuration_path_with_backslashes_is_read_only_where_they_separate(nested):
+    from weft.versions import configuration_path
+
+    directory, project, _ = nested
+    given = "models\\pump\\weft.toml"
+    if os.sep == "\\":
+        assert configuration_path(project, given) == "models/pump/weft.toml"
+    else:
+        with pytest.raises(RefError, match="is not a regular file"):
+            configuration_path(project, given)
+
+
+def test_a_configuration_file_that_is_a_symbolic_link_is_refused(nested):
+    from weft.versions import configuration_path
+
+    directory, project, outside = nested
+    try:
+        os.symlink(outside, directory / "weft.toml")
+    except OSError:
+        pytest.skip("symbolic links cannot be created here")
+    with pytest.raises(RefError, match="is not a regular file"):
+        configuration_path(project, "weft.toml")
+
+
+def test_a_commit_configuration_combines_the_library_configurations(reconfigured):
+    from weft.versions import configuration_at
+
+    directory, first, _ = reconfigured
+    bare = configuration_at(directory, first, CONFIGURATION_FILE)
+    assert bare is not None and "WeftProfile" not in bare.library_bases
+    combined = configuration_at(directory, first, CONFIGURATION_FILE, [profile.CONFIGURATION])
+    assert combined is not None
+    assert combined.library_base("WeftProfile") == read_configuration(
+        profile.CONFIGURATION
+    ).library_base("WeftProfile")
+    assert combined.project_base() == OTHER_BASE
+
+
+def test_the_working_tree_shapes_are_read_only_from_tracked_regular_files(reconfigured):
+    from weft.versions import policy_at
+
+    directory, _, _ = reconfigured
+    configuration = Configuration(BASE, shapes=("policy/*.ttl",))
+    (directory / "policy" / "untracked.ttl").write_text("not turtle <\n", encoding="utf-8")
+    shapes = policy_at(directory, None, configuration)
+    assert shapes is not None and len(shapes) == len(
+        Graph().parse(data=NAMED_FLOW.format(base=OTHER_BASE), format="turtle")
+    )
+    try:
+        os.symlink(directory / "pump.sysml", directory / "policy" / "link.ttl")
+    except OSError:
+        pytest.skip("symbolic links cannot be created here")
+    git(directory, "add", "policy/link.ttl")
+    with pytest.raises(RefError, match=r"policy/link\.ttl in the working tree .* not a regular"):
+        policy_at(directory, None, configuration)
+
+
+def test_a_source_at_a_commit_missing_from_the_clone_names_its_setting(reconfigured):
+    from weft.sources import read_source
+
+    directory, _, _ = reconfigured
+    missing = "1" * 40
+    source = ConfiguredSource("inventory", "test-inventory", "tests-a.csv", "v1", missing, None)
+    with pytest.raises(RefError, match=rf'^source\."inventory"\.at names {missing}, which is not'):
+        read_source(directory, source, None, Configuration(BASE))
 
 
 def test_the_sources_of_each_ref_come_from_the_configuration_it_is_derived_with():

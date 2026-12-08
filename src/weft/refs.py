@@ -151,6 +151,23 @@ def tree_modes(root: Path, commit: str) -> dict[str, str]:
     return modes
 
 
+def index_modes(root: Path) -> dict[str, str]:
+    """Return the mode of every file in the index of the working tree that holds ``root``.
+
+    Paths are full paths from the top level, decoded as :func:`tree_modes`
+    decodes them.
+
+    Raises:
+        RefError: ``root`` is not in a git working tree.
+    """
+    listing = git(root, "ls-files", "-s", "-z", "--full-name", ":/")
+    modes = {}
+    for entry in filter(None, listing.split(b"\0")):
+        header, path = entry.split(b"\t", 1)
+        modes[path.decode("utf-8", "surrogateescape")] = header.split(b" ", 1)[0].decode("ascii")
+    return modes
+
+
 def sources_at(root: Path, commit: str, patterns: Sequence[str]) -> list[tuple[str, str]]:
     """Return the project's sources as they are at ``commit``.
 

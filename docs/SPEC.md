@@ -347,7 +347,6 @@ This specification states what Weft builds, as requirements with acceptance crit
   - verifiedBy: src/weft/test/test_configuration.py::test_a_project_records_its_repository_branches_and_baseline_tags
   - verifiedBy: src/weft/test/test_configuration.py::test_a_malformed_ref_or_repository_is_refused
   - verifiedBy: src/weft/test/test_configuration.py::test_a_ref_name_is_accepted_exactly_when_git_creates_it
-  - verifiedBy: src/weft/test/test_holons.py::test_each_ref_is_derived_with_the_configuration_at_its_commit
 
 - R6.5 Weft MUST NOT traverse a portal typed `cga:SealedPortal`, a portal typed a subclass of `cga:SealedPortal` when one named graph states the whole `rdfs:subClassOf` chain from its type, a portal that has `cga:isTraversable false`, or a portal template that has `cga:isTraversable false`. Weft MUST seal a portal with the exact type `cga:SealedPortal`, MUST write `cga:isTraversable` as an `xsd:boolean`, and MUST suspend a portal template only with `cga:isTraversable false`, never by typing it `cga:SealedPortal` or a subclass of it (decision 0010, Guidance, not enforcement).
   - priority: MUST

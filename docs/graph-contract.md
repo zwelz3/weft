@@ -289,7 +289,8 @@ Changes from 0.7.0:
 - A version holon's context adds `mdl:configurationCommit` or `mdl:configuredFromWorkingTree`, and `mdl:weftVersion` and `mdl:profileVersion`.
 - Source holons are named by `[source.<name>]` tables instead of by the caller (decision 0010, References to other sources). The model holon's interior adds `mdl:adapter`, `mdl:sourcePath`, and `mdl:sourceCommit` for each source holon. The source holon IRI pattern, `{project base}holon/source/{name}`, does not change, and `models/fprime-comccsds/weft.toml` keeps the six names the F Prime tests gave.
 - The configuration format adds the `shapes` key of the `[project]` table and the `[source.<name>]` tables. A file without them is read as before.
-- No IRI or triple of the normative graph, the projection, or an adapter's graph changes. The F Prime source holons' graphs, read from git, equal the graphs the adapters read from the files of the working tree.
+- A project whose commits configure other project, library package, or key-kind bases than its working tree gets those bases at those refs. Version 0.7.0 derived every ref with the working tree's bases, so the IRIs of such a ref's elements, its projection, and its sources' records change. For a ref whose commit holds no `weft.toml`, or one with the working tree's bases and key kinds, no IRI or triple of the normative graph, the projection, or an adapter's graph changes.
+- The F Prime source holons' graphs, read from git, equal the graphs the adapters read from the files of the working tree.
 
 Changes from 0.6.0:
 
