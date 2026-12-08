@@ -8,8 +8,10 @@ import pytest
 from weft.configuration import (
     Configuration,
     ConfigurationError,
+    ConfiguredSource,
     RecordedRef,
     is_ref_name,
+    parse_configuration,
     read_configuration,
 )
 from weft.test._checkout import needs_checkout
@@ -44,6 +46,15 @@ def test_the_fprime_models_configuration_names_every_base():
         RecordedRef("tag", "fprime-base", "659059a23f926084db5d826b4342a9e156df8cd4"),
         RecordedRef("tag", "fprime-capture", "59fe8e9fca405015b652983a3805d70608f6a534"),
     )
+    paired = {source.name: source.ref for source in configuration.sources}
+    assert paired == {
+        "dictionary-fa2fe56": "fprime-capture",
+        "dictionary-fbdc473": "fprime-base",
+        "test-inventory-433db6e": "main",
+        "test-inventory-fbdc473": "fprime-base",
+        "test-inventory-fbdc473-fprime-capture": "fprime-capture",
+        "test-results-fa2fe56": None,
+    }
 
 
 def test_a_library_packages_file_combines_with_the_projects(tmp_path):
@@ -276,3 +287,98 @@ def test_a_ref_name_is_accepted_exactly_when_git_creates_it(tmp_path, table):
         if created:
             git(tmp_path, table, "-d", "--", name)
         assert is_ref_name(name) == (created and name != UNSTABLE_REF_NAME), name
+
+
+SOURCES = f"""{PROJECT}shapes = ["policy/*.ttl", "shapes/project.ttl"]
+
+[source.tests-v1]
+adapter = "test-inventory"
+path = "data/tests.csv"
+ref = "v1"
+
+[source.dictionary-main]
+adapter = "dictionary"
+path = "data/dictionary.csv"
+ref = "refs/heads/main"
+at = "{HASH}"
+
+[source.results]
+adapter = "test-results"
+path = "data/results.xml"
+at = "{HASH}"
+tested-commit = "{"b" * 40}"
+"""
+
+
+def test_a_project_names_its_source_holons_and_its_policy_shapes(tmp_path):
+    configuration = read_configuration(write(tmp_path / "weft.toml", SOURCES))
+    assert configuration.shapes == ("policy/*.ttl", "shapes/project.ttl")
+    assert configuration.sources == (
+        ConfiguredSource(
+            "dictionary-main", "dictionary", "data/dictionary.csv", "refs/heads/main", HASH
+        ),
+        ConfiguredSource("results", "test-results", "data/results.xml", None, HASH, "b" * 40),
+        ConfiguredSource("tests-v1", "test-inventory", "data/tests.csv", "v1"),
+    )
+    main = RecordedRef("branch", "main", current=True)
+    assert configuration.sources[0].names(main)
+    assert not configuration.sources[2].names(main)
+    assert read_configuration(write(tmp_path / "plain.toml", PROJECT)).sources == ()
+
+
+def test_a_document_read_from_git_is_named_in_its_errors():
+    document = ("0123:models/weft.toml", '[project]\nbase = "relative/"\n')
+    with pytest.raises(ConfigurationError, match=r"^0123:models/weft\.toml: project\.base"):
+        parse_configuration(document)
+    assert parse_configuration(("x", SOURCES)).project_base() == "https://example.org/p/"
+
+
+def source(**keys):
+    return PROJECT + "[source.s]\n" + "".join(f'{key} = "{value}"\n' for key, value in keys.items())
+
+
+INVENTORY = {"adapter": "test-inventory", "path": "data/tests.csv", "ref": "main"}
+RESULTS = {"adapter": "test-results", "path": "r.xml", "at": HASH, "tested-commit": HASH}
+
+
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        (source(**INVENTORY, kind="x"), r'source\."s" has unknown keys \[\'kind\'\]'),
+        (source(**{**INVENTORY, "adapter": "issues"}), r'source\."s"\.adapter must be one of'),
+        (source(**{**INVENTORY, "path": "/data/tests.csv"}), r'source\."s"\.path must be'),
+        (source(**{**INVENTORY, "path": "data/../tests.csv"}), r'source\."s"\.path must be'),
+        (source(**{**INVENTORY, "path": "data\\\\tests.csv"}), r'source\."s"\.path must be'),
+        (source(**{**INVENTORY, "path": "data//tests.csv"}), r'source\."s"\.path must be'),
+        (
+            source(adapter="dictionary", path="d.csv"),
+            r'source\."s"\.ref must name the recorded ref',
+        ),
+        (source(**{**INVENTORY, "ref": "main~1"}), r'source\."s"\.ref must name'),
+        (source(**{**INVENTORY, "ref": "refs/heads/"}), r'source\."s"\.ref must name'),
+        (source(**INVENTORY, at="0123abc"), r'source\."s"\.at must be the full lowercase hash'),
+        (source(**INVENTORY, **{"tested-commit": HASH}), r'source\."s"\.tested-commit is set'),
+        (source(**RESULTS, ref="main"), r'source\."s"\.ref is set for a test-results'),
+        (
+            source(**{k: v for k, v in RESULTS.items() if k != "at"}),
+            r'source\."s"\.at is not set',
+        ),
+        (
+            source(**{k: v for k, v in RESULTS.items() if k != "tested-commit"}),
+            r'source\."s"\.tested-commit must be the full',
+        ),
+        ("source = 1\n" + PROJECT, "source must be a table"),
+        (PROJECT + "[source]\ns = 1\n", r'source\."s" must be a table'),
+        (PROJECT + '[source.""]\nadapter = "test-results"\n', "has an empty name"),
+        (source(**RESULTS)[len(PROJECT) :], "belong in the file that holds the project"),
+        (PROJECT + 'shapes = "policy/*.ttl"\n', r"project\.shapes must be a list"),
+        (
+            PROJECT + 'shapes = ["policy/**/*.ttl"]\n',
+            r"project\.shapes must be a /-separated pattern",
+        ),
+        (PROJECT + 'shapes = ["../policy.ttl"]\n', r"project\.shapes must be"),
+    ],
+)
+def test_a_malformed_source_or_shape_pattern_is_refused(tmp_path, text, message):
+    with pytest.raises(ConfigurationError, match=message):
+        read_configuration(write(tmp_path / "weft.toml", text))

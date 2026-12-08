@@ -1,4 +1,4 @@
-"""Resolve a project's recorded refs and read its sources at a commit, from a git checkout.
+"""Resolve a project's recorded refs and read its files at a commit, from a git checkout.
 
 Every function reads the local repository through the ``git`` executable and
 makes no network request.
@@ -16,6 +16,7 @@ from weft.configuration import BRANCH_TABLE, COMMIT_KEY, TAG_TABLE, RecordedRef,
 REMOTE = "origin"
 RECURSIVE_WILDCARD = "**"
 SYMBOLIC_LINK_MODE = "120000"
+FILE_MODES = frozenset({"100644", "100755"})
 
 
 class RefError(ValueError):
@@ -189,3 +190,74 @@ def sources_at(root: Path, commit: str, patterns: Sequence[str]) -> list[tuple[s
         (name, source_text(git(root, "cat-file", "blob", f"{commit}:{prefix}{name}"), name))
         for name in names
     ]
+
+
+def blob(root: Path, commit: str, path: str) -> bytes:
+    """Return the contents of the file ``path`` at ``commit``.
+
+    Raises:
+        RefError: The commit or the file cannot be read.
+    """
+    return git(root, "cat-file", "blob", f"{commit}:{path}")
+
+
+def file_at(root: Path, commit: str, path: str) -> bytes | None:
+    """Return the contents of the file at ``path`` in the tree of ``commit``, or ``None``.
+
+    Args:
+        root: A directory inside the git working tree.
+        commit: The commit to read.
+        path: The file's ``/``-separated path from the top level of the repository.
+
+    Returns:
+        The contents, or ``None`` when the tree of ``commit`` holds no entry at ``path``.
+
+    Raises:
+        RefError: The commit cannot be read, or the entry at ``path`` is a
+            symbolic link, a directory, or a submodule.
+    """
+    listing = git(root, "--literal-pathspecs", "ls-tree", "-z", "--full-tree", commit, "--", path)
+    for entry in filter(None, listing.split(b"\0")):
+        header, name = entry.split(b"\t", 1)
+        if name.decode("utf-8", "surrogateescape") != path:
+            continue
+        mode = header.split(b" ", 1)[0].decode("ascii")
+        if mode not in FILE_MODES:
+            raise RefError(f"{path} at {commit} is not a regular file (mode {mode})")
+        return blob(root, commit, path)
+    return None
+
+
+def files_at(root: Path, commit: str, patterns: Sequence[str]) -> list[tuple[str, bytes]]:
+    """Return the files that ``patterns`` select in the tree of ``commit``.
+
+    Args:
+        root: A directory inside the git working tree.
+        commit: The commit to read.
+        patterns: ``/``-separated patterns from the top level of the
+            repository, matched as :func:`matches` states.
+
+    Returns:
+        ``(path, contents)`` pairs in path order.
+
+    Raises:
+        RefError: The commit cannot be read, a selected file is not a regular
+            file, or no pattern selects a file.
+    """
+    modes = tree_modes(root, commit)
+    paths = sorted(path for path in modes if any(matches(path, pattern) for pattern in patterns))
+    if not paths:
+        raise RefError(f"no file at {commit} matches {list(patterns)}")
+    for path in paths:
+        if modes[path] not in FILE_MODES:
+            raise RefError(f"{path} at {commit} is not a regular file (mode {modes[path]})")
+    return [(path, blob(root, commit, path)) for path in paths]
+
+
+def top_level(root: Path) -> Path:
+    """Return the top level of the git working tree that holds ``root``.
+
+    Raises:
+        RefError: ``root`` is not in a git working tree.
+    """
+    return Path(utf8(git(root, "rev-parse", "--show-toplevel"), f"the top level of {root}").strip())

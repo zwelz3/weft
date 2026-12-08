@@ -254,6 +254,8 @@ This specification states what Weft builds, as requirements with acceptance crit
   - verifiedBy: src/weft/test/test_adapters.py::test_a_dictionary_entry_is_minted_as_the_target_of_its_key
   - verifiedBy: src/weft/test/test_adapters.py::test_the_fprime_data_uses_every_adapter_term_and_each_property_with_its_range
   - verifiedBy: src/weft/test/test_holons.py::test_the_dictionary_source_holon_holds_the_drop_count_channels
+  - verifiedBy: src/weft/test/test_holons.py::test_a_source_read_from_git_holds_the_graph_its_file_gives
+  - verifiedBy: src/weft/test/test_adapters.py::test_an_adapter_reads_a_documents_contents_as_it_reads_the_file
 
 - R5.2 A test inventory adapter MUST turn the test inventory into a source holon in which each test is linked to the requirement identifiers it is tagged with.
   - priority: MUST
@@ -264,6 +266,8 @@ This specification states what Weft builds, as requirements with acceptance crit
   - verifiedBy: src/weft/test/test_adapters.py::test_a_test_has_the_iri_a_validated_by_key_for_it_resolves_to
   - verifiedBy: src/weft/test/test_adapters.py::test_the_fprime_data_uses_every_adapter_term_and_each_property_with_its_range
   - verifiedBy: src/weft/test/test_holons.py::test_the_test_inventory_source_holon_tags_five_tests_with_svc_comqueue_013
+  - verifiedBy: src/weft/test/test_holons.py::test_a_source_read_from_git_holds_the_graph_its_file_gives
+  - verifiedBy: src/weft/test/test_adapters.py::test_an_adapter_reads_a_documents_contents_as_it_reads_the_file
 
 - R5.3 A test result adapter MUST turn CI test results into a source holon recording each test's latest outcome and the commit it ran at (`docs/plans/intent-examples.md`, Candidate intents).
   - priority: MUST
@@ -274,6 +278,8 @@ This specification states what Weft builds, as requirements with acceptance crit
   - verifiedBy: src/weft/test/test_adapters.py::test_a_junit_report_gives_each_test_its_outcome
   - verifiedBy: src/weft/test/test_adapters.py::test_the_fprime_data_uses_every_adapter_term_and_each_property_with_its_range
   - verifiedBy: src/weft/test/test_holons.py::test_the_test_result_source_holon_holds_each_tests_outcome_and_commit
+  - verifiedBy: src/weft/test/test_holons.py::test_a_source_read_from_git_holds_the_graph_its_file_gives
+  - verifiedBy: src/weft/test/test_adapters.py::test_an_adapter_reads_a_documents_contents_as_it_reads_the_file
 
 - R5.4 An issue adapter SHOULD read issue state from an issue system as a separate step that writes a source holon with its synchronization time, and validation and reports MUST NOT call it (OQ13).
   - priority: SHOULD
@@ -294,6 +300,11 @@ This specification states what Weft builds, as requirements with acceptance crit
   - verifiedBy: src/weft/test/test_holons.py::test_a_version_holon_registers_its_normative_graph_and_its_projection
   - verifiedBy: src/weft/test/test_holons.py::test_the_fprime_holons_use_every_model_term_and_each_holon_kind
   - verifiedBy: src/weft/test/test_holons.py::test_building_the_fprime_holons_takes_a_bounded_time
+  - verifiedBy: src/weft/test/test_holons.py::test_each_ref_is_derived_with_the_configuration_at_its_commit
+  - verifiedBy: src/weft/test/test_holons.py::test_the_fprime_tags_use_the_working_tree_configuration_their_commits_lack
+  - verifiedBy: src/weft/test/test_holons.py::test_a_commit_without_a_configuration_uses_the_working_trees_and_records_it
+  - verifiedBy: src/weft/test/test_holons.py::test_a_version_holons_context_names_its_ref_commit_configuration_and_weft
+  - verifiedBy: src/weft/test/test_holons.py::test_a_configuration_or_shapes_file_at_a_commit_that_is_invalid_is_named
 
 - R6.2 Weft MUST build one model holon per project configuration that reaches each version holon and each source holon through a portal.
   - priority: MUST
@@ -305,6 +316,14 @@ This specification states what Weft builds, as requirements with acceptance crit
   - verifiedBy: src/weft/test/test_holons.py::test_the_model_and_version_holons_carry_the_holon_types_of_decision_0010
   - verifiedBy: src/weft/test/test_holons.py::test_every_holon_portal_and_layer_graph_is_minted_under_the_projects_base
   - verifiedBy: src/weft/test/test_holons.py::test_the_minted_iris_and_labels_are_the_contracts
+  - verifiedBy: src/weft/test/test_holons.py::test_the_fprime_source_holons_are_those_its_configuration_names
+  - verifiedBy: src/weft/test/test_holons.py::test_a_change_to_the_pairing_applies_only_to_refs_at_or_after_it
+  - verifiedBy: src/weft/test/test_holons.py::test_only_the_sources_the_configuration_names_are_accepted
+  - verifiedBy: src/weft/test/test_holons.py::test_the_sources_of_each_ref_come_from_the_configuration_it_is_derived_with
+  - verifiedBy: src/weft/test/test_holons.py::test_sources_that_do_not_name_one_holon_each_are_refused
+  - verifiedBy: src/weft/test/test_holons.py::test_a_source_naming_a_recorded_branch_and_tag_by_their_short_name_is_refused
+  - verifiedBy: src/weft/test/test_configuration.py::test_a_project_names_its_source_holons_and_its_policy_shapes
+  - verifiedBy: src/weft/test/test_configuration.py::test_a_malformed_source_or_shape_pattern_is_refused
 
 - R6.3 Membrane validation of a version holon MUST apply the project's policy shapes from its boundary to its interior and report each violation with the focus node's IRI.
   - priority: MUST
@@ -313,6 +332,8 @@ This specification states what Weft builds, as requirements with acceptance crit
   - acceptance: Given a model with a requirement that has no verification method, when the version holon is validated, then the report names that requirement.
   - verifiedBy: src/weft/test/test_holons.py::test_membrane_validation_names_a_requirement_without_a_verification_method
   - verifiedBy: src/weft/test/test_holons.py::test_every_version_holon_registers_the_one_policy_boundary_graph
+  - verifiedBy: src/weft/test/test_holons.py::test_a_ref_is_validated_with_the_project_policy_at_its_commit
+  - verifiedBy: src/weft/test/test_holons.py::test_a_version_configured_at_its_commit_names_the_commit_and_its_project_policy
 
 - R6.4 The project configuration MUST record the commit of each baseline tag, and the derivation MUST fail when a baseline tag resolves to another commit (decision 0010, References to versions).
   - priority: MUST
@@ -326,6 +347,7 @@ This specification states what Weft builds, as requirements with acceptance crit
   - verifiedBy: src/weft/test/test_configuration.py::test_a_project_records_its_repository_branches_and_baseline_tags
   - verifiedBy: src/weft/test/test_configuration.py::test_a_malformed_ref_or_repository_is_refused
   - verifiedBy: src/weft/test/test_configuration.py::test_a_ref_name_is_accepted_exactly_when_git_creates_it
+  - verifiedBy: src/weft/test/test_holons.py::test_each_ref_is_derived_with_the_configuration_at_its_commit
 
 - R6.5 Weft MUST NOT traverse a portal typed `cga:SealedPortal`, a portal typed a subclass of `cga:SealedPortal` when one named graph states the whole `rdfs:subClassOf` chain from its type, a portal that has `cga:isTraversable false`, or a portal template that has `cga:isTraversable false`. Weft MUST seal a portal with the exact type `cga:SealedPortal`, MUST write `cga:isTraversable` as an `xsd:boolean`, and MUST suspend a portal template only with `cga:isTraversable false`, never by typing it `cga:SealedPortal` or a subclass of it (decision 0010, Guidance, not enforcement).
   - priority: MUST
@@ -344,6 +366,7 @@ This specification states what Weft builds, as requirements with acceptance crit
   - constrains: Holons
   - acceptance: Given a project configuration with two recorded refs and two intents, when the model holon is built, then its interior names both refs with their commits, marks one ref current, and holds one `cga:Capability` per intent.
   - verifiedBy: src/weft/test/test_holons.py::test_the_model_holons_interior_describes_the_project_its_refs_and_its_intents
+  - verifiedBy: src/weft/test/test_holons.py::test_the_fprime_source_holons_are_those_its_configuration_names
 
 ## R7 Intents
 
