@@ -17,7 +17,7 @@ WHERE {
     ?case a ?caseKind .
   } UNION {
     ?usage a sysml:VerificationCaseUsage ;
-        tk:definition+ ?definition .
+        tk:definition ?definition .
     ?definition a sysml:VerificationCaseDefinition .
   }
 }

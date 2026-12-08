@@ -63,7 +63,16 @@ REPORT_TERMS = {
             ("SYS-005", "inspect"),
             ("SYS-007", "inspect"),
         },
-        "subrequirements": {("motorShare", "SYS-001")},
+        "subrequirements": {
+            ("motorShare", "SYS-001"),
+            ("frame SYS-007", "SYS-005"),
+            ("verify SYS-005", "PlantRequirements::CablingInspection::obj"),
+            ("verify SYS-007", "PlantRequirements::CablingInspection::obj"),
+            ("verify SYS-001", "PlantRequirements::MassAnalysis::obj"),
+            ("verify SYS-002", "PlantRequirements::MassAnalysis::obj"),
+            ("verify SYS-003", "PlantRequirements::TransferTest::obj"),
+            ("verify SYS-004", "PlantRequirements::TransferTest::obj"),
+        },
         "frames": {("SYS-005", "SYS-007")},
         "verifies": {
             ("VER-001", "SYS-005"),
@@ -81,6 +90,7 @@ REPORT_TERMS = {
             ("SYS-001", "validatedBy"),
             ("SYS-001", "decidedBy"),
         },
+        "trace dependencies": {(("SYS-005",), ("SYS-003",))},
     },
     "report-cases": {
         "thread requirements": {
@@ -90,6 +100,7 @@ REPORT_TERMS = {
             "C-1",
             "C-2",
             "C-3",
+            "CD-1.1",
             "D-1.1",
             "M-1",
             "M-2",
@@ -119,15 +130,25 @@ REPORT_TERMS = {
             ("1", "S-1"),
             ("1.1", "1"),
             ("C-0", "S-1"),
+            ("CD-1.1", "CD-1"),
             ("D-1.1", "D-1"),
+            ("unnamedExposure", "CD-1"),
             ("unnamedPart", "S-1"),
             ("unnamedShare", "D-1"),
+            ("frame C-1", "S-2"),
+            ("frame C-2", "C-3"),
+            ("frame C-3", "C-2"),
+            ("verify M-2", "ReportCases::caseUsage::obj"),
+            ("verify M-3", "ReportCases::objectiveUsage::obj"),
+            ("verify M-4", "ReportCases::Demonstration::obj"),
+            ("verify M-5", "ReportCases::Analysis::obj"),
         },
         "frames": {("C-2", "C-3"), ("C-3", "C-2"), ("S-1", "C-0"), ("S-2", "C-1")},
         "verifies": {("VC-1", "M-2"), ("VC-2", "M-3"), ("VD-3", "M-4"), ("VD-4", "M-5")},
         "case definitions": {("VC-3", "VD-3")},
         "derivations": set(),
         "trace links": set(),
+        "trace dependencies": set(),
     },
     "gaps": {
         "thread requirements": {
@@ -151,7 +172,21 @@ REPORT_TERMS = {
             ("GAP-7", "inspect"),
             ("GAP-8", "test"),
         },
-        "subrequirements": {("GAP-2", "GAP-1")},
+        "subrequirements": {
+            ("GAP-2", "GAP-1"),
+            *(
+                (f"verify {requirement}", "GapFixture::Checks::obj")
+                for requirement in (
+                    "GAP-1",
+                    "GAP-1.GAP-2",
+                    "GAP-3",
+                    "GAP-5",
+                    "GAP-6",
+                    "GAP-7",
+                    "GAP-8",
+                )
+            ),
+        },
         "frames": set(),
         "verifies": {
             ("VER-1", requirement)
@@ -171,7 +206,12 @@ REPORT_TERMS = {
             ("GAP-7", "trackedBy"),
             ("GAP-8", "trackedBy"),
         },
+        "trace dependencies": set(),
     },
+}
+MEMBERSHIP_KEYWORDS = {
+    "FramedConcernMembership": "frame",
+    "RequirementVerificationMembership": "verify",
 }
 EXPECTED_COLUMNS = re.compile(r"^# Expected columns: (.+)$", re.MULTILINE)
 PROJECTED_TERMS = {
@@ -345,6 +385,23 @@ package CaseKinds {
 }
 """
 FPRIME_PROJECTION_SECONDS = 10
+TRACES = """
+package Traced {
+    private import WeftProfile::*;
+    package Other { metadata def <trace> Trace { :>> annotatedElement : SysML::Dependency; } }
+    metadata def Audited :> WeftProfile::Trace;
+    metadata def Reviewed :> Audited;
+    requirement <'R-1'> alpha;
+    requirement <'R-2'> beta;
+    requirement <'R-3'> gamma;
+    part <'P-1'> pump;
+    action <'A-1'> fill;
+    #trace dependency alpha to beta;
+    #Reviewed dependency alpha, beta to gamma, fill;
+    #Other::Trace dependency gamma to alpha;
+    dependency pump to alpha;
+}
+"""
 COMPONENTS = """
 package Stereotyped {
     private import WeftProfile::*;
@@ -452,12 +509,43 @@ def rendered(term, named):
 
 
 def labeled(elements, configuration):
+    """Name each element by its short name, its name, or its qualified name, a
+    feature chain by the names of its features joined with ``.``, and an unnamed
+    usage that a ``frame`` or a ``verify`` creates by the keyword and the name of
+    the element it references."""
     iris = element_iris(elements, configuration)
+    index = by_id(elements)
+
+    def label(element):
+        named = (
+            element.get("declaredShortName")
+            or element.get("declaredName")
+            or element.get("qualifiedName")
+        )
+        if named:
+            return named
+        chain = identifiers(element.get("chainingFeature"))
+        if chain:
+            return ".".join(label(index[feature]) for feature in chain)
+        if not element.get("owningMembership"):
+            return None
+        keyword = MEMBERSHIP_KEYWORDS.get(index[element["owningMembership"]["@id"]]["@type"])
+        subsetting = element.get("ownedReferenceSubsetting")
+        if keyword is None or subsetting is None:
+            return None
+        referenced = index[index[subsetting["@id"]]["referencedFeature"]["@id"]]
+        return f"{keyword} {label(referenced)}"
+
+    return {iris[element["@id"]]: label(element) for element in elements}
+
+
+def trace_dependencies(graph, name):
     return {
-        iris[element["@id"]]: element.get("declaredShortName")
-        or element.get("declaredName")
-        or element.get("qualifiedName")
-        for element in elements
+        tuple(
+            tuple(sorted(name(node) for node in graph.objects(dependency, predicate)))
+            for predicate in (PROJECTION.traceClient, PROJECTION.traceSupplier)
+        )
+        for dependency in graph.subjects(RDF.type, PROJECTION.TraceDependency)
     }
 
 
@@ -466,11 +554,7 @@ def report_rows(graph, named):
         return named.get(node) or str(node).removeprefix(str(PROJECTION))
 
     def pairs(predicate):
-        return {
-            (name(subject), name(value))
-            for subject, value in graph.subject_objects(predicate)
-            if named.get(subject)
-        }
+        return {(name(subject), name(value)) for subject, value in graph.subject_objects(predicate)}
 
     return {
         "thread requirements": {
@@ -496,6 +580,7 @@ def report_rows(graph, named):
             for feature, predicate in TRACE_PROPERTIES.items()
             for subject in graph.subjects(predicate, None)
         },
+        "trace dependencies": trace_dependencies(graph, name),
     }
 
 
@@ -866,7 +951,7 @@ def test_each_projection_term_but_the_short_name_is_constructed_by_one_query():
         str(path.relative_to(projection.CONSTRUCTS)): construct_template(path)
         for path in [*projection.construct_queries(), *projection.report_queries()]
     }
-    assert len(templates) == 4 + 9
+    assert len(templates) == 4 + 10
     terms = projection.vocabulary()
     enumerated = {
         PROJECTION.VerificationMethod,
@@ -1005,6 +1090,36 @@ def test_the_report_graph_of_the_corpus_and_the_report_fixtures_holds_their_repo
     assert report_rows(graph, named) == REPORT_TERMS[model]
 
 
+def test_a_dependency_the_profiles_trace_kind_annotates_is_a_trace_dependency_with_its_ends(
+    library, tmp_path
+):
+    exported, derived, named = project_source(
+        library,
+        tmp_path,
+        TRACES,
+        [profile.source()],
+        Configuration(BASE, read_configuration(profile.CONFIGURATION).library_bases),
+    )
+    assert sum(element["@type"] == "Dependency" for element in exported.elements) == 4
+    report = derived.report
+    assert trace_dependencies(report, named.get) == {
+        (("R-1",), ("R-2",)),
+        (("R-1", "R-2"), ("A-1", "R-3")),
+    }
+    ends = {
+        end
+        for predicate in (PROJECTION.traceClient, PROJECTION.traceSupplier)
+        for end in report.objects(None, predicate)
+    }
+    assert {(named[end], str(report.value(end, PROJECTION.shortName))) for end in ends} == {
+        ("R-1", "R-1"),
+        ("R-2", "R-2"),
+        ("R-3", "R-3"),
+        ("A-1", "A-1"),
+    }
+    assert not set(derived.graph.subjects(RDF.type, PROJECTION.TraceDependency))
+
+
 def test_the_report_graph_restates_every_trace_link_of_the_normative_graph(projected_model):
     elements, derived, configuration = projected_model
     normative = derive(elements, configuration)
@@ -1050,6 +1165,7 @@ def test_the_report_graph_labels_each_element_a_report_term_or_a_claim_names(pro
         and not str(node).startswith(str(PROJECTION))
         and (node, RDF.type, PROJECTION.SatisfyClaim) not in derived.graph
         and (node, RDF.type, PROJECTION.Derivation) not in report
+        and (node, RDF.type, PROJECTION.TraceDependency) not in report
     } - traced
     assert named
     for node in named:

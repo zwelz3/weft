@@ -102,6 +102,13 @@ proj:Derivation
     rdfs:comment "A connection that RequirementDerivation::DerivationMetadata annotates (decision 0016)." ;
     vs:term_status "draft" .
 
+proj:TraceDependency
+    a owl:Class ;
+    rdfs:isDefinedBy proj: ;
+    rdfs:label "trace dependency" ;
+    rdfs:comment "A dependency that WeftProfile::Trace or a specialization of it annotates, written #trace dependency a to b (decision 0013, decision 0016)." ;
+    vs:term_status "draft" .
+
 proj:VerificationMethod
     a owl:Class ;
     rdfs:isDefinedBy proj: ;
@@ -196,7 +203,7 @@ proj:caseDefinition
     a owl:ObjectProperty ;
     rdfs:isDefinedBy proj: ;
     rdfs:label "case definition" ;
-    rdfs:comment "A verification case definition that defines the verification case usage, directly or through the definitions of other cases." ;
+    rdfs:comment "A verification case definition that defines the verification case usage." ;
     vs:term_status "draft" .
 
 proj:originalRequirement
@@ -213,4 +220,20 @@ proj:derivedRequirement
     rdfs:label "derived requirement" ;
     rdfs:comment "A requirement a derivation's end that RequirementDerivation::DerivedRequirementMetadata annotates references." ;
     rdfs:domain proj:Derivation ;
+    vs:term_status "draft" .
+
+proj:traceClient
+    a owl:ObjectProperty ;
+    rdfs:isDefinedBy proj: ;
+    rdfs:label "trace client" ;
+    rdfs:comment "A client of the trace dependency, the element it traces from. SysML lets any element be a client, so no range is declared." ;
+    rdfs:domain proj:TraceDependency ;
+    vs:term_status "draft" .
+
+proj:traceSupplier
+    a owl:ObjectProperty ;
+    rdfs:isDefinedBy proj: ;
+    rdfs:label "trace supplier" ;
+    rdfs:comment "A supplier of the trace dependency, the element it traces to. SysML lets any element be a supplier, so no range is declared." ;
+    rdfs:domain proj:TraceDependency ;
     vs:term_status "draft" .

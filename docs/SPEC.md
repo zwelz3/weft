@@ -154,6 +154,7 @@ This specification states what Weft builds, as requirements with acceptance crit
   - verifiedBy: src/weft/test/test_toolkit.py::test_export_gives_each_satisfy_claim_the_verdict_verify_gives_it
   - verifiedBy: src/weft/test/test_projection.py::test_the_report_graph_of_the_corpus_and_the_report_fixtures_holds_their_report_terms
   - verifiedBy: src/weft/test/test_projection.py::test_the_report_graph_restates_every_trace_link_of_the_normative_graph
+  - verifiedBy: src/weft/test/test_projection.py::test_a_dependency_the_profiles_trace_kind_annotates_is_a_trace_dependency_with_its_ends
   - verifiedBy: src/weft/test/test_projection.py::test_each_thread_requirement_carries_its_documentation_text
   - verifiedBy: src/weft/test/test_projection.py::test_the_report_graph_labels_each_element_a_report_term_or_a_claim_names
   - verifiedBy: src/weft/test/test_projection.py::test_the_report_graph_shares_only_the_short_name_with_the_projection_graph

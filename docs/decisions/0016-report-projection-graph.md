@@ -1,6 +1,6 @@
 # 0016. The report terms extend the projection in a report graph of their own
 
-- Status: accepted (the direction 2026-12-07, the terms and the graph IRI 2026-12-08, for [zwelz3/weft#114](https://github.com/zwelz3/weft/issues/114))
+- Status: accepted (the direction 2026-12-07, the terms and the graph IRI 2026-12-08, for [zwelz3/weft#114](https://github.com/zwelz3/weft/issues/114)); the trace dependency terms added 2026-12-08 at the maintainer's request, for [zwelz3/weft#94](https://github.com/zwelz3/weft/issues/94)
 - Date: 2026-12-08
 - Amends: [0010](0010-model-holon.md)
 - Implements: W4 of the direction review of 2026-12-07 ([zwelz3/weft#32](https://github.com/zwelz3/weft/issues/32))
@@ -42,16 +42,19 @@ The terms are in the projection vocabulary, `src/weft/vocabularies/projection.tt
 | `proj:Derivation` | Class | | | `derivations.rq` |
 | `proj:originalRequirement`, `proj:derivedRequirement` | Object property | `proj:Derivation` | None declared | `derivations.rq` |
 | `oslc_rm:trackedBy`, `oslc_rm:implementedBy`, `oslc_rm:validatedBy`, and the profile's `decidedBy` | Object property | | | `trace-links.rq` |
+| `proj:TraceDependency` | Class | | | `trace-dependencies.rq` |
+| `proj:traceClient`, `proj:traceSupplier` | Object property | `proj:TraceDependency` | None declared | `trace-dependencies.rq` |
 
 - A thread requirement is a requirement or concern usage as the profile's `wsh:RequirementVerificationMethodShape` selects them: not a verification objective, not the requirement a `verify` creates, and not a requirement without a declared short name owned by a requirement, a concern, or a definition of either. Each carries the text of each of its documentation comments as `proj:text`.
 - A stereotyped part is a part usage the pattern of `construct/components.rq` selects, without that query's condition that the part has a declared short name.
-- `labels.rq` gives each requirement, concern, and verification case usage or definition, each part usage, and each satisfying element of a `satisfy` usage its declared short name, qualified name, and declared name, when it has them.
+- `labels.rq` gives each requirement, concern, and verification case usage or definition, each part usage, each satisfying element of a `satisfy` usage, and each client and supplier of a trace dependency its declared short name, qualified name, and declared name, when it has them.
 - `proj:verificationMethod` links a requirement or concern usage to each method that `VerificationCases::VerificationMethod` metadata states for it, on the usage, on its definition, on a verification case whose objective verifies it, on that objective, or on a usage of the case, as `wsh:RequirementVerificationMethodShape` accepts it. A `kind` given as a sequence gives each of its literals. The query maps each `VerificationMethodKind` literal, named by its `urn:uuid` identifier, to the vocabulary individual of the same name, so a report names no library identifier. The method is a reference in SysML, so the property is an object property (AGENTS.md rule 5).
 - `proj:subrequirementOf` links a requirement or concern usage to the requirement usage, concern usage, or definition of either that owns it (`tk:owningNamespace`).
 - `proj:frames` links the owning namespace of a `FramedConcernMembership` to its `referencedConcern`.
-- `proj:verifies` links a verification case usage or definition to each requirement a `verify` in its objective verifies, whether or not the requirement has a declared short name. `proj:caseDefinition` links a verification case usage to each verification case definition its `tk:definition` reaches, directly or through further definitions.
+- `proj:verifies` links a verification case usage or definition to each requirement a `verify` in its objective verifies, whether or not the requirement has a declared short name. `proj:caseDefinition` links a verification case usage to each verification case definition that is its `tk:definition`. The toolkit gives a usage that subsets or redefines another case usage the definitions of that usage, and gives no definition a `tk:definition`.
 - A derivation is a connection that `RequirementDerivation::DerivationMetadata` annotates. `proj:originalRequirement` and `proj:derivedRequirement` link it to the requirement each end that `OriginalRequirementMetadata` or `DerivedRequirementMetadata` annotates references. A derivation with no original end, or whose original end references no requirement, has no `proj:originalRequirement`, so the gap analysis reports its derived requirement as derived without an original.
-- The trace links are restated under the properties the normative graph emits them as ([docs/graph-contract.md](../graph-contract.md), Trace links), so the trace kind is the property. The report graph adds no Weft term for them, because decision [0013](0013-trace-metadata.md) chose OSLC RM's properties and [zwelz3/weft#97](https://github.com/zwelz3/weft/issues/97) keeps alignment out of the instance data. The kind a `#trace` dependency carries ([zwelz3/weft#94](https://github.com/zwelz3/weft/issues/94)) is not part of this decision.
+- The trace links are restated under the properties the normative graph emits them as ([docs/graph-contract.md](../graph-contract.md), Trace links), so the trace kind is the property. The report graph adds no Weft term for them, because decision [0013](0013-trace-metadata.md) chose OSLC RM's properties and [zwelz3/weft#97](https://github.com/zwelz3/weft/issues/97) keeps alignment out of the instance data.
+- A trace dependency is a dependency that a metadata usage annotates whose metadata definition is `WeftProfile::Trace`, recognized by its qualified name, or a specialization of it through `Subclassification` elements, as the profile's `wsh:LinkedRequirementShortNameShape` reads the kind (decision 0013, [zwelz3/weft#94](https://github.com/zwelz3/weft/issues/94)). `proj:traceClient` links it to each of its clients and `proj:traceSupplier` to each of its suppliers, so `#trace dependency a to b;` gives `a` as the client and `b` as the supplier. A dependency with no metadata, a dependency that only another kind such as `ModelingMetadata::Refinement` annotates, and a dependency annotated by a metadata definition that is named `Trace` outside `WeftProfile` and specializes no `WeftProfile::Trace` are not trace dependencies. The ends declare no range, because SysML lets any element be a client or a supplier. Neither property is emitted with a literal (AGENTS.md rule 5).
 
 The existing terms keep their definitions, and the projection graph `{holon IRI}/projection` holds the same triples as under contract 0.7.0. `proj:Requirement` still types only requirements and concerns with a declared short name, and `proj:Component` only stereotyped parts with one. `proj:verifiedBy` still links only short-named requirements. `proj:shortName` declares no domain, and the report graph gives it to more elements than the projection graph does.
 
@@ -61,7 +64,9 @@ The reports of #104 can be computed from the two projection graphs and the sourc
 
 A portal without `cga:sourceLayer` reads every projection graph of its source holon (decision 0010, behavior 7), so a traversal from a version holon carries the report graph as well as the projection graph.
 
-The graph contract's increment is additive: one graph IRI pattern per version holon, the terms above, and their triples. The profile corpus model gains a framed concern so that the corpus uses `proj:frames` (AGENTS.md rule 8).
+The graph contract's increment is additive: one graph IRI pattern per version holon, the terms above, and their triples. The profile corpus model gains a framed concern so that the corpus uses `proj:frames` (AGENTS.md rule 8). Its `#trace dependency cabling to transferRate;` exercises the trace dependency terms.
+
+A report tells a trace link from a refinement or a plain dependency by `proj:TraceDependency` and needs no library identifier or normative-graph term to do so.
 
 ## Alternatives considered
 
@@ -69,3 +74,5 @@ The graph contract's increment is additive: one graph IRI pattern per version ho
 - A vocabulary of its own for the report terms would separate them by namespace. One namespace keeps a single draft definition until [zwelz3/weft#15](https://github.com/zwelz3/weft/issues/15) chooses the domain, and the graph IRI already separates the two graphs.
 - The verification method as a string literal, or as the library's `urn:uuid` literal, would need no vocabulary individual. A string emits a reference as a literal (AGENTS.md rule 5), and the library identifier puts OMG's identifiers back into every report.
 - The report graph at `{holon IRI}/report` would read as a fifth layer, which holonic does not have.
+- One property from each client of a trace dependency to each of its suppliers would need no class. It drops the dependency as a node, so a report could not tell one dependency with two clients from two dependencies, and the trace links would take a form other than the derivations'.
+- The type `proj:TraceDependency` with no end properties would leave a report to read the ends from the normative graph's `tk:client` and `tk:supplier`, which this decision keeps reports from reading.

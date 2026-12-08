@@ -19,6 +19,11 @@ WHERE {
   } UNION {
     ?usage a sysml:SatisfyRequirementUsage ;
         tk:satisfyingFeature ?element .
+  } UNION {
+    ?trace tk:qualifiedName "WeftProfile::Trace" ;
+        (^tk:superclassifier/tk:subclassifier)* ?definition .
+    ?metadata tk:metadataDefinition ?definition ;
+        tk:annotatedElement/(tk:client|tk:supplier) ?element .
   }
   OPTIONAL { ?element tk:declaredShortName ?shortName }
   OPTIONAL { ?element tk:qualifiedName ?qualifiedName }
