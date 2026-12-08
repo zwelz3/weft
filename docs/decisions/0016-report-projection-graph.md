@@ -1,7 +1,8 @@
 # 0016. The report terms extend the projection in a report graph of their own
 
-- Status: proposed (the direction is the maintainer's, 2026-12-07; the terms and the graph IRI are proposed for [zwelz3/weft#114](https://github.com/zwelz3/weft/issues/114))
+- Status: accepted (the direction 2026-12-07, the terms and the graph IRI 2026-12-08, for [zwelz3/weft#114](https://github.com/zwelz3/weft/issues/114))
 - Date: 2026-12-08
+- Amends: [0010](0010-model-holon.md)
 - Implements: W4 of the direction review of 2026-12-07 ([zwelz3/weft#32](https://github.com/zwelz3/weft/issues/32))
 
 ## Context
@@ -49,7 +50,7 @@ The terms are in the projection vocabulary, `src/weft/vocabularies/projection.tt
 - `proj:subrequirementOf` links a requirement or concern usage to the requirement usage, concern usage, or definition of either that owns it (`tk:owningNamespace`).
 - `proj:frames` links the owning namespace of a `FramedConcernMembership` to its `referencedConcern`.
 - `proj:verifies` links a verification case usage or definition to each requirement a `verify` in its objective verifies, whether or not the requirement has a declared short name. `proj:caseDefinition` links a verification case usage to each verification case definition its `tk:definition` reaches, directly or through further definitions.
-- A derivation is a connection that `RequirementDerivation::DerivationMetadata` annotates. `proj:originalRequirement` and `proj:derivedRequirement` link it to the requirement each end that `OriginalRequirementMetadata` or `DerivedRequirementMetadata` annotates references. A derivation with no original end has no `proj:originalRequirement`.
+- A derivation is a connection that `RequirementDerivation::DerivationMetadata` annotates. `proj:originalRequirement` and `proj:derivedRequirement` link it to the requirement each end that `OriginalRequirementMetadata` or `DerivedRequirementMetadata` annotates references. A derivation with no original end, or whose original end references no requirement, has no `proj:originalRequirement`, so the gap analysis reports its derived requirement as derived without an original.
 - The trace links are restated under the properties the normative graph emits them as ([docs/graph-contract.md](../graph-contract.md), Trace links), so the trace kind is the property. The report graph adds no Weft term for them, because decision [0013](0013-trace-metadata.md) chose OSLC RM's properties and [zwelz3/weft#97](https://github.com/zwelz3/weft/issues/97) keeps alignment out of the instance data. The kind a `#trace` dependency carries ([zwelz3/weft#94](https://github.com/zwelz3/weft/issues/94)) is not part of this decision.
 
 The existing terms keep their definitions, and the projection graph `{holon IRI}/projection` holds the same triples as under contract 0.7.0. `proj:Requirement` still types only requirements and concerns with a declared short name, and `proj:Component` only stereotyped parts with one. `proj:verifiedBy` still links only short-named requirements. `proj:shortName` declares no domain, and the report graph gives it to more elements than the projection graph does.

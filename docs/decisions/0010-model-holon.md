@@ -1,7 +1,8 @@
 # 0010. The model holon describes a model and the paths to the data its processes need
 
 - Status: accepted
-- Date: 2026-11-27, revised and accepted 2026-11-30, revised and accepted 2026-12-03 for holonic `4550710`, revised and accepted 2026-12-05 for holonic `e2ca387` and again for holonic `48e4778`, revised and accepted 2026-12-06 for holonic `d82da73`, amended 2026-12-06 with what [zwelz3/weft#101](https://github.com/zwelz3/weft/pull/101) builds, revised and accepted 2026-12-07 for holonic `4bb7e46`
+- Date: 2026-11-27, revised and accepted 2026-11-30, revised and accepted 2026-12-03 for holonic `4550710`, revised and accepted 2026-12-05 for holonic `e2ca387` and again for holonic `48e4778`, revised and accepted 2026-12-06 for holonic `d82da73`, amended 2026-12-06 with what [zwelz3/weft#101](https://github.com/zwelz3/weft/pull/101) builds, revised and accepted 2026-12-07 for holonic `4bb7e46`, amended 2026-12-08 by decision 0016
+- Amended by: [0016](0016-report-projection-graph.md), which adds the report graph to each version holon's projection layer
 
 ## Context
 
