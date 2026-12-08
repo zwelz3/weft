@@ -51,9 +51,10 @@ SYSML = Namespace("https://www.omg.org/spec/SysML/20250201/")
 STRING = URIRef("http://www.w3.org/2001/XMLSchema#string")
 WSH = Namespace("https://example.org/weft/shapes#")
 MODEL_VOCABULARY = Path(holons.__file__).with_name("vocabularies") / "model.ttl"
+WORKING_TREE_TERMS = {MODEL.configuredFromWorkingTree}
 
-FPRIME_BASE_COMMIT = "4cf4ab5f556f9a602fa09e9e2b3af746c0054724"
-FPRIME_CAPTURE_COMMIT = "e0cdfafbc0db15f5b588d363a4b8aa3d4971bb46"
+FPRIME_BASE_COMMIT = "e6558631ccd3219be0c07a6c9329a28f96e54393"
+FPRIME_CAPTURE_COMMIT = "d61d80f4c2f113abdc5c2fd47d27b066746676ae"
 FPRIME_PATTERNS = ("models/fprime-comccsds/*.sysml",)
 FPRIME_CONFIGURATION = "models/fprime-comccsds/weft.toml"
 EXTRACTIONS_COMMIT = "94234847af70b7c414e083cb8ff85dd139d48e5a"
@@ -1027,7 +1028,8 @@ def test_the_fprime_holons_use_every_model_term_and_each_holon_kind(fprime_holon
         layer(dataset, version_holon(base, version.ref), CGA.hasContext) for version in versions
     ]
     used = {predicate for graph in graphs for _, predicate, _ in graph}
-    assert terms and terms <= used
+    assert terms and terms - WORKING_TREE_TERMS <= used
+    assert not WORKING_TREE_TERMS & used
     for graph in graphs:
         for _, predicate, value in graph:
             if predicate in terms:
@@ -1117,7 +1119,7 @@ def test_a_source_read_from_git_holds_the_graph_its_file_gives(fprime_holons):
 
 
 @needs_checkout
-def test_the_fprime_tags_use_the_working_tree_configuration_their_commits_lack(fprime_holons):
+def test_each_fprime_tag_is_derived_with_the_configuration_its_commit_holds(fprime_holons):
     configuration, versions, dataset, _ = fprime_holons
     base = configuration.project_base()
     recorded = {}
@@ -1131,10 +1133,19 @@ def test_the_fprime_tags_use_the_working_tree_configuration_their_commits_lack(f
     head = git(ROOT, "rev-parse", "HEAD")
     assert recorded == {
         "main": (Literal(head), None),
-        "fprime-base": (None, Literal(True)),
-        "fprime-capture": (None, Literal(True)),
+        "fprime-base": (Literal(FPRIME_BASE_COMMIT), None),
+        "fprime-capture": (Literal(FPRIME_CAPTURE_COMMIT), None),
     }
-    assert [version.configured_at for version in versions] == [head, None, None]
+    tags = [version for version in versions if version.ref.kind == "tag"]
+    assert [version.configured_at for version in tags] == [
+        FPRIME_BASE_COMMIT,
+        FPRIME_CAPTURE_COMMIT,
+    ]
+    for version in tags:
+        assert version.configuration.refs == ()
+        assert {source.name for source in version.configuration.sources} == {
+            name for name, ref in FPRIME_PAIRING.items() if ref == version.ref.name
+        }
 
 
 OTHER_BASE = "https://example.org/pump-before/"
@@ -1326,6 +1337,7 @@ def test_a_commit_without_a_configuration_uses_the_working_trees_and_records_it(
         holon = URIRef(version_holon(BASE, version.ref))
         context = layer(dataset, holon, CGA.hasContext)
         assert context.value(holon, MODEL.configuredFromWorkingTree) == Literal(True)
+        assert WORKING_TREE_TERMS <= set(context.predicates())
         assert context.value(holon, MODEL.configurationCommit) is None
         report = dataset.validate_membrane(str(holon))
         assert {
