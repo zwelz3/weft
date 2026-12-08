@@ -390,6 +390,7 @@ This specification states what Weft builds, as requirements with acceptance crit
   - verifiedBy: src/weft/test/test_intent.py::test_a_completed_run_leaves_no_working_holon_and_the_same_portals_and_templates
   - verifiedBy: src/weft/test/test_intent.py::test_a_conforming_run_returns_what_the_shape_reaches_from_the_focus
   - verifiedBy: src/weft/test/test_intent.py::test_a_run_with_a_violation_returns_no_content_and_names_each_missing_path
+  - verifiedBy: src/weft/test/test_intent.py::test_a_run_that_raises_leaves_the_store_as_it_was
 
 - R7.2 Weft MUST ship the verification status intent for a requirement, which holds the requirement, its satisfy claims, the verification cases that verify it, and the latest result of each case's tests.
   - priority: MUST
@@ -430,6 +431,7 @@ This specification states what Weft builds, as requirements with acceptance crit
   - acceptance: Given a recorded ref removed from the configuration, when the model holon is rebuilt, then no template's source is that ref's version holon.
   - verifiedBy: src/weft/test/test_holons.py::test_an_intent_is_offered_one_template_per_recorded_ref_and_per_source_holon_it_names
   - verifiedBy: src/weft/test/test_holons.py::test_a_ref_removed_from_the_configuration_leaves_no_template_reading_its_version_holon
+  - verifiedBy: src/weft/test/test_holons.py::test_the_fprime_holons_use_every_model_term_and_each_holon_kind
 
 - R7.7 The project configuration MUST be able to mark a source-holon input of an intent closed, and the model holon's boundary MUST then still offer that input's template, marked `cga:isTraversable false`. The configuration MUST NOT be able to close the input that reads the selected ref's version holon (decision 0010, Guidance, not enforcement).
   - priority: MUST
@@ -447,6 +449,8 @@ This specification states what Weft builds, as requirements with acceptance crit
   - constrains: IntentRunner
   - acceptance: Given an intent whose source-holon input the configuration marks closed, when the runner runs it, then the result is a denial report that names that input's template and the source holon the input reads, it carries no content, and the store holds no working holon.
   - verifiedBy: src/weft/test/test_intent.py::test_a_closed_input_ends_the_run_with_a_denial_and_no_content
+  - verifiedBy: src/weft/test/test_intent.py::test_a_run_stops_at_the_first_closed_input_and_traverses_no_other
+  - verifiedBy: src/weft/test/test_intent.py::test_a_template_sealed_by_its_type_is_raised_not_reported_as_a_closed_input
 
 ## R8 Reports
 
