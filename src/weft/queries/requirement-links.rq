@@ -6,7 +6,7 @@
 #   "validatedBy"), or "tag" for a test that a test inventory tags with the
 #   requirement's short name.
 #
-# Normative graph (Trace links): oslc_rm:trackedBy, oslc_rm:implementedBy,
+# Report graph (the trace links): oslc_rm:trackedBy, oslc_rm:implementedBy,
 # oslc_rm:validatedBy. Test inventory source holon (Adapters):
 # tst:taggedWith.
 

@@ -7,7 +7,7 @@ import shutil
 from pathlib import Path
 
 import pytest
-from rdflib import Graph, URIRef
+from rdflib import RDF, Graph, Namespace, URIRef
 
 from weft import profile, report
 from weft.cli import main, one_line
@@ -29,11 +29,13 @@ from weft.report import (
 from weft.test._checkout import needs_checkout
 from weft.test._fprime import DROP_COUNT_CHANNELS, TAGGED_TESTS, git
 from weft.test._model import model_sources
+from weft.vocabulary import TOOLKIT_PROPERTY
 
 DATA = Path(__file__).parent / "data"
 GAPS = DATA / "gaps"
 CASES = DATA / "report-cases"
 EXPECTED_COLUMNS = re.compile(r"^# Expected columns: (.+)$", re.MULTILINE)
+SYSML = Namespace("https://www.omg.org/spec/SysML/20250201/")
 TRACKED_BY = URIRef("http://open-services.net/ns/rm#trackedBy")
 SVC_COMQUEUE_013 = "SVC-COMQUEUE-013"
 COM_QUEUE = "ComCcsds.comQueue"
@@ -84,7 +86,7 @@ def derived_graph(directory, library):
         element_iris(exported.elements, configuration),
         configuration.project_base(),
     )
-    return normative + projection.graph
+    return projection.graph + projection.report
 
 
 @pytest.fixture(scope="module")
@@ -239,6 +241,19 @@ def test_a_ref_the_model_holon_does_not_record_is_refused(fprime_holons):
         report.report(dataset, configuration.project_base(), RecordedRef("tag", "unrecorded"))
     with pytest.raises(ValueError, match="no model holon"):
         report.report(dataset, "https://example.org/other/", RecordedRef("branch", "main"))
+
+
+@needs_checkout
+def test_a_report_reads_the_projection_graphs_and_no_normative_graph_term(fprime_holons):
+    configuration, versions, dataset, _ = fprime_holons
+    (capture,) = [version for version in versions if version.ref.name == "fprime-capture"]
+    graph, _, _ = report.ref_graph(dataset, configuration.project_base(), capture.ref)
+    for triple in capture.projection.graph + capture.projection.report:
+        assert triple in graph
+    predicates = {str(predicate) for predicate in graph.predicates()}
+    types = {str(kind) for kind in graph.objects(None, RDF.type)}
+    assert not {predicate for predicate in predicates if predicate.startswith(TOOLKIT_PROPERTY)}
+    assert not {kind for kind in types if kind.startswith(SYSML)}
 
 
 def test_each_gap_of_the_fixture_appears_under_its_kind_and_no_other_entry(fixture_analysis):

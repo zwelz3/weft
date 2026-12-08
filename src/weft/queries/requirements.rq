@@ -1,46 +1,18 @@
 # Question: which requirements does the matrix have a row for, and what are
-# each one's short name, qualified name, declared name, and text?
-# (Traceability matrix, rows.) A row is a thread requirement as the profile's
-# policy shapes select them (src/weft/shapes/weft-profile.ttl,
-# wsh:RequirementVerificationMethodShape): a requirement or concern usage that
-# is not a verification objective, not the requirement a `verify` creates, and
-# not a requirement with no declared short name owned by another requirement
-# or concern.
-# Expected columns: ?requirement ?shortName ?qualifiedName ?name ?text
-#   ?shortName, ?qualifiedName, ?name, and ?text are unbound when the
-#   requirement has none. A requirement with several documentation comments
-#   has one solution per text.
+# each one's declared name and text? (Traceability matrix, rows.) A row is a
+# thread requirement (decision 0016).
+# Expected columns: ?requirement ?name ?text
+#   ?name and ?text are unbound when the requirement has none. A requirement
+#   with several documentation comments has one solution per text.
 #
-# Normative graph: sysml:RequirementUsage, sysml:ConcernUsage,
-# sysml:ObjectiveMembership, sysml:RequirementVerificationMembership,
-# sysml:RequirementDefinition, sysml:ConcernDefinition, tk:ownedMemberElement,
-# tk:owningNamespace, tk:declaredShortName, tk:qualifiedName,
-# tk:declaredName, tk:text.
+# Report graph: proj:ThreadRequirement, proj:declaredName, proj:text.
 
-PREFIX sysml: <https://www.omg.org/spec/SysML/20250201/>
-PREFIX tk: <https://example.org/weft/toolkit-vocab#>
+PREFIX proj: <https://example.org/weft/projection-vocab#>
 
-SELECT ?requirement ?shortName ?qualifiedName ?name ?text
+SELECT ?requirement ?name ?text
 WHERE {
-  VALUES ?metaclass { sysml:RequirementUsage sysml:ConcernUsage }
-  ?requirement a ?metaclass .
-  FILTER NOT EXISTS {
-    VALUES ?membershipKind { sysml:ObjectiveMembership sysml:RequirementVerificationMembership }
-    ?membership a ?membershipKind ;
-                tk:ownedMemberElement ?requirement .
-  }
-  FILTER NOT EXISTS {
-    VALUES ?ownerKind {
-      sysml:RequirementUsage sysml:ConcernUsage
-      sysml:RequirementDefinition sysml:ConcernDefinition
-    }
-    ?requirement tk:owningNamespace ?owner .
-    ?owner a ?ownerKind .
-    FILTER NOT EXISTS { ?requirement tk:declaredShortName ?anyShortName }
-  }
-  OPTIONAL { ?requirement tk:declaredShortName ?shortName }
-  OPTIONAL { ?requirement tk:qualifiedName ?qualifiedName }
-  OPTIONAL { ?requirement tk:declaredName ?name }
-  OPTIONAL { ?requirement tk:text ?text }
+  ?requirement a proj:ThreadRequirement .
+  OPTIONAL { ?requirement proj:declaredName ?name }
+  OPTIONAL { ?requirement proj:text ?text }
 }
-ORDER BY ?shortName ?qualifiedName ?requirement
+ORDER BY ?requirement

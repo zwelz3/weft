@@ -448,6 +448,7 @@ This specification states what Weft builds, as requirements with acceptance crit
   - verifiedBy: src/weft/test/test_report.py::test_a_usage_of_a_verification_case_is_listed_with_the_case
   - verifiedBy: src/weft/test/test_report.py::test_a_requirement_with_no_short_name_has_a_row_by_its_qualified_name
   - verifiedBy: src/weft/test/test_report.py::test_the_repositorys_models_use_every_column_and_every_gap_kind
+  - verifiedBy: src/weft/test/test_report.py::test_a_report_reads_the_projection_graphs_and_no_normative_graph_term
   - verifiedBy: src/weft/test/test_report.py::test_weft_report_renders_a_ref_and_its_comparison
 
 - R8.2 Weft MUST render a gap analysis listing requirements with no satisfying element, no verification, or no issue; requirements whose verification method includes `test` and that no test in the paired test inventory traces to; elements stereotyped as components that no requirement concerns; derived requirements with no original; issue keys in the model that resolve to no synchronized issue; and satisfy claims that `verify` reports as violated (`docs/plans/adopter-capabilities.md`, C4).
@@ -459,6 +460,7 @@ This specification states what Weft builds, as requirements with acceptance crit
   - verifiedBy: src/weft/test/test_report.py::test_subrequirements_and_framed_concerns_are_satisfied_at_any_depth
   - verifiedBy: src/weft/test/test_report.py::test_components_include_unstereotyped_satisfying_elements_and_unnamed_components
   - verifiedBy: src/weft/test/test_report.py::test_the_repositorys_models_use_every_column_and_every_gap_kind
+  - verifiedBy: src/weft/test/test_report.py::test_a_report_reads_the_projection_graphs_and_no_normative_graph_term
 
 - R8.3 Weft SHOULD measure architecture maturity with a registry of query files, each with an identifier, a description, and the element kinds it applies to, and a test MUST run every registered query against the corpus.
   - priority: SHOULD

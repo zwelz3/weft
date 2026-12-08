@@ -1,54 +1,21 @@
-# Question: which verification method does the model state for each element
-# it can be stated for? (Traceability matrix, verification method.) The
-# method is the `kind` of VerificationCases::VerificationMethod metadata on
-# the requirement, on its definition, or on a verification case whose
-# objective verifies the requirement, on that objective, or on a usage of the
-# case, as wsh:RequirementVerificationMethodShape accepts it
-# (src/weft/shapes/weft-profile.ttl).
+# Question: which verification methods does the model state for each
+# requirement? (Traceability matrix, verification method.)
 # Expected columns: ?requirement ?method
-#   ?method is one of "inspect", "analyze", "demo", and "test". ?requirement
-#   is any element the metadata reaches by those paths; the report keeps the
-#   requirements it has a row for.
+#   ?method is one of "inspect", "analyze", "demo", and "test".
 #
-# Normative graph: the VerificationCases::VerificationMethod metadata
-# definition (urn:uuid:0066c1c7-55af-52b8-8197-37c386a91db1) and the literals
-# of VerificationCases::VerificationMethodKind its `kind` feature references,
-# each by the identifier the standard library gives it;
-# tk:annotatedElement, tk:definition, tk:verifiedRequirement,
-# tk:membershipOwningNamespace, tk:owningNamespace. The paths have no
-# zero-length step, which rdflib evaluates over every node of the graph.
+# Report graph: proj:verificationMethod and the proj:VerificationMethod
+# individuals.
 
-PREFIX tk: <https://example.org/weft/toolkit-vocab#>
+PREFIX proj: <https://example.org/weft/projection-vocab#>
 
 SELECT DISTINCT ?requirement ?method
 WHERE {
-  VALUES (?literal ?method) {
-    (<urn:uuid:867675bc-4492-589a-8147-1928c675f9ea> "inspect")
-    (<urn:uuid:4bbba10e-c3e7-56a8-ad84-6e943c21cd81> "analyze")
-    (<urn:uuid:b17e13ec-e813-5071-acff-c6f298ffcf3e> "demo")
-    (<urn:uuid:9724fb7d-1635-5bc8-af13-098b3f879a1c> "test")
+  VALUES (?individual ?method) {
+    (proj:inspect "inspect")
+    (proj:analyze "analyze")
+    (proj:demo "demo")
+    (proj:test "test")
   }
-  ?metadata tk:metadataDefinition <urn:uuid:0066c1c7-55af-52b8-8197-37c386a91db1> ;
-            tk:ownedFeature ?kind .
-  ?kind tk:name "kind" ;
-        ^tk:featureWithValue/tk:value/(tk:input/^tk:featureWithValue/tk:value)*/tk:referent ?literal .
-  {
-    ?metadata tk:annotatedElement ?requirement .
-  } UNION {
-    ?metadata tk:annotatedElement ?definition .
-    ?requirement tk:definition ?definition .
-  } UNION {
-    { ?metadata tk:annotatedElement ?verifier } UNION { ?metadata tk:annotatedElement/tk:definition+ ?verifier }
-    {
-      ?verifier tk:verifiedRequirement ?requirement .
-    } UNION {
-      ?membership tk:membershipOwningNamespace ?verifier ;
-                  tk:verifiedRequirement ?requirement .
-    } UNION {
-      ?objective tk:owningNamespace ?verifier .
-      ?membership tk:membershipOwningNamespace ?objective ;
-                  tk:verifiedRequirement ?requirement .
-    }
-  }
+  ?requirement proj:verificationMethod ?individual .
 }
 ORDER BY ?requirement ?method

@@ -2,16 +2,12 @@
 # satisfy claim covers.)
 # Expected columns: ?requirement ?concern
 #
-# Normative graph: sysml:FramedConcernMembership,
-# tk:membershipOwningNamespace, tk:referencedConcern.
+# Report graph: proj:frames.
 
-PREFIX sysml: <https://www.omg.org/spec/SysML/20250201/>
-PREFIX tk: <https://example.org/weft/toolkit-vocab#>
+PREFIX proj: <https://example.org/weft/projection-vocab#>
 
 SELECT DISTINCT ?requirement ?concern
 WHERE {
-  ?membership a sysml:FramedConcernMembership ;
-              tk:membershipOwningNamespace ?requirement ;
-              tk:referencedConcern ?concern .
+  ?requirement proj:frames ?concern .
 }
 ORDER BY ?requirement ?concern

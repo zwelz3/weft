@@ -3,21 +3,12 @@
 # subrequirements a satisfy claim covers.)
 # Expected columns: ?requirement ?owner
 #
-# Normative graph: sysml:RequirementUsage, sysml:ConcernUsage,
-# sysml:RequirementDefinition, sysml:ConcernDefinition, tk:owningNamespace.
+# Report graph: proj:subrequirementOf.
 
-PREFIX sysml: <https://www.omg.org/spec/SysML/20250201/>
-PREFIX tk: <https://example.org/weft/toolkit-vocab#>
+PREFIX proj: <https://example.org/weft/projection-vocab#>
 
 SELECT DISTINCT ?requirement ?owner
 WHERE {
-  VALUES ?metaclass { sysml:RequirementUsage sysml:ConcernUsage }
-  VALUES ?ownerKind {
-    sysml:RequirementUsage sysml:ConcernUsage
-    sysml:RequirementDefinition sysml:ConcernDefinition
-  }
-  ?requirement a ?metaclass ;
-               tk:owningNamespace ?owner .
-  ?owner a ?ownerKind .
+  ?requirement proj:subrequirementOf ?owner .
 }
 ORDER BY ?requirement ?owner

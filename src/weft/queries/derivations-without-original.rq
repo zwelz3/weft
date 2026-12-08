@@ -1,24 +1,18 @@
-# Question: which requirements are derived through a derivation connection
-# that has no original requirement? (Gap analysis, derived requirements with
-# no original.)
+# Question: which requirements are derived through a derivation that has no
+# original requirement? (Gap analysis, derived requirements with no original.)
+# A derivation with no original end, or whose original end references no
+# requirement, has none.
 # Expected columns: ?requirement
 #
-# Normative graph: the derivation connections of derivations.rq.
+# Report graph: proj:Derivation, proj:originalRequirement,
+# proj:derivedRequirement.
 
-PREFIX tk: <https://example.org/weft/toolkit-vocab#>
+PREFIX proj: <https://example.org/weft/projection-vocab#>
 
 SELECT DISTINCT ?requirement
 WHERE {
-  ?derivation tk:metadataDefinition <urn:uuid:29dd1e66-15fb-5ae5-b208-ef5bddc8a416> ;
-              tk:annotatedElement ?connection .
-  ?connection tk:connectorEnd ?derivedEnd .
-  ?derivedMark tk:metadataDefinition <urn:uuid:a115191d-b821-5a34-b5c0-af125754d725> ;
-               tk:annotatedElement ?derivedEnd .
-  ?derivedEnd tk:ownedReferenceSubsetting/tk:referencedFeature ?requirement .
-  FILTER NOT EXISTS {
-    ?connection tk:connectorEnd ?originalEnd .
-    ?originalMark tk:metadataDefinition <urn:uuid:5ef82706-d17f-5400-8a7b-69b0ce919d1a> ;
-                  tk:annotatedElement ?originalEnd .
-  }
+  ?derivation a proj:Derivation ;
+      proj:derivedRequirement ?requirement .
+  FILTER NOT EXISTS { ?derivation proj:originalRequirement ?original }
 }
 ORDER BY ?requirement

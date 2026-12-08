@@ -1,12 +1,13 @@
 """Render the traceability matrix and the gap analysis of one ref, and compare two refs.
 
-A report reads the version holon of one recorded ref (its normative graph and
-its projection) and the interior of each source holon the model holon pairs
-with that ref by ``mdl:resolvedAgainst``, and runs the SELECT queries in
-``src/weft/queries/`` over the union of those graphs (R8.1, R8.2). A source
-holon with no pairing, such as a test report, is not read. A report reads
-graphs and emits no triple. ``queries/README.md`` states each column, each
-component column, and each gap kind.
+A report reads the projection graphs of the version holon of one recorded ref
+(its projection and its report graph, decision 0016) and the interior of each
+source holon the model holon pairs with that ref by ``mdl:resolvedAgainst``,
+and runs the SELECT queries in ``src/weft/queries/`` over the union of those
+graphs (R8.1, R8.2, DN7). It reads no normative graph. A source holon with no
+pairing, such as a test report, is not read. A report reads graphs and emits
+no triple. ``queries/README.md`` states each column, each component column,
+and each gap kind.
 
 The gaps about requirements and components are computed from the rows and
 the component sections, so a gap and the row or section it is about agree.
@@ -31,15 +32,15 @@ from rdflib.term import Node
 from weft.configuration import RecordedRef
 from weft.holons import model_holon, version_holon
 from weft.projection import prepared
-from weft.vocabulary import DICTIONARY, MODEL, TEST, TOOLKIT_PROPERTY
+from weft.vocabulary import DICTIONARY, MODEL, PROJECTION, TEST
 
 QUERIES = Path(__file__).with_name("queries")
 """The directory of the reports' SELECT queries, one ``.rq`` file per question."""
 
 LABELS = (
-    TOOLKIT_PROPERTY.declaredShortName,
-    TOOLKIT_PROPERTY.qualifiedName,
-    TOOLKIT_PROPERTY.declaredName,
+    PROJECTION.shortName,
+    PROJECTION.qualifiedName,
+    PROJECTION.declaredName,
     TEST.name,
     DICTIONARY.name,
 )
@@ -382,8 +383,8 @@ def analyze(graph: Graph) -> Analysis:
     analysis (R8.2) of the union of a ref's graphs.
 
     Args:
-        graph: A normative graph, its projection, and the interiors of the
-            source holons paired with it, in one graph.
+        graph: A projection, its report graph, and the interiors of the source
+            holons paired with it, in one graph.
     """
     requirements: dict[str, Labeled] = {}
     names: dict[str, str | None] = {}
@@ -500,8 +501,9 @@ def ref_graph(dataset: HolonicDataset, base: str, ref: RecordedRef) -> tuple[Gra
         ref: A ref the model holon records.
 
     Returns:
-        The union of the version holon's interior and projection and of the
-        interior of each source holon paired with it by ``mdl:resolvedAgainst``;
+        The union of the version holon's projection graphs (its projection and
+        its report graph) and of the interior of each source holon paired with
+        it by ``mdl:resolvedAgainst``;
         the commit the ref resolved to; and the source holons' labels, sorted.
 
     Raises:
@@ -520,7 +522,7 @@ def ref_graph(dataset: HolonicDataset, base: str, ref: RecordedRef) -> tuple[Gra
     if (URIRef(model.iri), MODEL.recordedRef, version) not in description or holon is None:
         raise ValueError(f"the model holon records no version holon for {ref.full_name}")
     graph = Graph()
-    for graph_iri in [*holon.interior_graphs, *holon.projection_graphs]:
+    for graph_iri in holon.projection_graphs:
         graph += dataset.backend.get_graph(graph_iri)
     names = []
     for source in sorted(
