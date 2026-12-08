@@ -226,9 +226,7 @@ CONTRACT = {
     ),
     "render_view": (
         {
-            "view": enum(
-                "tree", "interconnection", "state", "action", "sequence", "case", "mixed"
-            ),
+            "view": enum("tree", "interconnection", "state", "action", "sequence", "case", "mixed"),
             "element?": nullable("string"),
             "horizontal?": "boolean",
             "show_values?": "boolean",
@@ -664,6 +662,20 @@ def test_the_mapping_ends_added_lines_with_lf_in_a_file_without_line_ends():
     assert mapped(b"\xef\xbb\xbfa", "b") == b"\xef\xbb\xbfb"
     assert mapped(b"a\rb\r", "a\nc\n") == b"a\rc\r"
     assert mapped(b"", "") == b""
+
+
+def test_an_edit_that_adds_or_drops_a_unit_is_refused():
+    tree = service.WorkingTree(
+        ROOT, (service.Source("a.sysml", "models/a.sysml", "package A;\n", b"package A;\n"),)
+    )
+    assert service.changed_texts(tree, [(0, "a.sysml", "package B;\n")]) == [
+        (tree.sources[0], "package B;\n")
+    ]
+    assert service.changed_texts(tree, [(0, "a.sysml", "package A;\n")]) == []
+    with pytest.raises(service.ServiceError, match=r"adds the units \['b.sysml'\]"):
+        service.changed_texts(tree, [(0, "a.sysml", "package A;\n"), (1, "b.sysml", "")])
+    with pytest.raises(service.ServiceError, match=r"drops the units \['a.sysml'\]"):
+        service.changed_texts(tree, [])
 
 
 def test_an_insert_member_folds_the_line_ends_of_its_text(tmp_path, library):

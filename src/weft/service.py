@@ -19,7 +19,7 @@ import os
 import re
 import stat
 import tempfile
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from functools import cached_property
@@ -787,6 +787,30 @@ def operation_arguments(
         raise ServiceError(f"{operation} does not take {extra}")
 
 
+def changed_texts(
+    tree: WorkingTree, units: Iterable[tuple[int, str, str]]
+) -> list[tuple[Source, str]]:
+    """Return each source of ``tree`` whose text differs in ``units``, the
+    ``(index, name, text)`` triples of a session after a commit, with its new text.
+
+    Raises:
+        ServiceError: ``units`` adds a unit to the sources of ``tree`` or lacks one.
+    """
+    edited = {name: text for _, name, text in units}
+    added = sorted(set(edited) - set(tree.by_name))
+    dropped = sorted(set(tree.by_name) - set(edited))
+    if added or dropped:
+        raise ServiceError(
+            f"the edit adds the units {added} and drops the units {dropped}; "
+            "the service writes only the sources it read"
+        )
+    return [
+        (source, edited[source.name])
+        for source in tree.sources
+        if edited[source.name] != source.text
+    ]
+
+
 def apply_transformation(
     project: Project,
     operation: Operation,
@@ -807,8 +831,8 @@ def apply_transformation(
 
     Raises:
         ServiceError: The arguments do not fit the operation, the element does
-            not resolve, or a changed source is refused as
-            :func:`check_writable` states.
+            not resolve, the edit adds a source or drops one, or a changed
+            source is refused as :func:`check_writable` states.
         sysmlv2.Error: A source does not parse, or the toolkit refuses the
             transformation.
         weft.refs.RefError: The sources are refused.
@@ -829,12 +853,7 @@ def apply_transformation(
     else:
         batch.extract_definition(target, definition_name)
     report = session.commit(batch)
-    edited = {name: text for _, name, text in session.units()}
-    changes = [
-        (source, edited[source.name])
-        for source in tree.sources
-        if edited.get(source.name, source.text) != source.text
-    ]
+    changes = changed_texts(tree, session.units())
     write_sources(
         tree.top, [(source, mapped(source.data or b"", after)) for source, after in changes]
     )
