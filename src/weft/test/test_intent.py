@@ -1,0 +1,368 @@
+"""The intents Weft ships and the runner that runs them (decision 0010, Intents)."""
+
+import shutil
+
+import pytest
+from rdflib import RDF, Graph, Literal, Namespace, URIRef
+from rdflib.plugins.sparql import prepareQuery
+
+from weft.configuration import Configuration, ConfiguredIntent, ConfiguredSource, RecordedRef
+from weft.holons import Source, Version, build_holons, source_holon, template
+from weft.intent import (
+    INTENTS,
+    QUERIES,
+    SH,
+    IntentError,
+    property_shapes,
+    read_intent,
+    shape_graph,
+    shipped_definitions,
+    shipped_intents,
+)
+from weft.projection import Projection
+from weft.runner import Denial, run_intent
+from weft.test._fprime import DROP_COUNT_CHANNELS, SVC_COMQUEUE_013
+from weft.vocabulary import DICTIONARY, MODEL, PROJECTION, TEST
+
+PROV = Namespace("http://www.w3.org/ns/prov#")
+BASE = "https://example.org/pump/"
+TASK = "verification-task"
+AGENT = "agent-1"
+REQUIREMENT = URIRef(f"{BASE}requirement/P-1")
+COMPONENT = URIRef(f"{BASE}element/pump")
+CLAIM = URIRef(f"{BASE}satisfy/P-1")
+ENTRY = URIRef(f"{BASE}dictionary/pump.flow")
+TESTED = URIRef(f"{BASE}test/flow")
+MAIN = RecordedRef("branch", "main", None, True)
+V1 = RecordedRef("tag", "v1", "b" * 40)
+DICTIONARY_SOURCE = ConfiguredSource("dictionary", "dictionary", "dictionary.csv", "main")
+TESTS_SOURCE = ConfiguredSource("tests", "test-inventory", "tests.csv", "main")
+
+
+def projection():
+    graph, report = Graph(), Graph()
+    graph.add((REQUIREMENT, RDF.type, PROJECTION.Requirement))
+    graph.add((REQUIREMENT, PROJECTION.shortName, Literal("P-1")))
+    graph.add((CLAIM, RDF.type, PROJECTION.SatisfyClaim))
+    graph.add((CLAIM, PROJECTION.requirement, REQUIREMENT))
+    graph.add((CLAIM, PROJECTION.satisfiedBy, COMPONENT))
+    graph.add((COMPONENT, RDF.type, PROJECTION.Component))
+    graph.add((COMPONENT, PROJECTION.shortName, Literal("pump")))
+    report.add((REQUIREMENT, PROJECTION.verificationMethod, PROJECTION.test))
+    return Projection(graph, report, [])
+
+
+def dictionary():
+    graph = Graph()
+    graph.add((ENTRY, RDF.type, DICTIONARY.TelemetryChannel))
+    graph.add((ENTRY, DICTIONARY.name, Literal("pump.flow")))
+    graph.add((ENTRY, DICTIONARY.definedBy, COMPONENT))
+    return graph
+
+
+def inventory():
+    graph = Graph()
+    graph.add((TESTED, RDF.type, TEST.Test))
+    graph.add((TESTED, TEST.name, Literal("flow")))
+    graph.add((TESTED, TEST.taggedWith, REQUIREMENT))
+    return graph
+
+
+def pump_project(closed=(), intents=(TASK,)):
+    """A project offering ``intents``, whose ``main`` holds a requirement its component
+    satisfies, with a dictionary and a test inventory paired with ``main``, and an empty
+    tag ``v1``."""
+    configuration = Configuration(
+        BASE,
+        repository="https://example.org/pump.git",
+        refs=(MAIN, V1),
+        sources=(DICTIONARY_SOURCE, TESTS_SOURCE),
+        intents=tuple(ConfiguredIntent(name, tuple(closed)) for name in intents),
+    )
+    empty = Projection(Graph(), Graph(), [])
+    versions = [
+        Version(MAIN, "a" * 40, Graph(), projection(), configuration, None),
+        Version(V1, "b" * 40, Graph(), empty, configuration, None),
+    ]
+    sources = [
+        Source(DICTIONARY_SOURCE, dictionary(), "c" * 40, MAIN),
+        Source(TESTS_SOURCE, inventory(), "d" * 40, MAIN),
+    ]
+    return configuration, build_holons(configuration, versions, sources)
+
+
+def registry(dataset):
+    return dataset.backend.get_graph(dataset.registry_iri)
+
+
+def described(dataset):
+    """The registry's triples, without holonic's inventory of the registry itself."""
+    return {
+        triple
+        for triple in registry(dataset)
+        if not str(triple[0]).startswith(dataset.registry_iri)
+    }
+
+
+def holons_of(dataset):
+    return {holon.iri for holon in dataset.list_holons()}
+
+
+def associated(record, agent):
+    """The activities of ``record`` associated with ``agent``, directly or through a
+    qualified association."""
+    query = """
+        SELECT ?activity WHERE {
+          ?activity a prov:Activity .
+          { ?activity prov:wasAssociatedWith ?agent }
+          UNION { ?activity prov:qualifiedAssociation/prov:agent ?agent }
+        }"""
+    return {
+        row.activity
+        for row in record.query(query, initNs={"prov": PROV}, initBindings={"agent": agent})
+    }
+
+
+def test_a_runs_provenance_names_its_agent_and_the_commit_the_ref_resolved_to():
+    configuration, dataset = pump_project()
+    run = run_intent(dataset, configuration, read_intent(TASK), "main", str(REQUIREMENT), AGENT)
+    assert run.agent == f"{BASE}agent/{AGENT}"
+    assert run.commit == "a" * 40
+    agent = URIRef(run.agent)
+    assert len(associated(run.provenance, agent)) == 4
+    version = URIRef(f"{BASE}holon/branch/main")
+    assert run.provenance.value(version, MODEL.commit) == Literal(run.commit)
+    assert run.provenance.value(version, MODEL.refName) == Literal("refs/heads/main")
+    plans = set(run.provenance.objects(None, PROV.hadPlan))
+    assert plans == {
+        URIRef(template(BASE, TASK, kind, name))
+        for kind, name in (("branch", "main"), ("source", "dictionary"), ("source", "tests"))
+    }
+    assert run.provenance.value(URIRef(source_holon(BASE, "tests")), MODEL.sourceCommit) == (
+        Literal("d" * 40)
+    )
+
+
+def test_a_completed_run_leaves_no_working_holon_and_the_same_portals_and_templates():
+    configuration, dataset = pump_project()
+    before = described(dataset)
+    holons, portals = holons_of(dataset), dataset.list_portals()
+    templates = dataset.find_portal_templates()
+    definition = read_intent(TASK)
+    shapes = len(definition.shapes)
+    run = run_intent(dataset, configuration, definition, "main", str(REQUIREMENT), AGENT)
+    assert run.content is not None
+    assert holons_of(dataset) == holons
+    assert dataset.list_portals() == portals
+    assert dataset.find_portal_templates() == templates
+    assert described(dataset) == before
+    assert len(definition.shapes) == shapes
+    assert (definition.focus, SH.targetNode, None) not in definition.shapes
+
+
+def test_a_conforming_run_returns_what_the_shape_reaches_from_the_focus():
+    configuration, dataset = pump_project()
+    run = run_intent(dataset, configuration, read_intent(TASK), "main", str(REQUIREMENT), AGENT)
+    assert run.report is not None and run.report.conforms
+    assert run.findings == []
+    assert run.content is not None
+    assert (ENTRY, DICTIONARY.definedBy, COMPONENT) in run.content
+    assert (TESTED, TEST.taggedWith, REQUIREMENT) in run.content
+    assert (REQUIREMENT, PROJECTION.verificationMethod, PROJECTION.test) in run.content
+
+
+def test_a_run_with_a_violation_returns_no_content_and_names_each_missing_path():
+    configuration, dataset = pump_project()
+    run = run_intent(dataset, configuration, read_intent(TASK), "v1", str(REQUIREMENT), AGENT)
+    assert run.content is None
+    assert run.commit == "b" * 40
+    violated = {finding.path for finding in run.findings if finding.severity == "Violation"}
+    assert f"<{RDF.type}>" in violated
+    assert f"^<{PROJECTION.requirement}>/<{PROJECTION.satisfiedBy}>/^<{DICTIONARY.definedBy}>" in (
+        violated
+    )
+    assert {finding.focus for finding in run.findings} == {str(REQUIREMENT)}
+
+
+def test_a_closed_input_ends_the_run_with_a_denial_and_no_content():
+    configuration, dataset = pump_project(closed=("dictionary",))
+    holons = holons_of(dataset)
+    run = run_intent(dataset, configuration, read_intent(TASK), "main", str(REQUIREMENT), AGENT)
+    assert run.denial == Denial(
+        template(BASE, TASK, "source", "dictionary"), source_holon(BASE, "dictionary")
+    )
+    assert run.content is None
+    assert run.report is None
+    assert holons_of(dataset) == holons
+
+
+@pytest.mark.parametrize(
+    ("ref", "message"),
+    [("feature", "names 0 recorded refs"), ("refs/tags/v2", "names 0 recorded refs")],
+)
+def test_a_run_on_a_ref_the_project_does_not_record_is_refused(ref, message):
+    configuration, dataset = pump_project()
+    with pytest.raises(ValueError, match=message):
+        run_intent(dataset, configuration, read_intent(TASK), ref, str(REQUIREMENT), AGENT)
+
+
+def test_a_run_of_an_intent_the_model_does_not_offer_is_refused():
+    configuration, dataset = pump_project(intents=())
+    with pytest.raises(ValueError, match="does not offer the intent 'verification-task'"):
+        run_intent(dataset, configuration, read_intent(TASK), "main", str(REQUIREMENT), AGENT)
+
+
+@pytest.fixture(scope="module")
+def fprime_task(fprime_holons):
+    configuration, _, dataset, _ = fprime_holons
+    return run_intent(
+        dataset, configuration, read_intent(TASK), "fprime-capture", SVC_COMQUEUE_013, AGENT
+    )
+
+
+def test_the_verification_task_for_svc_comqueue_013_conforms_and_holds_the_drop_counts(
+    fprime_task,
+):
+    assert fprime_task.report is not None and fprime_task.report.conforms
+    assert fprime_task.findings == []
+    assert fprime_task.content is not None
+    channels = {
+        str(fprime_task.content.value(entry, DICTIONARY.name))
+        for entry in fprime_task.content.subjects(RDF.type, DICTIONARY.TelemetryChannel)
+    }
+    assert DROP_COUNT_CHANNELS <= channels
+    assert (URIRef(SVC_COMQUEUE_013), PROJECTION.verificationMethod, PROJECTION.test) in (
+        fprime_task.content
+    )
+
+
+def test_the_verification_task_without_the_dictionary_names_the_missing_property(fprime_inputs):
+    configuration, versions, sources = fprime_inputs
+    dataset = build_holons(configuration, versions, sources)
+    dataset.remove_holon(source_holon(configuration.project_base(), "dictionary-fa2fe56"))
+    run = run_intent(
+        dataset, configuration, read_intent(TASK), "fprime-capture", SVC_COMQUEUE_013, AGENT
+    )
+    assert run.content is None
+    (violation,) = [finding for finding in run.findings if finding.severity == "Violation"]
+    assert violation.path is not None and violation.path.endswith(f"^<{DICTIONARY.definedBy}>")
+    assert violation.message == "The satisfying component defines no dictionary entry."
+
+
+FIXTURE_RUNS = {
+    TASK: (
+        test_the_verification_task_for_svc_comqueue_013_conforms_and_holds_the_drop_counts,
+        test_the_verification_task_without_the_dictionary_names_the_missing_property,
+    ),
+}
+
+
+def test_every_intent_weft_ships_has_a_fixture_run_on_a_model_in_this_repository():
+    assert set(shipped_intents()) == set(FIXTURE_RUNS)
+    assert all(run.__name__ in globals() for runs in FIXTURE_RUNS.values() for run in runs)
+
+
+def constructed(query):
+    """The triple patterns of a CONSTRUCT query's template."""
+    return list(prepareQuery(query).algebra.template)
+
+
+def violation_shapes(definition):
+    for shape, path in property_shapes(definition.shapes, definition.focus):
+        severity = definition.shapes.value(shape, SH.severity, default=SH.Violation)
+        if severity == SH.Violation:
+            yield shape, path
+
+
+def test_every_property_an_intent_requires_at_violation_severity_is_one_its_queries_produce():
+    for definition in shipped_definitions().values():
+        queries = [definition.version_query, *definition.source_queries.values()]
+        produced = {predicate for query in queries for _, predicate, _ in constructed(query)}
+        for _, path in violation_shapes(definition):
+            assert {step.predicate for step in path.steps} <= produced, path.sparql()
+
+
+def test_the_satisfy_claim_query_exists_once_and_every_intent_reads_its_queries_from_one_place():
+    claims = [
+        path.name
+        for path in sorted(QUERIES.glob("*.rq"))
+        if any(
+            (predicate, value) == (RDF.type, PROJECTION.SatisfyClaim)
+            for _, predicate, value in constructed(path.read_text(encoding="utf-8"))
+        )
+    ]
+    assert claims == ["requirement.rq"]
+    used = {
+        file
+        for definition in shipped_definitions().values()
+        for file in definition.query_files.values()
+    }
+    assert used <= {path.name for path in QUERIES.glob("*.rq")}
+
+
+def test_an_intents_shapes_are_minted_under_its_shape_graph():
+    for name, definition in shipped_definitions().items():
+        minted = {
+            str(subject)
+            for subject in definition.shapes.subjects()
+            if isinstance(subject, URIRef) and subject != URIRef(shape_graph(name))
+        }
+        assert minted
+        assert all(subject.startswith(f"{shape_graph(name)}#") for subject in minted)
+        assert definition.iri == f"https://example.org/weft/intent/{name}"
+
+
+def copied_intent(tmp_path, change=None, shapes=None):
+    directory = tmp_path / TASK
+    shutil.copytree(INTENTS / TASK, directory)
+    if change is not None:
+        path = directory / "intent.toml"
+        path.write_text(change(path.read_text(encoding="utf-8")), encoding="utf-8")
+    if shapes is not None:
+        path = directory / "shape.ttl"
+        path.write_text(path.read_text(encoding="utf-8") + shapes, encoding="utf-8")
+    return directory
+
+
+PREFIXES = (
+    "@prefix sh: <http://www.w3.org/ns/shacl#> .\n"
+    "@prefix task: <https://example.org/weft/intent/verification-task#> .\n"
+)
+
+
+@pytest.mark.parametrize(
+    ("change", "shapes", "message"),
+    [
+        (lambda text: 'kind = "x"\n' + text, None, r"unknown keys \['kind'\]"),
+        (lambda text: text.replace('"requirement.rq"', '"absent.rq"'), None, "names no file"),
+        (lambda text: text.replace('"requirement.rq"', '"../x.rq"'), None, "names no file"),
+        (lambda text: text.replace("dictionary =", "issues ="), None, r"sources\.issues is not"),
+        (lambda text: text.replace("RequirementShape", "Absent"), None, "not a node shape"),
+        (lambda text: text.replace('label = "', 'label = "" #'), None, "label must be"),
+        (lambda text: text + "[", None, r"intent\.toml: "),
+        (
+            None,
+            PREFIXES + "task:RequirementShape sh:targetClass task:X .\n",
+            "not a node shape of shape.ttl without a target",
+        ),
+        (
+            None,
+            PREFIXES + "task:RequirementShape sh:property [ sh:path task:p ; sh:node task:X ] .\n",
+            "names a node shape",
+        ),
+        (
+            None,
+            PREFIXES
+            + "task:RequirementShape sh:property [ sh:path [ sh:alternativePath ( task:p ) ] ] .\n",
+            "not an IRI, an inverse of one, or a list",
+        ),
+    ],
+)
+def test_a_malformed_intent_definition_is_refused(tmp_path, change, shapes, message):
+    with pytest.raises(IntentError, match=message):
+        read_intent(TASK, copied_intent(tmp_path, change, shapes))
+
+
+def test_an_intent_weft_does_not_ship_is_refused():
+    with pytest.raises(IntentError, match="Weft ships no intent 'absent'"):
+        read_intent("absent")
