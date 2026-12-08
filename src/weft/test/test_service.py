@@ -265,6 +265,36 @@ def test_check_lists_untracked_sources_and_does_not_read_them(tmp_path, library)
     assert checked == {"passed": True, "findings": [], "untracked": ["models/new.sysml"]}
 
 
+UNPARSABLE = b"package A { part def X \n"
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments"),
+    [
+        ("describe_element", {"element": "A::X"}),
+        ("list_members", {"element": "A"}),
+        ("render_view", {"view": "tree"}),
+        ("apply_transformation", {"operation": "rename", "element": "A::X", "new_name": "Y"}),
+    ],
+)
+def test_a_source_that_does_not_parse_refuses_a_tool_that_needs_a_model(
+    tmp_path, library, tool, arguments
+):
+    project = small(tmp_path, library, {"a.sysml": UNPARSABLE})
+    untouched = contents(project.root)
+    assert "models/a.sysml does not parse" in refusal(project, tool, arguments)
+    assert contents(project.root) == untouched
+
+
+def test_check_reports_a_source_that_does_not_parse_as_a_finding(tmp_path, library):
+    project = small(tmp_path, library, {"a.sysml": UNPARSABLE})
+    checked = output(project, "check")
+    assert checked["passed"] is False
+    assert checked["findings"]
+    assert {finding["stage"] for finding in checked["findings"]} == {"parse"}
+    assert {finding["span"]["path"] for finding in checked["findings"]} == {"models/a.sysml"}
+
+
 def test_describe_element_by_a_qualified_name_and_by_a_short_name(fprime):
     described = output(fprime, "describe_element", {"element": "SVC-COMQUEUE-001"})
     assert described == output(

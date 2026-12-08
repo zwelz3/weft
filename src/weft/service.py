@@ -840,8 +840,8 @@ def apply_transformation(
     }
 
 
-TOOL_FAILURES = (ValueError, OSError, ToolkitError)
-"""The exceptions a tool reports as a tool error; ``sysmlv2.Error`` is a ``ValueError``."""
+TOOL_FAILURES = (ValueError, OSError, ToolkitError, sysmlv2.Error)
+"""The exceptions a tool reports as a tool error whose text is the exception's message."""
 
 
 def contained(
