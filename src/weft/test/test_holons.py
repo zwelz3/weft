@@ -44,14 +44,12 @@ from weft.test._fprime import (
     DROP_COUNT_CHANNELS,
     FPRIME_BASE_COMMIT,
     FPRIME_CAPTURE_COMMIT,
-    FPRIME_CONFIGURATION,
     FPRIME_INTENTS,
     FPRIME_PAIRING,
     RESULTS_COMMIT,
     TAGGED_TESTS,
     git,
 )
-from weft.test._model import FPRIME
 from weft.vocabulary import DICTIONARY, MODEL, TEST, TOOLKIT_PROPERTY
 
 CGA = Namespace("urn:holonic:ontology:")
@@ -93,6 +91,8 @@ SECOND_MODEL = """package Pump {
     }
 }
 """
+
+
 def commit(directory, text, message, name="pump.sysml"):
     (directory / name).write_bytes(text.encode("utf-8"))
     git(directory, "add", name)

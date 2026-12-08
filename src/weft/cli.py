@@ -1,10 +1,11 @@
 """The ``weft`` command.
 
 ``weft report`` derives every ref a project's configuration records from a
-git checkout, builds the holons with the source holons it is given, and
-writes the traceability matrix, the component sections, and the gap analysis
-of one ref, and with ``--compare`` what differs from another ref, as Markdown
-or JSON. It makes no network request.
+git checkout, each with the configuration at its commit, builds the holons
+with the source holons the ``[source.<name>]`` tables name, and writes the
+traceability matrix, the component sections, and the gap analysis of one
+ref, and with ``--compare`` what differs from another ref, as Markdown or
+JSON. It makes no network request.
 """
 
 from __future__ import annotations
@@ -15,51 +16,17 @@ import os
 import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import NamedTuple
-
-from rdflib import Graph
 
 from weft import profile
-from weft.adapters import SourceGraph, read_dictionary, read_test_inventory
 from weft.configuration import Configuration, RecordedRef, read_configuration
 from weft.report import as_data, compare, render_comparison, render_report, report
 
 LIBRARY_VARIABLE = "WEFT_SYSML_LIBRARY"
 """The environment variable that names the standard library directory by default."""
 
-ADAPTERS: dict[str, Callable[[Path, Graph, Configuration], SourceGraph]] = {
-    "dictionary": read_dictionary,
-    "test_inventory": read_test_inventory,
-}
-"""The adapter each source option runs, by the option's destination."""
-
-
-class SourceOption(NamedTuple):
-    """A source holon named on the command line."""
-
-    name: str
-    """The source holon's name."""
-    path: Path
-    """The file the adapter reads."""
-    ref: str
-    """The name or full name of the recorded ref the adapter resolves keys against."""
-
 
 class CommandError(ValueError):
     """The command cannot run on what it was given."""
-
-
-def source_option(value: str) -> SourceOption:
-    """Parse ``NAME=PATH@REF``.
-
-    Raises:
-        argparse.ArgumentTypeError: The value does not have that form.
-    """
-    name, _, rest = value.partition("=")
-    path, _, ref = rest.rpartition("@")
-    if not (name and path and ref):
-        raise argparse.ArgumentTypeError(f"{value!r} is not NAME=PATH@REF")
-    return SourceOption(name, Path(path), ref)
 
 
 def recorded(configuration: Configuration, name: str) -> RecordedRef:
@@ -115,17 +82,6 @@ def parser() -> argparse.ArgumentParser:
         action="store_true",
         help="derive with the WeftProfile library package the Weft package ships",
     )
-    for option in ADAPTERS:
-        reporting.add_argument(
-            f"--{option.replace('_', '-')}",
-            dest=option,
-            type=source_option,
-            action="append",
-            default=[],
-            metavar="NAME=PATH@REF",
-            help=f"a {option.replace('_', ' ')} source holon and the ref it is resolved "
-            "against; repeatable",
-        )
     reporting.add_argument("--compare", metavar="REF", help="the ref to compare the ref with")
     reporting.add_argument("--json", action="store_true", help="write JSON, not Markdown")
     return command
@@ -134,17 +90,28 @@ def parser() -> argparse.ArgumentParser:
 def run_report(arguments: argparse.Namespace) -> str:
     """Return the output of ``weft report``.
 
+    Each ref is derived with the configuration at its commit, and with the
+    configuration ``--configuration`` names when its commit holds none, so an
+    uncommitted edit to that file reaches only the refs whose commits hold no
+    configuration. Each source holon is read as the configuration that pairs
+    it with a ref names it, and a test report as the configuration
+    ``--configuration`` names it (``weft.holons.configured_sources``).
+
     Raises:
         CommandError: No standard library directory is given or it is not a
-            directory, a ref is not recorded, or two source holons have one name.
-        weft.configuration.ConfigurationError: The configuration is invalid.
-        weft.refs.RefError: A ref or a source cannot be read from the checkout.
+            directory, or a ref is not recorded.
+        weft.configuration.ConfigurationError: A configuration is invalid, or
+            its sources are malformed.
+        weft.refs.RefError: A ref, a configuration, or a source file cannot be
+            read from the checkout.
         weft.toolkit.ToolkitError: The toolkit cannot export the sources.
         weft.normative.DerivationError: The derivation fails.
         weft.adapters.AdapterError: A source file does not hold what its adapter reads.
-        OSError: A source file cannot be read.
+        OSError: A configuration file cannot be read.
     """
-    from weft.holons import Source, build_holons
+    from weft.adapters import SourceGraph
+    from weft.holons import build_holons
+    from weft.sources import read_sources
     from weft.versions import derive_versions
 
     library = arguments.library or os.environ.get(LIBRARY_VARIABLE)
@@ -152,33 +119,28 @@ def run_report(arguments: argparse.Namespace) -> str:
         raise CommandError(f"give --library or set {LIBRARY_VARIABLE}")
     if not Path(library).is_dir():
         raise CommandError(f"the standard library directory {library} is not a directory")
-    files = [arguments.configuration, *([profile.CONFIGURATION] if arguments.profile else [])]
-    configuration = read_configuration(*files)
+    libraries = [profile.CONFIGURATION] if arguments.profile else []
+    configuration = read_configuration(arguments.configuration, *libraries)
     ref = recorded(configuration, arguments.ref)
     base_ref = None if arguments.compare is None else recorded(configuration, arguments.compare)
     versions = derive_versions(
         arguments.root,
         configuration,
+        arguments.configuration,
         arguments.sources,
         Path(library),
         [profile.source()] if arguments.profile else [],
+        libraries,
     )
-    by_ref = {(version.ref.kind, version.ref.name): version for version in versions}
-    sources: dict[str, Source] = {}
-    for option, adapter in ADAPTERS.items():
-        for given in getattr(arguments, option):
-            if given.name in sources:
-                raise CommandError(f"two source holons are named {given.name!r}")
-            paired = recorded(configuration, given.ref)
-            version = by_ref[(paired.kind, paired.name)]
-            source = adapter(given.path, version.normative, configuration)
-            for unresolved in source.unresolved:
+    sources = read_sources(arguments.root, configuration, versions)
+    for source in sources:
+        if isinstance(source.graph, SourceGraph):
+            for unresolved in source.graph.unresolved:
                 print(
-                    f"weft: {given.name}: the key {unresolved.key!r} of {unresolved.record} "
-                    f"names {len(unresolved.matches)} elements and links none",
+                    f"weft: {source.configured.name}: the key {unresolved.key!r} of "
+                    f"{unresolved.record} names {len(unresolved.matches)} elements and links none",
                     file=sys.stderr,
                 )
-            sources[given.name] = Source(source, paired)
     dataset = build_holons(configuration, versions, sources)
     base = configuration.project_base()
     rendered = report(dataset, base, ref)

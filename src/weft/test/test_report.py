@@ -1,7 +1,6 @@
 """The traceability matrix, the component sections, the gap analysis, and the
 comparison of two refs (docs/SPEC.md R8.1 and R8.2)."""
 
-import argparse
 import json
 import re
 import shutil
@@ -11,7 +10,7 @@ import pytest
 from rdflib import Graph, URIRef
 
 from weft import profile, report
-from weft.cli import main, one_line, source_option
+from weft.cli import main, one_line
 from weft.configuration import CONFIGURATION_FILE, RecordedRef, read_configuration
 from weft.normative import derive, element_iris
 from weft.projection import project
@@ -321,6 +320,7 @@ def test_subrequirements_and_framed_concerns_are_satisfied_at_any_depth(cases_an
         "M-4",
         "M-5",
         "M-6",
+        "CD-1.1",
         "ReportCases::noShortName",
     }
 
@@ -505,49 +505,59 @@ def test_weft_report_fails_on_a_ref_that_is_not_recorded(library, tmp_path, caps
     assert "'unrecorded' is not a recorded ref" in capsys.readouterr().err
 
 
+def paired_inventory(directory, path="tests.csv"):
+    """Name a test inventory at ``path`` paired with ``main`` in the configuration."""
+    with (directory / CONFIGURATION_FILE).open("a", encoding="utf-8") as configuration:
+        configuration.write(
+            f'\n[source.inventory]\nadapter = "test-inventory"\npath = "{path}"\nref = "main"\n'
+        )
+
+
+def write_inventory(directory):
+    (directory / "tests.csv").write_text(
+        "test,requirements\npump.test_margin,GAP-2;NO-SUCH\n", encoding="utf-8"
+    )
+
+
 def test_weft_report_reads_a_source_holon_paired_with_a_ref(library, tmp_path, capsys):
     directory = gap_repository(tmp_path)
-    inventory = tmp_path / "tests.csv"
-    inventory.write_text("test,requirements\npump.test_margin,GAP-2;NO-SUCH\n", encoding="utf-8")
-    option = f"inventory={inventory}@main"
-    assert main(report_arguments(directory, library, "--test-inventory", option)) == 0
+    write_inventory(directory)
+    paired_inventory(directory)
+    git(directory, "add", ".")
+    git(directory, "commit", "-q", "-m", "Pair a test inventory with main")
+    assert main(report_arguments(directory, library)) == 0
     captured = capsys.readouterr()
     assert "Source holons: inventory." in captured.out
     (line,) = [line for line in captured.out.splitlines() if line.startswith("| GAP-2 ")]
     assert "pump.test_margin (tag)" in line
-    assert "the key 'NO-SUCH' of " in captured.err
+    assert "weft: inventory: the key 'NO-SUCH' of " in captured.err
 
 
-def test_a_source_option_is_a_name_a_path_and_a_ref():
-    assert source_option("tests=data/a@b.csv@refs/tags/v1") == (
-        "tests",
-        Path("data/a@b.csv"),
-        "refs/tags/v1",
-    )
-    for value in ("tests", "tests=data.csv", "=data.csv@main", "tests=@main"):
-        with pytest.raises(argparse.ArgumentTypeError):
-            source_option(value)
-
-
-def test_weft_report_fails_on_two_source_holons_with_one_name(library, tmp_path, capsys):
+def test_an_uncommitted_source_table_reaches_only_a_ref_whose_commit_has_no_configuration(
+    library, tmp_path, capsys
+):
     directory = gap_repository(tmp_path)
-    inventory = tmp_path / "tests.csv"
-    inventory.write_text("test,requirements\npump.test_margin,GAP-2\n", encoding="utf-8")
-    option = f"inventory={inventory}@main"
-    arguments = report_arguments(
-        directory, library, "--test-inventory", option, "--test-inventory", option
-    )
-    assert main(arguments) == 1
-    assert "two source holons are named 'inventory'" in capsys.readouterr().err
+    write_inventory(directory)
+    git(directory, "add", "tests.csv")
+    git(directory, "commit", "-q", "-m", "Add a test inventory")
+    paired_inventory(directory)
+    assert main(report_arguments(directory, library)) == 0
+    assert "Source holons: none." in capsys.readouterr().out
+    git(directory, "rm", "-q", "--cached", CONFIGURATION_FILE)
+    git(directory, "commit", "-q", "-m", "Untrack the configuration")
+    git(directory, "add", CONFIGURATION_FILE)
+    assert main(report_arguments(directory, library)) == 0
+    assert "Source holons: inventory." in capsys.readouterr().out
 
 
 def test_weft_report_fails_on_a_source_file_it_cannot_read(library, tmp_path, capsys):
     directory = gap_repository(tmp_path)
-    missing = tmp_path / "missing.csv"
-    option = f"inventory={missing}@main"
-    assert main(report_arguments(directory, library, "--test-inventory", option)) == 1
+    paired_inventory(directory, "missing.csv")
+    git(directory, "add", ".")
+    git(directory, "commit", "-q", "-m", "Pair a missing test inventory with main")
+    assert main(report_arguments(directory, library)) == 1
     error = capsys.readouterr().err
-    assert error.startswith(f"weft: {missing}: ")
+    assert error.startswith("weft: source 'inventory': no file missing.csv at ")
     assert error.count("\n") == 1
 
 

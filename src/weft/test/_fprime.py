@@ -1,7 +1,8 @@
-"""The F Prime ComCcsds stand-in's refs and source holons, as the demonstration pairs them.
+"""The F Prime ComCcsds stand-in's refs and source holons.
 
-``docs/outreach/openmbee-2027-proposal.md`` (Demonstration on F Prime pull
-request 6174) states the pairing of each extraction with a ref.
+``models/fprime-comccsds/weft.toml`` and the configuration at each tag's
+commit pair each extraction with a ref, as the demonstration in
+``docs/outreach/openmbee-2027-proposal.md`` pairs them.
 """
 
 import shutil
