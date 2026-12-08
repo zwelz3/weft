@@ -5,12 +5,15 @@ git checkout, each with the configuration at its commit, builds the holons
 with the source holons the ``[source.<name>]`` tables name, and writes the
 traceability matrix, the component sections, and the gap analysis of one
 ref, and with ``--compare`` what differs from another ref, as Markdown or
-JSON. It makes no network request.
+JSON. ``weft mcp`` serves the capture tools of the MCP service on a project's
+working tree over standard input and output (decision 0017); it needs the
+extra ``weft[mcp]``. Neither makes a network request.
 """
 
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import os
 import sys
@@ -46,6 +49,36 @@ def recorded(configuration: Configuration, name: str) -> RecordedRef:
     return found[0]
 
 
+def add_project_options(command: argparse.ArgumentParser) -> None:
+    """Add the options that name a project and its sources to ``command``."""
+    command.add_argument(
+        "--configuration", type=Path, required=True, help="the project's weft.toml"
+    )
+    command.add_argument(
+        "--root",
+        type=Path,
+        default=Path(),
+        help="the project's root directory, in a git working tree (default: .)",
+    )
+    command.add_argument(
+        "--sources",
+        action="append",
+        required=True,
+        metavar="PATTERN",
+        help="a pattern relative to the root that selects the model's sources; repeatable",
+    )
+    command.add_argument(
+        "--library",
+        type=Path,
+        help=f"the standard library directory (default: ${LIBRARY_VARIABLE})",
+    )
+    command.add_argument(
+        "--profile",
+        action="store_true",
+        help="derive with the WeftProfile library package the Weft package ships",
+    )
+
+
 def parser() -> argparse.ArgumentParser:
     """Return the parser of the ``weft`` command's arguments."""
     command = argparse.ArgumentParser(prog="weft", description=__doc__.splitlines()[0])
@@ -56,35 +89,33 @@ def parser() -> argparse.ArgumentParser:
         description="Render the traceability matrix and the gap analysis of a recorded ref.",
     )
     reporting.add_argument("ref", help="the recorded ref, by its name or its full name")
-    reporting.add_argument(
-        "--configuration", type=Path, required=True, help="the project's weft.toml"
-    )
-    reporting.add_argument(
-        "--root",
-        type=Path,
-        default=Path(),
-        help="the project's root directory, in a git working tree (default: .)",
-    )
-    reporting.add_argument(
-        "--sources",
-        action="append",
-        required=True,
-        metavar="PATTERN",
-        help="a pattern relative to the root that selects the model's sources; repeatable",
-    )
-    reporting.add_argument(
-        "--library",
-        type=Path,
-        help=f"the standard library directory (default: ${LIBRARY_VARIABLE})",
-    )
-    reporting.add_argument(
-        "--profile",
-        action="store_true",
-        help="derive with the WeftProfile library package the Weft package ships",
-    )
+    add_project_options(reporting)
     reporting.add_argument("--compare", metavar="REF", help="the ref to compare the ref with")
     reporting.add_argument("--json", action="store_true", help="write JSON, not Markdown")
+    serving = commands.add_parser(
+        "mcp",
+        help="serve the MCP service's capture tools over standard input and output",
+        description=(
+            "Serve the MCP service's capture tools on a project's working tree over "
+            "standard input and output. Requires the extra weft[mcp]."
+        ),
+    )
+    add_project_options(serving)
     return command
+
+
+def library_directory(arguments: argparse.Namespace) -> Path:
+    """Return the standard library directory ``--library`` or ``$WEFT_SYSML_LIBRARY`` names.
+
+    Raises:
+        CommandError: Neither names one, or it is not a directory.
+    """
+    library = arguments.library or os.environ.get(LIBRARY_VARIABLE)
+    if not library:
+        raise CommandError(f"give --library or set {LIBRARY_VARIABLE}")
+    if not Path(library).is_dir():
+        raise CommandError(f"the standard library directory {library} is not a directory")
+    return Path(library)
 
 
 def run_report(arguments: argparse.Namespace) -> str:
@@ -118,11 +149,7 @@ def run_report(arguments: argparse.Namespace) -> str:
     from weft.sources import read_sources
     from weft.versions import derive_versions
 
-    library = arguments.library or os.environ.get(LIBRARY_VARIABLE)
-    if not library:
-        raise CommandError(f"give --library or set {LIBRARY_VARIABLE}")
-    if not Path(library).is_dir():
-        raise CommandError(f"the standard library directory {library} is not a directory")
+    library = library_directory(arguments)
     libraries = [profile.CONFIGURATION] if arguments.profile else []
     configuration = read_configuration(arguments.configuration, *libraries)
     ref = recorded(configuration, arguments.ref)
@@ -132,7 +159,7 @@ def run_report(arguments: argparse.Namespace) -> str:
         configuration,
         arguments.configuration,
         arguments.sources,
-        Path(library),
+        library,
         [profile.source()] if arguments.profile else [],
         libraries,
     )
@@ -175,7 +202,38 @@ def one_line(message: str) -> str:
     return f"{text} (and {left} more)" if left else text
 
 
-COMMANDS: dict[str, Callable[[argparse.Namespace], str]] = {"report": run_report}
+def run_mcp(arguments: argparse.Namespace) -> str:
+    """Serve the capture tools until the client closes the connection, and return ``""``.
+
+    Raises:
+        CommandError: The MCP Python SDK is not installed, no standard library
+            directory is given or it is not a directory, or ``--root`` is not
+            in a git working tree.
+    """
+    if importlib.util.find_spec("mcp") is None:
+        raise CommandError("weft mcp needs the MCP Python SDK; install the extra weft[mcp]")
+    from weft.refs import RefError, top_level
+    from weft.service import Project, serve
+
+    project = Project(
+        arguments.root,
+        arguments.configuration,
+        tuple(arguments.sources),
+        library_directory(arguments),
+        arguments.profile,
+    )
+    try:
+        top_level(arguments.root)
+    except RefError as error:
+        raise CommandError(str(error)) from error
+    serve(project)
+    return ""
+
+
+COMMANDS: dict[str, Callable[[argparse.Namespace], str]] = {
+    "report": run_report,
+    "mcp": run_mcp,
+}
 """The function that runs each subcommand and returns its output."""
 
 
@@ -198,7 +256,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     except (ValueError, ToolkitError) as error:
         print(f"weft: {one_line(str(error))}", file=sys.stderr)
         return 1
-    sys.stdout.write(output if output.endswith("\n") else output + "\n")
+    if output:
+        sys.stdout.write(output if output.endswith("\n") else output + "\n")
     return 0
 
 

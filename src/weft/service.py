@@ -1,0 +1,982 @@
+"""The MCP service's capture tools over a project's working tree (decision 0017).
+
+Each tool is a function that takes a :class:`Project` and the tool's input
+fields and returns the tool's output, as decision 0017 states their schemas.
+Every call reads the project's sources from the working tree and keeps no
+state between calls. :func:`server` registers the tools with the MCP Python
+SDK, which the extra ``weft[mcp]`` installs, and ``weft mcp`` serves them over
+standard input and output. The service makes no network request.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import difflib
+import inspect
+import json
+import logging
+import os
+import re
+import stat
+import tempfile
+from collections.abc import Callable, Iterator, Sequence
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+from functools import cached_property
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, Literal, NotRequired, TypeVar
+
+import sysmlv2
+from typing_extensions import TypedDict
+
+from weft import __version__, profile
+from weft.configuration import read_configuration
+from weft.metamodel import load_metamodel
+from weft.normative import DerivationError, derive, element_iris, standard_library_iri
+from weft.refs import root_prefix, source_text, top_level
+from weft.toolkit import ToolkitError, export_texts
+from weft.versions import untracked_sources, working_tree_sources
+
+if TYPE_CHECKING:
+    from mcp.server.mcpserver import MCPServer
+
+CACHE_DIRECTORY_VARIABLE = "SYSMLV2_CACHE_DIR"
+"""The variable that names the directory of the toolkit's library cache."""
+
+LIBRARY_CACHE_VARIABLE = "SYSMLV2_LIB_CACHE"
+"""The variable that turns the toolkit's library cache off when it is ``off``."""
+
+BYTE_ORDER_MARK = b"\xef\xbb\xbf"
+
+LINE = re.compile(rb"([^\r\n]*)(\r\n|\r|\n)")
+
+SPECIALIZATIONS = frozenset(
+    {
+        "Specialization",
+        "Subclassification",
+        "Subsetting",
+        "ReferenceSubsetting",
+        "CrossSubsetting",
+        "Redefinition",
+    }
+)
+"""The relationship metaclasses whose targets ``specializes`` gives; ``FeatureTyping``
+targets are ``typed_by``."""
+
+PACKAGES = frozenset({"Package", "LibraryPackage"})
+
+Operation = Literal["rename", "insert_member", "remove", "extract_definition"]
+
+View = Literal["tree", "interconnection", "state", "action", "sequence", "case", "mixed"]
+
+Result = TypeVar("Result")
+
+logger = logging.getLogger(__name__)
+
+
+class ServiceError(ValueError):
+    """A tool cannot do what it was asked; the message states why."""
+
+
+class Point(TypedDict):
+    """A 1-based line and a 1-based column in Unicode code points."""
+
+    line: int
+    column: int
+
+
+class Position(TypedDict):
+    """A point in a source, named by its path from the checkout's top level."""
+
+    path: str
+    line: int
+    column: int
+    packaged: NotRequired[bool]
+
+
+class Span(TypedDict):
+    """A source range whose ``end`` is exclusive."""
+
+    path: str
+    start: Point
+    end: Point
+    packaged: NotRequired[bool]
+
+
+class ElementSummary(TypedDict):
+    """An element's names, metaclass, and the position of its name."""
+
+    qualified_name: str | None
+    name: str | None
+    short_name: str | None
+    metaclass: str
+    site: Position | None
+
+
+class CheckFinding(TypedDict):
+    """One finding of the toolkit's check."""
+
+    severity: Literal["error", "warning"]
+    stage: Literal["parse", "context", "referential", "semantic"]
+    rule: str | None
+    message: str
+    span: Span
+
+
+class CheckOutput(TypedDict):
+    """The output of ``check``."""
+
+    passed: bool
+    findings: list[CheckFinding]
+    untracked: list[str]
+
+
+class TraceLink(TypedDict):
+    """A trace link the normative graph emits for an element."""
+
+    property: str
+    target: str
+
+
+class ElementDescription(ElementSummary):
+    """The output of ``describe_element``."""
+
+    iri: str | None
+    owner: ElementSummary | None
+    features: list[ElementSummary]
+    typed_by: list[ElementSummary]
+    specializes: list[ElementSummary]
+    referenced_from: list[Span]
+    trace_links: list[TraceLink]
+
+
+class MembersOutput(TypedDict):
+    """The output of ``list_members``."""
+
+    element: ElementSummary
+    members: list[ElementSummary]
+
+
+class ChangedFile(TypedDict):
+    """A file ``apply_transformation`` wrote, with the diff of its text."""
+
+    path: str
+    diff: str
+
+
+class MovedId(TypedDict):
+    """An element whose interchange identifier an edit moved."""
+
+    old: str
+    new: str
+
+
+class TransformationOutput(TypedDict):
+    """The output of ``apply_transformation``."""
+
+    changed: list[ChangedFile]
+    moved_ids: list[MovedId]
+    notes: list[str]
+
+
+class ViewOutput(TypedDict):
+    """The output of ``render_view``."""
+
+    plantuml: str
+
+
+@dataclass(frozen=True)
+class Project:
+    """The project a service serves, fixed by the options it is started with."""
+
+    root: Path
+    """The project's root directory, in a git working tree."""
+    configuration_file: Path
+    """The project's ``weft.toml``."""
+    patterns: tuple[str, ...]
+    """The patterns, relative to ``root``, that select the model's sources."""
+    library: Path
+    """The standard library directory."""
+    profile: bool = False
+    """Whether the profile the Weft package ships is added to the sources."""
+
+
+@dataclass(frozen=True)
+class Source:
+    """One source as a call read it."""
+
+    name: str
+    """The name the source is given to the toolkit."""
+    path: str
+    """The path from the checkout's top level, or the fixed name of a packaged source."""
+    text: str
+    """The text the toolkit is given: UTF-8 with LF line ends and no byte order mark."""
+    data: bytes | None = None
+    """The bytes read from the working tree; ``None`` for a packaged source."""
+
+    @property
+    def packaged(self) -> bool:
+        """Whether the Weft package ships the source."""
+        return self.data is None
+
+    @cached_property
+    def encoded(self) -> bytes:
+        """The text as UTF-8, which the toolkit's byte offsets count."""
+        return self.text.encode("utf-8")
+
+    @cached_property
+    def lines(self) -> list[str]:
+        """The text's lines, without their line ends."""
+        return self.text.split("\n")
+
+
+@dataclass(frozen=True)
+class WorkingTree:
+    """The sources one call read, and where the checkout is."""
+
+    top: Path
+    """The checkout's top level, resolved."""
+    sources: tuple[Source, ...]
+    """The project's sources in name order, then the packaged sources."""
+
+    @cached_property
+    def by_name(self) -> dict[str, Source]:
+        """Each source by the name the toolkit is given."""
+        return {source.name: source for source in self.sources}
+
+    @cached_property
+    def by_path(self) -> dict[str, Source]:
+        """Each source by its path from the top level, or its packaged name."""
+        return {source.path: source for source in self.sources}
+
+    def texts(self, packaged: bool | None = None) -> list[tuple[str, str]]:
+        """Return ``(name, text)`` pairs in name order, of the packaged sources
+        only, of the others only, or of all when ``packaged`` is ``None``.
+        """
+        return sorted(
+            (source.name, source.text)
+            for source in self.sources
+            if packaged is None or source.packaged == packaged
+        )
+
+
+@dataclass(frozen=True)
+class Model:
+    """A toolkit session over the sources one call read."""
+
+    tree: WorkingTree
+    session: Any
+    """The ``sysmlv2.Session``, usable only on the thread that opened it."""
+
+    @cached_property
+    def units(self) -> dict[int, Source]:
+        """Each source by the session's unit index."""
+        return {index: self.tree.by_name[name] for index, name, _ in self.session.units()}
+
+
+def read_working_tree(project: Project) -> WorkingTree:
+    """Read the project's sources from the working tree.
+
+    Raises:
+        weft.refs.RefError: The sources are refused as
+            ``weft.versions.working_tree_sources`` states, or a source is
+            not UTF-8.
+        ServiceError: A project source has the name of a packaged source.
+        OSError: A source cannot be read.
+    """
+    top = top_level(project.root).resolve()
+    prefix = root_prefix(project.root)
+    sources = [
+        Source(name, f"{prefix}{name}", source_text(data, name), data)
+        for name, data in working_tree_sources(project.root, project.patterns)
+    ]
+    if project.profile:
+        name, text = profile.source()
+        if any(source.name == name for source in sources):
+            raise ServiceError(f"the project source {name} has the name of a packaged source")
+        sources.append(Source(name, name, text))
+    return WorkingTree(top, tuple(sources))
+
+
+def open_model(project: Project, tree: WorkingTree) -> Model:
+    """Open a toolkit session over ``tree``'s sources with the standard library.
+
+    Raises:
+        sysmlv2.Error: A source does not parse, or the library cannot be loaded.
+    """
+    session = sysmlv2.Session.from_sources(tree.texts())
+    session.load_library(str(project.library))
+    return Model(tree, session)
+
+
+def point(source: Source, line: int, byte_column: int) -> Point:
+    """Return the point at a 1-based line and a 1-based column counted in UTF-8 bytes."""
+    text = source.lines[line - 1] if 0 < line <= len(source.lines) else ""
+    preceding = text.encode("utf-8")[: max(byte_column - 1, 0)]
+    return {"line": line, "column": len(preceding.decode("utf-8", "replace")) + 1}
+
+
+def offset_point(source: Source, offset: int) -> Point:
+    """Return the point at a byte offset into the source's text."""
+    start = source.encoded.rfind(b"\n", 0, offset) + 1
+    line = source.encoded.count(b"\n", 0, offset) + 1
+    return {
+        "line": line,
+        "column": len(source.encoded[start:offset].decode("utf-8", "replace")) + 1,
+    }
+
+
+def position(source: Source, line: int, byte_column: int) -> Position:
+    """Return the position at a 1-based line and byte column of ``source``."""
+    at = point(source, line, byte_column)
+    found: Position = {"path": source.path, "line": at["line"], "column": at["column"]}
+    if source.packaged:
+        found["packaged"] = True
+    return found
+
+
+def span(source: Source, start: Point, end: Point) -> Span:
+    """Return the span of ``source`` from ``start`` to ``end``."""
+    found: Span = {"path": source.path, "start": start, "end": end}
+    if source.packaged:
+        found["packaged"] = True
+    return found
+
+
+def site(model: Model, element: Any) -> Position | None:
+    """Return the position of the element's name, or ``None`` outside the call's sources."""
+    nodes = json.loads(model.session.tree_json(root=element, depth=0, references=False))
+    found = nodes[0].get("site") if nodes else None
+    source = model.tree.by_name.get(found["file"]) if found else None
+    if found is None or source is None:
+        return None
+    return position(source, found["line"], found["col"])
+
+
+def summary(model: Model, element: Any) -> ElementSummary:
+    """Return the element summary of ``element``."""
+    session = model.session
+    name = session.name(element)
+    return {
+        "qualified_name": session.qualified_name(element),
+        "name": name,
+        "short_name": session.derived(element, "shortName"),
+        "metaclass": session.metaclass(element),
+        "site": None if name is None else site(model, element),
+    }
+
+
+def project_elements(session: Any) -> Iterator[Any]:
+    """Yield every element of the session's own units."""
+    for metaclass in load_metamodel().metaclasses:
+        for element in session.elements_of_metaclass(metaclass):
+            if not session.is_library_element(element):
+                yield element
+
+
+def resolve_element(model: Model, named: str) -> Any:
+    """Return the element a qualified name or a declared short name names.
+
+    A qualified name, whose segments may be short names, is resolved first;
+    a name that resolves as none is looked up among the declared short names
+    of the elements of the call's sources.
+
+    Raises:
+        ServiceError: The name matches no element, or is the declared short
+            name of more than one; the message lists the matches.
+    """
+    session = model.session
+    found = session.resolve(named)
+    if found is not None:
+        return found
+    matches = [
+        element
+        for element in project_elements(session)
+        if json.loads(session.property_json(element, "declaredShortName")) == named
+    ]
+    if len(matches) == 1:
+        return matches[0]
+    if not matches:
+        raise ServiceError(
+            f"{named!r} is neither a qualified name nor the declared short name of an element"
+        )
+    names = sorted(str(session.qualified_name(element)) for element in matches)
+    raise ServiceError(f"{named!r} is the declared short name of {len(matches)} elements: {names}")
+
+
+def element_with_id(session: Any, metaclass: str, identifier: str) -> Any | None:
+    """Return the element of ``metaclass`` whose interchange identifier is ``identifier``."""
+    return next(
+        (
+            element
+            for element in session.elements_of_metaclass(metaclass)
+            if session.element_id(element) == identifier
+        ),
+        None,
+    )
+
+
+def specialized(model: Model, element: Any) -> list[ElementSummary]:
+    """Return the targets of the element's owned specializations other than its typings."""
+    node = json.loads(model.session.tree_json(root=element, depth=1, ids=True))[0]
+    targets = [
+        reference["target"]
+        for relationship in node.get("relationships", [])
+        if relationship["metaclass"] in SPECIALIZATIONS
+        for reference in relationship.get("references", [])
+    ]
+    summaries: list[ElementSummary] = []
+    for target in targets:
+        found = (
+            element_with_id(model.session, target["metaclass"], target["id"])
+            if "id" in target
+            else None
+        )
+        summaries.append(
+            summary(model, found)
+            if found is not None
+            else {
+                "qualified_name": target.get("qualifiedName"),
+                "name": target.get("name"),
+                "short_name": None,
+                "metaclass": target["metaclass"],
+                "site": None,
+            }
+        )
+    return summaries
+
+
+def check(project: Project, paths: Sequence[str] | None = None) -> CheckOutput:
+    """Check the project's sources with sysml-toolkit and the standard library.
+
+    The check resolves every project source; ``paths``, relative to the
+    checkout's top level, limits the findings reported to those sources.
+    ``passed`` is true when the project has no finding at all.
+
+    Raises:
+        ServiceError: A path in ``paths`` names no source.
+        weft.refs.RefError: The sources are refused as
+            ``weft.versions.working_tree_sources`` states.
+        sysmlv2.Error: The standard library cannot be loaded.
+    """
+    tree = read_working_tree(project)
+    unknown = sorted(set(paths or ()) - set(tree.by_path))
+    if unknown:
+        raise ServiceError(f"{unknown} name no source of the project")
+    findings = sysmlv2.check(tree.texts(), lib=str(project.library))
+    reported: list[CheckFinding] = []
+    for finding in findings:
+        source = tree.by_name.get(finding.unit)
+        if source is None or (paths and source.path not in paths):
+            continue
+        # Provisional (zwelz3/weft#125): the bindings' findings carry no end,
+        # so the span ends where it starts, and they omit the unused private
+        # imports `sysmlv2 check --strict` reports, until #125's patch lands.
+        at = point(source, finding.line, finding.col)
+        reported.append(
+            {
+                "severity": finding.severity,
+                "stage": finding.stage,
+                "rule": finding.rule,
+                "message": finding.message,
+                "span": span(source, at, at),
+            }
+        )
+    return {
+        "passed": not findings,
+        "findings": reported,
+        "untracked": untracked_sources(project.root, project.patterns),
+    }
+
+
+def trace_links(
+    project: Project, tree: WorkingTree, identifier: str
+) -> tuple[str | None, list[TraceLink]]:
+    """Return the IRI the derivation mints for an element and the trace links it emits for it.
+
+    Raises:
+        weft.configuration.ConfigurationError: The configuration is invalid,
+            or a base the derivation needs is not set.
+        OSError: The configuration cannot be read.
+        weft.toolkit.ToolkitError: The toolkit cannot export the sources.
+        DerivationError: The derivation fails.
+    """
+    libraries = [profile.CONFIGURATION] if project.profile else []
+    configuration = read_configuration(project.configuration_file, *libraries)
+    exported = export_texts(tree.texts(packaged=False), project.library, tree.texts(packaged=True))
+    iri = element_iris(exported.elements, configuration).get(identifier)
+    if iri is None:
+        return None, []
+    normative = derive(exported.elements, configuration)
+    links = sorted(
+        {
+            (str(predicate), str(target))
+            for predicate in profile.TRACE_PROPERTIES.values()
+            for target in normative.objects(iri, predicate)
+        }
+    )
+    return str(iri), [{"property": predicate, "target": target} for predicate, target in links]
+
+
+def library_iri(identifier: str) -> str | None:
+    """Return the IRI the graph contract gives a standard-library element, or ``None``."""
+    try:
+        return str(standard_library_iri(identifier))
+    except DerivationError:
+        return None
+
+
+def describe_element(project: Project, element: str) -> ElementDescription:
+    """Describe an element of the working tree's model.
+
+    ``element`` is a qualified name, whose segments may be short names, or a
+    declared short name. The IRI and the trace links are those the derivation
+    of the working tree gives the element.
+
+    Raises:
+        ServiceError: The element does not resolve.
+        sysmlv2.Error: A source does not parse.
+        weft.refs.RefError: The sources are refused.
+        weft.configuration.ConfigurationError: The configuration is invalid.
+        weft.toolkit.ToolkitError: The toolkit cannot export the sources.
+        DerivationError: The derivation fails.
+        OSError: A source or the configuration cannot be read.
+    """
+    tree = read_working_tree(project)
+    model = open_model(project, tree)
+    session = model.session
+    found = resolve_element(model, element)
+    identifier = session.element_id(found)
+    links: list[TraceLink] = []
+    if session.is_library_element(found):
+        iri = library_iri(identifier)
+    else:
+        iri, links = trace_links(project, tree, identifier)
+    owner = session.owner(found)
+    referenced_from = []
+    for reference in session.references(found):
+        source = model.units.get(reference.unit)
+        if source is not None:
+            start, end = reference.span
+            referenced_from.append(
+                span(source, offset_point(source, start), offset_point(source, end))
+            )
+    return {
+        **summary(model, found),
+        "iri": iri,
+        "owner": None if owner is None else summary(model, owner),
+        "features": [summary(model, feature) for feature in session.features(found)],
+        "typed_by": [summary(model, typing) for typing in session.typings(found)],
+        "specializes": specialized(model, found),
+        "referenced_from": referenced_from,
+        "trace_links": links,
+    }
+
+
+def list_members(project: Project, element: str) -> MembersOutput:
+    """List the owned members of a package or a definition, in source order.
+
+    Unnamed members are included.
+
+    Raises:
+        ServiceError: The element does not resolve, or is neither a package
+            nor a definition.
+        sysmlv2.Error: A source does not parse.
+        weft.refs.RefError: The sources are refused.
+        OSError: A source cannot be read.
+    """
+    model = open_model(project, read_working_tree(project))
+    session = model.session
+    found = resolve_element(model, element)
+    metaclass = session.metaclass(found)
+    if metaclass not in PACKAGES and not metaclass.endswith("Definition"):
+        raise ServiceError(f"{element!r} is a {metaclass}, neither a package nor a definition")
+    return {
+        "element": summary(model, found),
+        "members": [summary(model, member) for member in session.members(found)],
+    }
+
+
+def render_view(
+    project: Project,
+    view: View,
+    element: str | None = None,
+    horizontal: bool = False,
+    show_values: bool = True,
+    show_notes: bool = True,
+    show_metadata: bool = True,
+    show_inherited: bool = False,
+) -> ViewOutput:
+    """Render a view of the working tree's model as PlantUML text.
+
+    Without ``element`` the view covers the whole project. The service does
+    not run PlantUML.
+
+    Raises:
+        ServiceError: The element does not resolve, or has no qualified name.
+        sysmlv2.Error: A source does not parse, or the toolkit cannot render the view.
+        weft.refs.RefError: The sources are refused.
+        OSError: A source cannot be read.
+    """
+    model = open_model(project, read_working_tree(project))
+    rooted = None
+    if element is not None:
+        rooted = model.session.reference_spelling(resolve_element(model, element))
+        if rooted is None:
+            raise ServiceError(f"{element!r} names an element with no qualified name")
+    plantuml = model.session.to_plantuml(
+        element=rooted,
+        view=view,
+        horizontal=horizontal,
+        show_values=show_values,
+        show_notes=show_notes,
+        show_metadata=show_metadata,
+        show_inherited=show_inherited,
+    )
+    return {"plantuml": plantuml}
+
+
+def lines_of(data: bytes) -> list[tuple[bytes, bytes]]:
+    """Split ``data`` into lines at CR, LF, and CRLF, each with its own line end."""
+    lines = []
+    position = 0
+    for match in LINE.finditer(data):
+        lines.append((match.group(1), match.group(2)))
+        position = match.end()
+    if position < len(data):
+        lines.append((data[position:], b""))
+    return lines
+
+
+def mapped(data: bytes, edited: str) -> bytes:
+    """Return the bytes to write for a source read as ``data`` whose text the toolkit
+    edited into ``edited`` (decision 0017, choice 20).
+
+    The lines of the text read and of ``edited`` are paired by a line diff. A
+    line paired as unchanged keeps the bytes it was read as, its line end
+    included. A line the edit adds or changes ends with the first line end of
+    ``data``, or LF when it has none. The last line ends as ``edited`` ends,
+    a line without a line end is given the first line end when a line follows
+    it, and a leading byte order mark is kept.
+    """
+    mark = BYTE_ORDER_MARK if data.startswith(BYTE_ORDER_MARK) else b""
+    read = lines_of(data[len(mark) :])
+    ending = next((end for _, end in read if end), b"\n")
+    before = [content.decode("utf-8") for content, _ in read]
+    after = edited.split("\n")
+    if edited.endswith("\n") or not edited:
+        after.pop()
+    written: list[tuple[bytes, bytes]] = []
+    matcher = difflib.SequenceMatcher(None, before, after, autojunk=False)
+    for tag, read_start, read_end, after_start, after_end in matcher.get_opcodes():
+        if tag == "equal":
+            written.extend(read[read_start:read_end])
+        else:
+            written.extend((line.encode("utf-8"), ending) for line in after[after_start:after_end])
+    written = [(content, end or ending) for content, end in written[:-1]] + written[-1:]
+    if written:
+        content, end = written[-1]
+        written[-1] = (content, (end or ending) if edited.endswith("\n") else b"")
+    return mark + b"".join(content + end for content, end in written)
+
+
+def check_writable(top: Path, source: Source) -> None:
+    """Refuse a source that is not, after resolving symbolic links, a regular file
+    under ``top`` whose bytes are those the call read.
+
+    Raises:
+        ServiceError: The Weft package ships the source, or it fails a check.
+    """
+    if source.packaged:
+        raise ServiceError(f"the edit changes {source.path}, a source the Weft package ships")
+    target = Path(os.path.realpath(top / source.path))
+    if not target.is_relative_to(top) or not target.is_file():
+        raise ServiceError(
+            f"{source.path} is no longer a regular file under {top} after resolving symbolic links"
+        )
+    if target.read_bytes() != source.data:
+        raise ServiceError(f"{source.path} changed on disk after the call read it")
+
+
+def write_sources(top: Path, writes: Sequence[tuple[Source, bytes]]) -> None:
+    """Write each source's new bytes, all or none.
+
+    Each file is written to a temporary file in its own directory with the
+    file's permissions and renamed over it. A failure before the last rename
+    restores the files already renamed.
+
+    Raises:
+        ServiceError: A source is refused as :func:`check_writable` states;
+            nothing is written.
+        OSError: A file cannot be written; the files already renamed are restored.
+    """
+    for source, _ in writes:
+        check_writable(top, source)
+    temporaries: list[Path] = []
+    try:
+        for source, data in writes:
+            target = top / source.path
+            handle, name = tempfile.mkstemp(dir=target.parent, prefix=f".{target.name}.")
+            temporaries.append(Path(name))
+            with os.fdopen(handle, "wb") as file:
+                file.write(data)
+            os.chmod(name, stat.S_IMODE(target.stat().st_mode))
+        renamed: list[Source] = []
+        try:
+            for (source, _), temporary in zip(writes, temporaries, strict=True):
+                os.replace(temporary, top / source.path)
+                renamed.append(source)
+        except BaseException:
+            for source in renamed:
+                (top / source.path).write_bytes(source.data or b"")
+            raise
+    finally:
+        for temporary in temporaries:
+            temporary.unlink(missing_ok=True)
+
+
+def operation_arguments(
+    operation: str, new_name: str | None, text: str | None, definition_name: str | None
+) -> None:
+    """Refuse arguments that ``operation`` requires and lacks or does not take.
+
+    Raises:
+        ServiceError: ``operation`` is not a transformation, lacks a required
+            argument, or is given one it does not take.
+    """
+    taken = {
+        "rename": {"new_name"},
+        "insert_member": {"text"},
+        "remove": set(),
+        "extract_definition": {"definition_name"},
+    }
+    if operation not in taken:
+        raise ServiceError(f"{operation!r} is not one of {sorted(taken)}")
+    required = {"rename": "new_name", "insert_member": "text"}.get(operation)
+    given = {
+        argument
+        for argument, value in (
+            ("new_name", new_name),
+            ("text", text),
+            ("definition_name", definition_name),
+        )
+        if value is not None
+    }
+    if required is not None and required not in given:
+        raise ServiceError(f"{operation} requires {required}")
+    extra = sorted(given - taken[operation])
+    if extra:
+        raise ServiceError(f"{operation} does not take {extra}")
+
+
+def apply_transformation(
+    project: Project,
+    operation: Operation,
+    element: str,
+    new_name: str | None = None,
+    text: str | None = None,
+    definition_name: str | None = None,
+) -> TransformationOutput:
+    """Apply one transformation of sysml-toolkit to the working tree's sources and
+    write the sources it changes.
+
+    ``rename`` requires ``new_name``; ``insert_member`` requires ``text``, the
+    textual notation of a member to insert into ``element``, whose line ends
+    are folded to LF; ``extract_definition`` takes ``definition_name``
+    optionally. A refused transformation writes no file, and a file whose
+    text the edit does not change is not written. Each written file keeps the
+    bytes of the lines the edit leaves unchanged.
+
+    Raises:
+        ServiceError: The arguments do not fit the operation, the element does
+            not resolve, or a changed source is refused as
+            :func:`check_writable` states.
+        sysmlv2.Error: A source does not parse, or the toolkit refuses the
+            transformation.
+        weft.refs.RefError: The sources are refused.
+        OSError: A source cannot be read or written.
+    """
+    operation_arguments(operation, new_name, text, definition_name)
+    tree = read_working_tree(project)
+    model = open_model(project, tree)
+    session = model.session
+    target = resolve_element(model, element)
+    batch = session.edit()
+    if operation == "rename":
+        batch.rename(target, new_name)
+    elif operation == "insert_member":
+        batch.insert_member(target, str(text).replace("\r\n", "\n").replace("\r", "\n"))
+    elif operation == "remove":
+        batch.remove(target)
+    else:
+        batch.extract_definition(target, definition_name)
+    report = session.commit(batch)
+    edited = {name: text for _, name, text in session.units()}
+    changes = [
+        (source, edited[source.name])
+        for source in tree.sources
+        if edited.get(source.name, source.text) != source.text
+    ]
+    write_sources(
+        tree.top, [(source, mapped(source.data or b"", after)) for source, after in changes]
+    )
+    return {
+        "changed": [
+            {
+                "path": source.path,
+                "diff": "".join(
+                    difflib.unified_diff(
+                        source.text.splitlines(keepends=True),
+                        after.splitlines(keepends=True),
+                        source.path,
+                        source.path,
+                    )
+                ),
+            }
+            for source, after in changes
+        ],
+        "moved_ids": [{"old": old, "new": new} for old, new in report.id_map],
+        "notes": list(report.findings),
+    }
+
+
+TOOL_FAILURES = (ValueError, OSError, ToolkitError)
+"""The exceptions a tool reports as a tool error; ``sysmlv2.Error`` is a ``ValueError``."""
+
+
+def contained(
+    tool: Callable[..., Result], project: Project, *arguments: Any
+) -> tuple[Result | None, str | None]:
+    """Run ``tool`` on the calling thread and return its output or the reason it failed.
+
+    Returns:
+        ``(output, None)`` on success; ``(None, message)`` when the tool
+        raises one of :data:`TOOL_FAILURES`; and ``(None, None)`` when it
+        raises anything else, which is logged with its traceback.
+    """
+    # No exception may leave this thread: its traceback holds the call's
+    # frames, and a toolkit session dropped on another thread is not freed.
+    try:
+        return tool(project, *arguments), None
+    except TOOL_FAILURES as error:
+        return None, str(error)
+    except Exception:
+        logger.exception("the tool %s failed", tool.__name__)
+        return None, None
+
+
+def confine_library_cache() -> None:
+    """Turn the toolkit's library cache off unless ``SYSMLV2_CACHE_DIR`` names its directory."""
+    if not os.environ.get(CACHE_DIRECTORY_VARIABLE):
+        os.environ[LIBRARY_CACHE_VARIABLE] = "off"
+
+
+def description(tool: Callable[..., Any]) -> str:
+    """Return the first paragraph of a tool function's docstring."""
+    return " ".join(inspect.getdoc(tool).split("\n\n")[0].split())  # type: ignore[union-attr]
+
+
+def server(project: Project) -> MCPServer:
+    """Return an MCP server that offers the capture tools on ``project``.
+
+    The toolkit's library cache is turned off unless ``SYSMLV2_CACHE_DIR`` is
+    set. Each call runs on one worker thread, one call at a time. A tool that
+    cannot do what it is asked returns a tool error whose text states why.
+
+    Raises:
+        ImportError: The MCP Python SDK is not installed (``weft[mcp]``).
+    """
+    from mcp.server.mcpserver import MCPServer
+    from mcp.server.mcpserver.exceptions import ToolError
+    from mcp.types import ToolAnnotations
+
+    confine_library_cache()
+    worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="weft-toolkit")
+
+    async def run(tool: Callable[..., Result], *arguments: Any) -> Result:
+        result, failure = await asyncio.wrap_future(
+            worker.submit(contained, tool, project, *arguments)
+        )
+        if failure is not None:
+            raise ToolError(failure)
+        if result is None:
+            raise RuntimeError(
+                f"the tool {tool.__name__} failed; standard error holds the traceback"
+            )
+        return result
+
+    async def check_tool(paths: list[str] | None = None) -> CheckOutput:
+        return await run(check, paths)
+
+    async def describe_element_tool(element: str) -> ElementDescription:
+        return await run(describe_element, element)
+
+    async def list_members_tool(element: str) -> MembersOutput:
+        return await run(list_members, element)
+
+    async def apply_transformation_tool(
+        operation: Operation,
+        element: str,
+        new_name: str | None = None,
+        text: str | None = None,
+        definition_name: str | None = None,
+    ) -> TransformationOutput:
+        return await run(apply_transformation, operation, element, new_name, text, definition_name)
+
+    async def render_view_tool(
+        view: View,
+        element: str | None = None,
+        horizontal: bool = False,
+        show_values: bool = True,
+        show_notes: bool = True,
+        show_metadata: bool = True,
+        show_inherited: bool = False,
+    ) -> ViewOutput:
+        return await run(
+            render_view,
+            view,
+            element,
+            horizontal,
+            show_values,
+            show_notes,
+            show_metadata,
+            show_inherited,
+        )
+
+    served = MCPServer(
+        "weft",
+        version=__version__,
+        instructions=(
+            "Weft's capture tools over the SysML v2 sources of one project in a git "
+            "checkout. Paths are relative to the checkout's top level."
+        ),
+    )
+    reading = ToolAnnotations(read_only_hint=True)
+    for name, tool, function in (
+        ("check", check, check_tool),
+        ("describe_element", describe_element, describe_element_tool),
+        ("list_members", list_members, list_members_tool),
+        ("render_view", render_view, render_view_tool),
+    ):
+        served.add_tool(function, name=name, description=description(tool), annotations=reading)
+    # Provisional (zwelz3/weft#126): `lint` is not offered until #126 adds
+    # `sysmlv2.lint` to the bindings.
+    served.add_tool(
+        apply_transformation_tool,
+        name="apply_transformation",
+        description=description(apply_transformation),
+        annotations=ToolAnnotations(
+            read_only_hint=False, destructive_hint=True, idempotent_hint=False
+        ),
+    )
+    return served
+
+
+def serve(project: Project) -> None:
+    """Serve the capture tools on ``project`` over standard input and output until
+    the client closes the connection.
+
+    Raises:
+        ImportError: The MCP Python SDK is not installed (``weft[mcp]``).
+    """
+    server(project).run("stdio")

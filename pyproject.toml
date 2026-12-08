@@ -39,7 +39,7 @@ dependencies = [
   "rdflib>=7,<8",
 ]
 optional-dependencies.dev = [
-  "weft[docs,lint,spec,test]",
+  "weft[docs,lint,mcp,spec,test]",
 ]
 optional-dependencies.docs = [
   "myst-parser",
@@ -52,6 +52,9 @@ optional-dependencies.lint = [
   "pyproject-fmt>=2.5",
   "ruff>=0.6",
   "ssort>=0.12",
+]
+optional-dependencies.mcp = [
+  "mcp>=2.3,<3",
 ]
 optional-dependencies.spec = [
   "specl>=1,<2",
