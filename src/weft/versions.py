@@ -8,6 +8,7 @@ shapes are used, and the version records it.
 
 from __future__ import annotations
 
+import os
 from collections.abc import Iterable, Sequence
 from pathlib import Path
 
@@ -38,6 +39,31 @@ from weft.refs import (
 from weft.toolkit import export_texts
 
 
+def working_tree_spelling(top: Path, path: str) -> str | None:
+    """Return ``path`` as the names of the working tree's entries spell it.
+
+    Each ``/``-separated segment of ``path``, relative to ``top``, is matched
+    against the names ``os.listdir`` gives for its parent directory, exactly
+    or else by case folding.
+
+    Returns:
+        The ``/``-separated path the entries spell, which differs from
+        ``path`` only in letter case, or ``None`` when a segment matches no
+        entry's name.
+    """
+    parent = top
+    spelled: list[str] = []
+    for segment in path.split("/"):
+        names = os.listdir(parent)
+        folded = [name for name in names if name.casefold() == segment.casefold()]
+        name = segment if segment in names else folded[0] if len(folded) == 1 else None
+        if name is None:
+            return None
+        spelled.append(name)
+        parent = parent / name
+    return "/".join(spelled)
+
+
 def configuration_path(root: Path, configuration_file: str | Path) -> str:
     """Return the ``/``-separated path of the project's ``weft.toml`` from the top level.
 
@@ -51,7 +77,8 @@ def configuration_path(root: Path, configuration_file: str | Path) -> str:
 
     Raises:
         weft.refs.RefError: ``root`` is not in a git working tree, or
-            ``configuration_file`` names no regular file inside it; the
+            ``configuration_file`` names no regular file inside it, or names
+            one only in a letter case other than its entries' names; the
             message names ``configuration_file``.
     """
     top = top_level(root).resolve()
@@ -63,7 +90,15 @@ def configuration_path(root: Path, configuration_file: str | Path) -> str:
             f"the configuration file {str(configuration_file)!r} is not a regular file in "
             f"the working tree at {top}; a relative path is read from that top level"
         )
-    return located.relative_to(top).as_posix()
+    path = located.relative_to(top).as_posix()
+    spelled = working_tree_spelling(top, path)
+    if spelled != path:
+        actual = f"spelled {spelled}" if spelled else "spelled otherwise"
+        raise RefError(
+            f"the configuration file {str(configuration_file)!r} is {actual} in the working "
+            f"tree at {top}; git reads a commit's paths only in their exact letter case"
+        )
+    return path
 
 
 def configuration_at(
@@ -131,8 +166,9 @@ def working_tree_files(root: Path, patterns: Sequence[str]) -> list[tuple[str, b
     Raises:
         weft.refs.RefError: ``root`` is not in a git working tree; no
             pattern selects a file; or a selected file is not a regular file
-            in the index, or is a symbolic link or lies under one in the
-            working tree.
+            in the index, is a symbolic link or lies under one in the working
+            tree, is missing from the working tree, or is not a regular file
+            there.
     """
     top = top_level(root).resolve()
     modes = index_modes(root)
@@ -141,7 +177,18 @@ def working_tree_files(root: Path, patterns: Sequence[str]) -> list[tuple[str, b
         raise RefError(f"no tracked file in the working tree at {top} matches {list(patterns)}")
     for path in paths:
         located = top / path
-        if modes[path] not in FILE_MODES or located.resolve() != located or not located.is_file():
+        if modes[path] not in FILE_MODES:
+            raise RefError(
+                f"{path} in the working tree at {top} is not a regular file "
+                f"(index mode {modes[path]})"
+            )
+        if located.resolve() != located:
+            raise RefError(
+                f"{path} in the working tree at {top} is a symbolic link or lies under one"
+            )
+        if not os.path.lexists(located):
+            raise RefError(f"{path} is tracked but missing from the working tree at {top}")
+        if not located.is_file():
             raise RefError(f"{path} in the working tree at {top} is not a regular file")
     return [(path, (top / path).read_bytes()) for path in paths]
 
@@ -185,7 +232,8 @@ def derive_version(
 
     The derivation uses the configuration and the policy shapes at
     ``commit``, or, when ``commit`` holds no file at ``configuration_file``,
-    ``configuration`` and the policy shapes it selects in the working tree.
+    ``configuration`` and the policy shapes it selects among the files the
+    index tracks, read from the working tree.
 
     Args:
         root: The project's root directory, inside a git working tree.
@@ -207,8 +255,10 @@ def derive_version(
 
     Raises:
         weft.refs.RefError: ``configuration_file`` names no file in the
-            working tree, or the sources, the configuration, or the policy
-            shapes cannot be read at ``commit``.
+            working tree, the sources, the configuration, or the policy
+            shapes cannot be read at ``commit``, or the policy shapes cannot
+            be read from the working tree, as :func:`working_tree_files`
+            states.
         weft.toolkit.ToolkitError: The toolkit cannot export the sources.
         weft.configuration.ConfigurationError: The configuration at ``commit``
             is invalid, a base the derivation needs is not set, or a policy

@@ -1388,6 +1388,34 @@ def test_a_configuration_file_that_is_a_symbolic_link_is_refused(nested):
         configuration_path(project, "weft.toml")
 
 
+def test_a_configuration_path_in_another_letter_case_is_refused(library, reconfigured, monkeypatch):
+    from weft.versions import derive_versions
+
+    directory, _, _ = reconfigured
+    variant = directory / "WEFT.toml"
+    if not variant.exists():
+        os.link(directory / CONFIGURATION_FILE, variant)
+    listed = os.listdir
+    monkeypatch.setattr(
+        os, "listdir", lambda path: [name for name in listed(path) if name != variant.name]
+    )
+    configuration = read_configuration(variant)
+    with pytest.raises(
+        RefError, match=re.escape("the configuration file 'WEFT.toml' is spelled weft.toml")
+    ):
+        derive_versions(directory, configuration, variant.name, ["*.sysml"], library)
+
+
+def test_a_path_is_spelled_as_the_working_trees_entries_name_it(nested):
+    from weft.versions import working_tree_spelling
+
+    directory, _, _ = nested
+    top = directory.resolve()
+    assert working_tree_spelling(top, "MODELS/Pump/weft.toml") == "models/pump/weft.toml"
+    assert working_tree_spelling(top, "models/pump/weft.toml") == "models/pump/weft.toml"
+    assert working_tree_spelling(top, "models/pump/missing.toml") is None
+
+
 def test_a_commit_configuration_combines_the_library_configurations(reconfigured):
     from weft.versions import configuration_at
 
@@ -1417,8 +1445,35 @@ def test_the_working_tree_shapes_are_read_only_from_tracked_regular_files(reconf
     except OSError:
         pytest.skip("symbolic links cannot be created here")
     git(directory, "add", "policy/link.ttl")
-    with pytest.raises(RefError, match=r"policy/link\.ttl in the working tree .* not a regular"):
+    with pytest.raises(
+        RefError, match=r"policy/link\.ttl in the working tree .* not a regular .*mode 120000"
+    ):
         policy_at(directory, None, configuration)
+
+
+def test_a_tracked_shapes_file_under_a_symbolic_link_is_refused(reconfigured, tmp_path):
+    from weft.versions import policy_at
+
+    directory, _, _ = reconfigured
+    moved = tmp_path / "moved-policy"
+    (directory / "policy").rename(moved)
+    try:
+        os.symlink(moved, directory / "policy", target_is_directory=True)
+    except OSError:
+        pytest.skip("symbolic links cannot be created here")
+    with pytest.raises(RefError, match=r"policy/named\.ttl in the working tree .* lies under one"):
+        policy_at(directory, None, Configuration(BASE, shapes=("policy/*.ttl",)))
+
+
+def test_a_tracked_shapes_file_missing_from_the_working_tree_is_named_missing(reconfigured):
+    from weft.versions import policy_at
+
+    directory, _, _ = reconfigured
+    (directory / "policy" / "named.ttl").unlink()
+    with pytest.raises(
+        RefError, match=r"policy/named\.ttl is tracked but missing from the working tree"
+    ):
+        policy_at(directory, None, Configuration(BASE, shapes=("policy/*.ttl",)))
 
 
 def test_a_source_at_a_commit_missing_from_the_clone_names_its_setting(reconfigured):
