@@ -8,7 +8,7 @@ Weft is a thought experiment and a working space for combining these domains: sy
 
 In the current design, the model holds requirements, interfaces, components, and actions, written as SysML v2 textual notation in git and linked to the decision records behind them. Weft derives RDF graphs from the model, links its elements to the tickets, commits, tests, decision records, and records in other systems that make up the rest of an engineering digital thread, and validates both the model and those links.
 
-The project is in design. The design is made with adopters in view, and their role and the timing of adoption are not decided. The repository holds design documents, thread queries, and the `weft` package. The package derives the normative graph from sysml-toolkit's JSON. It exports a library package's classes and properties as OWL. It ships the profile package with its SHACL shapes. It derives the projection, the normative graph restated in the thread's draft vocabulary. It reads the F Prime dictionary, a test inventory, and JUnit XML test results into graphs. From a git checkout it derives each ref the configuration records, and builds a version holon for each ref, a source holon for each extraction, and the model holon that reaches them, with holonic. It renders the traceability matrix and the gap analysis of a ref, and compares two refs (`weft report`). The derived shapes for instance data, the intents, and the MCP service are planned.
+The project is in design. The design is made with adopters in view, and their role and the timing of adoption are not decided. The repository holds design documents, thread queries, and the `weft` package. The package derives the normative graph from sysml-toolkit's JSON. It exports a library package's classes and properties as OWL. It ships the profile package with its SHACL shapes. It derives the projection, the normative graph restated in the thread's draft vocabulary. It reads the F Prime dictionary, a test inventory, and JUnit XML test results into graphs. From a git checkout it derives each ref the configuration records, and builds a version holon for each ref, a source holon for each extraction, and the model holon that reaches them, with holonic. It renders the traceability matrix and the gap analysis of a ref, and compares two refs (`weft report`). It offers an agent the capture tools of an MCP service on a project's working tree (`weft mcp`). The derived shapes for instance data, the intents, the service's `lint` and `validate` tools, and its serve tools are planned.
 
 ## Workflows
 
@@ -30,6 +30,19 @@ Links to external artifacts use the OSLC link vocabulary (`oslc_rm:implementedBy
 ## Git for everyone, Flexo MMS for those who adopt it
 
 Git is the record. Every core feature works on a git checkout without a server, and a team that runs [Flexo MMS](https://github.com/Open-MBEE/flexo-mms-layer1-service) gains shared, versioned, multi-project querying from a one-way mirror of its git history. [docs/decisions/0015-flexo-mirror-extension.md](docs/decisions/0015-flexo-mirror-extension.md) places the mirror in an optional extension in a separate repository, outside Weft's package, and that extension does not exist yet. [docs/decisions/0001-git-is-the-record.md](docs/decisions/0001-git-is-the-record.md) states the tiers and the reasons for them.
+
+## MCP service
+
+`weft mcp` serves the capture tools of decision [0017](docs/decisions/0017-mcp-service.md) to an agent over standard input and output. It needs the extra `weft[mcp]` (`pip install "weft[mcp]"`), and takes the options `weft report` takes, without a ref:
+
+```sh
+weft mcp --root . --configuration models/fprime-comccsds/weft.toml \
+  --sources "models/fprime-comccsds/*.sysml" --profile
+```
+
+The service offers `check`, `describe_element`, `list_members`, `apply_transformation`, and `render_view`, with the input and output schemas decision 0017 states. Each call reads the sources the index tracks from the working tree. Only `apply_transformation` writes, and only to the sources it read. The service turns sysml-toolkit's library cache off unless `SYSMLV2_CACHE_DIR` is set, so by default it writes nothing outside the checkout. It does not commit, stage, or push, and makes no network request.
+
+Two departures from R9.1 of [docs/SPEC.md](docs/SPEC.md) are Provisional. Provisional ([zwelz3/weft#125](https://github.com/zwelz3/weft/issues/125)): a `check` finding's span ends where it starts, and `check` reports no unused private import, until the toolkit patch of #125 lands. Provisional ([zwelz3/weft#126](https://github.com/zwelz3/weft/issues/126)): `lint` is not offered until the toolkit patch of #126 lands. `validate` follows in [zwelz3/weft#90](https://github.com/zwelz3/weft/issues/90), and the serve tools in [zwelz3/weft#43](https://github.com/zwelz3/weft/issues/43).
 
 ## Related projects
 
