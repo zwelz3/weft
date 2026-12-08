@@ -38,7 +38,7 @@ from weft.holons import (
     version_holon,
 )
 from weft.projection import Projection
-from weft.refs import RefError, file_at, files_at, resolve, sources_at
+from weft.refs import RefError, file_at, files_at, index_modes, resolve, sources_at
 from weft.sources import read_sources
 from weft.test._checkout import ROOT, needs_checkout
 from weft.test._model import FPRIME
@@ -137,13 +137,14 @@ def repository(tmp_path):
 
 
 def pump_configuration(directory, tag_commit):
-    """The pump project's configuration, in the working tree only, so no commit holds it."""
+    """The pump project's configuration, staged but in no commit, so git tracks it."""
     path = directory / CONFIGURATION_FILE
     path.write_text(
         f'[project]\nbase = "{BASE}"\nrepository = "{REPOSITORY}"\n\n'
         f'[branch.main]\ncurrent = true\n\n[tag.v1]\ncommit = "{tag_commit}"\n',
         encoding="utf-8",
     )
+    git(directory, "add", CONFIGURATION_FILE)
     return read_configuration(path)
 
 
@@ -220,7 +221,7 @@ def layer(dataset, holon, predicate):
 def fprime_clone(tmp_path_factory):
     """A clone of this checkout with the F Prime model's base and capture commits tagged,
     ``main`` at the checkout's commit, and the checkout's F Prime configuration as the only
-    file of its working tree."""
+    file of its working tree and its index."""
     if shutil.which("git") is None:
         pytest.skip("git is not on the path")
     if not FPRIME.is_dir():
@@ -244,6 +245,7 @@ def fprime_clone(tmp_path_factory):
     git(clone, "update-ref", "refs/heads/main", git(ROOT, "rev-parse", "HEAD"))
     (clone / FPRIME_CONFIGURATION).parent.mkdir(parents=True)
     shutil.copyfile(FPRIME / CONFIGURATION_FILE, clone / FPRIME_CONFIGURATION)
+    git(clone, "add", FPRIME_CONFIGURATION)
     return clone
 
 
@@ -1355,7 +1357,7 @@ def nested(tmp_path):
     ],
     ids=["missing", "relative-to-project", "outside", "directory", "parent"],
 )
-def test_a_configuration_path_the_working_tree_does_not_hold_is_refused(nested, given):
+def test_a_configuration_path_git_does_not_track_is_refused(nested, given):
     from weft.versions import configuration_at
 
     directory, project, _ = nested
@@ -1372,7 +1374,7 @@ def test_a_configuration_path_with_backslashes_is_read_only_where_they_separate(
     if os.sep == "\\":
         assert configuration_path(project, given) == "models/pump/weft.toml"
     else:
-        with pytest.raises(RefError, match="is not a regular file"):
+        with pytest.raises(RefError, match="names no file git tracks"):
             configuration_path(project, given)
 
 
@@ -1384,36 +1386,110 @@ def test_a_configuration_file_that_is_a_symbolic_link_is_refused(nested):
         os.symlink(outside, directory / "weft.toml")
     except OSError:
         pytest.skip("symbolic links cannot be created here")
-    with pytest.raises(RefError, match="is not a regular file"):
+    with pytest.raises(RefError, match="names no file git tracks"):
         configuration_path(project, "weft.toml")
 
 
-def test_a_configuration_path_in_another_letter_case_is_refused(library, reconfigured, monkeypatch):
-    from weft.versions import derive_versions
+def respell(directory, name):
+    """Give ``directory`` the name ``name`` as a filesystem that folds the two names finds it.
 
-    directory, _, _ = reconfigured
+    Where the filesystem already finds ``name`` as ``directory``, the directory
+    is renamed. Elsewhere a second directory ``name`` is made beside it,
+    holding a hard link to each of its files, and ``directory`` is kept.
+    """
+    variant = directory.with_name(name)
+    if variant.exists():
+        directory.rename(variant)
+    else:
+        variant.mkdir()
+        for entry in directory.iterdir():
+            os.link(entry, variant / entry.name)
+
+
+def assert_read_or_refused_as_tracked(directory, commit, tracked):
+    """Assert that ``tracked`` is read at ``commit``, or refused naming it as git's spelling."""
+    from weft.versions import configuration_at
+
+    try:
+        configured = configuration_at(directory, commit, tracked)
+    except RefError as error:
+        assert f"git tracks only as {tracked};" in str(error)
+    else:
+        assert configured is not None and configured.project_base() == BASE
+
+
+def test_a_configuration_path_in_another_letter_case_is_refused(reconfigured):
+    from weft.versions import configuration_at
+
+    directory, first, _ = reconfigured
     variant = directory / "WEFT.toml"
     if not variant.exists():
         os.link(directory / CONFIGURATION_FILE, variant)
-    listed = os.listdir
-    monkeypatch.setattr(
-        os, "listdir", lambda path: [name for name in listed(path) if name != variant.name]
-    )
-    configuration = read_configuration(variant)
     with pytest.raises(
-        RefError, match=re.escape("the configuration file 'WEFT.toml' is spelled weft.toml")
+        RefError,
+        match=re.escape("the configuration file 'WEFT.toml' is WEFT.toml from the top level"),
+    ) as refused:
+        configuration_at(directory, first, "WEFT.toml")
+    assert "git tracks only as weft.toml;" in str(refused.value)
+
+
+def test_a_directory_renamed_in_letter_case_outside_git_is_read_only_as_git_spells_it(nested):
+    from weft.versions import configuration_at
+
+    directory, project, _ = nested
+    git(directory, "config", "core.ignorecase", "true")
+    respell(project, "Pump")
+    head = git(directory, "rev-parse", "HEAD")
+    tracked = "models/pump/weft.toml"
+    with pytest.raises(RefError, match=re.escape(f"git tracks only as {tracked};")):
+        configuration_at(directory, head, "models/Pump/weft.toml")
+    assert_read_or_refused_as_tracked(directory, head, tracked)
+
+
+def test_a_directory_git_holds_in_another_unicode_normalization_is_read_only_as_git_spells_it(
+    tmp_path,
+):
+    from weft.versions import configuration_at
+
+    if shutil.which("git") is None:
+        pytest.skip("git is not on the path")
+    composed, decomposed = "caf\u00e9", "cafe\u0301"
+    directory = tmp_path / "repository"
+    directory.mkdir()
+    git(directory, "init", "-q")
+    tracked = f"{composed}/weft.toml"
+    head = commit_files(directory, {tracked: project_file(BASE, [])}, "Add a composed name")
+    assert list(index_modes(directory)) == [tracked]
+    respell(directory / composed, decomposed)
+    with pytest.raises(RefError, match=re.escape(f"git tracks only as {tracked};")):
+        configuration_at(directory, head, f"{decomposed}/weft.toml")
+    assert_read_or_refused_as_tracked(directory, head, tracked)
+
+
+def test_an_untracked_configuration_file_is_refused(nested):
+    from weft.versions import configuration_at
+
+    directory, _, outside = nested
+    (directory / CONFIGURATION_FILE).write_bytes(outside.read_bytes())
+    with pytest.raises(
+        RefError, match=re.escape("the configuration file 'weft.toml' names no file git tracks")
     ):
-        derive_versions(directory, configuration, variant.name, ["*.sysml"], library)
+        configuration_at(directory, git(directory, "rev-parse", "HEAD"), CONFIGURATION_FILE)
 
 
-def test_a_path_is_spelled_as_the_working_trees_entries_name_it(nested):
-    from weft.versions import working_tree_spelling
+def test_a_tracked_configuration_file_that_is_a_symbolic_link_is_refused(nested):
+    from weft.versions import configuration_path
 
     directory, _, _ = nested
-    top = directory.resolve()
-    assert working_tree_spelling(top, "MODELS/Pump/weft.toml") == "models/pump/weft.toml"
-    assert working_tree_spelling(top, "models/pump/weft.toml") == "models/pump/weft.toml"
-    assert working_tree_spelling(top, "models/pump/missing.toml") is None
+    try:
+        os.symlink("models/pump/weft.toml", directory / CONFIGURATION_FILE)
+    except OSError:
+        pytest.skip("symbolic links cannot be created here")
+    git(directory, "add", CONFIGURATION_FILE)
+    with pytest.raises(
+        RefError, match=r"'weft\.toml' is refused: weft\.toml .* not a regular file .*mode 120000"
+    ):
+        configuration_path(directory, CONFIGURATION_FILE)
 
 
 def test_a_commit_configuration_combines_the_library_configurations(reconfigured):

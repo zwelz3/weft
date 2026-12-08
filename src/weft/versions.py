@@ -9,7 +9,8 @@ shapes are used, and the version records it.
 from __future__ import annotations
 
 import os
-from collections.abc import Iterable, Sequence
+import unicodedata
+from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 
 from rdflib import Graph
@@ -39,33 +40,45 @@ from weft.refs import (
 from weft.toolkit import export_texts
 
 
-def working_tree_spelling(top: Path, path: str) -> str | None:
-    """Return ``path`` as the names of the working tree's entries spell it.
+def caseless(path: str) -> str:
+    """Return ``path`` with its letter case and its Unicode normalization folded."""
+    return unicodedata.normalize("NFC", unicodedata.normalize("NFD", path).casefold())
 
-    Each ``/``-separated segment of ``path``, relative to ``top``, is matched
-    against the names ``os.listdir`` gives for its parent directory, exactly
-    or else by case folding.
 
-    Returns:
-        The ``/``-separated path the entries spell, which differs from
-        ``path`` only in letter case, or ``None`` when a segment matches no
-        entry's name.
+def check_tracked_file(top: Path, modes: Mapping[str, str], path: str) -> None:
+    """Refuse a tracked path that is not a regular file in the index and in the working tree.
+
+    Args:
+        top: The top level of the working tree, resolved.
+        modes: The index's modes, as ``weft.refs.index_modes`` returns them.
+        path: A path ``modes`` holds.
+
+    Raises:
+        weft.refs.RefError: ``path`` is not a regular file in the index, is a
+            symbolic link or lies under one in the working tree, is missing
+            from the working tree, or is not a regular file there.
     """
-    parent = top
-    spelled: list[str] = []
-    for segment in path.split("/"):
-        names = os.listdir(parent)
-        folded = [name for name in names if name.casefold() == segment.casefold()]
-        name = segment if segment in names else folded[0] if len(folded) == 1 else None
-        if name is None:
-            return None
-        spelled.append(name)
-        parent = parent / name
-    return "/".join(spelled)
+    located = top / path
+    if modes[path] not in FILE_MODES:
+        raise RefError(
+            f"{path} in the working tree at {top} is not a regular file (index mode {modes[path]})"
+        )
+    if located.resolve() != located:
+        raise RefError(f"{path} in the working tree at {top} is a symbolic link or lies under one")
+    if not os.path.lexists(located):
+        raise RefError(f"{path} is tracked but missing from the working tree at {top}")
+    if not located.is_file():
+        raise RefError(f"{path} in the working tree at {top} is not a regular file")
 
 
 def configuration_path(root: Path, configuration_file: str | Path) -> str:
-    """Return the ``/``-separated path of the project's ``weft.toml`` from the top level.
+    """Return the ``/``-separated path at which git tracks the project's ``weft.toml``.
+
+    ``configuration_file`` is made relative to the top level, with its parent
+    directories resolved, and the result is looked up among the paths the
+    index holds by exact match. The path returned is therefore the one git
+    reads at each commit. An untracked file is refused, as the working tree
+    fallback reads only tracked files.
 
     Args:
         root: A directory inside the project's git working tree.
@@ -73,31 +86,43 @@ def configuration_path(root: Path, configuration_file: str | Path) -> str:
             absolute or relative to the top level of the repository.
 
     Returns:
-        The path the file has in the working tree, relative to its top level.
+        The path the index holds the file at, relative to the top level.
 
     Raises:
-        weft.refs.RefError: ``root`` is not in a git working tree, or
-            ``configuration_file`` names no regular file inside it, or names
-            one only in a letter case other than its entries' names; the
-            message names ``configuration_file``.
+        weft.refs.RefError: ``root`` is not in a git working tree;
+            ``configuration_file`` lies outside it or names no file the
+            index holds; the index holds the path only in another letter
+            case or Unicode normalization, and the message names the
+            index's spelling; or the file is refused as
+            :func:`check_tracked_file` states. Each message names
+            ``configuration_file``.
     """
     top = top_level(root).resolve()
     given = Path(configuration_file)
+    named = f"the configuration file {str(configuration_file)!r}"
     candidate = given if given.is_absolute() else top / given
     located = candidate.parent.resolve() / candidate.name
-    if not located.is_relative_to(top) or located.is_symlink() or not located.is_file():
-        raise RefError(
-            f"the configuration file {str(configuration_file)!r} is not a regular file in "
-            f"the working tree at {top}; a relative path is read from that top level"
-        )
+    untracked = RefError(
+        f"{named} names no file git tracks in the working tree at {top}; a relative "
+        "path is read from that top level"
+    )
+    if not located.is_relative_to(top):
+        raise untracked
     path = located.relative_to(top).as_posix()
-    spelled = working_tree_spelling(top, path)
-    if spelled != path:
-        actual = f"spelled {spelled}" if spelled else "spelled otherwise"
-        raise RefError(
-            f"the configuration file {str(configuration_file)!r} is {actual} in the working "
-            f"tree at {top}; git reads a commit's paths only in their exact letter case"
-        )
+    modes = index_modes(root)
+    if path not in modes:
+        spellings = sorted(tracked for tracked in modes if caseless(tracked) == caseless(path))
+        if spellings:
+            raise RefError(
+                f"{named} is {path} from the top level of the working tree at {top}, which "
+                f"git tracks only as {', '.join(spellings)}; git reads a commit's files only "
+                "at the paths the index holds"
+            )
+        raise untracked
+    try:
+        check_tracked_file(top, modes, path)
+    except RefError as error:
+        raise RefError(f"{named} is refused: {error}") from error
     return path
 
 
@@ -121,9 +146,9 @@ def configuration_at(
         file at that path.
 
     Raises:
-        weft.refs.RefError: ``configuration_file`` names no file in the
-            working tree, the commit cannot be read, or the entry at
-            ``commit`` is not a regular file or not UTF-8.
+        weft.refs.RefError: ``configuration_file`` is refused as
+            :func:`configuration_path` states, the commit cannot be read,
+            or the entry at ``commit`` is not a regular file or not UTF-8.
         weft.configuration.ConfigurationError: The configuration is invalid; the
             message names the file as ``{commit}:{path}``.
     """
@@ -176,20 +201,7 @@ def working_tree_files(root: Path, patterns: Sequence[str]) -> list[tuple[str, b
     if not paths:
         raise RefError(f"no tracked file in the working tree at {top} matches {list(patterns)}")
     for path in paths:
-        located = top / path
-        if modes[path] not in FILE_MODES:
-            raise RefError(
-                f"{path} in the working tree at {top} is not a regular file "
-                f"(index mode {modes[path]})"
-            )
-        if located.resolve() != located:
-            raise RefError(
-                f"{path} in the working tree at {top} is a symbolic link or lies under one"
-            )
-        if not os.path.lexists(located):
-            raise RefError(f"{path} is tracked but missing from the working tree at {top}")
-        if not located.is_file():
-            raise RefError(f"{path} in the working tree at {top} is not a regular file")
+        check_tracked_file(top, modes, path)
     return [(path, (top / path).read_bytes()) for path in paths]
 
 
@@ -254,11 +266,11 @@ def derive_version(
         The version of ``ref`` at ``commit``.
 
     Raises:
-        weft.refs.RefError: ``configuration_file`` names no file in the
-            working tree, the sources, the configuration, or the policy
-            shapes cannot be read at ``commit``, or the policy shapes cannot
-            be read from the working tree, as :func:`working_tree_files`
-            states.
+        weft.refs.RefError: ``configuration_file`` is refused as
+            :func:`configuration_path` states; the sources, the
+            configuration, or the policy shapes cannot be read at
+            ``commit``; or the policy shapes cannot be read from the working
+            tree, as :func:`working_tree_files` states.
         weft.toolkit.ToolkitError: The toolkit cannot export the sources.
         weft.configuration.ConfigurationError: The configuration at ``commit``
             is invalid, a base the derivation needs is not set, or a policy
@@ -298,9 +310,10 @@ def derive_versions(
         One version per recorded ref.
 
     Raises:
-        weft.refs.RefError: ``configuration_file`` names no file in the
-            working tree, a ref does not resolve, or a tag resolves to a
-            commit other than the one the configuration records.
+        weft.refs.RefError: ``configuration_file`` is refused as
+            :func:`configuration_path` states, a ref does not resolve, or a
+            tag resolves to a commit other than the one the configuration
+            records.
     """
     packaged = list(packaged)
     path = configuration_path(root, configuration_file)
