@@ -22,7 +22,7 @@ Weft's first workflow has an agent write SysML v2, and decision 0010 makes inten
 | `list_intents` | Serve | None | The intents the model holon offers, with each shape's required properties |
 | `run_intent` | Serve | An intent, a recorded ref, and a focus element | The working holon's content, its membrane validation report, and the run's provenance record (the agent and the commit read); no content when the report has a Violation |
 
-Decision 0017 gives each tool's input and output schema. The tool names, their input schemas, and their output schemas are Weft's first public interface. They fall under the API contract, which breaks cheaply before 1.0. Any IRI in an output falls under the graph contract (AGENTS.md rule 3).
+Decision 0017 gives each tool's input and output schema. The tool names, their input schemas, and their output schemas are a public interface of Weft beside the `weft` command, and decision 0017 calls them the service's API contract, which breaks cheaply before 1.0. Any IRI in an output falls under the graph contract (AGENTS.md rule 3).
 
 ## Constraints
 
@@ -41,7 +41,7 @@ The capture tools other than `validate` depend on sysml-toolkit and the stand-in
 3. `validate`, once the derivation, the version holons, and the policy shapes exist.
 4. The serve tools, once the first two intents pass their acceptance criteria.
 
-Decision 0017 records that the toolkit's Python bindings expose the transformation API at the commit decision 0002 pins, that they expose no lint call, and that `check` findings carry no end position; it states how each tool reaches the toolkit.
+Decision 0017 records that the toolkit's Python bindings expose the transformation API at the commit decision 0002 pins, that they expose no lint call, and that their `check` findings carry no end position and omit the unused private imports the CLI reports; it states how each tool reaches the toolkit.
 
 ## Acceptance criteria
 
