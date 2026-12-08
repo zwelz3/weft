@@ -111,31 +111,13 @@ def not_traversable(subject: str) -> str:
     return f"<{subject}> cga:isTraversable {Literal(False).n3()} ."
 
 
-def register_layer(dataset: HolonicDataset, holon: str, layer: str, graph_iri: str) -> str:
-    """Register the stored graph ``graph_iri`` as the layer ``layer`` of ``holon``.
-
-    ``layer`` is ``interior``, ``boundary``, ``projection``, or ``context``.
-    The graph's contents are kept.
-
-    Returns:
-        The graph's IRI.
-    """
-    register = {
-        "interior": dataset.add_interior,
-        "boundary": dataset.add_boundary,
-        "projection": dataset.add_projection,
-        "context": dataset.add_context,
-    }[layer]
-    return register(holon, "", graph_iri=graph_iri)
-
-
 def own_boundary(dataset: HolonicDataset, holon: str) -> str:
     """Register the graph ``{holon}/boundary`` as a boundary of ``holon``, keeping its contents.
 
     Returns:
         The graph's IRI.
     """
-    return register_layer(dataset, holon, "boundary", f"{holon}/boundary")
+    return dataset.register_layer(holon, f"{holon}/boundary", "boundary")
 
 
 def add_portal(
@@ -206,14 +188,18 @@ def add_template(
 def add_layer(dataset: HolonicDataset, holon: str, layer: str, graph: Graph) -> str:
     """Store ``graph`` as the graph ``{holon}/{layer}`` and register it as that layer of ``holon``.
 
-    ``layer`` is as for :func:`register_layer`.
+    ``layer`` is ``interior``, ``boundary``, ``projection``, or ``context``.
 
     Returns:
         The graph's IRI.
+
+    Raises:
+        ValueError: ``layer`` is none of the four, or an IRI is invalid. The
+            graph is stored and not registered.
     """
     graph_iri = f"{holon}/{layer}"
     dataset.backend.put_graph(graph_iri, graph)
-    return register_layer(dataset, holon, layer, graph_iri)
+    return dataset.register_layer(holon, graph_iri, layer)
 
 
 def checked_inputs(
@@ -299,7 +285,7 @@ def build_holons(
             dataset.add_holon(iri, version.ref.full_name, member_of=model, holon_type=DATA_HOLON)
             add_layer(dataset, iri, "interior", version.normative)
             add_layer(dataset, iri, "projection", version.projection.graph)
-            register_layer(dataset, iri, "boundary", policy_boundary(base))
+            dataset.register_layer(iri, policy_boundary(base), "boundary")
             context = Graph()
             for graph in (context, description):
                 graph.add((URIRef(iri), MODEL.refName, Literal(version.ref.full_name)))

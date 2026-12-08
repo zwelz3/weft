@@ -2,7 +2,7 @@
 
 Run with holonic installed from the commit decision 0003 pins:
 
-    pip install "git+https://github.com/zwelz3/holonic@d82da73a7659b22f321cf8cc95a027d26198200b"
+    pip install "git+https://github.com/zwelz3/holonic@4bb7e466aa7689faaa77a2462be4f12fb39ec578"
     python spike/holons/model_holon_probe.py
 
 Uses the in-memory rdflib backend. Prints one labeled result per behavior;
