@@ -694,55 +694,59 @@ def unified_diff(path: str, before: str, after: str) -> str:
     )
 
 
-def check_writable(top: Path, source: Source) -> None:
-    """Refuse a source that is not, after resolving symbolic links, a regular file
-    under ``top`` whose bytes are those the call read.
+def check_writable(top: Path, source: Source) -> Path:
+    """Return the path to write a source at, once it is a regular file at its path
+    under ``top``, reached through no symbolic link, whose bytes are those the
+    call read.
 
     Raises:
         ServiceError: The Weft package ships the source, or it fails a check.
     """
     if source.packaged:
         raise ServiceError(f"the edit changes {source.path}, a source the Weft package ships")
-    target = Path(os.path.realpath(top / source.path))
-    if not target.is_relative_to(top) or not target.is_file():
+    target = top / source.path
+    if Path(os.path.realpath(target)) != target or not target.is_file():
         raise ServiceError(
-            f"{source.path} is no longer a regular file under {top} after resolving symbolic links"
+            f"{source.path} is no longer a regular file under {top}: it, or a directory "
+            "above it, is a symbolic link or not a file"
         )
     if target.read_bytes() != source.data:
         raise ServiceError(f"{source.path} changed on disk after the call read it")
+    return target
 
 
 def write_sources(top: Path, writes: Sequence[tuple[Source, bytes]]) -> None:
     """Write each source's new bytes, all or none.
 
-    Each file is written to a temporary file in its own directory with the
-    file's permissions and renamed over it. A failure before the last rename
+    Every source is checked as :func:`check_writable` states before any file
+    is written, and each again immediately before its rename. Each file is
+    written to a temporary file in its own directory with the file's
+    permissions and renamed over it. A failure before the last rename
     restores the files already renamed.
 
     Raises:
         ServiceError: A source is refused as :func:`check_writable` states;
-            nothing is written.
+            the files already renamed are restored.
         OSError: A file cannot be written; the files already renamed are restored.
     """
-    for source, _ in writes:
-        check_writable(top, source)
+    targets = [check_writable(top, source) for source, _ in writes]
     temporaries: list[Path] = []
     try:
-        for source, data in writes:
-            target = top / source.path
+        for target, (_, data) in zip(targets, writes, strict=True):
             handle, name = tempfile.mkstemp(dir=target.parent, prefix=f".{target.name}.")
             temporaries.append(Path(name))
             with os.fdopen(handle, "wb") as file:
                 file.write(data)
             os.chmod(name, stat.S_IMODE(target.stat().st_mode))
-        renamed: list[Source] = []
+        renamed: list[tuple[Path, Source]] = []
         try:
             for (source, _), temporary in zip(writes, temporaries, strict=True):
-                os.replace(temporary, top / source.path)
-                renamed.append(source)
+                target = check_writable(top, source)
+                os.replace(temporary, target)
+                renamed.append((target, source))
         except BaseException:
-            for source in renamed:
-                (top / source.path).write_bytes(source.data or b"")
+            for target, source in renamed:
+                target.write_bytes(source.data or b"")
             raise
     finally:
         for temporary in temporaries:

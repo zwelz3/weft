@@ -505,8 +505,9 @@ This specification states what Weft builds, as requirements with acceptance crit
   - acceptance: Given a transformation whose target path is outside the checkout, when it is called, then it is refused and no file is written.
   - verifiedBy: src/weft/test/test_service.py::test_a_tracked_symbolic_link_to_a_file_outside_the_checkout_refuses_every_tool
   - verifiedBy: src/weft/test/test_service.py::test_a_source_swapped_for_a_symbolic_link_before_the_write_is_refused
+  - verifiedBy: src/weft/test/test_service.py::test_a_source_directory_swapped_for_a_symbolic_link_before_the_write_is_refused
+  - verifiedBy: src/weft/test/test_service.py::test_a_source_directory_swapped_after_the_first_check_is_refused_before_the_rename
   - verifiedBy: src/weft/test/test_service.py::test_an_edit_of_a_packaged_source_is_refused
-  - verifiedBy: src/weft/test/test_service.py::test_the_library_cache_is_off_unless_its_directory_is_named
 
 ## R10 Command line
 

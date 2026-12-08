@@ -697,6 +697,92 @@ def test_a_source_swapped_for_a_symbolic_link_before_the_write_is_refused(
     ).read_bytes() == b"package Q {\n\tpart b : P::A;\n}\n"
 
 
+PAIR = {
+    "a.sysml": b"package P {\n\tpart def A;\n}\n",
+    "b.sysml": b"package Q {\n\tpart b : P::A;\n}\n",
+}
+
+
+def swap_directory(directory, target):
+    """Move ``directory`` aside and put a symbolic link to ``target`` in its place."""
+    directory.rename(directory.with_name(f"{directory.name}-moved"))
+    symlink(directory, target)
+
+
+@pytest.mark.parametrize("inside", [True, False], ids=["inside", "outside"])
+def test_a_source_directory_swapped_for_a_symbolic_link_before_the_write_is_refused(
+    tmp_path, library, monkeypatch, inside
+):
+    project = small(tmp_path, library, PAIR)
+    other = project.root / "other" if inside else tmp_path / "other"
+    other.mkdir()
+    for name, data in PAIR.items():
+        (other / name).write_bytes(data)
+    if inside:
+        git(project.root, "add", "other")
+    untouched = contents(other)
+    models = project.root / "models"
+    original_mapped = service.mapped
+
+    def swapping(data, edited):
+        if not models.is_symlink():
+            swap_directory(models, other)
+        return original_mapped(data, edited)
+
+    monkeypatch.setattr(service, "mapped", swapping)
+    refused = refusal(
+        project, "apply_transformation", {"operation": "rename", "element": "P::A", "new_name": "B"}
+    )
+    assert "no longer a regular file" in refused
+    assert contents(other) == untouched
+    assert contents(project.root / "models-moved") == PAIR
+
+
+def test_a_source_directory_swapped_after_the_first_check_is_refused_before_the_rename(
+    tmp_path, library, monkeypatch
+):
+    project = small(tmp_path, library, PAIR)
+    other = tmp_path / "other"
+    other.mkdir()
+    for name, data in PAIR.items():
+        (other / name).write_bytes(data)
+    models = project.root / "models"
+    mkstemp = service.tempfile.mkstemp
+
+    def swapping(*arguments, **keywords):
+        if not models.is_symlink():
+            swap_directory(models, other)
+        return mkstemp(*arguments, **keywords)
+
+    monkeypatch.setattr(service.tempfile, "mkstemp", swapping)
+    refused = refusal(
+        project, "apply_transformation", {"operation": "rename", "element": "P::A", "new_name": "B"}
+    )
+    assert "no longer a regular file" in refused
+    assert contents(other) == PAIR
+    assert contents(project.root / "models-moved") == PAIR
+
+
+def test_every_changed_source_is_checked_before_any_is_written(tmp_path, library, monkeypatch):
+    project = small(tmp_path, library, PAIR)
+    first = project.root / "models" / "a.sysml"
+    second = project.root / "models" / "b.sysml"
+    inode = first.stat().st_ino
+    original_mapped = service.mapped
+
+    def editing(data, edited):
+        second.write_bytes(PAIR["b.sysml"] + b"package R;\n")
+        return original_mapped(data, edited)
+
+    monkeypatch.setattr(service, "mapped", editing)
+    refused = refusal(
+        project, "apply_transformation", {"operation": "rename", "element": "P::A", "new_name": "B"}
+    )
+    assert "models/b.sysml changed on disk" in refused
+    assert first.read_bytes() == PAIR["a.sysml"]
+    assert first.stat().st_ino == inode
+
+
 def test_a_source_changed_on_disk_before_the_write_is_refused(tmp_path, library, monkeypatch):
     project = small(tmp_path, library, {"a.sysml": b"package P {\n\tpart def A;\n}\n"})
     source = project.root / "models" / "a.sysml"
