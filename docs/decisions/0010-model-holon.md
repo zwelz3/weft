@@ -159,7 +159,7 @@ Decision 0003 and OQ3 refer to the model holon this record defines. Portals that
 
 - `weft.versions.derive_versions` takes the working tree's configuration and the path of the project's `weft.toml` from the top level of the repository, reads the file at each ref's commit with `git ls-tree` and `git cat-file`, and records in each `weft.holons.Version` the configuration and project policy shapes the ref was derived with and the commit they came from. The `shapes` key of the `[project]` table holds the patterns that select the project's policy shapes, and a version holon whose configuration selects any registers them as `{version holon}/boundary/policy`.
 - `weft.sources.read_sources` reads each configured source's file from git and runs its adapter with the paired ref's normative graph and the key-kind bases of the paired ref's configuration. A test report takes the working tree's. `weft.holons.build_holons` refuses sources other than those the configurations name.
-- `models/fprime-comccsds/weft.toml` names the six source holons the F Prime tests named before, with the same pairing. The commits of `fprime-base` and `fprime-capture` hold no `weft.toml`, so both tags are derived with the working tree's configuration, and their contexts record it.
+- `models/fprime-comccsds/weft.toml` names the six source holons the F Prime tests named before, with the same pairing. The commit of each of `fprime-base` and `fprime-capture` holds a `weft.toml` that names the two source holons paired with that tag and records no ref, so each tag is derived with its own commit's configuration, and its context records that commit.
 
 The following parts are not built:
 

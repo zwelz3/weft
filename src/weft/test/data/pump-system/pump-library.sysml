@@ -6,7 +6,7 @@
 // keeps only usages, requirements, and the satisfy/verify relationships.
 library package PumpLibrary {
 	private import ScalarValues::*;
-	private import StandInProfile::*;
+	private import WeftProfile::*;
 
 	#Interface port def PowerPort;
 	#Interface interface def DataLink;

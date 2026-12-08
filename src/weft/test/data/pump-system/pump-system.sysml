@@ -5,7 +5,7 @@
 // usages.
 package PumpSystemModel {
 	private import PumpLibrary::*;
-	private import StandInProfile::*;
+	private import WeftProfile::*;
 
 	part <'CMP-SYS'> pumpSystemUnderTest : PumpSystem;
 

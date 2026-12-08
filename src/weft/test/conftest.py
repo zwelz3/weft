@@ -19,7 +19,6 @@ from weft.test._model import (
     FPRIME,
     LIBRARY_VARIABLE,
     MODEL,
-    fprime_sources,
     model_sources,
 )
 
@@ -39,14 +38,14 @@ def library():
 
 @pytest.fixture(scope="session")
 def configuration():
-    return read_configuration(MODEL / CONFIGURATION_FILE)
+    return read_configuration(MODEL / CONFIGURATION_FILE, profile.CONFIGURATION)
 
 
 @pytest.fixture(scope="session")
 def model_export(library):
     from weft.toolkit import export
 
-    return export(MODEL, model_sources(MODEL), library)
+    return export(MODEL, model_sources(MODEL), library, [profile.source()])
 
 
 @pytest.fixture(scope="session")
@@ -63,14 +62,14 @@ def model_graph(model_elements, configuration):
 def fprime_configuration():
     if not FPRIME.is_dir():
         pytest.skip(f"no F Prime model under {ROOT}")
-    return read_configuration(FPRIME / CONFIGURATION_FILE)
+    return read_configuration(FPRIME / CONFIGURATION_FILE, profile.CONFIGURATION)
 
 
 @pytest.fixture(scope="session")
 def fprime_export(library, fprime_configuration):
     from weft.toolkit import export
 
-    return export(ROOT, fprime_sources(), library)
+    return export(ROOT, model_sources(FPRIME), library, [profile.source()])
 
 
 @pytest.fixture(scope="session")
