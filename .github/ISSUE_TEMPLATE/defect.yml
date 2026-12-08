@@ -1,0 +1,52 @@
+name: Defect
+description: Weft gives a wrong result, or a document states something the code does not do.
+labels: [bug]
+body:
+  - type: textarea
+    id: observed
+    attributes:
+      label: Observed
+      description: The input and the output it gives.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected
+      description: The output, and the record, SPEC item, or specification section that states it.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction
+      description: A model, a command, or a test, and the commit it was run at.
+    validations:
+      required: true
+  - type: textarea
+    id: elements
+    attributes:
+      label: Model elements
+      description: The SysML v2 elements involved, by short name or qualified name, one per line.
+  - type: dropdown
+    id: owner
+    attributes:
+      label: Where the fix belongs
+      options:
+        - Weft
+        - A sysml-toolkit patch (decision 0011)
+        - holonic (AGENTS.md rule 20)
+        - Not known
+    validations:
+      required: true
+  - type: dropdown
+    id: contract
+    attributes:
+      label: Graph contract
+      options:
+        - No change to minted IRIs, emitted triples, or ranges
+        - Additive increment (new terms or triples only)
+        - Change to existing IRIs, triples, or ranges
+        - Not known
+    validations:
+      required: true
