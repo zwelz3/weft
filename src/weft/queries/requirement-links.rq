@@ -1,0 +1,32 @@
+# Question: which issues, commits, and tests does each requirement link to?
+# (Traceability matrix, issues, commits, and tests.)
+# Expected columns: ?requirement ?column ?target ?basis
+#   ?column is "issues", "commits", or "tests". ?basis is the trace feature of
+#   the model's TraceLinks metadata ("trackedBy", "implementedBy",
+#   "validatedBy"), or "tag" for a test that a test inventory tags with the
+#   requirement's short name.
+#
+# Report graph (the trace links): oslc_rm:trackedBy, oslc_rm:implementedBy,
+# oslc_rm:validatedBy. Test inventory source holon (Adapters):
+# tst:taggedWith.
+
+PREFIX oslc_rm: <http://open-services.net/ns/rm#>
+PREFIX tst: <https://example.org/weft/test-vocab#>
+
+SELECT DISTINCT ?requirement ?column ?target ?basis
+WHERE {
+  {
+    ?requirement oslc_rm:trackedBy ?target .
+    BIND ("issues" AS ?column) BIND ("trackedBy" AS ?basis)
+  } UNION {
+    ?requirement oslc_rm:implementedBy ?target .
+    BIND ("commits" AS ?column) BIND ("implementedBy" AS ?basis)
+  } UNION {
+    ?requirement oslc_rm:validatedBy ?target .
+    BIND ("tests" AS ?column) BIND ("validatedBy" AS ?basis)
+  } UNION {
+    ?target tst:taggedWith ?requirement .
+    BIND ("tests" AS ?column) BIND ("tag" AS ?basis)
+  }
+}
+ORDER BY ?requirement ?column ?target ?basis

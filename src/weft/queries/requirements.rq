@@ -1,0 +1,18 @@
+# Question: which requirements does the matrix have a row for, and what are
+# each one's declared name and text? (Traceability matrix, rows.) A row is a
+# thread requirement (decision 0016).
+# Expected columns: ?requirement ?name ?text
+#   ?name and ?text are unbound when the requirement has none. A requirement
+#   with several documentation comments has one solution per text.
+#
+# Report graph: proj:ThreadRequirement, proj:declaredName, proj:text.
+
+PREFIX proj: <https://example.org/weft/projection-vocab#>
+
+SELECT ?requirement ?name ?text
+WHERE {
+  ?requirement a proj:ThreadRequirement .
+  OPTIONAL { ?requirement proj:declaredName ?name }
+  OPTIONAL { ?requirement proj:text ?text }
+}
+ORDER BY ?requirement

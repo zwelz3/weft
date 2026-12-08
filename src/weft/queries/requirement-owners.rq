@@ -1,0 +1,14 @@
+# Question: which requirement, concern, or definition of either owns each
+# requirement or concern usage? (Traceability matrix, parent; the
+# subrequirements a satisfy claim covers.)
+# Expected columns: ?requirement ?owner
+#
+# Report graph: proj:subrequirementOf.
+
+PREFIX proj: <https://example.org/weft/projection-vocab#>
+
+SELECT DISTINCT ?requirement ?owner
+WHERE {
+  ?requirement proj:subrequirementOf ?owner .
+}
+ORDER BY ?requirement ?owner

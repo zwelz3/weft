@@ -9,7 +9,7 @@ import pytest
 from rdflib import OWL, RDF, Graph, Literal, URIRef
 from rdflib.namespace import Namespace
 
-from weft import profile, projection, vocabulary
+from weft import profile, projection, report, vocabulary
 from weft.configuration import CONFIGURATION_FILE, Configuration, read_configuration
 from weft.normative import (
     derive,
@@ -112,6 +112,7 @@ REPORT_TERMS = {
             "S-2",
             "S-3",
             "U-1",
+            "innerLimit",
             "noShortName",
         },
         "stereotyped parts": {"P-1", "noShortNamePump"},
@@ -1005,6 +1006,7 @@ def test_the_shipped_vocabulary_shape_and_query_files_take_weft_namespaces_from_
         profile.SHAPES,
         *projection.construct_queries(),
         *projection.report_queries(),
+        *report.report_queries(),
     ]
     assert weft_iris_outside_the_definition(paths) == set()
     assert dict(projection.vocabulary().namespaces())["proj"] == URIRef(str(PROJECTION))

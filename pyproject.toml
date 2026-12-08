@@ -63,6 +63,7 @@ optional-dependencies.test = [
   "pytest-json-report",
   "pytest-xdist",
 ]
+scripts.weft = "weft.cli:main"
 
 [tool.flit]
 sdist.exclude = [

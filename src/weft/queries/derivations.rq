@@ -1,0 +1,16 @@
+# Question: which requirements are derived from each requirement through a
+# derivation? (Traceability matrix, derived requirements.)
+# Expected columns: ?requirement ?derived
+#
+# Report graph: proj:Derivation, proj:originalRequirement,
+# proj:derivedRequirement.
+
+PREFIX proj: <https://example.org/weft/projection-vocab#>
+
+SELECT DISTINCT ?requirement ?derived
+WHERE {
+  ?derivation a proj:Derivation ;
+      proj:originalRequirement ?requirement ;
+      proj:derivedRequirement ?derived .
+}
+ORDER BY ?requirement ?derived

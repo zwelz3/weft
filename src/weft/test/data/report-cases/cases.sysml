@@ -6,6 +6,7 @@ package ReportCases {
 	part <'P-1'> pump : Pump { @Component { bearer = material; } }
 	part noShortNamePump : Pump { @Component { bearer = material; } }
 	part <'P-2'> plainPump : Pump;
+	part : Pump { requirement innerLimit; }
 
 	requirement def <'MD-1'> Measured {
 		@VerificationMethod { kind = VerificationMethodKind::analyze; }

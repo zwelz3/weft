@@ -1,0 +1,18 @@
+# Question: which requirements are derived through a derivation that has no
+# original requirement? (Gap analysis, derived requirements with no original.)
+# A derivation with no original end, or whose original end references no
+# requirement, has none.
+# Expected columns: ?requirement
+#
+# Report graph: proj:Derivation, proj:originalRequirement,
+# proj:derivedRequirement.
+
+PREFIX proj: <https://example.org/weft/projection-vocab#>
+
+SELECT DISTINCT ?requirement
+WHERE {
+  ?derivation a proj:Derivation ;
+      proj:derivedRequirement ?requirement .
+  FILTER NOT EXISTS { ?derivation proj:originalRequirement ?original }
+}
+ORDER BY ?requirement

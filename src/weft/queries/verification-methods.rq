@@ -1,0 +1,21 @@
+# Question: which verification methods does the model state for each
+# requirement? (Traceability matrix, verification method.)
+# Expected columns: ?requirement ?method
+#   ?method is one of "inspect", "analyze", "demo", and "test".
+#
+# Report graph: proj:verificationMethod and the proj:VerificationMethod
+# individuals.
+
+PREFIX proj: <https://example.org/weft/projection-vocab#>
+
+SELECT DISTINCT ?requirement ?method
+WHERE {
+  VALUES (?individual ?method) {
+    (proj:inspect "inspect")
+    (proj:analyze "analyze")
+    (proj:demo "demo")
+    (proj:test "test")
+  }
+  ?requirement proj:verificationMethod ?individual .
+}
+ORDER BY ?requirement ?method

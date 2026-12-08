@@ -4,7 +4,6 @@ import os
 import re
 import shutil
 import subprocess
-import time
 from dataclasses import replace
 from pathlib import Path
 
@@ -41,7 +40,16 @@ from weft.projection import Projection
 from weft.refs import RefError, file_at, files_at, index_modes, resolve, sources_at
 from weft.sources import read_sources
 from weft.test._checkout import ROOT, needs_checkout
-from weft.test._model import FPRIME
+from weft.test._fprime import (
+    DROP_COUNT_CHANNELS,
+    FPRIME_BASE_COMMIT,
+    FPRIME_CAPTURE_COMMIT,
+    FPRIME_INTENTS,
+    FPRIME_PAIRING,
+    RESULTS_COMMIT,
+    TAGGED_TESTS,
+    git,
+)
 from weft.vocabulary import DICTIONARY, MODEL, TEST, TOOLKIT_PROPERTY
 
 CGA = Namespace("urn:holonic:ontology:")
@@ -53,10 +61,6 @@ WSH = Namespace("https://example.org/weft/shapes#")
 MODEL_VOCABULARY = Path(holons.__file__).with_name("vocabularies") / "model.ttl"
 WORKING_TREE_TERMS = {MODEL.configuredFromWorkingTree}
 
-FPRIME_BASE_COMMIT = "e6558631ccd3219be0c07a6c9329a28f96e54393"
-FPRIME_CAPTURE_COMMIT = "d61d80f4c2f113abdc5c2fd47d27b066746676ae"
-FPRIME_PATTERNS = ("models/fprime-comccsds/*.sysml",)
-FPRIME_CONFIGURATION = "models/fprime-comccsds/weft.toml"
 EXTRACTIONS_COMMIT = "94234847af70b7c414e083cb8ff85dd139d48e5a"
 FPRIME_BUILD_SECONDS = 10
 FPRIME_COMPONENT_ANNOTATIONS = 13
@@ -69,20 +73,6 @@ COMPONENT_METADATA = """
 DATA = ROOT / "data" / "fprime-comccsds"
 BEFORE_PULL_REQUEST_6174 = DATA / "at" / "fbdc473"
 AT_PULL_REQUEST_6174 = DATA / "at" / "fa2fe56"
-RESULTS_COMMIT = "fa2fe5654e386171111cc659cefaa13afd4e9e09"
-DROP_COUNT_CHANNELS = {
-    "ComCcsds.comQueue.comIngressDropped",
-    "ComCcsds.comQueue.buffIngressDropped",
-    "ComCcsds.comQueue.comManagedDropped",
-    "ComCcsds.comQueue.buffManagedDropped",
-}
-TAGGED_TESTS = {
-    "OffNominal.ComPacketAsyncIngressDrop",
-    "OffNominal.BufferAsyncIngressDrop",
-    "OffNominal.ConcurrentComAsyncIngressDrop",
-    "OffNominal.FifoDropNewestAccounting",
-    "OffNominal.FifoDropOldestAccounting",
-}
 
 BASE = "https://example.org/pump/"
 REPOSITORY = "https://example.org/pump.git"
@@ -101,25 +91,6 @@ SECOND_MODEL = """package Pump {
     }
 }
 """
-GIT_IDENTITY = (
-    "-c",
-    "user.name=Weft tests",
-    "-c",
-    "user.email=tests@example.org",
-    "-c",
-    "commit.gpgsign=false",
-    "-c",
-    "tag.gpgsign=false",
-)
-
-
-def git(directory, *arguments):
-    completed = subprocess.run(
-        ["git", "-C", str(directory), *GIT_IDENTITY, *arguments],
-        capture_output=True,
-        check=True,
-    )
-    return completed.stdout.decode("utf-8").strip()
 
 
 def commit(directory, text, message, name="pump.sysml"):
@@ -223,80 +194,6 @@ def registry(dataset):
 def layer(dataset, holon, predicate):
     (graph,) = registry(dataset).objects(URIRef(holon), predicate)
     return dataset.backend.get_graph(str(graph))
-
-
-@pytest.fixture(scope="module")
-def fprime_clone(tmp_path_factory):
-    """A clone of this checkout with the F Prime model's base and capture commits tagged,
-    ``main`` at the checkout's commit, and the checkout's F Prime configuration as the only
-    file of its working tree and its index."""
-    if shutil.which("git") is None:
-        pytest.skip("git is not on the path")
-    if not FPRIME.is_dir():
-        pytest.skip(f"no F Prime model under {ROOT}")
-    for found in ("HEAD", FPRIME_BASE_COMMIT, FPRIME_CAPTURE_COMMIT):
-        absent = subprocess.run(
-            ["git", "-C", str(ROOT), "cat-file", "-e", f"{found}^{{commit}}"],
-            capture_output=True,
-            check=False,
-        )
-        if absent.returncode:
-            pytest.skip(f"commit {found} is not in this checkout's history")
-    clone = tmp_path_factory.mktemp("fprime") / "clone"
-    subprocess.run(
-        ["git", "clone", "-q", "--no-checkout", "--shared", str(ROOT), str(clone)],
-        capture_output=True,
-        check=True,
-    )
-    git(clone, "tag", "-f", "fprime-base", FPRIME_BASE_COMMIT)
-    git(clone, "tag", "-f", "fprime-capture", FPRIME_CAPTURE_COMMIT)
-    git(clone, "update-ref", "refs/heads/main", git(ROOT, "rev-parse", "HEAD"))
-    (clone / FPRIME_CONFIGURATION).parent.mkdir(parents=True)
-    shutil.copyfile(FPRIME / CONFIGURATION_FILE, clone / FPRIME_CONFIGURATION)
-    git(clone, "add", FPRIME_CONFIGURATION)
-    return clone
-
-
-FPRIME_PAIRING = {
-    "dictionary-fbdc473": "fprime-base",
-    "test-inventory-fbdc473": "fprime-base",
-    "dictionary-fa2fe56": "fprime-capture",
-    "test-inventory-fbdc473-fprime-capture": "fprime-capture",
-    "test-inventory-433db6e": "main",
-}
-FPRIME_INTENTS = [
-    Intent(
-        "verification-status",
-        "https://example.org/weft/fprime-comccsds/intent/verification-status/shapes",
-        ("test-inventory-433db6e", "test-results-fa2fe56"),
-    ),
-    Intent(
-        "verification-task",
-        "https://example.org/weft/fprime-comccsds/intent/verification-task/shapes",
-        ("dictionary-fa2fe56", "test-inventory-fbdc473-fprime-capture"),
-    ),
-]
-
-
-@pytest.fixture(scope="module")
-def fprime_holons(library, fprime_clone):
-    from weft.versions import derive_versions
-
-    configuration = read_configuration(FPRIME / CONFIGURATION_FILE, profile.CONFIGURATION)
-    versions = derive_versions(
-        fprime_clone,
-        configuration,
-        FPRIME_CONFIGURATION,
-        FPRIME_PATTERNS,
-        library,
-        [profile.source()],
-        [profile.CONFIGURATION],
-    )
-    sources = read_sources(fprime_clone, configuration, versions)
-    start = time.perf_counter()
-    dataset = build_holons(configuration, versions, sources, FPRIME_INTENTS)
-    built = time.perf_counter() - start
-    return configuration, versions, dataset, built
 
 
 def resolved_against(dataset, base, name):

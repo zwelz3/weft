@@ -1,0 +1,13 @@
+# Question: which part usages are stereotyped as components? (Component
+# sections; gap analysis, components no requirement concerns.)
+# Expected columns: ?component
+#
+# Report graph: proj:StereotypedPart.
+
+PREFIX proj: <https://example.org/weft/projection-vocab#>
+
+SELECT DISTINCT ?component
+WHERE {
+  ?component a proj:StereotypedPart .
+}
+ORDER BY ?component
