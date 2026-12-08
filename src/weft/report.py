@@ -124,8 +124,8 @@ class Row(NamedTuple):
     """One row of the traceability matrix, each column sorted."""
 
     requirement: Labeled
-    """The requirement, labeled by its short name, or by its qualified name when
-    it has none."""
+    """The requirement, labeled by its short name, then its qualified name, then
+    its declared name."""
     name: str | None
     """The requirement's declared name."""
     text: tuple[str, ...]

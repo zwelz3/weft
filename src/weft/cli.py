@@ -92,10 +92,11 @@ def run_report(arguments: argparse.Namespace) -> str:
 
     Each ref is derived with the configuration at its commit, and with the
     configuration ``--configuration`` names when its commit holds none, so an
-    uncommitted edit to a ref's bases, shapes, or sources reaches only the refs
-    whose commits hold no configuration. The recorded refs, the base the holons
-    are minted under, and the test reports are read from the file
-    ``--configuration`` names for every ref. Each source holon is read as the
+    uncommitted edit to a ref's shapes, library package bases, or paired
+    sources changes only the refs whose commits hold no configuration. The
+    recorded refs, the ``[source]`` tables' refs, the project base the holons
+    are minted under, and the key-kind bases of the test reports are read from
+    the file ``--configuration`` names for every ref. Each source holon is read as the
     configuration that pairs it with a ref names it, and a test report as the
     configuration ``--configuration`` names it
     (``weft.holons.configured_sources``).
