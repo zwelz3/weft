@@ -828,7 +828,8 @@ def test_a_failed_rename_restores_the_files_already_written(tmp_path, library, m
 
 
 def test_the_library_cache_is_off_unless_its_directory_is_named(fprime, monkeypatch):
-    monkeypatch.delenv(service.LIBRARY_CACHE_VARIABLE, raising=False)
+    monkeypatch.setenv(service.LIBRARY_CACHE_VARIABLE, "on")
+    monkeypatch.delenv(service.LIBRARY_CACHE_VARIABLE)
     server(fprime)
     assert service.LIBRARY_CACHE_VARIABLE not in os.environ
     monkeypatch.delenv(service.CACHE_DIRECTORY_VARIABLE)
