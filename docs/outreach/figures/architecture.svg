@@ -44,10 +44,10 @@
 <text x="576" y="89">Profile SHACL</text><text x="576" y="104">shapes (R4.6), run</text><text x="576" y="117" font-size="11">by the test suite</text>
 <text x="26" y="209">Tests, test results,</text><text x="26" y="224">dictionary</text>
 <text x="206" y="209">Adapters: graphs</text><text x="206" y="224">for source holons</text><text x="206" y="237" font-size="11">(R5.1 to R5.3)</text>
-<text x="386" y="209">Version, source, and</text><text x="386" y="224">model holons; portals,</text><text x="386" y="237" font-size="11">membranes (R6)</text>
+<text x="386" y="209">Version, source, and</text><text x="386" y="224">model holons; portals,</text><text x="386" y="237" font-size="11">membranes (R6.1 to R6.4)</text>
 <text x="206" y="317">PROV-O records:</text><text x="206" y="332">agent, commit read</text>
 <text x="386" y="317">MCP service: capture</text><text x="386" y="332">and serve tools (R9);</text><text x="386" y="345" font-size="11">intents, working holons (R7)</text>
-<text x="26" y="317">Reports: matrix and</text><text x="26" y="332">gap analysis per ref (R8)</text>
+<text x="26" y="317">Reports: matrix and</text><text x="26" y="332">gap analysis per ref</text><text x="26" y="345" font-size="11">(R8.1, R8.2)</text>
 <text x="576" y="317">Agent (capture</text><text x="576" y="332">or development)</text>
 </g>
 <g stroke="#333" stroke-width="1.5" fill="none">
