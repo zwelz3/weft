@@ -46,7 +46,15 @@ EXPECTED_COLUMNS = re.compile(r"^# Expected columns: (.+)$", re.MULTILINE)
 PROJECTED_TERMS = {
     "pump-system": {
         "requirements": {"REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005", "REQ-006"},
-        "components": set(),
+        "components": {
+            "CMP-3RD",
+            "CMP-CTRL",
+            "CMP-EMBD",
+            "CMP-ENCL",
+            "CMP-PUMP",
+            "CMP-SENS",
+            "CMP-SYS",
+        },
         "claims": {
             ("REQ-001", "CMP-SYS", "undecided"),
             ("REQ-002", "CMP-SYS", "undecided"),
@@ -76,7 +84,11 @@ PROJECTED_TERMS = {
 }
 THREAD_QUERY_ROWS: dict[str, dict[str, int | set[tuple[str, ...]]]] = {
     "pump-system": {
-        "orphan-components.rq": set(),
+        "orphan-components.rq": {
+            ("CMP-3RD", "CMP-3RD"),
+            ("CMP-EMBD", "CMP-EMBD"),
+            ("CMP-SENS", "CMP-SENS"),
+        },
         "requirement-satisfied-by.rq": {
             ("REQ-001", "REQ-001", "CMP-SYS", "undecided"),
             ("REQ-002", "REQ-002", "CMP-SYS", "undecided"),
@@ -331,9 +343,9 @@ def test_every_requirement_component_claim_and_verification_appears(projected_mo
     }
     assert requirements
     assert set(graph.subjects(RDF.type, PROJECTION.Requirement)) == requirements
-    assert set(graph.subjects(RDF.type, PROJECTION.Component)) == expected_components(
-        elements, iris
-    )
+    components = expected_components(elements, iris)
+    assert components
+    assert set(graph.subjects(RDF.type, PROJECTION.Component)) == components
     claims = expected_claims(elements, iris, configuration.project_base())
     assert claims
     assert set(graph.subjects(RDF.type, PROJECTION.SatisfyClaim)) == {

@@ -26,7 +26,10 @@ def test_one_project_at_two_checkout_locations_derives_isomorphic_graphs(
     first = copy_model(tmp_path / "checkout" / "model")
     second = copy_model(tmp_path / "elsewhere" / "deeper" / "copy")
     graphs = [
-        derive(toolkit.full_json(root, model_sources(root), library), configuration)
+        derive(
+            toolkit.full_json(root, model_sources(root), library, [profile.source()]),
+            configuration,
+        )
         for root in (first, second)
     ]
     assert len(graphs[0]) > 0
@@ -52,7 +55,9 @@ def test_line_ends_and_a_byte_order_mark_do_not_change_the_derived_graph(
         path.write_bytes(path.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
     for path in model_sources(roots[2]):
         path.write_bytes(b"\xef\xbb\xbf" + path.read_bytes())
-    elements = [toolkit.full_json(root, model_sources(root), library) for root in roots]
+    elements = [
+        toolkit.full_json(root, model_sources(root), library, [profile.source()]) for root in roots
+    ]
     bodies = [item["body"] for item in elements[1] if item["@type"] == "TextualRepresentation"]
     assert bodies and not any("\r" in body for body in bodies)
     graphs = [derive(items, configuration) for items in elements]

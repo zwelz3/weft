@@ -3,6 +3,3 @@ base = "https://example.org/pump-system/"
 
 [library-package.PumpLibrary]
 base = "https://example.org/pump-library/"
-
-[library-package.StandInProfile]
-base = "https://example.org/stand-in-profile/"

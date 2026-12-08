@@ -24,7 +24,7 @@ def write(path, text):
 def test_the_pump_models_configuration_names_every_base():
     configuration = read_configuration(MODEL / "weft.toml")
     assert configuration.project_base() == "https://example.org/pump-system/"
-    assert set(configuration.library_bases) == {"PumpLibrary", "StandInProfile"}
+    assert set(configuration.library_bases) == {"PumpLibrary"}
 
 
 @needs_checkout

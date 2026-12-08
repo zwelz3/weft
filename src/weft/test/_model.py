@@ -1,12 +1,11 @@
 """The models the derivation tests run on, and where their standard library is.
 
-The pump model is a copy of spike 1's pump system and imports spike 1's
-stand-in profile. The F Prime ComCcsds stand-in under
-``models/fprime-comccsds/``, derived with the repository root as its project
-root, and the corpus model under ``models/profile-corpus/`` import the
-profile. ``WEFT_SYSML_LIBRARY``
-names the standard library directory; without it, the tests use the one in the
-toolkit checkout ``scripts/build_toolkit.py`` makes.
+The pump model is a copy of spike 1's pump system. The F Prime ComCcsds
+stand-in under ``models/fprime-comccsds/`` is derived with the repository root
+as its project root. Both import the profile, as does the corpus model under
+``models/profile-corpus/``. ``WEFT_SYSML_LIBRARY`` names the standard library
+directory; without it, the tests use the one in the toolkit checkout
+``scripts/build_toolkit.py`` makes.
 """
 
 from pathlib import Path

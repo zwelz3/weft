@@ -38,14 +38,14 @@ def library():
 
 @pytest.fixture(scope="session")
 def configuration():
-    return read_configuration(MODEL / CONFIGURATION_FILE)
+    return read_configuration(MODEL / CONFIGURATION_FILE, profile.CONFIGURATION)
 
 
 @pytest.fixture(scope="session")
 def model_export(library):
     from weft.toolkit import export
 
-    return export(MODEL, model_sources(MODEL), library)
+    return export(MODEL, model_sources(MODEL), library, [profile.source()])
 
 
 @pytest.fixture(scope="session")

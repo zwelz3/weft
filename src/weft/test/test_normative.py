@@ -304,7 +304,7 @@ def test_a_standard_library_reference_keeps_omgs_identifier(library, model_graph
 
 def test_a_project_without_a_configured_base_fails_and_mints_nothing(model_elements):
     with pytest.raises(ConfigurationError, match=r"project\.base is not set"):
-        derive(model_elements, Configuration(None, {"PumpLibrary": BASE, "StandInProfile": BASE}))
+        derive(model_elements, Configuration(None, {"PumpLibrary": BASE, "WeftProfile": BASE}))
 
 
 def test_two_requirements_with_one_short_name_fail():
