@@ -29,14 +29,14 @@ base = "https://example.org/weft/fprime-comccsds/test/"
 [key-kind.commit]
 base = "https://github.com/nasa/fprime/commit/"
 
-[source.dictionary-fbdc473]
+[source.dictionary-fa2fe56]
 adapter = "dictionary"
-path = "data/fprime-comccsds/at/fbdc473/instance/comccsds-dictionary.csv"
-ref = "fprime-base"
+path = "data/fprime-comccsds/at/fa2fe56/instance/comccsds-dictionary.csv"
+ref = "fprime-capture"
 at = "94234847af70b7c414e083cb8ff85dd139d48e5a"
 
-[source.test-inventory-fbdc473]
+[source.test-inventory-fbdc473-fprime-capture]
 adapter = "test-inventory"
 path = "data/fprime-comccsds/at/fbdc473/trace/tests.csv"
-ref = "fprime-base"
+ref = "fprime-capture"
 at = "94234847af70b7c414e083cb8ff85dd139d48e5a"
