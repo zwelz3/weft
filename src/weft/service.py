@@ -1,9 +1,10 @@
-"""The MCP service's capture tools over a project's working tree (decision 0017).
+"""The MCP service's capture tools and ``validate`` over a project's checkout (decision 0017).
 
 Each tool is a function that takes a :class:`Project` and the tool's input
 fields and returns the tool's output, as decision 0017 states their schemas.
-Every call reads the project's sources from the working tree and keeps no
-state between calls. :func:`server` registers the tools with the MCP Python
+Every call reads the project's sources from the working tree, or ``validate``
+from a recorded ref's commit when it is given one, and keeps no state between
+calls. :func:`server` registers the tools with the MCP Python
 SDK, which the extra ``weft[mcp]`` installs, and ``weft mcp`` serves them over
 standard input and output. The service makes no network request.
 """
@@ -24,18 +25,29 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from functools import cached_property
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal, NotRequired, TypeVar
+from typing import TYPE_CHECKING, Any, Literal, NotRequired, TypeVar, cast
 
 import sysmlv2
+from holonic import ShapeTargetError
+from holonic._membrane import untargeted_policy, untargeted_severity_label
+from rdflib import Graph, URIRef
+from rdflib.collection import Collection
+from rdflib.namespace import SH
 from typing_extensions import TypedDict
 
 from weft import __version__, profile
-from weft.configuration import read_configuration
+from weft.configuration import Configuration, RecordedRef, is_absolute_iri, read_configuration
+from weft.holons import build_version_holon, version_holon
 from weft.metamodel import load_metamodel
 from weft.normative import DerivationError, derive, element_iris, standard_library_iri
-from weft.refs import root_prefix, source_text, top_level
+from weft.refs import resolve, root_prefix, source_text, top_level
 from weft.toolkit import ToolkitError, export_texts
-from weft.versions import untracked_sources, working_tree_sources
+from weft.versions import (
+    derive_version,
+    derive_working_tree,
+    untracked_sources,
+    working_tree_sources,
+)
 
 if TYPE_CHECKING:
     from mcp.server.mcpserver import MCPServer
@@ -68,6 +80,14 @@ PACKAGES = frozenset({"Package", "LibraryPackage"})
 Operation = Literal["rename", "insert_member", "remove", "extract_definition"]
 
 View = Literal["tree", "interconnection", "state", "action", "sequence", "case", "mixed"]
+
+Health = Literal["intact", "weakened", "compromised"]
+
+UntargetedSeverity = Literal["Violation", "Warning", "Info"]
+
+SEVERITIES = ("Violation", "Warning", "Info")
+
+WORKING_TREE = "working tree"
 
 Result = TypeVar("Result")
 
@@ -183,6 +203,40 @@ class ViewOutput(TypedDict):
     """The output of ``render_view``."""
 
     plantuml: str
+
+
+class ShapeResult(TypedDict):
+    """A SHACL result at Violation or Warning severity."""
+
+    severity: Literal["Violation", "Warning"]
+    shape: str | None
+    focus_node: str | None
+    path: str | None
+    value: str | None
+    message: str
+
+
+class Untargeted(TypedDict):
+    """The number of typed interior nodes no shape targets, and their severity."""
+
+    count: int
+    severity: UntargetedSeverity
+
+
+class ValidationOutput(TypedDict):
+    """The output of ``validate``."""
+
+    holon: str | None
+    commit: str | None
+    configured_at: str | None
+    passed: bool
+    conforms: bool
+    health: Health
+    results: list[ShapeResult]
+    infos: list[str]
+    focus_node_counts: dict[str, int]
+    untargeted: Untargeted
+    untracked: list[str]
 
 
 @dataclass(frozen=True)
@@ -840,6 +894,153 @@ def apply_transformation(
     }
 
 
+def working_tree_holon(base: str) -> str:
+    """Return the IRI of the working tree's holon, which exists only inside one
+    ``validate`` call's dataset and is in no output (decision 0017, choice 24).
+    """
+    return f"{base}holon/working-tree"
+
+
+def recorded_ref(configuration: Configuration, name: str) -> RecordedRef:
+    """Return the ref ``configuration`` records under the name or full name ``name``.
+
+    Raises:
+        ServiceError: No recorded ref, or more than one, has that name.
+    """
+    found = [ref for ref in configuration.refs if name in (ref.name, ref.full_name)]
+    if not found:
+        names = sorted(ref.full_name for ref in configuration.refs)
+        raise ServiceError(f"{name!r} is not a recorded ref; the recorded refs are {names}")
+    if len(found) > 1:
+        raise ServiceError(f"{name!r} names more than one recorded ref; give its full name")
+    return found[0]
+
+
+def or_members(shapes: Graph) -> set[str]:
+    """Return the shapes that are members of an ``sh:or`` list in ``shapes``."""
+    return {
+        str(member)
+        for members in shapes.objects(None, SH["or"])
+        for member in Collection(shapes, members)
+    }
+
+
+def named(term: str | None) -> str | None:
+    """Return ``term`` when it is an absolute IRI, and ``None`` for a blank node's label."""
+    return term if term is not None and is_absolute_iri(term) else None
+
+
+def severity_order(result: ShapeResult) -> tuple[int, str, str, str, str, str]:
+    """Return the key that orders results by severity, then by their other fields."""
+    return (
+        SEVERITIES.index(result["severity"]),
+        result["shape"] or "",
+        result["focus_node"] or "",
+        result["path"] or "",
+        result["value"] or "",
+        result["message"],
+    )
+
+
+def validate(project: Project, ref: str | None = None) -> ValidationOutput:
+    """Run the project's policy shapes over the version holon of a recorded ref, or
+    of the working tree when no ref is given.
+
+    ``ref`` names a recorded ref by its name or its full name, and only that
+    ref is derived. Without it, the working tree's sources are derived with
+    the working tree's configuration and policy shapes. ``passed`` is true when
+    no result and no untargeted node is at Violation; ``conforms`` is
+    pyshacl's verdict, which a Warning result makes false. ``holon``,
+    ``commit``, and ``configured_at`` are ``null`` for the working tree, and
+    ``untracked`` is empty for a recorded ref. A result's ``shape`` or ``path``
+    that is a blank node is ``null``. ``focus_node_counts`` gives no count to a
+    member of an ``sh:or`` list.
+
+    Raises:
+        ServiceError: ``ref`` is not a recorded ref, or a shape's targets
+            cannot be evaluated; the message names the shape.
+        weft.refs.RefError: The ref, the sources, the configuration, or the
+            policy shapes cannot be read.
+        weft.configuration.ConfigurationError: A configuration is invalid, or
+            a base the derivation needs is not set.
+        weft.toolkit.ToolkitError: The toolkit cannot export the sources.
+        DerivationError: The derivation fails.
+        OSError: The configuration cannot be read.
+    """
+    libraries = [profile.CONFIGURATION] if project.profile else []
+    packaged = [profile.source()] if project.profile else []
+    configuration = read_configuration(project.configuration_file, *libraries)
+    base = configuration.project_base()
+    if ref is None:
+        derived = derive_working_tree(
+            project.root, project.patterns, project.library, configuration, packaged
+        )
+        holon = working_tree_holon(base)
+        label, normative, project_policy = WORKING_TREE, derived.normative, derived.policy
+        commit = configured_at = None
+        untracked = untracked_sources(project.root, project.patterns)
+    else:
+        found = recorded_ref(configuration, ref)
+        commit = resolve(project.root, found)
+        version = derive_version(
+            project.root,
+            found,
+            commit,
+            project.patterns,
+            project.library,
+            configuration,
+            project.configuration_file,
+            packaged,
+            libraries,
+        )
+        holon = version_holon(base, found)
+        label, normative, project_policy = found.full_name, version.normative, version.policy
+        configured_at = version.configured_at
+        untracked = []
+    shapes = profile.shapes()
+    dataset = build_version_holon(base, holon, label, normative, project_policy, shapes)
+    if project_policy is not None:
+        shapes += project_policy
+    try:
+        result = dataset.validate_membrane(holon)
+    except ShapeTargetError as error:
+        raise ServiceError(str(error)) from error
+    results: list[ShapeResult] = [
+        {
+            "severity": "Violation" if violation.severity == "Violation" else "Warning",
+            "shape": named(violation.shape_iri),
+            "focus_node": violation.focus_node,
+            "path": named(violation.path),
+            "value": violation.value,
+            "message": violation.message,
+        }
+        for violation in result.shape_violations
+    ]
+    excluded = or_members(shapes)
+    _, declared = untargeted_policy(shapes, URIRef(holon))
+    output: ValidationOutput = {
+        "holon": None if ref is None else holon,
+        "commit": commit,
+        "configured_at": configured_at,
+        "passed": result.health.value != "compromised",
+        "conforms": result.conforms,
+        "health": cast(Health, result.health.value),
+        "results": sorted(results, key=severity_order),
+        "infos": sorted(result.infos),
+        "focus_node_counts": {
+            shape: count
+            for shape, count in sorted(result.focus_node_counts.items())
+            if shape not in excluded
+        },
+        "untargeted": {
+            "count": len(result.untargeted),
+            "severity": cast(UntargetedSeverity, untargeted_severity_label(declared, "Info")),
+        },
+        "untracked": untracked,
+    }
+    return output
+
+
 TOOL_FAILURES = (ValueError, OSError, ToolkitError)
 """The exceptions a tool reports as a tool error; ``sysmlv2.Error`` is a ``ValueError``."""
 
@@ -877,7 +1078,7 @@ def description(tool: Callable[..., Any]) -> str:
 
 
 def server(project: Project) -> MCPServer:
-    """Return an MCP server that offers the capture tools on ``project``.
+    """Return an MCP server that offers the capture tools and ``validate`` on ``project``.
 
     The toolkit's library cache is turned off unless ``SYSMLV2_CACHE_DIR`` is
     set. Each call runs on one worker thread, one call at a time. A tool that
@@ -923,6 +1124,9 @@ def server(project: Project) -> MCPServer:
     ) -> TransformationOutput:
         return await run(apply_transformation, operation, element, new_name, text, definition_name)
 
+    async def validate_tool(ref: str | None = None) -> ValidationOutput:
+        return await run(validate, ref)
+
     async def render_view_tool(
         view: View,
         element: str | None = None,
@@ -947,8 +1151,8 @@ def server(project: Project) -> MCPServer:
         "weft",
         version=__version__,
         instructions=(
-            "Weft's capture tools over the SysML v2 sources of one project in a git "
-            "checkout. Paths are relative to the checkout's top level."
+            "Weft's capture tools and validate over the SysML v2 sources of one project "
+            "in a git checkout. Paths are relative to the checkout's top level."
         ),
     )
     reading = ToolAnnotations(read_only_hint=True)
@@ -957,6 +1161,7 @@ def server(project: Project) -> MCPServer:
         ("describe_element", describe_element, describe_element_tool),
         ("list_members", list_members, list_members_tool),
         ("render_view", render_view, render_view_tool),
+        ("validate", validate, validate_tool),
     ):
         served.add_tool(function, name=name, description=description(tool), annotations=reading)
     # Provisional (zwelz3/weft#126): `lint` is not offered until #126 adds
@@ -973,7 +1178,7 @@ def server(project: Project) -> MCPServer:
 
 
 def serve(project: Project) -> None:
-    """Serve the capture tools on ``project`` over standard input and output until
+    """Serve the capture tools and ``validate`` on ``project`` over standard input and output until
     the client closes the connection.
 
     Raises:
