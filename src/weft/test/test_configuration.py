@@ -8,6 +8,7 @@ import pytest
 from weft.configuration import (
     Configuration,
     ConfigurationError,
+    ConfiguredIntent,
     ConfiguredSource,
     RecordedRef,
     is_ref_name,
@@ -54,6 +55,7 @@ def test_the_fprime_models_configuration_names_every_base():
         "test-inventory-fbdc473-fprime-capture": "fprime-capture",
         "test-results-fa2fe56": None,
     }
+    assert configuration.intents == (ConfiguredIntent("verification-task"),)
 
 
 def test_a_library_packages_file_combines_with_the_projects(tmp_path):
@@ -323,6 +325,59 @@ def test_a_project_names_its_source_holons_and_its_policy_shapes(tmp_path):
     assert configuration.sources[0].names(main)
     assert not configuration.sources[2].names(main)
     assert read_configuration(write(tmp_path / "plain.toml", PROJECT)).sources == ()
+
+
+INTENTS = f"""{SOURCES}
+[branch.main]
+current = true
+
+[intent.verification-task]
+closed = ["tests-v1"]
+
+[intent.review]
+"""
+
+
+def test_a_project_names_the_intents_it_offers_and_closes_a_source_holons_input(tmp_path):
+    configuration = read_configuration(write(tmp_path / "weft.toml", INTENTS))
+    assert configuration.intents == (
+        ConfiguredIntent("review"),
+        ConfiguredIntent("verification-task", ("tests-v1",)),
+    )
+    assert read_configuration(write(tmp_path / "plain.toml", SOURCES)).intents == ()
+
+
+def closing(*names):
+    return INTENTS.replace('["tests-v1"]', "[" + ", ".join(f'"{name}"' for name in names) + "]")
+
+
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        (
+            closing("main"),
+            r'^.*weft\.toml: intent\."verification-task"\.closed names the recorded ref '
+            r"'main'; the input that reads the selected ref's version holon cannot be closed",
+        ),
+        (closing("refs/heads/main"), r'intent\."verification-task"\.closed names the recorded'),
+        (closing("other"), r"names 'other', which no source table of this file names"),
+        (INTENTS.replace('closed = ["tests-v1"]', 'closed = "tests-v1"'), r"must be a list"),
+        (INTENTS.replace("closed =", "open ="), r"has unknown keys \['open'\]"),
+        (INTENTS + "[intent]\nx = 1\n", r'intent\."x" must be a table'),
+        (INTENTS.replace("[intent.review]", '[intent.""]'), "has an empty name"),
+        ("intent = 1\n" + PROJECT, "intent must be a table"),
+    ],
+)
+def test_a_malformed_intent_or_a_closed_version_input_is_refused(tmp_path, text, message):
+    with pytest.raises(ConfigurationError, match=message):
+        read_configuration(write(tmp_path / "weft.toml", text))
+
+
+def test_intents_belong_in_the_file_that_holds_the_project(tmp_path):
+    project = write(tmp_path / "weft.toml", PROJECT)
+    packages = write(tmp_path / "packages.toml", "[intent.verification-task]\n")
+    with pytest.raises(ConfigurationError, match="belong in the file that holds the project"):
+        read_configuration(project, packages)
 
 
 def test_a_document_read_from_git_is_named_in_its_errors():

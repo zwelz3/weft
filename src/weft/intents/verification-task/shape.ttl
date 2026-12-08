@@ -1,0 +1,128 @@
+@prefix dict: <https://example.org/weft/dictionary-vocab#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix proj: <https://example.org/weft/projection-vocab#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix task: <https://example.org/weft/intent/verification-task#> .
+@prefix tst: <https://example.org/weft/test-vocab#> .
+@prefix vs: <http://www.w3.org/2003/06/sw-vocab-status/ns#> .
+
+<https://example.org/weft/intent/verification-task>
+    a owl:Ontology ;
+    rdfs:label "Verification task for a requirement" ;
+    rdfs:comment "What an agent that writes the tests for a requirement holds: the requirement, its verification method, the component that satisfies it, the dictionary rows that component defines, and the tests already tagged with the requirement (docs/SPEC.md R7.3). A run targets RequirementShape at its focus element, and each property shape states a path from it." ;
+    vs:term_status "draft" .
+
+task:RequirementShape
+    a sh:NodeShape ;
+    vs:term_status "draft" ;
+    sh:property
+        task:RequirementTypeShape ,
+        task:RequirementShortNameShape ,
+        task:RequirementMethodShape ,
+        task:RequirementTextShape ,
+        task:ClaimShape ,
+        task:ClaimTypeShape ,
+        task:ClaimVerdictShape ,
+        task:ComponentShape ,
+        task:ComponentTypeShape ,
+        task:ComponentShortNameShape ,
+        task:ComponentQualifiedNameShape ,
+        task:EntryShape ,
+        task:EntryTypeShape ,
+        task:EntryNameShape ,
+        task:TestShape ,
+        task:TestNameShape .
+
+task:RequirementTypeShape
+    a sh:PropertyShape ;
+    vs:term_status "draft" ;
+    sh:path rdf:type ;
+    sh:hasValue proj:Requirement ;
+    sh:message "The focus element is not a requirement with a declared short name." .
+
+task:RequirementShortNameShape
+    a sh:PropertyShape ;
+    vs:term_status "draft" ;
+    sh:path proj:shortName ;
+    sh:minCount 1 ;
+    sh:message "The requirement has no declared short name." .
+
+task:RequirementMethodShape
+    a sh:PropertyShape ;
+    vs:term_status "draft" ;
+    sh:path proj:verificationMethod ;
+    sh:minCount 1 ;
+    sh:message "The requirement has no verification method." .
+
+task:RequirementTextShape
+    a sh:PropertyShape ;
+    vs:term_status "draft" ;
+    sh:path proj:text .
+
+task:ClaimShape
+    a sh:PropertyShape ;
+    vs:term_status "draft" ;
+    sh:path [ sh:inversePath proj:requirement ] ;
+    sh:minCount 1 ;
+    sh:message "No satisfy claim names the requirement." .
+
+task:ClaimTypeShape
+    a sh:PropertyShape ;
+    vs:term_status "draft" ;
+    sh:path ( [ sh:inversePath proj:requirement ] rdf:type ) .
+
+task:ClaimVerdictShape
+    a sh:PropertyShape ;
+    vs:term_status "draft" ;
+    sh:path ( [ sh:inversePath proj:requirement ] proj:verdict ) .
+
+task:ComponentShape
+    a sh:PropertyShape ;
+    vs:term_status "draft" ;
+    sh:path ( [ sh:inversePath proj:requirement ] proj:satisfiedBy ) ;
+    sh:minCount 1 ;
+    sh:message "No satisfy claim names the element that satisfies the requirement." .
+
+task:ComponentTypeShape
+    a sh:PropertyShape ;
+    vs:term_status "draft" ;
+    sh:path ( [ sh:inversePath proj:requirement ] proj:satisfiedBy rdf:type ) .
+
+task:ComponentShortNameShape
+    a sh:PropertyShape ;
+    vs:term_status "draft" ;
+    sh:path ( [ sh:inversePath proj:requirement ] proj:satisfiedBy proj:shortName ) .
+
+task:ComponentQualifiedNameShape
+    a sh:PropertyShape ;
+    vs:term_status "draft" ;
+    sh:path ( [ sh:inversePath proj:requirement ] proj:satisfiedBy proj:qualifiedName ) .
+
+task:EntryShape
+    a sh:PropertyShape ;
+    vs:term_status "draft" ;
+    sh:path ( [ sh:inversePath proj:requirement ] proj:satisfiedBy [ sh:inversePath dict:definedBy ] ) ;
+    sh:minCount 1 ;
+    sh:message "The satisfying component defines no dictionary entry." .
+
+task:EntryTypeShape
+    a sh:PropertyShape ;
+    vs:term_status "draft" ;
+    sh:path ( [ sh:inversePath proj:requirement ] proj:satisfiedBy [ sh:inversePath dict:definedBy ] rdf:type ) .
+
+task:EntryNameShape
+    a sh:PropertyShape ;
+    vs:term_status "draft" ;
+    sh:path ( [ sh:inversePath proj:requirement ] proj:satisfiedBy [ sh:inversePath dict:definedBy ] dict:name ) .
+
+task:TestShape
+    a sh:PropertyShape ;
+    vs:term_status "draft" ;
+    sh:path [ sh:inversePath tst:taggedWith ] .
+
+task:TestNameShape
+    a sh:PropertyShape ;
+    vs:term_status "draft" ;
+    sh:path ( [ sh:inversePath tst:taggedWith ] tst:name ) .

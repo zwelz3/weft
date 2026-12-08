@@ -72,3 +72,5 @@ adapter = "test-results"
 path = "data/fprime-comccsds/trace/test-results.xml"
 at = "94234847af70b7c414e083cb8ff85dd139d48e5a"
 tested-commit = "fa2fe5654e386171111cc659cefaa13afd4e9e09"
+
+[intent.verification-task]

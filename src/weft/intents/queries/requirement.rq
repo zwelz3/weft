@@ -1,0 +1,35 @@
+# The input from the selected ref's version holon, which reads its projection
+# and its report graph: each requirement with a declared short name, its
+# verification method and text, and each satisfy claim that names it, with the
+# labels of the satisfying element.
+
+PREFIX proj: <https://example.org/weft/projection-vocab#>
+
+CONSTRUCT {
+  ?requirement a proj:Requirement ;
+      proj:shortName ?name ;
+      proj:verificationMethod ?method ;
+      proj:text ?text .
+  ?claim a proj:SatisfyClaim ;
+      proj:requirement ?requirement ;
+      proj:satisfiedBy ?element ;
+      proj:verdict ?verdict .
+  ?element a ?component ;
+      proj:shortName ?elementName ;
+      proj:qualifiedName ?qualifiedName .
+}
+WHERE {
+  ?requirement a proj:Requirement ;
+      proj:shortName ?name .
+  OPTIONAL { ?requirement proj:verificationMethod ?method }
+  OPTIONAL { ?requirement proj:text ?text }
+  OPTIONAL {
+    ?claim a proj:SatisfyClaim ;
+        proj:requirement ?requirement ;
+        proj:satisfiedBy ?element .
+    OPTIONAL { ?claim proj:verdict ?verdict }
+    OPTIONAL { ?element a ?component FILTER (?component = proj:Component) }
+    OPTIONAL { ?element proj:shortName ?elementName }
+    OPTIONAL { ?element proj:qualifiedName ?qualifiedName }
+  }
+}

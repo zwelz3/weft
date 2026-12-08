@@ -1,0 +1,15 @@
+# The input from a test inventory's source holon: each test with its name and
+# the requirements it is tagged with.
+
+PREFIX tst: <https://example.org/weft/test-vocab#>
+
+CONSTRUCT {
+  ?test a tst:Test ;
+      tst:name ?name ;
+      tst:taggedWith ?requirement .
+}
+WHERE {
+  ?test a tst:Test ;
+      tst:name ?name .
+  OPTIONAL { ?test tst:taggedWith ?requirement }
+}

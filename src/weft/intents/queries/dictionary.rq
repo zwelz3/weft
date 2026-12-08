@@ -1,0 +1,16 @@
+# The input from a dictionary's source holon: each command, event, and
+# telemetry channel with its name and the element that defines it.
+
+PREFIX dict: <https://example.org/weft/dictionary-vocab#>
+
+CONSTRUCT {
+  ?entry a ?class ;
+      dict:name ?name ;
+      dict:definedBy ?element .
+}
+WHERE {
+  VALUES ?class { dict:Command dict:Event dict:TelemetryChannel }
+  ?entry a ?class ;
+      dict:name ?name ;
+      dict:definedBy ?element .
+}

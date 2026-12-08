@@ -19,12 +19,12 @@ from weft.configuration import (
     CONFIGURATION_FILE,
     Configuration,
     ConfigurationError,
+    ConfiguredIntent,
     ConfiguredSource,
     RecordedRef,
     read_configuration,
 )
 from weft.holons import (
-    Intent,
     Source,
     Version,
     build_holons,
@@ -36,6 +36,7 @@ from weft.holons import (
     source_holon,
     version_holon,
 )
+from weft.intent import IntentDefinition, read_intent, shape_graph
 from weft.projection import Projection
 from weft.refs import RefError, file_at, files_at, index_modes, resolve, sources_at
 from weft.sources import read_sources
@@ -44,7 +45,6 @@ from weft.test._fprime import (
     DROP_COUNT_CHANNELS,
     FPRIME_BASE_COMMIT,
     FPRIME_CAPTURE_COMMIT,
-    FPRIME_INTENTS,
     FPRIME_PAIRING,
     RESULTS_COMMIT,
     TAGGED_TESTS,
@@ -76,7 +76,9 @@ AT_PULL_REQUEST_6174 = DATA / "at" / "fa2fe56"
 
 BASE = "https://example.org/pump/"
 REPOSITORY = "https://example.org/pump.git"
-SHAPES = "https://example.org/pump/intent/{}/shapes"
+TASK = "verification-task"
+REVIEW = "review"
+EVERY_TRIPLE = "CONSTRUCT { ?s ?p ?o } WHERE { ?s ?p ?o }"
 FIRST_MODEL = """package Pump {
     requirement <'P-1'> delivery {
         doc /* The pump delivers a flow of at least 2 l/s. */
@@ -141,9 +143,13 @@ def synthetic_version(kind, name, commit_hash, current=False, configuration=None
     )
 
 
-def synthetic_configuration(versions, sources=()):
+def synthetic_configuration(versions, sources=(), intents=()):
     return Configuration(
-        BASE, repository=REPOSITORY, refs=tuple(v.ref for v in versions), sources=tuple(sources)
+        BASE,
+        repository=REPOSITORY,
+        refs=tuple(v.ref for v in versions),
+        sources=tuple(sources),
+        intents=tuple(intents),
     )
 
 
@@ -160,11 +166,29 @@ def synthetic_source(source, resolved_against=None):
     return Source(source, graph, source.at or "e" * 40, resolved_against)
 
 
-def configured_project(versions, sources):
-    """The configuration naming ``sources``, and ``versions`` derived with it from the
-    working tree."""
-    configuration = synthetic_configuration(versions, sources)
+def configured_project(versions, sources, intents=()):
+    """The configuration naming ``sources`` and ``intents``, and ``versions`` derived with it
+    from the working tree."""
+    configuration = synthetic_configuration(versions, sources, intents)
     return configuration, [version._replace(configuration=configuration) for version in versions]
+
+
+def review_intent():
+    """An intent, defined by the test, that reads test reports and test inventories."""
+    task = read_intent(TASK)
+    return IntentDefinition(
+        REVIEW,
+        "Review",
+        task.shapes,
+        task.focus,
+        EVERY_TRIPLE,
+        {"test-results": EVERY_TRIPLE, "test-inventory": EVERY_TRIPLE},
+        {},
+    )
+
+
+def definitions():
+    return {TASK: read_intent(TASK), REVIEW: review_intent()}
 
 
 @pytest.fixture
@@ -178,13 +202,11 @@ def synthetic():
             synthetic_version("tag", "v1", "b", current=True),
         ],
         [issues, tests],
+        [ConfiguredIntent(REVIEW), ConfiguredIntent(TASK)],
     )
     sources = [synthetic_source(issues), synthetic_source(tests, versions[1].ref)]
-    intents = [
-        Intent("status", SHAPES.format("status"), ("tests",)),
-        Intent("review", SHAPES.format("review"), ("issues", "tests")),
-    ]
-    return configuration, versions, build_holons(configuration, versions, sources, intents)
+    dataset = build_holons(configuration, versions, sources, definitions=definitions())
+    return configuration, versions, dataset
 
 
 def registry(dataset):
@@ -385,13 +407,17 @@ def test_the_model_holons_interior_describes_the_project_its_refs_and_its_intent
     assert interior.value(issues, MODEL.sourceCommit) == Literal("c" * 40)
     capabilities = set(interior.subjects(RDF.type, CGA.Capability))
     assert capabilities == set(interior.objects(model, CGA.providesCapability))
-    assert {str(interior.value(c, RDFS.label)) for c in capabilities} == {"status", "review"}
-    review = URIRef(holons.capability(BASE, "review"))
-    assert interior.value(review, CGA.producesOutput) == URIRef(SHAPES.format("review"))
+    assert {str(interior.value(c, RDFS.label)) for c in capabilities} == {TASK, REVIEW}
+    review, task = (URIRef(holons.capability(BASE, name)) for name in (REVIEW, TASK))
+    assert interior.value(task, CGA.producesOutput) == URIRef(shape_graph(TASK))
+    assert interior.value(task, CGA.producesOutput) == URIRef(
+        "https://example.org/weft/intent/verification-task"
+    )
     assert set(interior.objects(review, CGA.requiresInput)) == {
         URIRef(source_holon(BASE, "issues")),
         URIRef(source_holon(BASE, "tests")),
     }
+    assert set(interior.objects(task, CGA.requiresInput)) == {URIRef(source_holon(BASE, "tests"))}
 
 
 def test_the_model_and_version_holons_carry_the_holon_types_of_decision_0010(synthetic):
@@ -418,7 +444,7 @@ def test_every_holon_portal_and_layer_graph_is_minted_under_the_projects_base(sy
             for value in graph.objects(None, predicate)
         }
     )
-    assert len(minted) == 5 + 4 + 13
+    assert len(minted) == 5 + 4 + 13 + 7
     assert sorted(str(iri) for iri in minted if not str(iri).startswith(BASE)) == []
 
 
@@ -449,8 +475,8 @@ def test_the_minted_iris_and_labels_are_the_contracts():
         [issues],
     )
     sources = [synthetic_source(issues, versions[0].ref)]
-    intents = [Intent("status", SHAPES.format("status"), ("issues",))]
-    dataset = build_holons(configuration, versions, sources, intents)
+    configuration, versions = configured_project(versions, [issues], [ConfiguredIntent(TASK)])
+    dataset = build_holons(configuration, versions, sources)
     graph = registry(dataset)
     interior = layer(dataset, "https://example.org/pump/holon/model", CGA.hasInterior)
     minted = {
@@ -459,7 +485,7 @@ def test_the_minted_iris_and_labels_are_the_contracts():
         for triple in triples
         for term in triple
         if isinstance(term, URIRef) and str(term).startswith(BASE)
-    } - {SHAPES.format("status")}
+    }
     assert minted == {
         "https://example.org/pump/project",
         "https://example.org/pump/holon/model",
@@ -468,7 +494,10 @@ def test_the_minted_iris_and_labels_are_the_contracts():
         "https://example.org/pump/holon/model/portal/branch/feature%2Fx",
         "https://example.org/pump/holon/model/portal/tag/v1",
         "https://example.org/pump/holon/model/portal/source/issues",
-        "https://example.org/pump/holon/model/capability/status",
+        "https://example.org/pump/holon/model/capability/verification-task",
+        "https://example.org/pump/holon/model/template/verification-task/branch/feature%2Fx",
+        "https://example.org/pump/holon/model/template/verification-task/tag/v1",
+        "https://example.org/pump/holon/model/template/verification-task/source/issues",
         "https://example.org/pump/holon/boundary/policy",
         "https://example.org/pump/holon/branch/feature%2Fx",
         "https://example.org/pump/holon/branch/feature%2Fx/interior",
@@ -494,6 +523,22 @@ def test_the_minted_iris_and_labels_are_the_contracts():
         "https://example.org/pump/holon/tag/v1": "refs/tags/v1",
         "https://example.org/pump/holon/source/issues": "issues",
     }
+    templates = {
+        str(template): str(graph.value(template, RDFS.label))
+        for template in graph.subjects(RDF.type, CGA.PortalTemplate)
+    }
+    assert templates == {
+        "https://example.org/pump/holon/model/template/verification-task/branch/feature%2Fx": (
+            "verification-task from refs/heads/feature/x"
+        ),
+        "https://example.org/pump/holon/model/template/verification-task/tag/v1": (
+            "verification-task from refs/tags/v1"
+        ),
+        "https://example.org/pump/holon/model/template/verification-task/source/issues": (
+            "verification-task from issues"
+        ),
+    }
+    assert holons.agent(BASE, "an agent/1") == "https://example.org/pump/agent/an%20agent%2F1"
 
 
 @pytest.mark.parametrize(
@@ -524,16 +569,21 @@ def test_only_the_sources_the_configuration_names_are_accepted(synthetic):
         build_holons(configuration, versions, twice)
 
 
-def test_an_intent_that_reads_a_source_holon_not_given_is_refused(synthetic):
+def test_an_intent_weft_does_not_ship_is_refused_naming_its_setting(synthetic):
     _, versions, _ = synthetic
-    configuration, versions = configured_project(versions, [])
-    intent = Intent("status", SHAPES.format("status"), ("tests",))
-    with pytest.raises(ValueError, match=r"intent 'status' reads source holons \['tests'\]"):
-        build_holons(configuration, versions, [], [intent])
-    tests = configured("tests")
-    configuration, versions = configured_project(versions, [tests])
-    with pytest.raises(ValueError, match=r"intents \['status'\] are given more than once"):
-        build_holons(configuration, versions, [synthetic_source(tests)], [intent, intent])
+    configuration, versions = configured_project(versions, [], [ConfiguredIntent("unknown")])
+    with pytest.raises(ConfigurationError, match=r'intent."unknown" names no intent Weft ships'):
+        build_holons(configuration, versions, [])
+
+
+def test_closing_a_source_holon_whose_adapter_the_intent_does_not_read_is_refused(synthetic):
+    _, versions, _ = synthetic
+    issues = configured("issues")
+    configuration, versions = configured_project(
+        versions, [issues], [ConfiguredIntent(TASK, ("issues",))]
+    )
+    with pytest.raises(ConfigurationError, match=r"closed closes \['issues'\]"):
+        build_holons(configuration, versions, [synthetic_source(issues)])
 
 
 def test_a_sealed_portal_and_a_portal_that_is_not_traversable_are_not_traversed(synthetic):
@@ -562,37 +612,35 @@ def test_a_sealed_portal_and_a_portal_that_is_not_traversable_are_not_traversed(
     assert value == Literal(False) and value.datatype == BOOLEAN
 
 
-def suspended_template(dataset):
-    model, tests = model_holon(BASE), source_holon(BASE, "tests")
-    template = f"{model}/template/status/tests"
-    served = holons.capability(BASE, "status")
-    holons.add_template(
-        dataset,
-        template,
-        model,
-        tests,
-        "CONSTRUCT { ?s ?p ?o } WHERE { ?s ?p ?o }",
-        served,
-        "status from tests",
-        traversable=False,
+def closed_project(versions, close=("tests",)):
+    """The synthetic project with the verification task's inputs ``close`` closed."""
+    issues, tests = configured("issues"), configured("tests", "v1")
+    configuration, versions = configured_project(
+        versions, [issues, tests], [ConfiguredIntent(TASK, tuple(close))]
     )
-    return template, served
+    sources = [synthetic_source(issues), synthetic_source(tests, versions[1].ref)]
+    return configuration, versions, build_holons(configuration, versions, sources)
+
+
+def suspended_template(synthetic):
+    _, versions, _ = synthetic
+    _, _, dataset = closed_project(versions)
+    template = holons.template(BASE, TASK, "source", "tests")
+    return dataset, template, holons.capability(BASE, TASK)
 
 
 def test_holonic_refuses_a_suspended_template_and_injects_nothing(synthetic):
-    _, _, dataset = synthetic
-    template, served = suspended_template(dataset)
+    dataset, template, served = suspended_template(synthetic)
     target = f"{BASE}holon/working"
     with pytest.raises(SealedPortalError, match=template) as refused:
         dataset.traverse_template(template, target, validate=False)
     assert refused.value.portal_iri == template
     assert len(dataset.backend.get_graph(f"{target}/interior")) == 0
-    assert [found.iri for found in dataset.find_portal_templates(capability=served)] == [template]
+    assert template in {found.iri for found in dataset.find_portal_templates(capability=served)}
 
 
 def test_the_registry_with_a_suspended_template_has_no_violation_of_holonics_shapes(synthetic):
-    _, _, dataset = synthetic
-    template, _ = suspended_template(dataset)
+    dataset, template, _ = suspended_template(synthetic)
     graph = registry(dataset)
     shapes = dataset.backend.get_graph("urn:holonic:ontology:cga-shapes")
     _, report, _ = validate(graph, shacl_graph=shapes, advanced=True, allow_infos=True)
@@ -603,14 +651,71 @@ def test_the_registry_with_a_suspended_template_has_no_violation_of_holonics_sha
 
 
 def test_a_template_is_declared_in_the_boundary_graph_of_the_holon_offering_it(synthetic):
-    _, _, dataset = synthetic
-    template, _ = suspended_template(dataset)
+    dataset, template, _ = suspended_template(synthetic)
     model = URIRef(model_holon(BASE))
     boundary = URIRef(f"{model}/boundary")
     assert set(registry(dataset).objects(model, CGA.hasBoundary)) == {boundary}
     assert set(dataset.backend.get_graph(str(boundary)).objects(URIRef(template), RDF.type)) == {
         CGA.PortalTemplate
     }
+
+
+def templates_of(dataset, intent):
+    """Each template serving ``intent``'s capability, by IRI, with its source and its
+    ``cga:isTraversable`` values."""
+    graph = registry(dataset)
+    return {
+        found.iri: (found.source_iri, set(graph.objects(URIRef(found.iri), CGA.isTraversable)))
+        for found in dataset.find_portal_templates(capability=holons.capability(BASE, intent))
+    }
+
+
+def test_an_intent_is_offered_one_template_per_recorded_ref_and_per_source_holon_it_names(
+    synthetic,
+):
+    _, versions, _ = synthetic
+    _, versions, dataset = closed_project(versions, close=())
+    main, v1 = (version_holon(BASE, version.ref) for version in versions)
+    offered = templates_of(dataset, TASK)
+    assert {source for source, _ in offered.values()} == {
+        main,
+        v1,
+        source_holon(BASE, "tests"),
+    }
+    assert len(offered) == 3
+    definition = read_intent(TASK)
+    graph = registry(dataset)
+    queries = {
+        str(graph.value(URIRef(template), CGA.constructQuery)): source
+        for template, (source, _) in offered.items()
+    }
+    assert queries[definition.version_query] in {main, v1}
+    assert queries[definition.source_queries["test-inventory"]] == source_holon(BASE, "tests")
+    boundary = dataset.backend.get_graph(f"{model_holon(BASE)}/boundary")
+    assert {str(template) for template in boundary.subjects(RDF.type, CGA.PortalTemplate)} == set(
+        offered
+    )
+
+
+def test_a_ref_removed_from_the_configuration_leaves_no_template_reading_its_version_holon(
+    synthetic,
+):
+    _, versions, _ = synthetic
+    tests = configured("tests", "v1")
+    configuration, kept = configured_project(versions[1:], [tests], [ConfiguredIntent(TASK)])
+    dataset = build_holons(configuration, kept, [synthetic_source(tests, kept[0].ref)])
+    sources = {source for source, _ in templates_of(dataset, TASK).values()}
+    assert version_holon(BASE, versions[0].ref) not in sources
+    assert sources == {version_holon(BASE, kept[0].ref), source_holon(BASE, "tests")}
+
+
+def test_a_closed_input_keeps_its_template_and_only_that_template_is_not_traversable(
+    synthetic,
+):
+    dataset, template, _ = suspended_template(synthetic)
+    offered = templates_of(dataset, TASK)
+    assert offered[template] == (source_holon(BASE, "tests"), {Literal(False)})
+    assert [found for found, (_, value) in offered.items() if value] == [template]
 
 
 def test_membrane_validation_names_a_requirement_without_a_verification_method(library, repository):
@@ -943,7 +1048,7 @@ def test_the_fprime_holons_use_every_model_term_and_each_holon_kind(fprime_holon
     assert {str(ref.kind) for ref in configuration.refs} == {"branch", "tag"}
     assert len(list(kinds.subjects(RDF.type, CGA.IconPortal))) == len(versions) + 6
     interior = layer(dataset, model_holon(base), CGA.hasInterior)
-    assert len(set(interior.subjects(RDF.type, CGA.Capability))) == len(FPRIME_INTENTS)
+    assert len(set(interior.subjects(RDF.type, CGA.Capability))) == len(configuration.intents)
 
 
 @needs_checkout
