@@ -683,8 +683,8 @@ def mapped(data: bytes, edited: str) -> bytes:
 
 
 def unified_diff(path: str, before: str, after: str) -> str:
-    """Return the unified diff of two texts of the file at ``path`` whose lines end
-    with LF; a line without one is followed by ``\\ No newline at end of file``.
+    r"""Return the unified diff of two texts of the file at ``path`` whose lines end
+    with LF; a line without one is followed by ``\ No newline at end of file``.
     """
     return "".join(
         line if line.endswith("\n") else f"{line}\n\\ No newline at end of file\n"

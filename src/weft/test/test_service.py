@@ -926,9 +926,9 @@ def test_the_library_cache_is_off_unless_its_directory_is_named(fprime, monkeypa
 
 
 def test_the_service_runs_one_call_at_a_time_on_one_thread(fprime, monkeypatch):
-    running = []
-    overlapped = []
-    threads = set()
+    running: list[bool] = []
+    overlapped: list[bool] = []
+    threads: set[int] = set()
 
     def checking(project, paths=None):
         """Record the calls that overlap."""
