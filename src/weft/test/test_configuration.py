@@ -26,7 +26,7 @@ def write(path, text):
 def test_the_pump_models_configuration_names_every_base():
     configuration = read_configuration(MODEL / "weft.toml")
     assert configuration.project_base() == "https://example.org/pump-system/"
-    assert set(configuration.library_bases) == {"PumpLibrary", "StandInProfile"}
+    assert set(configuration.library_bases) == {"PumpLibrary"}
 
 
 @needs_checkout
@@ -38,13 +38,12 @@ def test_the_fprime_models_configuration_names_every_base():
         "Fw": "https://example.org/weft/fprime-fw/",
         "Svc": "https://example.org/weft/fprime-svc/",
         "Svc::Ccsds": "https://example.org/weft/fprime-svc-ccsds/",
-        "StandInProfile": "https://example.org/weft/stand-in-profile/",
     }
     assert configuration.repository_iri() == "https://github.com/zwelz3/weft"
     assert configuration.refs == (
         RecordedRef("branch", "main", current=True),
-        RecordedRef("tag", "fprime-base", "659059a23f926084db5d826b4342a9e156df8cd4"),
-        RecordedRef("tag", "fprime-capture", "59fe8e9fca405015b652983a3805d70608f6a534"),
+        RecordedRef("tag", "fprime-base", "e6558631ccd3219be0c07a6c9329a28f96e54393"),
+        RecordedRef("tag", "fprime-capture", "d61d80f4c2f113abdc5c2fd47d27b066746676ae"),
     )
     paired = {source.name: source.ref for source in configuration.sources}
     assert paired == {

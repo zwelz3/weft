@@ -14,9 +14,6 @@ base = "https://example.org/weft/fprime-svc/"
 [library-package."Svc::Ccsds"]
 base = "https://example.org/weft/fprime-svc-ccsds/"
 
-[library-package.StandInProfile]
-base = "https://example.org/weft/stand-in-profile/"
-
 [key-kind.command]
 base = "https://example.org/weft/fprime-comccsds/dictionary/command/"
 
@@ -36,10 +33,10 @@ base = "https://github.com/nasa/fprime/commit/"
 current = true
 
 [tag.fprime-base]
-commit = "659059a23f926084db5d826b4342a9e156df8cd4"
+commit = "e6558631ccd3219be0c07a6c9329a28f96e54393"
 
 [tag.fprime-capture]
-commit = "59fe8e9fca405015b652983a3805d70608f6a534"
+commit = "d61d80f4c2f113abdc5c2fd47d27b066746676ae"
 
 [source.dictionary-fbdc473]
 adapter = "dictionary"

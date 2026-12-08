@@ -14,9 +14,9 @@ from weft.holons import Intent
 from weft.test._checkout import ROOT
 from weft.test._model import FPRIME
 
-FPRIME_BASE_COMMIT = "659059a23f926084db5d826b4342a9e156df8cd4"
-FPRIME_CAPTURE_COMMIT = "59fe8e9fca405015b652983a3805d70608f6a534"
-FPRIME_PATTERNS = ("models/fprime-comccsds/*.sysml", "spike/model/profile.sysml")
+FPRIME_BASE_COMMIT = "e6558631ccd3219be0c07a6c9329a28f96e54393"
+FPRIME_CAPTURE_COMMIT = "d61d80f4c2f113abdc5c2fd47d27b066746676ae"
+FPRIME_PATTERNS = ("models/fprime-comccsds/*.sysml",)
 FPRIME_CONFIGURATION = "models/fprime-comccsds/weft.toml"
 RESULTS_COMMIT = "fa2fe5654e386171111cc659cefaa13afd4e9e09"
 DROP_COUNT_CHANNELS = {

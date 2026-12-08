@@ -262,7 +262,7 @@ def test_the_fprime_models_root_namespaces_take_the_base_of_a_sole_library_packa
     project = fprime_configuration.project_base()
     assert held == {
         (frozenset({"FprimeDictionary"}), fprime_configuration.library_base("FprimeDictionary")),
-        (frozenset({"StandInProfile"}), fprime_configuration.library_base("StandInProfile")),
+        (frozenset({"WeftProfile"}), fprime_configuration.library_base("WeftProfile")),
         (frozenset({"Fw", "Svc"}), project),
         (frozenset(), project),
     }
@@ -304,7 +304,7 @@ def test_a_standard_library_reference_keeps_omgs_identifier(library, model_graph
 
 def test_a_project_without_a_configured_base_fails_and_mints_nothing(model_elements):
     with pytest.raises(ConfigurationError, match=r"project\.base is not set"):
-        derive(model_elements, Configuration(None, {"PumpLibrary": BASE, "StandInProfile": BASE}))
+        derive(model_elements, Configuration(None, {"PumpLibrary": BASE, "WeftProfile": BASE}))
 
 
 def test_two_requirements_with_one_short_name_fail():
