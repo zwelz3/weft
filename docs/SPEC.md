@@ -359,7 +359,7 @@ This specification states what Weft builds, as requirements with acceptance crit
 
 - R6.5 Weft MUST NOT traverse a portal typed `cga:SealedPortal`, a portal typed a subclass of `cga:SealedPortal` when one named graph states the whole `rdfs:subClassOf` chain from its type, a portal that has `cga:isTraversable false`, or a portal template that has `cga:isTraversable false`. Weft MUST seal a portal with the exact type `cga:SealedPortal`, MUST write `cga:isTraversable` as an `xsd:boolean`, and MUST suspend a portal template only with `cga:isTraversable false`, never by typing it `cga:SealedPortal` or a subclass of it (decision 0010, Guidance, not enforcement).
   - priority: MUST
-  - implementation: in-progress
+  - implementation: verified
   - constrains: Holons, IntentRunner
   - acceptance: Given a sealed portal and a portal with `cga:isTraversable false`, when Weft is asked to traverse each, then it traverses neither.
   - acceptance: Given a portal template with `cga:isTraversable false`, when holonic's `traverse_template` is called on it, then it raises `SealedPortalError` naming the template and injects nothing.
@@ -367,23 +367,29 @@ This specification states what Weft builds, as requirements with acceptance crit
   - verifiedBy: src/weft/test/test_holons.py::test_a_sealed_portal_and_a_portal_that_is_not_traversable_are_not_traversed
   - verifiedBy: src/weft/test/test_holons.py::test_holonic_refuses_a_suspended_template_and_injects_nothing
   - verifiedBy: src/weft/test/test_holons.py::test_the_registry_with_a_suspended_template_has_no_violation_of_holonics_shapes
+  - verifiedBy: src/weft/test/test_holons.py::test_a_closed_input_keeps_its_template_and_only_that_template_is_not_traversable
 
 - R6.6 The model holon's interior MUST hold the model's description: its project and repository, its recorded refs with the commit each resolved to at the last derivation, which ref is current, and one `cga:Capability` per intent the model offers, whose `cga:producesOutput` is the intent's shape graph and whose `cga:requiresInput` values are the source holons (decision 0010, The model and its holon; Intents).
   - priority: MUST
-  - implementation: in-progress
+  - implementation: verified
   - constrains: Holons
   - acceptance: Given a project configuration with two recorded refs and two intents, when the model holon is built, then its interior names both refs with their commits, marks one ref current, and holds one `cga:Capability` per intent.
   - verifiedBy: src/weft/test/test_holons.py::test_the_model_holons_interior_describes_the_project_its_refs_and_its_intents
   - verifiedBy: src/weft/test/test_holons.py::test_the_fprime_source_holons_are_those_its_configuration_names
+  - verifiedBy: src/weft/test/test_holons.py::test_the_minted_iris_and_labels_are_the_contracts
 
 ## R7 Intents
 
 - R7.1 The intent runner MUST run an intent on a recorded ref and a focus element in an ephemeral working holon: it registers a copy of the intent's shape graph as the holon's boundary, traverses the intent's portal template for each input into the holon with an agent IRI minted under the project's base, validates the holon's membrane, and removes the holon after the run, registering no portal (decision 0010, Intents). The run's result MUST carry the provenance record that names the agent and the commit the ref resolved to (`docs/plans/mcp-service.md`, Tools).
   - priority: MUST
-  - implementation: not-started
+  - implementation: verified
   - constrains: IntentRunner
   - acceptance: Given an intent and a ref, when the runner runs it, then the provenance record in the result holds a `prov:Activity` associated with the agent and names the commit the ref resolved to.
   - acceptance: Given a completed run, when the store is read, then the working holon is absent and the store holds the same portals and templates as before the run.
+  - verifiedBy: src/weft/test/test_intent.py::test_a_runs_provenance_names_its_agent_and_the_commit_the_ref_resolved_to
+  - verifiedBy: src/weft/test/test_intent.py::test_a_completed_run_leaves_no_working_holon_and_the_same_portals_and_templates
+  - verifiedBy: src/weft/test/test_intent.py::test_a_conforming_run_returns_what_the_shape_reaches_from_the_focus
+  - verifiedBy: src/weft/test/test_intent.py::test_a_run_with_a_violation_returns_no_content_and_names_each_missing_path
 
 - R7.2 Weft MUST ship the verification status intent for a requirement, which holds the requirement, its satisfy claims, the verification cases that verify it, and the latest result of each case's tests.
   - priority: MUST
@@ -394,42 +400,53 @@ This specification states what Weft builds, as requirements with acceptance crit
 
 - R7.3 Weft MUST ship the verification task intent for a requirement, which holds the requirement, its verification method, the satisfying component, the dictionary rows that component defines, and its existing tests.
   - priority: MUST
-  - implementation: not-started
+  - implementation: verified
   - constrains: IntentRunner
   - acceptance: Given the stand-in model, dictionary, and test inventory, when the intent runs on SVC-COMQUEUE-013, then the working holon conforms and holds the four drop-count channels.
   - acceptance: Given the dictionary removed, when the intent runs, then the report has a Violation that names the missing property.
+  - verifiedBy: src/weft/test/test_intent.py::test_the_verification_task_for_svc_comqueue_013_conforms_and_holds_the_drop_counts
+  - verifiedBy: src/weft/test/test_intent.py::test_the_verification_task_without_the_dictionary_names_the_missing_property
 
 - R7.4 Every property an intent requires at Violation severity MUST be produced by one of the intent's queries, and intents MUST reuse a shared query rather than restate it.
   - priority: MUST
-  - implementation: not-started
+  - implementation: verified
   - constrains: IntentRunner
   - acceptance: Given every intent Weft ships, when the intent test runs, then each required property is produced by one of that intent's queries and the satisfy-claim query exists once.
+  - verifiedBy: src/weft/test/test_intent.py::test_every_property_an_intent_requires_at_violation_severity_is_one_its_queries_produce
+  - verifiedBy: src/weft/test/test_intent.py::test_the_satisfy_claim_query_exists_once_and_every_intent_reads_its_queries_from_one_place
 
 - R7.5 A test MUST run every intent Weft ships against a model in this repository (AGENTS.md rule 8).
   - priority: MUST
-  - implementation: not-started
+  - implementation: verified
   - constrains: IntentRunner
   - acceptance: Given the intents directory, when the coverage test runs, then it fails if an intent has no fixture run.
+  - verifiedBy: src/weft/test/test_intent.py::test_every_intent_weft_ships_has_a_fixture_run_on_a_model_in_this_repository
 
 - R7.6 The model holon's boundary MUST offer, for each intent, one `cga:PortalTemplate` per source holon the intent names and one per recorded ref whose source is that ref's version holon, each carrying the intent's query for that input and serving the intent's `cga:Capability` through `cga:servesCapability` (decision 0010, Intents).
   - priority: MUST
-  - implementation: not-started
+  - implementation: verified
   - constrains: Holons, IntentRunner
   - acceptance: Given a project with two recorded refs and an intent that names one source holon, when the model holon is built, then three templates serve the intent's capability, one from each version holon and one from the source holon.
   - acceptance: Given a recorded ref removed from the configuration, when the model holon is rebuilt, then no template's source is that ref's version holon.
+  - verifiedBy: src/weft/test/test_holons.py::test_an_intent_is_offered_one_template_per_recorded_ref_and_per_source_holon_it_names
+  - verifiedBy: src/weft/test/test_holons.py::test_a_ref_removed_from_the_configuration_leaves_no_template_reading_its_version_holon
 
 - R7.7 The project configuration MUST be able to mark a source-holon input of an intent closed, and the model holon's boundary MUST then still offer that input's template, marked `cga:isTraversable false`. The configuration MUST NOT be able to close the input that reads the selected ref's version holon (decision 0010, Guidance, not enforcement).
   - priority: MUST
-  - implementation: not-started
+  - implementation: verified
   - constrains: Holons, IntentRunner
   - acceptance: Given a configuration that marks one source-holon input of an intent closed, when the model holon is built, then that input's template still serves the intent's capability and has `cga:isTraversable false`, and no other template of the intent has `cga:isTraversable false`.
   - acceptance: Given a configuration that marks closed the input of an intent that reads the selected ref's version holon, when the configuration is read, then it is refused and the error names the setting.
+  - verifiedBy: src/weft/test/test_holons.py::test_a_closed_input_keeps_its_template_and_only_that_template_is_not_traversable
+  - verifiedBy: src/weft/test/test_configuration.py::test_a_malformed_intent_or_a_closed_version_input_is_refused
+  - verifiedBy: src/weft/test/test_configuration.py::test_a_project_names_the_intents_it_offers_and_closes_a_source_holons_input
 
 - R7.8 When `traverse_template` raises `SealedPortalError` for an input's template, the intent runner MUST end the run with a denial report that names the template and the input it serves, return no content, and remove the working holon (decision 0010, Guidance, not enforcement).
   - priority: MUST
-  - implementation: not-started
+  - implementation: verified
   - constrains: IntentRunner
   - acceptance: Given an intent whose source-holon input the configuration marks closed, when the runner runs it, then the result is a denial report that names that input's template and the source holon the input reads, it carries no content, and the store holds no working holon.
+  - verifiedBy: src/weft/test/test_intent.py::test_a_closed_input_ends_the_run_with_a_denial_and_no_content
 
 ## R8 Reports
 
