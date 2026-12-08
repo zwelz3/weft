@@ -1492,6 +1492,20 @@ def test_a_tracked_configuration_file_that_is_a_symbolic_link_is_refused(nested)
         configuration_path(directory, CONFIGURATION_FILE)
 
 
+def test_a_configuration_path_through_a_symbolic_link_to_another_tracked_file_is_refused(nested):
+    from weft.versions import configuration_path
+
+    directory, project, _ = nested
+    commit_files(directory, {"models/other/weft.toml": project_file(BASE, [])}, "Add another")
+    shutil.rmtree(project)
+    try:
+        os.symlink("other", project, target_is_directory=True)
+    except OSError:
+        pytest.skip("symbolic links cannot be created here")
+    with pytest.raises(RefError, match=r"lies under a symbolic link .* models/pump/weft\.toml"):
+        configuration_path(directory, "models/pump/weft.toml")
+
+
 def test_a_commit_configuration_combines_the_library_configurations(reconfigured):
     from weft.versions import configuration_at
 

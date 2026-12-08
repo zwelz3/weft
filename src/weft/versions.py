@@ -76,7 +76,8 @@ def configuration_path(root: Path, configuration_file: str | Path) -> str:
 
     ``configuration_file`` is made relative to the top level, with its parent
     directories resolved, and the result is looked up among the paths the
-    index holds by exact match. The path returned is therefore the one git
+    index holds by exact match. A path whose parent directories inside the
+    working tree pass through a symbolic link is refused. The path returned is therefore the one git
     reads at each commit. An untracked file is refused, as the working tree
     fallback reads only tracked files.
 
@@ -94,7 +95,8 @@ def configuration_path(root: Path, configuration_file: str | Path) -> str:
             index holds; the index holds the path only in another letter
             case or Unicode normalization, and the message names the
             index's spelling; or the file is refused as
-            :func:`check_tracked_file` states. Each message names
+            :func:`check_tracked_file` states; or a parent directory inside the
+            working tree is a symbolic link. Each message names
             ``configuration_file``.
     """
     top = top_level(root).resolve()
@@ -102,6 +104,13 @@ def configuration_path(root: Path, configuration_file: str | Path) -> str:
     named = f"the configuration file {str(configuration_file)!r}"
     candidate = given if given.is_absolute() else top / given
     located = candidate.parent.resolve() / candidate.name
+    lexical = Path(os.path.normpath(candidate))
+    if lexical.is_relative_to(top) and lexical != located:
+        raise RefError(
+            f"{named} lies under a symbolic link in the working tree at {top}; git reads "
+            f"{lexical.relative_to(top).as_posix()} at each commit, not "
+            f"{located.relative_to(top).as_posix() if located.is_relative_to(top) else located}"
+        )
     untracked = RefError(
         f"{named} names no file git tracks in the working tree at {top}; a relative "
         "path is read from that top level"
