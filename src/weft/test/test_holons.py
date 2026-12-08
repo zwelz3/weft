@@ -1050,7 +1050,8 @@ def test_the_fprime_holons_use_every_model_term_and_each_holon_kind(fprime_holon
     interior = layer(dataset, model_holon(base), CGA.hasInterior)
     assert len(set(interior.subjects(RDF.type, CGA.Capability))) == len(configuration.intents)
     task = holons.capability(base, TASK)
-    read = {source.name for source in configuration.sources if source.adapter != "test-results"}
+    adapters = read_intent(TASK).source_queries
+    read = {source.name for source in configuration.sources if source.adapter in adapters}
     assert {
         (found.iri, found.source_iri) for found in dataset.find_portal_templates(capability=task)
     } == {

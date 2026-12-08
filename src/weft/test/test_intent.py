@@ -1,5 +1,6 @@
 """The intents Weft ships and the runner that runs them (decision 0010, Intents)."""
 
+import re
 import shutil
 
 import pytest
@@ -106,14 +107,26 @@ def described(dataset):
     }
 
 
+REFRESHED = (CGA.tripleCount, CGA.lastModified, CGA.refreshedAt)
+
+
+def refreshed(registry_iri, triple):
+    """Whether holonic's refresh of the registry rewrites ``triple``: its inventory
+    records and the registry's own counts and timestamps."""
+    subject, predicate, _ = triple
+    return str(subject).startswith(f"{registry_iri}/inventory/") or (
+        str(subject) == registry_iri and predicate in REFRESHED
+    )
+
+
 def store(dataset):
-    """Every named graph's triples, by graph, without holonic's inventory of the
-    registry."""
+    """Every named graph's triples, by graph, without the triples holonic's refresh of
+    the registry rewrites."""
     graphs = {}
     for name in dataset.backend.list_named_graphs():
         triples = set(dataset.backend.get_graph(name))
         if name == dataset.registry_iri:
-            triples = {triple for triple in triples if not str(triple[0]).startswith(name)}
+            triples = {triple for triple in triples if not refreshed(name, triple)}
         graphs[name] = triples
     return graphs
 
@@ -380,10 +393,30 @@ def test_the_satisfy_claim_query_exists_once_and_every_intent_reads_its_queries_
     assert used <= {path.name for path in QUERIES.glob("*.rq")}
 
 
+LITERALS_AND_IRIS = re.compile(
+    r'"""(?:[^"\\]|\\.|"(?!""))*"""'
+    r"|'''(?:[^'\\]|\\.|'(?!''))*'''"
+    r'|"(?:[^"\\\n]|\\.)*"'
+    r"|'(?:[^'\\\n]|\\.)*'"
+    r'|<[^<>"{}|^`\\\s]*>'
+)
+
+
+def comments(query):
+    """The comments of a SPARQL query: each ``#`` outside a string and an IRI, to the
+    end of its line."""
+    code = LITERALS_AND_IRIS.sub(" ", query)
+    return [line[line.index("#") :] for line in code.splitlines() if "#" in line]
+
+
+def test_the_comment_check_reads_past_iris_and_strings():
+    query = 'PREFIX d: <https://x/v#>\nCONSTRUCT {  # note\n?s d:p "#a", """b#""" }'
+    assert comments(query) == ["# note"]
+
+
 def test_the_queries_emitted_as_template_triples_hold_no_comment():
     for path in QUERIES.glob("*.rq"):
-        lines = path.read_text(encoding="utf-8").splitlines()
-        assert not [line for line in lines if line.lstrip().startswith("#")], path.name
+        assert comments(path.read_text(encoding="utf-8")) == [], path.name
 
 
 def test_an_intents_shapes_are_minted_under_its_shape_graph():
@@ -444,6 +477,26 @@ PREFIXES = (
             None,
             PREFIXES + "task:ClassShape a sh:NodeShape, rdfs:Class .\n",
             r"ClassShape'\] a target",
+        ),
+        (
+            None,
+            PREFIXES
+            + "proj:Component a rdfs:Class ;\n"
+            + "    sh:property [ sh:path proj:qualifiedName ; sh:minCount 1 ] .\n",
+            r"projection-vocab#Component'\] a target",
+        ),
+        (
+            None,
+            PREFIXES
+            + "task:Kind rdfs:subClassOf rdfs:Class .\n"
+            + "proj:Component a sh:NodeShape, task:Kind ;\n"
+            + "    sh:property [ sh:path proj:qualifiedName ; sh:minCount 1 ] .\n",
+            r"projection-vocab#Component'\] a target",
+        ),
+        (
+            None,
+            PREFIXES + 'task:RequirementShape sh:sparql [ sh:select "SELECT $this {}" ] .\n',
+            "states an sh:sparql constraint",
         ),
         (
             None,

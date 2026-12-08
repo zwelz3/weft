@@ -17,8 +17,9 @@ A query is named by its file in ``src/weft/intents/queries/``, which every
 intent reads its queries from. The shape graph's IRI is ``{INTENT}{name}``
 and its shapes are minted under ``{INTENT}{name}#``. Each property shape of the
 focus shape states a path from the focus element: an IRI, an ``sh:inversePath``
-of one, or a list of those. No shape of the graph has a target, so a run
-validates only what the focus shape requires of the focus element.
+of one, or a list of those. No shape of the graph has a target and none states
+an ``sh:sparql`` constraint, so a run validates only what the focus shape's
+property shapes require of the focus element.
 """
 
 from __future__ import annotations
@@ -48,6 +49,42 @@ DEFINITION_FILE = "intent.toml"
 SHAPES_FILE = "shape.ttl"
 DEFINITION_KEYS = frozenset({"label", "focus", "version", "sources"})
 TARGETS = (SH.targetNode, SH.targetClass, SH.targetSubjectsOf, SH.targetObjectsOf, SH.target)
+SHAPE_PARAMETERS = (
+    *TARGETS,
+    SH.property,
+    SH.node,
+    SH.path,
+    SH["class"],
+    SH.datatype,
+    SH.nodeKind,
+    SH.minCount,
+    SH.maxCount,
+    SH.minExclusive,
+    SH.minInclusive,
+    SH.maxExclusive,
+    SH.maxInclusive,
+    SH.minLength,
+    SH.maxLength,
+    SH.pattern,
+    SH.languageIn,
+    SH.uniqueLang,
+    SH.equals,
+    SH.disjoint,
+    SH.lessThan,
+    SH.lessThanOrEquals,
+    SH["not"],
+    SH["and"],
+    SH["or"],
+    SH.xone,
+    SH.qualifiedValueShape,
+    SH.closed,
+    SH.hasValue,
+    SH["in"],
+    SH.sparql,
+)
+"""The predicates whose subject SHACL reads as a shape."""
+SHAPE_VALUES = (SH.property, SH.node, SH["not"], SH.qualifiedValueShape)
+SHAPE_LISTS = (SH["and"], SH["or"], SH.xone)
 
 
 class IntentError(ValueError):
@@ -200,6 +237,53 @@ def read_query(file: object, setting: str, directory: Path) -> tuple[str, str]:
     return file, text
 
 
+def subclasses(graph: Graph, *classes: URIRef) -> set[Node]:
+    """Return ``classes`` and every class ``graph`` states a subclass of one, transitively."""
+    return {
+        found
+        for kind in classes
+        for found in graph.transitive_subjects(RDFS.subClassOf, kind)
+        if found is not None
+    }
+
+
+def shapes_of(graph: Graph) -> set[Node]:
+    """Return every node of ``graph`` that SHACL reads as a shape.
+
+    A shape is a SHACL instance of ``sh:NodeShape`` or ``sh:PropertyShape``,
+    a subject of a predicate in :data:`SHAPE_PARAMETERS`, a value of a
+    predicate in :data:`SHAPE_VALUES`, or a member of a list a predicate in
+    :data:`SHAPE_LISTS` names.
+    """
+    found: set[Node] = set()
+    for kind in subclasses(graph, SH.NodeShape, SH.PropertyShape):
+        found.update(graph.subjects(RDF.type, kind))
+    for predicate in SHAPE_PARAMETERS:
+        found.update(graph.subjects(predicate, None))
+    for predicate in SHAPE_VALUES:
+        found.update(graph.objects(None, predicate))
+    for predicate in SHAPE_LISTS:
+        for members in graph.objects(None, predicate):
+            found.update(Collection(graph, members))
+    return found
+
+
+def targeted_shapes(graph: Graph) -> set[Node]:
+    """Return the shapes of ``graph`` that have a target.
+
+    A shape has a target when it is the subject of a predicate in
+    :data:`TARGETS`, or when its type makes it a SHACL class: ``rdfs:Class``,
+    ``owl:Class``, or a class ``graph`` states a subclass of either.
+    """
+    classes = subclasses(graph, RDFS.Class, OWL.Class)
+    return {
+        shape
+        for shape in shapes_of(graph)
+        if any((shape, target, None) in graph for target in TARGETS)
+        or any((shape, RDF.type, kind) in graph for kind in classes)
+    }
+
+
 def read_intent(name: str, directory: Path | None = None) -> IntentDefinition:
     """Read the intent ``name`` from its directory, by default the one Weft ships.
 
@@ -209,8 +293,9 @@ def read_intent(name: str, directory: Path | None = None) -> IntentDefinition:
             ``sources``, names a query :func:`read_query` refuses or an adapter
             that is not one of ``weft.configuration.ADAPTERS``, names a
             focus that is not a node shape of the shape graph whose property
-            shapes :func:`property_shapes` accepts, or the shape graph holds
-            a shape with a target, explicit or as a class.
+            shapes :func:`property_shapes` accepts, or the shape graph states
+            an ``sh:sparql`` constraint or holds a shape
+            :func:`targeted_shapes` returns.
         OSError: A file cannot be read.
     """
     directory = INTENTS / name if directory is None else directory
@@ -245,15 +330,12 @@ def read_intent(name: str, directory: Path | None = None) -> IntentDefinition:
         raise IntentError(
             f"{definition_path}: focus names {focus}, which is not a node shape of {SHAPES_FILE}"
         )
-    targeted = sorted(
-        {str(shape) for target in TARGETS for shape in shapes.subjects(target, None)}
-        | {
-            str(shape)
-            for kind in (SH.NodeShape, SH.PropertyShape)
-            for shape in shapes.subjects(RDF.type, kind)
-            if (shape, RDF.type, RDFS.Class) in shapes or (shape, RDF.type, OWL.Class) in shapes
-        }
-    )
+    if (None, SH.sparql, None) in shapes:
+        raise IntentError(
+            f"{definition_path}: {SHAPES_FILE} states an sh:sparql constraint; an intent states "
+            "each requirement as a property shape"
+        )
+    targeted = sorted(str(shape) for shape in targeted_shapes(shapes))
     if targeted:
         raise IntentError(
             f"{definition_path}: {SHAPES_FILE} gives {targeted} a target; a run targets only "
