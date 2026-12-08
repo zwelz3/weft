@@ -34,7 +34,7 @@ dynamic = [
 # on PyPI belongs to an unrelated project (decision 0002). scripts/build_toolkit.py
 # builds them from the pinned commit and Weft's patch series (decision 0011).
 dependencies = [
-  "holonic @ git+https://github.com/zwelz3/holonic@d82da73a7659b22f321cf8cc95a027d26198200b",
+  "holonic @ git+https://github.com/zwelz3/holonic@4bb7e466aa7689faaa77a2462be4f12fb39ec578",
   "pyshacl>=0.25",
   "rdflib>=7,<8",
 ]
@@ -63,6 +63,7 @@ optional-dependencies.test = [
   "pytest-json-report",
   "pytest-xdist",
 ]
+scripts.weft = "weft.cli:main"
 
 [tool.flit]
 sdist.exclude = [

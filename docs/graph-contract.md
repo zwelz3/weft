@@ -1,6 +1,6 @@
 # Graph contract
 
-Status: draft. The sections on configuration, IRI minting, the element and relationship mapping, trace links, ordered properties, the library package export, the projection vocabulary, and the adapters describe the `weft` package (`weft.configuration`, `weft.toolkit`, `weft.normative`, `weft.ontology`, `weft.profile`, `weft.projection`, `weft.adapters`). The section on holon access declarations states triples the package does not emit yet.
+Status: draft. Every section describes the `weft` package (`weft.configuration`, `weft.toolkit`, `weft.normative`, `weft.ontology`, `weft.profile`, `weft.projection`, `weft.adapters`, `weft.refs`, `weft.versions`, `weft.sources`, `weft.holons`). The section on holon access declarations states how the package writes a sealed portal and a suspended template; no holon the package builds carries either yet.
 
 This document states what Weft emits from a model: the IRIs it mints, the triples it derives, and the range of each property. Every change to it is a data migration for every user (AGENTS.md rule 3).
 
@@ -19,7 +19,40 @@ base = "https://example.org/pump-library/"
 base = "https://gitlab.example.org/pump/-/issues/"
 ```
 
-A base is an absolute IRI that ends in `/` or `#`. A one-letter scheme is refused as a Windows drive letter, and an `http` or `https` base needs a host. Weft has no default base (decision 0009, AGENTS.md rule 4). A derivation that needs a base the configuration does not set fails, and its error names the setting (`project.base`, `library-package."PumpLibrary".base`, or `key-kind."issue".base`). A file is refused when it holds a table or key outside this format, sets the project's base a second time, or gives one library package or one key kind two different bases. Spike 1's `spike/namespace.toml` held several projects in one file and carried the minting patterns as keys; neither is part of this format, and the patterns are fixed by the next section.
+A project's file can also name the project's repository and record the git refs the model holon describes (decision 0010, R6.4). The `[project]` table's `repository` key names the repository by an absolute IRI. A `[branch.<name>]` table records the branch `refs/heads/<name>`, and a `[tag.<name>]` table records the tag `refs/tags/<name>`. Every recorded tag is a baseline, and its `commit` key holds the full lowercase hash of the commit the tag must resolve to. A `current` key set to `true` marks a ref current, and exactly one recorded ref is marked current. A branch table holds no `commit` key. A ref's name is one that `git branch` or `git tag` creates: `git check-ref-format` accepts `refs/heads/<name>` or `refs/tags/<name>`, the name does not begin with `-`, and the name is not `HEAD`. A name with revision syntax, such as `main~1`, `main^`, or `main@{1}`, is therefore refused.
+
+```toml
+[project]
+base = "https://example.org/pump-system/"
+repository = "https://gitlab.example.org/pump"
+
+[branch.main]
+current = true
+
+[tag.baseline-1]
+commit = "0123456789abcdef0123456789abcdef01234567"
+```
+
+A project's file can also select the files that hold the project's policy shapes and name the source holons the model draws on (decision 0010, References to versions and References to other sources). The `[project]` table's `shapes` key is a list of patterns that select Turtle files. A `[source.<name>]` table names the source holon `<name>`. Its `adapter` key is `dictionary`, `test-inventory`, or `test-results`, and its `path` key is the path of the file the adapter reads. A dictionary or a test inventory has a `ref` key, which names the recorded ref whose normative graph the adapter resolves the file's keys against, by its name (`fprime-base`) or its full name (`refs/tags/fprime-base`). Its `at` key, when present, holds the full lowercase hash of the commit the file is read at; without it, the file is read at the commit the ref resolves to. A test report has no `ref` key and needs `at` and `tested-commit`, the full lowercase hash of the commit the report's run tested. A path and a pattern are `/`-separated and relative to the top level of the git repository, not to the file or to the project root, and a pattern is matched segment by segment as the source patterns are (Holons). Source tables belong in the file that holds the `[project]` table.
+
+```toml
+[project]
+base = "https://example.org/pump-system/"
+shapes = ["policy/*.ttl"]
+
+[source.tests-baseline-1]
+adapter = "test-inventory"
+path = "data/tests.csv"
+ref = "baseline-1"
+
+[source.results-ci-42]
+adapter = "test-results"
+path = "data/results.xml"
+at = "0123456789abcdef0123456789abcdef01234567"
+tested-commit = "89abcdef0123456789abcdef0123456789abcdef"
+```
+
+A base is an absolute IRI that ends in `/` or `#`. A one-letter scheme is refused as a Windows drive letter, and an `http` or `https` base needs a host. Weft has no default base (decision 0009, AGENTS.md rule 4). A derivation that needs a base the configuration does not set fails, and its error names the setting (`project.base`, `library-package."PumpLibrary".base`, or `key-kind."issue".base`). A file is refused when it holds a table or key outside this format, sets the project's base a second time, or gives one library package or one key kind two different bases. A file is also refused when its repository is not an absolute IRI, a tag has no `commit` or one that is not a full lowercase hash of 40 or 64 hexadecimal digits, a `current` value is not a boolean, a ref's name is not one git creates, refs are recorded or source holons named in a file without a `[project]` table, or refs are recorded and not exactly one is marked current; the error names the setting (`tag."baseline-1".commit`, `branch."main~1"`). A file is refused, and the error names the setting (`source."results".at`), when a source table holds a key outside this format or names another adapter; when a path is empty, begins with `/`, holds a backslash, or has an empty, `.`, or `..` segment; when a shape pattern holds `**`; when a dictionary or test inventory names no ref, a ref whose name git does not create, or a `tested-commit`; when a test report names a ref or lacks `at` or `tested-commit`; or when an `at` or `tested-commit` is not a full lowercase hash. Spike 1's `spike/namespace.toml` held several projects in one file and carried the minting patterns as keys; neither is part of this format, and the patterns are fixed by the next section.
 
 ## IRI minting
 
@@ -32,8 +65,18 @@ A base is an absolute IRI that ends in `/` or `#`. A one-letter scheme is refuse
 | An object property exported from a library package | `{package base}property/{owner's declared name}/{feature name}` |
 | The target of a trace key `kind:identifier` | `{key-kind base}{identifier}` |
 | A `proj:SatisfyClaim` of the projection | `{project base}satisfy/{requirement IRI}/{satisfying element IRI}` |
+| The project the model holon describes | `{project base}project` |
+| The model holon | `{project base}holon/model` |
+| The version holon of the branch or tag `{name}` | `{project base}holon/branch/{name}` or `{project base}holon/tag/{name}` |
+| The source holon `{name}` | `{project base}holon/source/{name}` |
+| The policy boundary graph every version holon registers | `{project base}holon/boundary/policy` |
+| The boundary graph that holds the project's policy shapes for one version holon | `{version holon IRI}/boundary/policy` |
+| The report graph of a version holon, its second projection graph (decision 0016) | `{version holon IRI}/projection/report` |
+| Any other layer graph of a holon Weft builds | `{holon IRI}/interior`, `{holon IRI}/boundary`, `{holon IRI}/projection`, or `{holon IRI}/context` |
+| The model holon's portal to a version or source holon | `{model holon IRI}/portal/branch/{name}`, `{model holon IRI}/portal/tag/{name}`, or `{model holon IRI}/portal/source/{name}` |
+| The capability of the intent `{name}` | `{model holon IRI}/capability/{name}` |
 
-A name in an IRI has every character outside `[A-Za-z0-9_-]` percent-escaped as UTF-8 bytes (`weft.normative.escape_name`). A claim's IRI escapes the IRI of each of its two ends as a name, so the `/` between the two ends is the only unescaped `/` after `satisfy/`.
+A name in an IRI has every character outside `[A-Za-z0-9_-]` percent-escaped as UTF-8 bytes (`weft.normative.escape_name`), so the branch `feature/x` has the version holon `{project base}holon/branch/feature%2Fx`. A claim's IRI escapes the IRI of each of its two ends as a name, so the `/` between the two ends is the only unescaped `/` after `satisfy/`.
 
 A requirement is the only element kind minted from a name, because it is the only kind the thread links to by short name (OQ2, decision 0008). A concern is a requirement here, as decision 0008 states. A viewpoint, which SysML also specializes from requirements, and a `satisfy` usage of the normative graph are minted from `elementId`. The projection identifies a `satisfy` claim by its two ends instead (decision 0008), and mints it under the project's base whichever package owns the usage. Two elements that would receive one IRI, such as two requirements with one short name, fail the derivation, and the error names both.
 
@@ -67,7 +110,7 @@ A value that is a `{"@id": ...}` reference, or an array of them, is an object pr
 
 A string, number, or boolean is emitted as a literal, typed as rdflib types the Python value (`xsd:string` as a plain literal, `xsd:integer`, `xsd:double`, `xsd:boolean`). A literal under a key the table declares a reference fails the derivation, as does an array that mixes references and literals. The lookup is per metaclass, so `tk:value` remains an object property in a `FeatureValue` and a datatype property in a `LiteralString` (OQ16).
 
-The stand-in model (`src/weft/test/data/pump-system/`, copied from `spike/model/` as spike 2 left it, with one false comment removed) has 663 elements in the toolkit's JSON and derives to 15,649 triples with no failure. Spike 2's graph of the same model has 630 elements and 14,928 triples, from toolkit 0.10.2. The 0.13.0 export adds 33 elements, among them seven `Multiplicity` elements and their memberships, and emits the `ownedMetadata` and `nestedMetadata` properties, which the 0.10.2 export did not.
+The stand-in model (`src/weft/test/data/pump-system/`, copied from `spike/model/` as spike 2 left it, with one false comment removed, and importing `WeftProfile` in place of spike 2's stand-in profile) has 766 elements in the toolkit's JSON, the profile's among them, and derives to 17,978 triples with no failure. With spike 2's stand-in profile it had 663 elements and derived to 15,649 triples. Spike 2's graph of that model has 630 elements and 14,928 triples, from toolkit 0.10.2. The 0.13.0 export adds 33 elements, among them seven `Multiplicity` elements and their memberships, and emits the `ownedMetadata` and `nestedMetadata` properties, which the 0.10.2 export did not.
 
 ## Trace links
 
@@ -105,12 +148,12 @@ A feature typed by a scalar such as `Real` exports no property, which is the gap
 
 `weft.projection.project` derives the projection of one project from its normative graph (R3.1). The projection restates the normative graph in the thread's terms. Each requirement, component, and verification case in it is the normative graph's IRI for the same element, and each `proj:SatisfyClaim` is minted from its two ends (IRI minting). The terms are in the draft namespace `https://example.org/weft/projection-vocab#`, prefix `proj:`, defined once in `weft.vocabulary` (R3.2). The namespace carries no version, and how the vocabulary is versioned before 1.0 is open (OQ15). `src/weft/vocabularies/projection.ttl` declares each term with its kind, domain, and range, labeled `vs:term_status "draft"`. Spike 1's namespace, `https://weft.ghostsystems.ai/thread/0.1.0/`, is not part of the contract.
 
-Every term except `proj:verdict` derives from the normative graph by a SPARQL CONSTRUCT query in `src/weft/construct/`, one file per term group, run with rdflib and with `?base` bound to the project's base.
+Every term except `proj:verdict`, `proj:VerificationMethod`, and its individuals derives from the normative graph by a SPARQL CONSTRUCT query, one file per term group, run with rdflib and with `?base` bound to the project's base: the projection graph's queries are in `src/weft/construct/` and the report graph's in `src/weft/construct/report/` (Report graph).
 
 | Term | Kind | Range | Derived from | Query |
 |---|---|---|---|---|
 | `proj:Requirement` | Class | | A `sysml:RequirementUsage` or a `sysml:ConcernUsage` with a `tk:declaredShortName` (decision 0008) | `requirements.rq` |
-| `proj:Component` | Class | | A `sysml:PartUsage` with a `tk:declaredShortName` that a `sysml:MetadataUsage` annotates (`tk:annotatedElement`), directly or through one of its `tk:type` values, where the metadata usage's `tk:metadataDefinition` has the `tk:qualifiedName` `WeftProfile::Component` or `StandInProfile::Component`, or specializes one through `(^tk:subclassifier/tk:superclassifier)*` as the profile's shapes read it (decision 0005) | `components.rq` |
+| `proj:Component` | Class | | A `sysml:PartUsage` with a `tk:declaredShortName` that a `sysml:MetadataUsage` annotates (`tk:annotatedElement`), directly or through one of its `tk:type` values, where the metadata usage's `tk:metadataDefinition` has the `tk:qualifiedName` `WeftProfile::Component`, or specializes it through `(^tk:subclassifier/tk:superclassifier)*` as the profile's shapes read it (decision 0005) | `components.rq` |
 | `proj:shortName` | Datatype property | `xsd:string` | `tk:declaredShortName` of a requirement, a component, or a verification case | `requirements.rq`, `components.rq`, `verified-by.rq` |
 | `proj:SatisfyClaim` | Class | | The pair of a `tk:satisfiedRequirement` and a `tk:satisfyingFeature` of a `sysml:SatisfyRequirementUsage` whose `tk:isNegated` is not `true` | `satisfy.rq` |
 | `proj:requirement` | Object property | `proj:Requirement` | The claim's `tk:satisfiedRequirement` | `satisfy.rq` |
@@ -125,6 +168,34 @@ The verdict is not a graph pattern. `weft.toolkit.export` returns, with the tool
 
 The stand-in pump model projects to 53 triples, the F Prime model to 158, and the profile corpus to 36. `src/weft/test/test_projection.py` runs the five queries in [queries/](../queries/) against each projection, compares each query's columns with the ones its header states, and compares the rows on the pump model and the corpus and the row counts on the F Prime model. On the pump model, the queries return 6 satisfying-element rows, every verdict `undecided` because the model's requirements carry documentation text rather than a bound constraint, 2 verified-by rows, 0 unsatisfied requirements, 4 unverified requirements, and 3 orphan components (`CMP-3RD`, `CMP-EMBD`, and `CMP-SENS`). Spike 1's rows for the same queries are in `spike/projection/results.md`.
 
+### Report graph
+
+The report graph restates the facts the traceability matrix and the gap analysis read (R8.1, R8.2, DN7), so that a report reads the projection and the source holons and no normative-graph term (decision 0016). `weft.projection.project` returns it as `Projection.report`, derived by the CONSTRUCT queries in `src/weft/construct/report/`, one file per term group, from the normative graph alone. The graph shares no term with the projection graph except `proj:shortName`. No query mints an IRI: each node is the normative graph's IRI for the element, an individual of the projection vocabulary, or a trace link's target.
+
+| Term | Kind | Range | Derived from | Query |
+|---|---|---|---|---|
+| `proj:ThreadRequirement` | Class | | A `sysml:RequirementUsage` or `sysml:ConcernUsage` that no `sysml:ObjectiveMembership` or `sysml:RequirementVerificationMembership` has as its `tk:ownedMemberElement`, and that has a `tk:declaredShortName` or a `tk:owningNamespace` that is not a requirement or concern usage or definition, the target of `wsh:RequirementVerificationMethodShape` | `thread-requirements.rq` |
+| `proj:text` | Datatype property | `xsd:string` | Each `tk:text` of a thread requirement | `thread-requirements.rq` |
+| `proj:StereotypedPart` | Class | | A `sysml:PartUsage` that the pattern of `components.rq` selects, with or without a `tk:declaredShortName` | `stereotyped-parts.rq` |
+| `proj:shortName`, `proj:qualifiedName`, `proj:declaredName` | Datatype property | `xsd:string` | The `tk:declaredShortName`, `tk:qualifiedName`, and `tk:declaredName` of each requirement, concern, and verification case usage or definition, each part usage, each `tk:satisfyingFeature` of a `sysml:SatisfyRequirementUsage`, and each `tk:client` and `tk:supplier` of a trace dependency | `labels.rq` |
+| `proj:verificationMethod` | Object property | `proj:VerificationMethod` | From a requirement or concern usage to the individual named as each `VerificationCases::VerificationMethodKind` literal (by its `urn:uuid`) that the `kind` feature of `VerificationCases::VerificationMethod` metadata (`urn:uuid:0066c1c7-55af-52b8-8197-37c386a91db1`) references, directly or in a sequence, where the metadata's `tk:annotatedElement` is the usage, its `tk:definition`, a verification case whose objective verifies it, that objective, or a usage of the case | `verification-methods.rq` |
+| `proj:VerificationMethod` | Class | | `owl:oneOf` `proj:inspect`, `proj:analyze`, `proj:demo`, `proj:test`, which the vocabulary declares | None |
+| `proj:subrequirementOf` | Object property | None declared | The `tk:owningNamespace` of a requirement or concern usage, when it is a requirement or concern usage or definition | `subrequirements.rq` |
+| `proj:frames` | Object property | None declared | From the `tk:membershipOwningNamespace` of a `sysml:FramedConcernMembership` to its `tk:referencedConcern` | `framed-concerns.rq` |
+| `proj:verifies` | Object property | None declared | From the case of a `proj:verifiedBy` link to its requirement, without the condition that the requirement has a `tk:declaredShortName` | `verification-cases.rq` |
+| `proj:caseDefinition` | Object property | None declared | From a `sysml:VerificationCaseUsage` to each `sysml:VerificationCaseDefinition` that is its `tk:definition` | `verification-cases.rq` |
+| `proj:Derivation` | Class | | A `tk:annotatedElement` of a metadata usage whose `tk:metadataDefinition` is `RequirementDerivation::DerivationMetadata` (`urn:uuid:29dd1e66-15fb-5ae5-b208-ef5bddc8a416`) | `derivations.rq` |
+| `proj:originalRequirement` | Object property | None declared | The `tk:ownedReferenceSubsetting/tk:referencedFeature` of each `tk:connectorEnd` of the derivation that `OriginalRequirementMetadata` (`urn:uuid:5ef82706-d17f-5400-8a7b-69b0ce919d1a`) annotates | `derivations.rq` |
+| `proj:derivedRequirement` | Object property | None declared | The same, for an end that `DerivedRequirementMetadata` (`urn:uuid:a115191d-b821-5a34-b5c0-af125754d725`) annotates | `derivations.rq` |
+| `oslc_rm:trackedBy`, `oslc_rm:implementedBy`, `oslc_rm:validatedBy`, and the profile's `decidedBy` | Object property | IRI | Each trace link triple of the normative graph (Trace links), unchanged | `trace-links.rq` |
+| `proj:TraceDependency` | Class | | A `tk:annotatedElement` of a metadata usage whose `tk:metadataDefinition` has the `tk:qualifiedName` `WeftProfile::Trace` or specializes it through `(^tk:superclassifier/tk:subclassifier)*` (decision 0013) | `trace-dependencies.rq` |
+| `proj:traceClient` | Object property | None declared | Each `tk:client` of the trace dependency | `trace-dependencies.rq` |
+| `proj:traceSupplier` | Object property | None declared | Each `tk:supplier` of the trace dependency | `trace-dependencies.rq` |
+
+`proj:originalRequirement` and `proj:derivedRequirement` have the domain `proj:Derivation`, `proj:traceClient` and `proj:traceSupplier` the domain `proj:TraceDependency`, and `proj:text` the domain `proj:ThreadRequirement`; the other report properties declare no domain, because a requirement, a concern, an owner, and a verification case can each be a usage or a definition. A thread requirement need not have a declared short name, so it need not be a `proj:Requirement`, and a stereotyped part with no declared short name is not a `proj:Component`. `proj:verifies` entails no `proj:Requirement`, which `proj:verifiedBy`'s domain does. A dependency that only `ModelingMetadata::Refinement` or no metadata annotates is not a trace dependency, and neither is one that a metadata definition named `Trace` outside `WeftProfile` annotates.
+
+The report graphs of the stand-in pump model, the F Prime model, and the profile corpus hold 81, 222, and 101 triples.
+
 ## Differences from Flexo's RDF
 
 flexo-mms-sysmlv2 (at the commit OQ7 cites) also maps SysML v2 API JSON to RDF. The two mappings differ in these respects, which matter to a consumer that reads both (OQ7, `docs/outreach/flexo-sysmlv2-rdf.md`):
@@ -137,7 +208,7 @@ flexo-mms-sysmlv2 (at the commit OQ7 cites) also maps SysML v2 API JSON to RDF. 
 
 ## Adapters
 
-`weft.adapters` turns one file of a source outside the model into the graph of a source holon (R5.1 to R5.3, decision 0003). The graph is the interior the source holon holds once the holons are built (R6.2); the module builds and registers no holon. Each source has its own vocabulary (OQ10), in a draft namespace defined once in `weft.vocabulary` and declared, with every term labeled `vs:term_status "draft"`, in a file of `src/weft/vocabularies/` (R3.2):
+`weft.adapters` turns one file of a source outside the model into the graph of a source holon (R5.1 to R5.3, decision 0003). An adapter reads a file from a path, or its contents read from git as a `weft.adapters.Document`, whose name the errors give in place of the path (`{commit}:{path}`). The graph is the interior of the source holon `weft.holons.build_holons` registers for it (Holons); the module itself builds no holon. Each source has its own vocabulary (OQ10), in a draft namespace defined once in `weft.vocabulary` and declared, with every term labeled `vs:term_status "draft"`, in a file of `src/weft/vocabularies/` (R3.2):
 
 | Source | Namespace | Prefix | File |
 |---|---|---|---|
@@ -181,9 +252,55 @@ JUnit XML records no commit, so `read_test_results` takes the commit as an argum
 
 The stand-in dictionary derives to 140 triples: 35 entries (3 commands, 21 events, and 11 telemetry channels), each linked to one of the F Prime model's part usages. Its test inventory derives to 67 triples, 31 tests of which 5 are tagged with SVC-COMQUEUE-013. The report `data/fprime-comccsds/trace/test-results.xml`, written by hand for those 5 tests, derives to 21 triples. Every component instance and requirement tag in the stand-in data resolves to one element.
 
+## Holons
+
+`weft.versions.derive_versions` resolves every ref the configuration records to a commit in the project's git checkout, and fails before any derivation when a ref does not resolve or a tag resolves to a commit other than the one its `commit` key records (R6.4). A tag resolves as `refs/tags/<name>`. A branch resolves as `refs/heads/<name>`, or as `refs/remotes/origin/<name>` when the checkout has no local branch of that name, as in a CI checkout of a pull request. It then reads the project's sources at each commit with `git ls-tree` and `git cat-file`, selected by patterns relative to the project root (`weft.refs.sources_at`), and derives the normative graph and the projection of each with the configuration at its commit (below). A source read from git is named, decoded, and given LF line ends as `weft.toolkit.export` names and reads a file, so a ref derives the same IRIs as a checkout of its commit. Each `/`-separated segment of a pattern is matched against one segment of a path, so `*` never matches a `/`; a pattern that contains `**` is refused, and so is a selected file whose path or contents is not UTF-8. A selected file committed as a symbolic link (tree mode `120000`) is refused as well. Its blob holds the path the link points to, not the contents a checkout reads, and Weft does not resolve links.
+
+Each ref is derived with the project's `weft.toml` as it is at the ref's commit, read from git at the path, from the top level of the repository, that `derive_versions` is given (`models/fprime-comccsds/weft.toml`), together with the configuration files of the library packages the installed Weft ships. That configuration gives the bases the ref's elements, its projection, and the keys of its sources are minted under, and its `shapes` patterns select the ref's project policy shapes, read at the same commit. The path names a regular file that git tracks, and it is matched against the paths the index holds byte for byte, because git reads a commit's files only at those paths. A path the index holds only in another letter case or Unicode normalization is refused, and the error names the index's spelling. An untracked file, a path outside the working tree, a tracked file that is a symbolic link or is missing from the working tree, and a path that names a directory inside the working tree through a symbolic link are refused as well; a symbolic link outside the working tree, such as one the repository's own location passes through, is followed. When the commit holds no file at that path, the ref is derived with the working tree's configuration, and its project policy shapes are the files that configuration selects among the files git tracks, read from the working tree. An untracked file is not selected, and a selected file that is missing from the working tree, is a symbolic link, or lies under one is refused. The recorded refs, the current ref, the repository, and the project's base under which the holons are minted are the working tree's configuration's, whichever configuration a ref is derived with. A ref whose commit configures another project base therefore has its elements minted under that base and its version holon minted under the working tree's.
+
+`weft.sources.read_sources` reads the source holons the configurations name. A ref's source holons are the dictionaries and test inventories whose `ref` names it in the configuration the ref is derived with. The source holons that pair with no ref, the test reports, are those of the working tree's configuration. A source table that names another ref is not read for this one, so a change to a ref's pairing in a commit applies to the refs at or after that commit. Each file is read from git at its `at` commit, or at its ref's commit, and the adapter reads it with the key-kind bases of the configuration its ref is derived with, or of the working tree's for a test report. Two configurations that name one source holon for different refs or with different settings fail the build, and so does a working tree's source table that names a ref it does not record or a short name that a recorded branch and a recorded tag share.
+
+`weft.holons.build_holons` builds the holons of one project in a new dataset on holonic's in-memory backend (decisions 0003 and 0010):
+
+| Holon | Types | Interior | Projection | Boundary | Context |
+|---|---|---|---|---|---|
+| Model holon, labeled `Model of {project base}` | `cga:IndexHolon`, `cga:PersistentHolon` | The model's description (below) | None | `{model holon IRI}/boundary`, which holds the icon portals to the version and source holons | None |
+| Version holon, one per recorded ref, `cga:memberOf` the model holon and labeled with the ref's full name | `cga:DataHolon` | The ref's normative graph | Two graphs: the ref's projection, `{holon IRI}/projection`, and its report graph, `{holon IRI}/projection/report` (decision 0016) | `{project base}holon/boundary/policy`, one graph that every version holon registers, holding the policy shapes the package ships, the profile's `src/weft/shapes/weft-profile.ttl` by default; and, when the ref's configuration selects project policy shapes, `{version holon IRI}/boundary/policy`, which holds them | The ref's full name and commit, where its configuration came from, and the versions of Weft and of the profile |
+| Source holon, one per source the configurations name, labeled with the source's name | `cga:DataHolon` | The adapter's graph | None | None | None |
+
+Each holon is also typed `cga:Holon`, and each layer graph is registered on its holon in holonic's registry. The model holon has one `cga:IconPortal` to each version holon, labeled with the ref's full name, and one to each source holon, labeled with the source's name. A portal or template that `weft.holons.add_portal` or `weft.holons.add_template` declares from a holon is written to `{holon IRI}/boundary`, which is registered as a further boundary of that holon, so the shared policy graph holds only the policy shapes. A source holon is not `cga:memberOf` the model holon. Removing one version holon with holonic's `remove_holon` keeps the policy graph the others register (decision 0010, behavior 8). Membrane validation of a version holon (`HolonicDataset.validate_membrane`) applies the policy shapes, SPARQL-based targets included, to the normative graph, and each result names its focus node (R6.3).
+
+`build_holons` takes the sources `weft.sources.read_sources` returns and refuses a set of sources other than the one the configurations name, each resolved against the ref its table names. Each source holon is one extraction of a source, named by its table (`dictionary-fbdc473`). The model holon's interior records each source holon's adapter, path, and the commit its file was read at, and records its pairing with `mdl:resolvedAgainst`, from the source holon to the version holon of the ref its keys were resolved against. A test report has no pairing. An extraction resolved against two refs is two source holons with two names. `models/fprime-comccsds/weft.toml` pairs `dictionary-fbdc473` and `test-inventory-fbdc473` with the tag `fprime-base` (`e655863`), `dictionary-fa2fe56` and `test-inventory-fbdc473-fprime-capture` with the tag `fprime-capture` (`d61d80f`), the pairing of the demonstration in `docs/outreach/openmbee-2027-proposal.md`, and `test-inventory-433db6e` with `main`. Each tag's commit holds a `weft.toml` that names the two source holons paired with that tag and records no ref, so each tag is derived with its own commit's configuration and pairs with the sources that configuration names.
+
+A version holon's context records where the configuration its ref was derived with came from: `mdl:configurationCommit` with the commit's full hash, or `mdl:configuredFromWorkingTree true` when the commit held no `weft.toml`. Exactly one of the two is present. The context also records `mdl:weftVersion`, the version of the Weft package that derived the ref and built the holon, and `mdl:profileVersion`, the version of `WeftProfile` and its shapes as that package ships them. The profile is released with the package, so the two values are equal until the profile carries a version of its own.
+
+holonic also writes nodes of its own into the registry, such as `urn:holarchy:registry` and its inventory nodes with their `cga:refreshedAt` timestamps. Their IRIs and triples are holonic's and outside this contract.
+
+The model's description and a version holon's context use the draft namespace `https://example.org/weft/model-vocab#`, prefix `mdl:`, defined once in `weft.vocabulary` and declared in `src/weft/vocabularies/model.ttl` with every term labeled `vs:term_status "draft"` (R3.2). The terms of holonic's ontology keep its namespace, `urn:holonic:ontology:`, prefix `cga:`.
+
+| Term | Kind | Range | Subject and object |
+|---|---|---|---|
+| `mdl:project` | Object property | None declared | From the model holon to the project, `{project base}project` |
+| `mdl:repository` | Object property | None declared | From the model holon to the configured repository |
+| `mdl:recordedRef` | Object property | `cga:Holon` | From the model holon to the version holon of each recorded ref |
+| `mdl:currentRef` | Object property | `cga:Holon` | From the model holon to the version holon of the ref marked current |
+| `mdl:resolvedAgainst` | Object property | `cga:Holon` | From a source holon to the version holon its keys were resolved against, in the model holon's interior |
+| `mdl:refName` | Datatype property | `xsd:string` | A version holon's ref, by its full name (`refs/heads/main`), in the model holon's interior and the version holon's context |
+| `mdl:commit` | Datatype property | `xsd:string` | The full hash of the commit the version holon's ref resolved to, in the same two graphs |
+| `mdl:configurationCommit` | Datatype property | `xsd:string` | The full hash of the commit whose `weft.toml` the version holon's ref was derived with, in the version holon's context |
+| `mdl:configuredFromWorkingTree` | Datatype property | `xsd:boolean` | `true` when the version holon's ref was derived with the working tree's configuration, in the version holon's context |
+| `mdl:weftVersion` | Datatype property | `xsd:string` | The version of the Weft package that derived the version holon's ref, in the version holon's context |
+| `mdl:profileVersion` | Datatype property | `xsd:string` | The version of `WeftProfile` and its shapes that package ships, in the version holon's context |
+| `mdl:adapter` | Datatype property | `xsd:string` | A source holon's adapter, `dictionary`, `test-inventory`, or `test-results`, in the model holon's interior |
+| `mdl:sourcePath` | Datatype property | `xsd:string` | The path, from the top level of the repository, of the file a source holon was read from, in the model holon's interior |
+| `mdl:sourceCommit` | Datatype property | `xsd:string` | The full hash of the commit a source holon's file was read at, in the model holon's interior |
+| `cga:providesCapability` | Object property | `cga:Capability` | From the model holon to the capability of each intent the model offers |
+
+Each capability is typed `cga:Capability`, labeled with the intent's name, and has the intent's shape graph as `cga:producesOutput` and the source holon of each source the intent reads as `cga:requiresInput`. The intents are given to `build_holons` as `weft.holons.Intent` values, which name the shape graph by IRI, until intent definitions exist (R7, OQ17).
+
 ## Holon access declarations
 
-The package builds no holons yet (R6 and R7 of [docs/SPEC.md](SPEC.md)), so it emits none of the triples in this section. Decision 0010 fixes how the holons it will build declare access (R6.5, R7.7), and the release that first emits them increments the contract's version:
+`weft.holons.add_portal` and `weft.holons.add_template` write the access declarations decision 0010 fixes (R6.5, R7.7). `build_holons` writes neither a sealed portal nor a template, so no holon it builds carries one yet.
 
 - A sealed portal is typed `cga:SealedPortal`, the exact class, and not a subclass of it.
 - `cga:isTraversable` is an `xsd:boolean`.
@@ -192,7 +309,39 @@ The package builds no holons yet (R6 and R7 of [docs/SPEC.md](SPEC.md)), so it e
 
 ## Versioning of the contract
 
-The contract carries its own version, and a change to emitted triples increments it regardless of the package version (AGENTS.md rule 3). Version: **0.6.0**. Version 0.2.0 was the first version the package implements. The contract covers the configuration format, the IRI minting rules, the toolkit-JSON-to-RDF mapping, the trace links, the ordered-property representation, the library package export, the projection vocabulary, and the adapters. Shape derivation (`spike/shapes/`) is not yet covered.
+The contract carries its own version, and a change to emitted triples increments it regardless of the package version (AGENTS.md rule 3). Version: **0.10.0**. Version 0.2.0 was the first version the package implements. The contract covers the configuration format, the IRI minting rules, the toolkit-JSON-to-RDF mapping, the trace links, the ordered-property representation, the library package export, the projection vocabulary, the adapters, and the holons. Shape derivation (`spike/shapes/`) is not yet covered.
+
+Changes from 0.9.0:
+
+- A `proj:Component` is recognized by `WeftProfile::Component` or a definition that specializes it. The projection no longer recognizes `StandInProfile::Component`, spike 1's stand-in, so a part usage that only the stand-in's Component metadata annotates is not a `proj:Component` and carries no `proj:shortName` from `components.rq`. The report graph types such a part usage no `proj:StereotypedPart` (`stereotyped-parts.rq`).
+- The F Prime model imports `WeftProfile` in place of the stand-in profile ([zwelz3/weft#111](https://github.com/zwelz3/weft/issues/111)), and `models/fprime-comccsds/weft.toml` no longer configures the library package `StandInProfile`. Its metadata usages of `Component` and `Interface` take `WeftProfile`'s definitions as their `tk:metadataDefinition`, and the stand-in's elements under `https://example.org/weft/stand-in-profile/` give way to the profile's elements under `https://example.org/weft/profile/`, minted from the source name `weft/library/WeftProfile.sysml`. The toolkit's identifiers for the subsetting and reference subsetting inside each `bearer = information` value depend on the definition referenced, so 26 relationships the model owns take new IRIs under its own bases: 13 `ReferenceSubsetting` and 13 `Subsetting`, 4 under `https://example.org/weft/fprime-comccsds/`, 12 under `https://example.org/weft/fprime-svc/`, and 10 under `https://example.org/weft/fprime-svc-ccsds/`. The F Prime model's projection keeps its 13 components and its 158 triples, unchanged.
+- The stand-in pump model (`src/weft/test/data/pump-system/`) imports `WeftProfile` in place of its copy of spike 2's stand-in profile, which is removed, and its `weft.toml` no longer configures the library package `StandInProfile`. Its metadata usages of `Component`, `Interface`, and `Process` and its `bearer` values take `WeftProfile`'s definitions, and the stand-in's elements under `https://example.org/stand-in-profile/` give way to the profile's elements under `https://example.org/weft/profile/`. The model has 766 elements in place of 663 and derives to 17,978 triples in place of 15,649. For the same reason, 14 relationships under `https://example.org/pump-library/` take new IRIs: 7 `ReferenceSubsetting` and 7 `Subsetting`. Its projection keeps its seven components and its 53 triples, unchanged.
+- The recorded tags `fprime-base` and `fprime-capture` move to commits that hold the migrated model, so their version holons hold the profile's elements. Each tag's commit holds a `weft.toml` that names the two source holons paired with that tag, so each tag's context records `mdl:configurationCommit` with the tag's commit in place of `mdl:configuredFromWorkingTree`. The six source holons keep their names and their pairing.
+
+Changes from 0.8.0:
+
+- Each ref is derived with the configuration at its commit, or with the working tree's when the commit holds none (decision 0010, References to versions). A ref whose commit configures another project base, library package base, or key-kind base mints its elements, its projection, its report graph, and its sources' records under those bases. A ref's normative graph, projection, and report graph do not change when its commit's configuration equals the working tree's.
+- A version holon whose configuration selects project policy shapes registers a second boundary graph, `{version holon IRI}/boundary/policy`, which holds them.
+- A version holon's context adds `mdl:configurationCommit` or `mdl:configuredFromWorkingTree`, and `mdl:weftVersion` and `mdl:profileVersion`.
+- Source holons are named by `[source.<name>]` tables instead of by the caller (decision 0010, References to other sources). The model holon's interior adds `mdl:adapter`, `mdl:sourcePath`, and `mdl:sourceCommit` for each source holon. The source holon IRI pattern, `{project base}holon/source/{name}`, does not change, and `models/fprime-comccsds/weft.toml` keeps the six names the F Prime tests gave.
+- The configuration format adds the `shapes` key of the `[project]` table and the `[source.<name>]` tables. A file without them is read as before.
+- A project whose commits configure other project, library package, or key-kind bases than its working tree gets those bases at those refs. Version 0.8.0 derived every ref with the working tree's bases, so the IRIs of such a ref's elements, its projection, its report graph, and its sources' records change. For a ref whose commit holds no `weft.toml`, or one with the working tree's bases and key kinds, no IRI or triple of the normative graph, the projection, the report graph, or an adapter's graph changes.
+- The F Prime source holons' graphs, read from git, equal the graphs the adapters read from the files of the working tree.
+
+Changes from 0.7.0:
+
+- Each version holon registers a second projection graph, the report graph, at `{version holon IRI}/projection/report` (IRI minting, Holons; decision 0016).
+- The report graph emits the new classes `proj:ThreadRequirement`, `proj:StereotypedPart`, `proj:Derivation`, and `proj:TraceDependency`; the new object properties `proj:verificationMethod`, `proj:subrequirementOf`, `proj:frames`, `proj:verifies`, `proj:caseDefinition`, `proj:originalRequirement`, `proj:derivedRequirement`, `proj:traceClient`, and `proj:traceSupplier`; the new datatype properties `proj:qualifiedName`, `proj:declaredName`, and `proj:text`; and `proj:shortName` and the four trace link properties, whose definitions do not change (Report graph).
+- The projection vocabulary declares the class `proj:VerificationMethod` and its individuals `proj:inspect`, `proj:analyze`, `proj:demo`, and `proj:test`.
+- No IRI or triple of the normative graph, the projection graph `{version holon IRI}/projection`, or an adapter's graph changes, and no existing term's range changes. The increment is additive.
+
+Changes from 0.6.0:
+
+- The package builds holons (R6.1 to R6.3, R6.6). It mints the project node, the model holon, one version holon per recorded ref, one source holon per source graph, their layer graphs, one policy boundary graph shared by the version holons, the model holon's portals, and one capability per intent, all under the project's base (IRI minting).
+- The model holon's interior and each version holon's context are emitted in the draft namespace `https://example.org/weft/model-vocab#`, with holonic's `cga:providesCapability`, `cga:Capability`, `cga:producesOutput`, and `cga:requiresInput`.
+- The configuration format adds the `repository` key of the `[project]` table and the `[branch.<name>]` and `[tag.<name>]` tables, whose keys are `current` and, for a tag, `commit`, and whose names are refs git creates. A file without them is read as before.
+- The access declarations are written by `weft.holons.add_portal` and `weft.holons.add_template`; their rules do not change.
+- No IRI or triple of the normative graph, the projection, or an adapter's graph changes.
 
 Changes from 0.5.0:
 

@@ -32,3 +32,6 @@ DICTIONARY = Namespace(f"{NAMESPACE}dictionary-vocab#")
 
 TEST = Namespace(f"{NAMESPACE}test-vocab#")
 """The draft namespace of the test inventory and test result source holons, prefix ``tst:``."""
+
+MODEL = Namespace(f"{NAMESPACE}model-vocab#")
+"""The draft namespace of the model holon's description, prefix ``mdl:``."""

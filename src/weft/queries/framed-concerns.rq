@@ -1,0 +1,13 @@
+# Question: which concerns does each requirement frame? (The concerns a
+# satisfy claim covers.)
+# Expected columns: ?requirement ?concern
+#
+# Report graph: proj:frames.
+
+PREFIX proj: <https://example.org/weft/projection-vocab#>
+
+SELECT DISTINCT ?requirement ?concern
+WHERE {
+  ?requirement proj:frames ?concern .
+}
+ORDER BY ?requirement ?concern

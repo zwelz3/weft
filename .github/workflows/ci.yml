@@ -77,7 +77,11 @@ jobs:
         python: ["311", "312", "313"]
     runs-on: ${{ matrix.os }}
     steps:
+      # The holon tests read the F Prime model at two commits of this
+      # repository's history, which a shallow checkout does not hold.
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: prefix-dev/setup-pixi@v0.8.1
         with:
@@ -114,6 +118,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-python@v5
         with:

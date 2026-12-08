@@ -1,0 +1,29 @@
+PREFIX sysml: <https://www.omg.org/spec/SysML/20250201/>
+PREFIX tk: <https://example.org/weft/toolkit-vocab#>
+PREFIX proj: <https://example.org/weft/projection-vocab#>
+
+# The selection is the target of wsh:RequirementVerificationMethodShape in
+# src/weft/shapes/weft-profile.ttl.
+CONSTRUCT {
+  ?requirement a proj:ThreadRequirement ;
+      proj:text ?text .
+}
+WHERE {
+  VALUES ?requirementKind { sysml:RequirementUsage sysml:ConcernUsage }
+  ?requirement a ?requirementKind .
+  FILTER NOT EXISTS {
+    VALUES ?membershipKind { sysml:ObjectiveMembership sysml:RequirementVerificationMembership }
+    ?membership a ?membershipKind ;
+        tk:ownedMemberElement ?requirement .
+  }
+  FILTER NOT EXISTS {
+    VALUES ?ownerKind {
+      sysml:RequirementUsage sysml:ConcernUsage
+      sysml:RequirementDefinition sysml:ConcernDefinition
+    }
+    ?requirement tk:owningNamespace ?owner .
+    ?owner a ?ownerKind .
+    FILTER NOT EXISTS { ?requirement tk:declaredShortName ?shortName }
+  }
+  OPTIONAL { ?requirement tk:text ?text }
+}

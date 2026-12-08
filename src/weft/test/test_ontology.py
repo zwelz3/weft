@@ -82,7 +82,7 @@ def test_the_fprime_models_nested_library_package_mints_its_classes_under_its_ow
 
 
 def test_a_library_package_with_no_base_fails_naming_the_setting(model_elements, configuration):
-    libraries = {"StandInProfile": configuration.library_base("StandInProfile")}
+    libraries = {"WeftProfile": configuration.library_base("WeftProfile")}
     missing = dataclasses.replace(configuration, library_bases=libraries)
     setting = r'library-package\."PumpLibrary"\.base is not set'
     with pytest.raises(ConfigurationError, match=setting):

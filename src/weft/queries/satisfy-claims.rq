@@ -1,0 +1,19 @@
+# Question: which elements satisfy each requirement, and what verdict does
+# `sysmlv2 verify` give each claim? (Traceability matrix, satisfying elements;
+# gap analysis, violated satisfy claims.)
+# Expected columns: ?requirement ?element ?verdict
+#   ?verdict is unbound when no verdict is attached to the claim.
+#
+# Projection terms (docs/graph-contract.md, Projection vocabulary):
+# proj:SatisfyClaim, proj:requirement, proj:satisfiedBy, proj:verdict.
+
+PREFIX proj: <https://example.org/weft/projection-vocab#>
+
+SELECT ?requirement ?element ?verdict
+WHERE {
+  ?claim a proj:SatisfyClaim ;
+         proj:requirement ?requirement ;
+         proj:satisfiedBy ?element .
+  OPTIONAL { ?claim proj:verdict ?verdict }
+}
+ORDER BY ?requirement ?element

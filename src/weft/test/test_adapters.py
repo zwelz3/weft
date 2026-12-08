@@ -12,6 +12,7 @@ from weft.adapters import (
     SYSML,
     VOCABULARIES,
     AdapterError,
+    Document,
     UnresolvedKey,
     read_dictionary,
     read_test_inventory,
@@ -27,6 +28,8 @@ DATA = ROOT / "data" / "fprime-comccsds"
 DICTIONARY_TABLE = DATA / "instance" / "comccsds-dictionary.csv"
 INVENTORY = DATA / "trace" / "tests.csv"
 RESULTS = DATA / "trace" / "test-results.xml"
+BEFORE_PULL_REQUEST_6174 = DATA / "at" / "fbdc473"
+AT_PULL_REQUEST_6174 = DATA / "at" / "fa2fe56"
 RESULTS_COMMIT = "fa2fe5654e386171111cc659cefaa13afd4e9e09"
 REQUIREMENT = "SVC-COMQUEUE-013"
 DROP_COUNT_CHANNELS = {
@@ -124,6 +127,24 @@ def fprime_inventory(fprime_graph, fprime_configuration):
 @pytest.fixture(scope="module")
 def fprime_results(fprime_configuration):
     return read_test_results(RESULTS, RESULTS_COMMIT, fprime_configuration)
+
+
+@pytest.fixture(scope="module")
+def dictionary_before_6174(fprime_graph, fprime_configuration):
+    table = BEFORE_PULL_REQUEST_6174 / "instance" / "comccsds-dictionary.csv"
+    return read_dictionary(table, fprime_graph, fprime_configuration)
+
+
+@pytest.fixture(scope="module")
+def inventory_before_6174(fprime_graph, fprime_configuration):
+    table = BEFORE_PULL_REQUEST_6174 / "trace" / "tests.csv"
+    return read_test_inventory(table, fprime_graph, fprime_configuration)
+
+
+@pytest.fixture(scope="module")
+def dictionary_at_6174(fprime_graph, fprime_configuration):
+    table = AT_PULL_REQUEST_6174 / "instance" / "comccsds-dictionary.csv"
+    return read_dictionary(table, fprime_graph, fprime_configuration)
 
 
 @needs_checkout
@@ -288,6 +309,31 @@ def test_five_tests_are_tagged_with_svc_comqueue_013(fprime_graph, fprime_invent
     assert set(graph.objects(None, TEST.taggedWith)) == {requirement}
     assert len(set(graph.subjects(RDF.type, TEST.Test))) == 31
     assert fprime_inventory.unresolved == []
+
+
+@needs_checkout
+def test_no_test_before_pull_request_6174_is_tagged_with_svc_comqueue_013(
+    fprime_inventory, inventory_before_6174
+):
+    graph = inventory_before_6174.graph
+    assert set(graph.objects(None, TEST.taggedWith)) == set()
+    assert names(graph, TEST.Test) == names(fprime_inventory.graph, TEST.Test) - TAGGED_TESTS
+    assert inventory_before_6174.unresolved == []
+
+
+@needs_checkout
+def test_pull_request_6174_adds_the_drop_count_channels_to_the_dictionary(
+    dictionary_before_6174, dictionary_at_6174
+):
+    assert set(dictionary_before_6174.graph) < set(dictionary_at_6174.graph)
+    before = set(dictionary_before_6174.graph.objects(None, DICTIONARY.name))
+    after = set(dictionary_at_6174.graph.objects(None, DICTIONARY.name))
+    assert {str(name) for name in after - before} == DROP_COUNT_CHANNELS
+    assert names(dictionary_at_6174.graph, DICTIONARY.TelemetryChannel) >= DROP_COUNT_CHANNELS
+    assert dictionary_before_6174.unresolved == dictionary_at_6174.unresolved == []
+    assert (AT_PULL_REQUEST_6174 / "instance" / "comccsds-dictionary.csv").read_bytes() == (
+        DICTIONARY_TABLE.read_bytes()
+    )
 
 
 @needs_checkout
@@ -555,3 +601,28 @@ def test_the_fprime_data_uses_every_adapter_term_and_each_property_with_its_rang
                 if predicate in terms[OWL.DatatypeProperty]:
                     assert isinstance(value, Literal), (predicate, value)
                     assert (value.datatype or STRING) == declared.value(predicate, RDFS.range)
+
+
+@needs_checkout
+def test_an_adapter_reads_a_documents_contents_as_it_reads_the_file(
+    fprime_graph, fprime_configuration
+):
+    for path, adapter in (
+        (DICTIONARY_TABLE, read_dictionary),
+        (INVENTORY, read_test_inventory),
+    ):
+        given = Document(f"0123:{path.name}", path.read_bytes())
+        from_file = adapter(path, fprime_graph, fprime_configuration)
+        from_document = adapter(given, fprime_graph, fprime_configuration)
+        assert set(from_document.graph) == set(from_file.graph)
+        assert from_document.unresolved == from_file.unresolved
+    report = Document("0123:results.xml", RESULTS.read_bytes())
+    assert set(read_test_results(report, RESULTS_COMMIT, fprime_configuration)) == set(
+        read_test_results(RESULTS, RESULTS_COMMIT, fprime_configuration)
+    )
+    with pytest.raises(AdapterError, match=r"^0123:bad\.csv:3 names no test$"):
+        read_test_inventory(
+            Document("0123:bad.csv", b"test,requirements\nT,\n,\n"),
+            fprime_graph,
+            fprime_configuration,
+        )

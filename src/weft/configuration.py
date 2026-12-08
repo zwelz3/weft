@@ -12,8 +12,42 @@ the file shipped with a library package names that package's base::
     [key-kind.issue]
     base = "https://gitlab.example.org/pump/-/issues/"
 
-A library package is keyed by its qualified name, and a key kind by the
-prefix a trace key carries in the model (``issue:42``). Weft has no default base.
+A project's file can also name the project's repository and record the git
+refs whose versions the model holon describes (decision 0010)::
+
+    [project]
+    base = "https://example.org/pump-system/"
+    repository = "https://gitlab.example.org/pump"
+
+    [branch.main]
+    current = true
+
+    [tag.baseline-1]
+    commit = "0123456789abcdef0123456789abcdef01234567"
+
+A project's file can also name the files that hold the project's policy shapes
+and the source holons the model draws on (decision 0010)::
+
+    [project]
+    base = "https://example.org/pump-system/"
+    shapes = ["policy/*.ttl"]
+
+    [source.tests-v1]
+    adapter = "test-inventory"
+    path = "data/tests.csv"
+    ref = "baseline-1"
+
+    [source.results-ci-42]
+    adapter = "test-results"
+    path = "data/results.xml"
+    at = "0123456789abcdef0123456789abcdef01234567"
+    tested-commit = "89abcdef0123456789abcdef0123456789abcdef"
+
+A library package is keyed by its qualified name, a key kind by the prefix a
+trace key carries in the model (``issue:42``), a recorded ref by its name
+without ``refs/heads/`` or ``refs/tags/``, and a source holon by its name. A
+path or pattern is ``/``-separated and relative to the top level of the git
+repository. Weft has no default base.
 """
 
 from __future__ import annotations
@@ -32,9 +66,34 @@ CONFIGURATION_FILE = "weft.toml"
 PROJECT_TABLE = "project"
 LIBRARY_TABLE = "library-package"
 KEY_KIND_TABLE = "key-kind"
+BRANCH_TABLE = "branch"
+TAG_TABLE = "tag"
+REF_TABLES = (BRANCH_TABLE, TAG_TABLE)
+SOURCE_TABLE = "source"
 KEY_KIND = re.compile(r"[A-Za-z][A-Za-z0-9_-]*")
 BASE_KEY = "base"
+REPOSITORY_KEY = "repository"
+CURRENT_KEY = "current"
+COMMIT_KEY = "commit"
+SHAPES_KEY = "shapes"
+ADAPTER_KEY = "adapter"
+PATH_KEY = "path"
+REF_KEY = "ref"
+AT_KEY = "at"
+TESTED_COMMIT_KEY = "tested-commit"
+SOURCE_KEYS = frozenset({ADAPTER_KEY, PATH_KEY, REF_KEY, AT_KEY, TESTED_COMMIT_KEY})
+COMMIT = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
+FULL_REF_PREFIXES = ("refs/heads/", "refs/tags/")
+
+DICTIONARY_ADAPTER = "dictionary"
+TEST_INVENTORY_ADAPTER = "test-inventory"
+TEST_RESULTS_ADAPTER = "test-results"
+PAIRED_ADAPTERS = (DICTIONARY_ADAPTER, TEST_INVENTORY_ADAPTER)
+"""The adapters that resolve keys against a recorded ref's normative graph."""
+ADAPTERS = (*PAIRED_ADAPTERS, TEST_RESULTS_ADAPTER)
 EXCLUDED_IRI_CHARACTERS = frozenset('<>"{}|\\^`')
+REF_NAME_EXCLUDED_CHARACTERS = frozenset("~^:?*[\\ \x7f") | {chr(code) for code in range(0x20)}
+REF_NAME_EXCLUDED_SEQUENCES = ("..", "@{", "//")
 HOST_SCHEMES = frozenset({"http", "https"})
 
 
@@ -57,9 +116,93 @@ def key_kind_setting(kind: str) -> str:
     return f'{KEY_KIND_TABLE}."{kind}".{BASE_KEY}'
 
 
+def repository_setting() -> str:
+    """Return the dotted TOML key of the project's repository."""
+    return f"{PROJECT_TABLE}.{REPOSITORY_KEY}"
+
+
+def ref_setting(table: str, name: str, key: str) -> str:
+    """Return the dotted TOML key ``key`` of the recorded branch or tag ``name``."""
+    return f'{table}."{name}".{key}'
+
+
+def source_setting(name: str, key: str) -> str:
+    """Return the dotted TOML key ``key`` of the source holon ``name``."""
+    return f'{SOURCE_TABLE}."{name}".{key}'
+
+
+def shapes_setting() -> str:
+    """Return the dotted TOML key of the patterns that select the project's policy shapes."""
+    return f"{PROJECT_TABLE}.{SHAPES_KEY}"
+
+
+def is_ref_name(name: str) -> bool:
+    """Return whether ``name`` is a name ``git branch`` and ``git tag`` create.
+
+    That is, ``git check-ref-format`` accepts ``refs/heads/{name}`` and
+    ``refs/tags/{name}``, ``name`` does not begin with ``-``, and ``name`` is
+    not ``HEAD``.
+    """
+    if not name or name.startswith("-") or name == "HEAD":
+        return False
+    if name.startswith("/") or name.endswith(("/", ".")):
+        return False
+    if any(sequence in name for sequence in REF_NAME_EXCLUDED_SEQUENCES):
+        return False
+    if any(character in REF_NAME_EXCLUDED_CHARACTERS for character in name):
+        return False
+    return not any(
+        component.startswith(".") or component.endswith(".lock") for component in name.split("/")
+    )
+
+
+@dataclass(frozen=True)
+class RecordedRef:
+    """A git branch or tag whose version the model holon describes (decision 0010)."""
+
+    kind: str
+    """``"branch"`` or ``"tag"``, the configuration table that records the ref."""
+    name: str
+    """The ref's name without ``refs/heads/`` or ``refs/tags/``."""
+    commit: str | None = None
+    """The commit a tag, which is a baseline, must resolve to; ``None`` for a branch."""
+    current: bool = False
+    """Whether the configuration marks this ref current."""
+
+    @property
+    def full_name(self) -> str:
+        """Return the ref's full name, ``refs/heads/{name}`` or ``refs/tags/{name}``."""
+        return f"refs/{'heads' if self.kind == BRANCH_TABLE else 'tags'}/{self.name}"
+
+
+@dataclass(frozen=True)
+class ConfiguredSource:
+    """A source holon a ``[source.<name>]`` table names (decision 0010)."""
+
+    name: str
+    """The source holon's name, from which its IRI is minted."""
+    adapter: str
+    """The adapter that reads the file, one of :data:`ADAPTERS`."""
+    path: str
+    """The file's path, relative to the top level of the git repository."""
+    ref: str | None = None
+    """The recorded ref, by its name or its full name, whose normative graph the
+    adapter resolves the file's keys against; ``None`` for a test report."""
+    at: str | None = None
+    """The full hash of the commit the file is read at; ``None`` to read it at the
+    commit ``ref`` resolves to."""
+    tested_commit: str | None = None
+    """The full hash of the commit a test report's run tested; ``None`` for the other
+    adapters."""
+
+    def names(self, ref: RecordedRef) -> bool:
+        """Return whether :attr:`ref` names ``ref``, by its name or its full name."""
+        return self.ref in (ref.name, ref.full_name)
+
+
 @dataclass(frozen=True)
 class Configuration:
-    """The IRI bases configured for one project and the library packages it uses."""
+    """One project's configuration: its IRI bases, its repository, and its recorded refs."""
 
     base: str | None = None
     """The project's base, or ``None`` when no file sets it."""
@@ -69,6 +212,18 @@ class Configuration:
 
     key_bases: Mapping[str, str] = field(default_factory=dict)
     """The base of each key kind, keyed by the kind's name."""
+
+    repository: str | None = None
+    """The IRI of the project's repository, or ``None`` when no file sets it."""
+
+    refs: tuple[RecordedRef, ...] = ()
+    """The recorded refs, branches before tags, each in name order."""
+
+    sources: tuple[ConfiguredSource, ...] = ()
+    """The source holons the configuration names, in name order."""
+
+    shapes: tuple[str, ...] = ()
+    """The patterns that select the files holding the project's policy shapes."""
 
     def project_base(self) -> str:
         """Return the project's base.
@@ -110,6 +265,46 @@ class Configuration:
                 "resolve to no IRI"
             ) from None
 
+    def repository_iri(self) -> str:
+        """Return the IRI of the project's repository.
+
+        Raises:
+            ConfigurationError: No repository is configured; the message names the setting.
+        """
+        if self.repository is None:
+            raise ConfigurationError(f"{repository_setting()} is not set")
+        return self.repository
+
+    def current_ref(self) -> RecordedRef:
+        """Return the recorded ref the configuration marks current.
+
+        Raises:
+            ConfigurationError: No recorded ref is marked current.
+        """
+        for ref in self.refs:
+            if ref.current:
+                return ref
+        raise ConfigurationError("no recorded ref is marked current")
+
+    def recorded_ref(self, source: ConfiguredSource) -> RecordedRef | None:
+        """Return the recorded ref ``source`` is resolved against.
+
+        Returns:
+            The ref, or ``None`` when ``source`` names no ref or a ref this
+            configuration does not record.
+
+        Raises:
+            ConfigurationError: ``source`` names a branch and a tag that are
+                both recorded; the message names the setting.
+        """
+        found = [ref for ref in self.refs if source.names(ref)]
+        if len(found) > 1:
+            raise ConfigurationError(
+                f"{source_setting(source.name, REF_KEY)} names "
+                f"{' and '.join(ref.full_name for ref in found)}; give the full name"
+            )
+        return found[0] if found else None
+
 
 def is_absolute_iri(value: str) -> bool:
     """Return whether ``value`` is an absolute IRI.
@@ -129,7 +324,7 @@ def is_absolute_iri(value: str) -> bool:
     )
 
 
-def checked_base(value: Any, setting: str, path: Path) -> str:
+def checked_base(value: Any, setting: str, path: str) -> str:
     """Return ``value`` if it is an absolute IRI that ends in ``/`` or ``#``.
 
     Raises:
@@ -142,7 +337,7 @@ def checked_base(value: Any, setting: str, path: Path) -> str:
     return value
 
 
-def table_base(table: Any, setting: str, path: Path) -> str:
+def table_base(table: Any, setting: str, path: str) -> str:
     """Return the base a configuration table holds.
 
     Raises:
@@ -160,8 +355,215 @@ def table_base(table: Any, setting: str, path: Path) -> str:
     return checked_base(table[BASE_KEY], setting, path)
 
 
+def checked_path(value: Any, setting: str, path: str, *, pattern: bool = False) -> str:
+    """Return ``value`` if it is a ``/``-separated path relative to the repository's top level.
+
+    With ``pattern``, the path may hold the wildcards of ``weft.refs.matches``
+    and not ``**``.
+
+    Raises:
+        ConfigurationError: The value is not such a path: it is not a string,
+            is empty, begins with ``/``, holds a backslash, or has a segment that is
+            empty, ``.``, or ``..``; or it is a pattern that holds ``**``.
+    """
+    segments = value.split("/") if isinstance(value, str) else []
+    if (
+        not isinstance(value, str)
+        or "\\" in value
+        or any(segment in ("", ".", "..") for segment in segments)
+        or (pattern and "**" in value)
+    ):
+        kind = "pattern" if pattern else "path"
+        raise ConfigurationError(
+            f"{path}: {setting} must be a /-separated {kind} relative to the top level of "
+            f"the repository{' and without **' if pattern else ''}, not {value!r}"
+        )
+    return value
+
+
+def project_table(table: Any, path: str) -> tuple[str, str | None, tuple[str, ...]]:
+    """Return the base, the repository, and the shape patterns the ``[project]`` table holds.
+
+    Raises:
+        ConfigurationError: The table is not a table, holds a key other than
+            ``base``, ``repository``, and ``shapes``, holds no valid base,
+            holds a repository that is not an absolute IRI, or holds a
+            ``shapes`` value that is not a list of patterns
+            :func:`checked_path` accepts.
+    """
+    if not isinstance(table, dict):
+        raise ConfigurationError(f"{path}: {PROJECT_TABLE} must be a table")
+    unknown = sorted(set(table) - {BASE_KEY, REPOSITORY_KEY, SHAPES_KEY})
+    if unknown:
+        raise ConfigurationError(f"{path}: {PROJECT_TABLE} has unknown keys {unknown}")
+    if BASE_KEY not in table:
+        raise ConfigurationError(f"{path}: {project_setting()} is not set")
+    base = checked_base(table[BASE_KEY], project_setting(), path)
+    repository = table.get(REPOSITORY_KEY)
+    if repository is not None and not (isinstance(repository, str) and is_absolute_iri(repository)):
+        raise ConfigurationError(
+            f"{path}: {repository_setting()} must be an absolute IRI, not {repository!r}"
+        )
+    patterns = table.get(SHAPES_KEY, [])
+    if not isinstance(patterns, list):
+        raise ConfigurationError(f"{path}: {shapes_setting()} must be a list of patterns")
+    shapes = tuple(
+        checked_path(pattern, shapes_setting(), path, pattern=True) for pattern in patterns
+    )
+    return base, repository, shapes
+
+
+def recorded_refs(document: Mapping[str, Any], path: str) -> list[RecordedRef]:
+    """Return the refs the ``[branch.<name>]`` and ``[tag.<name>]`` tables of one file record.
+
+    Raises:
+        ConfigurationError: A table is not a table, is named with a name
+            :func:`is_ref_name` refuses, holds a key other than ``current``
+            (and ``commit`` for a tag), has a ``current`` that is not a
+            boolean, or is a tag without a ``commit`` that is a full lowercase
+            hexadecimal hash.
+    """
+    refs = []
+    for table in REF_TABLES:
+        entries = document.get(table, {})
+        if not isinstance(entries, dict):
+            raise ConfigurationError(f"{path}: {table} must be a table")
+        allowed = {CURRENT_KEY, COMMIT_KEY} if table == TAG_TABLE else {CURRENT_KEY}
+        for name, entry in sorted(entries.items()):
+            prefix = f'{table}."{name}"'
+            if not is_ref_name(name):
+                raise ConfigurationError(
+                    f"{path}: {prefix} does not name a {table} git can create "
+                    "(git check-ref-format)"
+                )
+            if not isinstance(entry, dict):
+                raise ConfigurationError(f"{path}: {prefix} must be a table")
+            unknown = sorted(set(entry) - allowed)
+            if unknown:
+                raise ConfigurationError(f"{path}: {prefix} has unknown keys {unknown}")
+            current = entry.get(CURRENT_KEY, False)
+            if not isinstance(current, bool):
+                raise ConfigurationError(
+                    f"{path}: {ref_setting(table, name, CURRENT_KEY)} must be a boolean"
+                )
+            commit = entry.get(COMMIT_KEY)
+            if table == TAG_TABLE and not (isinstance(commit, str) and COMMIT.fullmatch(commit)):
+                raise ConfigurationError(
+                    f"{path}: {ref_setting(table, name, COMMIT_KEY)} must be the full "
+                    f"lowercase hash of a commit, not {commit!r}"
+                )
+            refs.append(RecordedRef(table, name, commit, current))
+    return refs
+
+
+def checked_current(refs: list[RecordedRef], path: str) -> None:
+    """Refuse recorded refs of which none, or more than one, is marked current.
+
+    Raises:
+        ConfigurationError: Refs are recorded and not exactly one is marked current.
+    """
+    current = [ref_setting(ref.kind, ref.name, CURRENT_KEY) for ref in refs if ref.current]
+    if refs and len(current) != 1:
+        raise ConfigurationError(
+            f"{path}: exactly one recorded ref must be marked current; "
+            f"marked by: {', '.join(current) or 'none'}"
+        )
+
+
+def is_ref_reference(value: Any) -> bool:
+    """Return whether ``value`` names a ref by a name :func:`is_ref_name` accepts.
+
+    The name may be prefixed with ``refs/heads/`` or ``refs/tags/``.
+    """
+    if not isinstance(value, str):
+        return False
+    for prefix in FULL_REF_PREFIXES:
+        if value.startswith(prefix):
+            return is_ref_name(value[len(prefix) :])
+    return is_ref_name(value)
+
+
+def checked_commit(value: Any, setting: str, path: str) -> str:
+    """Return ``value`` if it is the full lowercase hash of a commit.
+
+    Raises:
+        ConfigurationError: It is not.
+    """
+    if not (isinstance(value, str) and COMMIT.fullmatch(value)):
+        raise ConfigurationError(
+            f"{path}: {setting} must be the full lowercase hash of a commit, not {value!r}"
+        )
+    return value
+
+
+def configured_source(name: str, entry: Any, path: str) -> ConfiguredSource:
+    """Return the source holon one ``[source.<name>]`` table names.
+
+    Raises:
+        ConfigurationError: The name is empty; the entry is not a table, holds
+            a key other than ``adapter``, ``path``, ``ref``, ``at``, and
+            ``tested-commit``, or names an adapter outside :data:`ADAPTERS`; its
+            path is not one :func:`checked_path` accepts; a dictionary or test
+            inventory names no ref, or a ref :func:`is_ref_reference` refuses;
+            a test report names a ref, or has no ``at`` or ``tested-commit``;
+            another adapter has a ``tested-commit``; or an ``at`` or
+            ``tested-commit`` is not the full lowercase hash of a commit.
+    """
+    prefix = f'{SOURCE_TABLE}."{name}"'
+    if not name:
+        raise ConfigurationError(f"{path}: {prefix} has an empty name")
+    if not isinstance(entry, dict):
+        raise ConfigurationError(f"{path}: {prefix} must be a table")
+    unknown = sorted(set(entry) - SOURCE_KEYS)
+    if unknown:
+        raise ConfigurationError(f"{path}: {prefix} has unknown keys {unknown}")
+    adapter = entry.get(ADAPTER_KEY)
+    if adapter not in ADAPTERS:
+        raise ConfigurationError(
+            f"{path}: {source_setting(name, ADAPTER_KEY)} must be one of {list(ADAPTERS)}, "
+            f"not {adapter!r}"
+        )
+    file = checked_path(entry.get(PATH_KEY), source_setting(name, PATH_KEY), path)
+    ref, at, tested = entry.get(REF_KEY), entry.get(AT_KEY), entry.get(TESTED_COMMIT_KEY)
+    if adapter in PAIRED_ADAPTERS:
+        if not is_ref_reference(ref):
+            raise ConfigurationError(
+                f"{path}: {source_setting(name, REF_KEY)} must name the recorded ref a "
+                f"{adapter} is resolved against, by a name git creates, not {ref!r}"
+            )
+        if tested is not None:
+            raise ConfigurationError(
+                f"{path}: {source_setting(name, TESTED_COMMIT_KEY)} is set for a {adapter}"
+            )
+    else:
+        if ref is not None:
+            raise ConfigurationError(
+                f"{path}: {source_setting(name, REF_KEY)} is set for a {adapter}, which "
+                "resolves no key against a ref"
+            )
+        if at is None:
+            raise ConfigurationError(f"{path}: {source_setting(name, AT_KEY)} is not set")
+        tested = checked_commit(tested, source_setting(name, TESTED_COMMIT_KEY), path)
+    if at is not None:
+        at = checked_commit(at, source_setting(name, AT_KEY), path)
+    return ConfiguredSource(name, adapter, file, ref, at, tested)
+
+
+def configured_sources(document: Mapping[str, Any], path: str) -> list[ConfiguredSource]:
+    """Return the source holons the ``[source.<name>]`` tables of one file name, in name order.
+
+    Raises:
+        ConfigurationError: ``source`` is not a table, or an entry is malformed
+            as :func:`configured_source` states.
+    """
+    entries = document.get(SOURCE_TABLE, {})
+    if not isinstance(entries, dict):
+        raise ConfigurationError(f"{path}: {SOURCE_TABLE} must be a table")
+    return [configured_source(name, entry, path) for name, entry in sorted(entries.items())]
+
+
 def merge_bases(
-    bases: dict[str, str], tables: Any, table: str, setting: Callable[[str], str], path: Path
+    bases: dict[str, str], tables: Any, table: str, setting: Callable[[str], str], path: str
 ) -> None:
     """Add the base of each entry of one table of named bases to ``bases``.
 
@@ -179,6 +581,72 @@ def merge_bases(
             )
 
 
+def parse_configuration(*documents: tuple[str, str]) -> Configuration:
+    """Combine configuration documents given as text.
+
+    Args:
+        documents: ``(name, text)`` pairs, one per file as
+            :func:`read_configuration` takes them; each error message names
+            the document by its name.
+
+    Returns:
+        The combined configuration.
+
+    Raises:
+        ConfigurationError: A document is not valid TOML, holds a table or
+            key this format does not define, holds an invalid base,
+            repository, or shape pattern, names a key kind outside
+            ``[A-Za-z][A-Za-z0-9_-]*``, records a ref malformed as
+            :func:`recorded_refs` states, names a source holon malformed as
+            :func:`configured_source` states, records refs or names source
+            holons without a ``[project]`` table, or records refs of which not
+            exactly one is marked current; more than one document sets the
+            project's base; or two documents set different bases for one
+            library package or one key kind.
+    """
+    base: str | None = None
+    repository: str | None = None
+    shapes: tuple[str, ...] = ()
+    libraries: dict[str, str] = {}
+    keys: dict[str, str] = {}
+    refs: list[RecordedRef] = []
+    sources: list[ConfiguredSource] = []
+    for path, text in documents:
+        try:
+            document = tomllib.loads(text)
+        except tomllib.TOMLDecodeError as error:
+            raise ConfigurationError(f"{path}: {error}") from error
+        unknown = sorted(
+            set(document)
+            - {PROJECT_TABLE, LIBRARY_TABLE, KEY_KIND_TABLE, SOURCE_TABLE, *REF_TABLES}
+        )
+        if unknown:
+            raise ConfigurationError(f"{path}: unknown tables {unknown}")
+        if PROJECT_TABLE in document:
+            if base is not None:
+                raise ConfigurationError(f"{path}: {project_setting()} is set in another file")
+            base, repository, shapes = project_table(document[PROJECT_TABLE], path)
+        file_refs = recorded_refs(document, path)
+        file_sources = configured_sources(document, path)
+        if (file_refs or file_sources) and PROJECT_TABLE not in document:
+            raise ConfigurationError(
+                f"{path}: {BRANCH_TABLE}, {TAG_TABLE}, and {SOURCE_TABLE} tables belong in "
+                f"the file that holds the {PROJECT_TABLE} table"
+            )
+        sources.extend(file_sources)
+        checked_current(file_refs, path)
+        refs.extend(file_refs)
+        merge_bases(
+            libraries, document.get(LIBRARY_TABLE, {}), LIBRARY_TABLE, library_setting, path
+        )
+        kinds = document.get(KEY_KIND_TABLE, {})
+        merge_bases(keys, kinds, KEY_KIND_TABLE, key_kind_setting, path)
+        invalid = sorted(kind for kind in kinds if not KEY_KIND.fullmatch(kind))
+        if invalid:
+            raise ConfigurationError(f"{path}: key kinds {invalid} do not match {KEY_KIND.pattern}")
+    return Configuration(base, libraries, keys, repository, tuple(refs), tuple(sources), shapes)
+
+
 def read_configuration(*paths: Path) -> Configuration:
     """Read and combine configuration files.
 
@@ -191,33 +659,8 @@ def read_configuration(*paths: Path) -> Configuration:
         The combined configuration.
 
     Raises:
-        ConfigurationError: A file is not valid TOML, holds a table or key this
-            format does not define, holds an invalid base, or names a key kind
-            outside ``[A-Za-z][A-Za-z0-9_-]*``; more than one file sets the
-            project's base; or two files set different bases for one library
-            package or one key kind.
+        ConfigurationError: As :func:`parse_configuration` states, each error
+            message naming the file's path.
+        OSError: A file cannot be read.
     """
-    base: str | None = None
-    libraries: dict[str, str] = {}
-    keys: dict[str, str] = {}
-    for path in paths:
-        try:
-            document = tomllib.loads(path.read_text(encoding="utf-8"))
-        except tomllib.TOMLDecodeError as error:
-            raise ConfigurationError(f"{path}: {error}") from error
-        unknown = sorted(set(document) - {PROJECT_TABLE, LIBRARY_TABLE, KEY_KIND_TABLE})
-        if unknown:
-            raise ConfigurationError(f"{path}: unknown tables {unknown}")
-        if PROJECT_TABLE in document:
-            if base is not None:
-                raise ConfigurationError(f"{path}: {project_setting()} is set in another file")
-            base = table_base(document[PROJECT_TABLE], project_setting(), path)
-        merge_bases(
-            libraries, document.get(LIBRARY_TABLE, {}), LIBRARY_TABLE, library_setting, path
-        )
-        kinds = document.get(KEY_KIND_TABLE, {})
-        merge_bases(keys, kinds, KEY_KIND_TABLE, key_kind_setting, path)
-        invalid = sorted(kind for kind in kinds if not KEY_KIND.fullmatch(kind))
-        if invalid:
-            raise ConfigurationError(f"{path}: key kinds {invalid} do not match {KEY_KIND.pattern}")
-    return Configuration(base, libraries, keys)
+    return parse_configuration(*((str(path), path.read_text(encoding="utf-8")) for path in paths))

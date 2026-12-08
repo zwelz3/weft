@@ -3,7 +3,7 @@
 // Svc/Subtopologies/ComCcsds/ComCcsds.fpp under data/fprime-comccsds/source/
 // (nasa/fprime 433db6e, Apache-2.0).
 library package Fw {
-	private import StandInProfile::*;
+	private import WeftProfile::*;
 
 	#Interface port def <'Fw.Com'> Com;
 	#Interface port def <'Fw.BufferSend'> BufferSend;
@@ -11,7 +11,7 @@ library package Fw {
 }
 
 library package Svc {
-	private import StandInProfile::*;
+	private import WeftProfile::*;
 	private import FprimeDictionary::*;
 	private import Fw::*;
 

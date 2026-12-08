@@ -1,0 +1,20 @@
+PREFIX sysml: <https://www.omg.org/spec/SysML/20250201/>
+PREFIX tk: <https://example.org/weft/toolkit-vocab#>
+PREFIX proj: <https://example.org/weft/projection-vocab#>
+
+# The pattern of ../components.rq without its condition that the part has a
+# declared short name.
+CONSTRUCT {
+  ?part a proj:StereotypedPart .
+}
+WHERE {
+  {
+    ?general tk:qualifiedName "WeftProfile::Component" .
+    ?general (^tk:superclassifier/tk:subclassifier)* ?definition .
+    ?metadata a sysml:MetadataUsage ;
+        tk:metadataDefinition ?definition ;
+        tk:annotatedElement ?annotated .
+    ?part tk:type? ?annotated .
+  }
+  ?part a sysml:PartUsage .
+}

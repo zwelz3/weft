@@ -1,0 +1,355 @@
+"""Derive the version of each recorded ref from the commit it resolves to (decision 0010).
+
+Each ref is derived with the configuration and the project's policy shapes as
+they are at the ref's commit. When the commit holds no configuration file at
+the project's configuration path, the working tree's configuration and policy
+shapes are used, and the version records it.
+"""
+
+from __future__ import annotations
+
+import os
+import unicodedata
+from collections.abc import Iterable, Mapping, Sequence
+from pathlib import Path
+
+from rdflib import Graph
+
+from weft.configuration import (
+    Configuration,
+    ConfigurationError,
+    RecordedRef,
+    parse_configuration,
+    shapes_setting,
+)
+from weft.holons import Version
+from weft.normative import derive, element_iris
+from weft.projection import project
+from weft.refs import (
+    FILE_MODES,
+    RefError,
+    file_at,
+    files_at,
+    index_modes,
+    matches,
+    resolve,
+    sources_at,
+    top_level,
+    utf8,
+)
+from weft.toolkit import export_texts
+
+
+def caseless(path: str) -> str:
+    """Return ``path`` with its letter case and its Unicode normalization folded."""
+    return unicodedata.normalize("NFC", unicodedata.normalize("NFD", path).casefold())
+
+
+def check_tracked_file(top: Path, modes: Mapping[str, str], path: str) -> None:
+    """Refuse a tracked path that is not a regular file in the index and in the working tree.
+
+    Args:
+        top: The top level of the working tree, resolved.
+        modes: The index's modes, as ``weft.refs.index_modes`` returns them.
+        path: A path ``modes`` holds.
+
+    Raises:
+        weft.refs.RefError: ``path`` is not a regular file in the index, is a
+            symbolic link or lies under one in the working tree, is missing
+            from the working tree, or is not a regular file there.
+    """
+    located = top / path
+    if modes[path] not in FILE_MODES:
+        raise RefError(
+            f"{path} in the working tree at {top} is not a regular file (index mode {modes[path]})"
+        )
+    if Path(os.path.realpath(located)) != located:
+        raise RefError(f"{path} in the working tree at {top} is a symbolic link or lies under one")
+    if not os.path.lexists(located):
+        raise RefError(f"{path} is tracked but missing from the working tree at {top}")
+    if not located.is_file():
+        raise RefError(f"{path} in the working tree at {top} is not a regular file")
+
+
+def configuration_path(root: Path, configuration_file: str | Path) -> str:
+    """Return the ``/``-separated path at which git tracks the project's ``weft.toml``.
+
+    ``configuration_file`` is followed one segment at a time, and the
+    location it reaches is made relative to the top level and looked up
+    among the paths the index holds by exact match. Directories outside the
+    working tree are resolved as the operating system resolves them; a path
+    that names a directory inside the working tree through a symbolic link
+    is refused.
+    The path returned is therefore the one git reads at each commit. An
+    untracked file is refused, as the working tree fallback reads only
+    tracked files.
+
+    Args:
+        root: A directory inside the project's git working tree.
+        configuration_file: The path of the working tree's ``weft.toml``,
+            absolute or relative to the top level of the repository.
+
+    Returns:
+        The path the index holds the file at, relative to the top level.
+
+    Raises:
+        weft.refs.RefError: ``root`` is not in a git working tree;
+            ``configuration_file`` lies outside it or names no file the
+            index holds; the index holds the path only in another letter
+            case or Unicode normalization, and the message names the
+            index's spelling; or the file is refused as
+            :func:`check_tracked_file` states; or the path names a directory
+            inside the working tree through a symbolic link. Each message
+            names ``configuration_file``.
+    """
+    top = top_level(root).resolve()
+    given = Path(configuration_file)
+    named = f"the configuration file {str(configuration_file)!r}"
+    candidate = given if given.is_absolute() else top / given
+    located = Path(candidate.anchor)
+    for index, segment in enumerate(candidate.parts[1:], start=2):
+        following = located / segment
+        if segment == "..":
+            located = located.parent
+        elif index == len(candidate.parts):
+            located = following
+        elif not located.is_relative_to(top):
+            located = Path(os.path.realpath(following))
+        elif os.path.islink(following):
+            raise RefError(
+                f"{named} passes through {following.relative_to(top).as_posix()}, a symbolic "
+                f"link in the working tree at {top}; git does not follow links when it reads "
+                "a commit's files"
+            )
+        else:
+            located = following
+    untracked = RefError(
+        f"{named} names no file git tracks in the working tree at {top}; a relative "
+        "path is read from that top level"
+    )
+    if not located.is_relative_to(top):
+        raise untracked
+    path = located.relative_to(top).as_posix()
+    modes = index_modes(root)
+    if path not in modes:
+        spellings = sorted(tracked for tracked in modes if caseless(tracked) == caseless(path))
+        if spellings:
+            raise RefError(
+                f"{named} is {path} from the top level of the working tree at {top}, which "
+                f"git tracks only as {', '.join(spellings)}; git reads a commit's files only "
+                "at the paths the index holds"
+            )
+        raise untracked
+    try:
+        check_tracked_file(top, modes, path)
+    except RefError as error:
+        raise RefError(f"{named} is refused: {error}") from error
+    return path
+
+
+def configuration_at(
+    root: Path, commit: str, configuration_file: str | Path, libraries: Sequence[Path] = ()
+) -> Configuration | None:
+    """Return the project's configuration as it is at ``commit``.
+
+    Args:
+        root: A directory inside the project's git working tree.
+        commit: The commit to read.
+        configuration_file: The path of the working tree's ``weft.toml``, as
+            :func:`configuration_path` takes it. The file is read at
+            ``commit`` at the path it has in the working tree.
+        libraries: The configuration files of the library packages the
+            project uses, read from the installed package, as
+            ``weft.configuration.read_configuration`` takes them.
+
+    Returns:
+        The configuration, or ``None`` when the tree of ``commit`` holds no
+        file at that path.
+
+    Raises:
+        weft.refs.RefError: ``configuration_file`` is refused as
+            :func:`configuration_path` states, the commit cannot be read,
+            or the entry at ``commit`` is not a regular file or not UTF-8.
+        weft.configuration.ConfigurationError: The configuration is invalid; the
+            message names the file as ``{commit}:{path}``.
+    """
+    path = configuration_path(root, configuration_file)
+    data = file_at(root, commit, path)
+    if data is None:
+        return None
+    name = f"{commit}:{path}"
+    return parse_configuration(
+        (name, utf8(data, name)),
+        *((str(path), path.read_text(encoding="utf-8")) for path in libraries),
+    )
+
+
+def parsed_shapes(files: Iterable[tuple[str, bytes]]) -> Graph:
+    """Return the union of Turtle files, each given as ``(name, contents)``.
+
+    Raises:
+        weft.configuration.ConfigurationError: A file is not Turtle; the message
+            names it and the setting that selects it.
+    """
+    graph = Graph()
+    for name, data in files:
+        try:
+            graph.parse(data=data, format="turtle", publicID=name)
+        except Exception as error:
+            raise ConfigurationError(
+                f"{name}, which {shapes_setting()} selects, is not Turtle: {error}"
+            ) from error
+    return graph
+
+
+def working_tree_files(root: Path, patterns: Sequence[str]) -> list[tuple[str, bytes]]:
+    """Return the tracked files ``patterns`` select, with their working tree contents.
+
+    Patterns are relative to the top level of the working tree and matched as
+    ``weft.refs.matches`` states, against the paths the index holds, so an
+    untracked or ignored file is never selected.
+
+    Raises:
+        weft.refs.RefError: ``root`` is not in a git working tree; no
+            pattern selects a file; or a selected file is not a regular file
+            in the index, is a symbolic link or lies under one in the working
+            tree, is missing from the working tree, or is not a regular file
+            there.
+    """
+    top = top_level(root).resolve()
+    modes = index_modes(root)
+    paths = sorted(path for path in modes if any(matches(path, pattern) for pattern in patterns))
+    if not paths:
+        raise RefError(f"no tracked file in the working tree at {top} matches {list(patterns)}")
+    for path in paths:
+        check_tracked_file(top, modes, path)
+    return [(path, (top / path).read_bytes()) for path in paths]
+
+
+def policy_at(root: Path, commit: str | None, configuration: Configuration) -> Graph | None:
+    """Return the project's policy shapes that ``configuration`` selects.
+
+    Args:
+        root: A directory inside the project's git working tree.
+        commit: The commit to read the shapes at, or ``None`` to read them from
+            the working tree.
+        configuration: The configuration whose ``shapes`` patterns select the files.
+
+    Returns:
+        The union of the selected Turtle files, or ``None`` when the
+        configuration selects none.
+
+    Raises:
+        weft.refs.RefError: A file cannot be read, or no pattern selects one.
+        weft.configuration.ConfigurationError: A selected file is not Turtle.
+    """
+    if not configuration.shapes:
+        return None
+    if commit is None:
+        return parsed_shapes(working_tree_files(root, configuration.shapes))
+    return parsed_shapes(files_at(root, commit, configuration.shapes))
+
+
+def derive_version(
+    root: Path,
+    ref: RecordedRef,
+    commit: str,
+    patterns: Sequence[str],
+    library: Path,
+    configuration: Configuration,
+    configuration_file: str | Path,
+    packaged: Iterable[tuple[str, str]] = (),
+    libraries: Sequence[Path] = (),
+) -> Version:
+    """Derive the normative graph and the projection of the project's sources at ``commit``.
+
+    The derivation uses the configuration and the policy shapes at
+    ``commit``, or, when ``commit`` holds no file at ``configuration_file``,
+    ``configuration`` and the policy shapes it selects among the files the
+    index tracks, read from the working tree.
+
+    Args:
+        root: The project's root directory, inside a git working tree.
+        ref: The recorded ref ``commit`` resolved from.
+        commit: The full hash of the commit to read the sources at.
+        patterns: The patterns that select the project's sources, as
+            ``weft.refs.sources_at`` reads them.
+        library: The standard library directory.
+        configuration: The project's configuration, read from the working tree.
+        configuration_file: The path of the working tree's ``weft.toml``, as
+            :func:`configuration_path` takes it.
+        packaged: Library packages the Weft package ships, as for
+            ``weft.toolkit.export``.
+        libraries: The configuration files of the library packages the
+            project uses, as for :func:`configuration_at`.
+
+    Returns:
+        The version of ``ref`` at ``commit``.
+
+    Raises:
+        weft.refs.RefError: ``configuration_file`` is refused as
+            :func:`configuration_path` states; the sources, the
+            configuration, or the policy shapes cannot be read at
+            ``commit``; or the policy shapes cannot be read from the working
+            tree, as :func:`working_tree_files` states.
+        weft.toolkit.ToolkitError: The toolkit cannot export the sources.
+        weft.configuration.ConfigurationError: The configuration at ``commit``
+            is invalid, a base the derivation needs is not set, or a policy
+            shapes file is not Turtle.
+        weft.normative.DerivationError: The derivation fails.
+    """
+    own = configuration_at(root, commit, configuration_file, libraries)
+    used = configuration if own is None else own
+    configured_at = None if own is None else commit
+    policy = policy_at(root, configured_at, used)
+    exported = export_texts(sources_at(root, commit, patterns), library, packaged)
+    normative = derive(exported.elements, used)
+    iris = element_iris(exported.elements, used)
+    projection = project(normative, exported.verdicts, iris, used.project_base())
+    return Version(ref, commit, normative, projection, used, configured_at, policy)
+
+
+def derive_versions(
+    root: Path,
+    configuration: Configuration,
+    configuration_file: str | Path,
+    patterns: Sequence[str],
+    library: Path,
+    packaged: Iterable[tuple[str, str]] = (),
+    libraries: Sequence[Path] = (),
+) -> list[Version]:
+    """Derive every ref the configuration records, in the configuration's order.
+
+    ``configuration`` is the project's configuration read from the working
+    tree; its recorded refs are the refs derived. Every ref is resolved
+    before any is derived, so a baseline tag that resolves to a commit other
+    than the one the configuration records fails the derivation before the
+    toolkit runs. The arguments and the other errors are those of
+    :func:`derive_version`.
+
+    Returns:
+        One version per recorded ref.
+
+    Raises:
+        weft.refs.RefError: ``configuration_file`` is refused as
+            :func:`configuration_path` states, a ref does not resolve, or a
+            tag resolves to a commit other than the one the configuration
+            records.
+    """
+    packaged = list(packaged)
+    path = configuration_path(root, configuration_file)
+    commits = [(ref, resolve(root, ref)) for ref in configuration.refs]
+    return [
+        derive_version(
+            root,
+            ref,
+            commit,
+            patterns,
+            library,
+            configuration,
+            path,
+            packaged,
+            libraries,
+        )
+        for ref, commit in commits
+    ]

@@ -1,0 +1,10 @@
+PREFIX oslc_rm: <http://open-services.net/ns/rm#>
+PREFIX wp: <https://example.org/weft/profile-vocab#>
+
+CONSTRUCT {
+  ?element ?link ?target .
+}
+WHERE {
+  VALUES ?link { oslc_rm:trackedBy oslc_rm:implementedBy oslc_rm:validatedBy wp:decidedBy }
+  ?element ?link ?target .
+}

@@ -1,0 +1,18 @@
+# Question: which verification cases verify each requirement, through a
+# `verify` in the case's objective or in the objective of a case it is a
+# usage of? (Traceability matrix, verification cases.)
+# Expected columns: ?requirement ?verificationCase ?usage
+#   ?usage is each verification case usage typed by ?verificationCase, and is
+#   unbound when there is none; the report lists it as a verification case of
+#   the requirement too.
+#
+# Report graph: proj:verifies, proj:caseDefinition.
+
+PREFIX proj: <https://example.org/weft/projection-vocab#>
+
+SELECT DISTINCT ?requirement ?verificationCase ?usage
+WHERE {
+  ?verificationCase proj:verifies ?requirement .
+  OPTIONAL { ?usage proj:caseDefinition ?verificationCase }
+}
+ORDER BY ?requirement ?verificationCase ?usage

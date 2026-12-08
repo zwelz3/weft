@@ -1,0 +1,280 @@
+"""Resolve a project's recorded refs and read its files at a commit, from a git checkout.
+
+Every function reads the local repository through the ``git`` executable and
+makes no network request.
+"""
+
+from __future__ import annotations
+
+import subprocess
+from collections.abc import Sequence
+from fnmatch import fnmatchcase
+from pathlib import Path
+
+from weft.configuration import BRANCH_TABLE, COMMIT_KEY, TAG_TABLE, RecordedRef, ref_setting
+
+REMOTE = "origin"
+RECURSIVE_WILDCARD = "**"
+SYMBOLIC_LINK_MODE = "120000"
+FILE_MODES = frozenset({"100644", "100755"})
+
+
+class RefError(ValueError):
+    """A recorded ref or a source cannot be read from the checkout, or a baseline tag
+    resolves elsewhere.
+    """
+
+
+def git(root: Path, *arguments: str) -> bytes:
+    """Return the standard output of ``git -C root <arguments>``.
+
+    Raises:
+        RefError: ``git`` is not on the path, or exits with a nonzero status;
+            the message holds its standard error.
+    """
+    try:
+        completed = subprocess.run(
+            ["git", "-C", str(root), *arguments], capture_output=True, check=False
+        )
+    except FileNotFoundError as error:
+        raise RefError("git is not on the path") from error
+    if completed.returncode != 0:
+        stderr = completed.stderr.decode("utf-8", errors="replace").strip()
+        raise RefError(f"git {' '.join(arguments)} failed in {root}: {stderr}")
+    return completed.stdout
+
+
+def candidate_names(ref: RecordedRef) -> list[str]:
+    """Return the full ref names ``ref`` is looked up as, in order.
+
+    A tag is ``refs/tags/{name}``. A branch is ``refs/heads/{name}``, then
+    ``refs/remotes/origin/{name}`` for a checkout that has no local branch of
+    that name.
+    """
+    if ref.kind == BRANCH_TABLE:
+        return [ref.full_name, f"refs/remotes/{REMOTE}/{ref.name}"]
+    return [ref.full_name]
+
+
+def commit_named(root: Path, name: str) -> str | None:
+    """Return the full hash of the commit the full ref name ``name`` names, or ``None``.
+
+    Raises:
+        RefError: ``git`` is not on the path.
+    """
+    try:
+        output = git(root, "rev-parse", "--verify", "--quiet", f"{name}^{{commit}}")
+    except RefError as error:
+        if isinstance(error.__cause__, FileNotFoundError):
+            raise
+        return None
+    return output.decode("ascii").strip()
+
+
+def resolve(root: Path, ref: RecordedRef) -> str:
+    """Return the full hash of the commit ``ref`` resolves to in the checkout at ``root``.
+
+    The ref resolves under the first name :func:`candidate_names` returns
+    that names a commit.
+
+    Raises:
+        RefError: No candidate name names a commit, or the ref is a tag whose
+            configuration records another commit; the message names the
+            names looked up, and for a tag the setting, the recorded commit,
+            and the commit the tag resolves to.
+    """
+    names = candidate_names(ref)
+    commit = next(filter(None, (commit_named(root, name) for name in names)), None)
+    if commit is None:
+        raise RefError(f"no commit in {root} is named {' or '.join(names)}")
+    if ref.commit is not None and commit != ref.commit:
+        raise RefError(
+            f"{ref_setting(TAG_TABLE, ref.name, COMMIT_KEY)} records {ref.commit}, "
+            f"but {ref.full_name} resolves to {commit}"
+        )
+    return commit
+
+
+def matches(path: str, pattern: str) -> bool:
+    """Return whether ``path`` matches ``pattern`` segment by segment.
+
+    Both are ``/``-separated; each segment of ``pattern`` is an
+    :func:`fnmatch.fnmatchcase` pattern, so ``*`` never matches a ``/``, and
+    ``path`` has as many segments as ``pattern``.
+    """
+    segments, wanted = path.split("/"), pattern.split("/")
+    return len(segments) == len(wanted) and all(map(fnmatchcase, segments, wanted))
+
+
+def utf8(data: bytes, what: str) -> str:
+    """Return ``data`` decoded as UTF-8.
+
+    Raises:
+        RefError: ``data`` is not UTF-8; the message names ``what``.
+    """
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError as error:
+        raise RefError(f"{what} is not UTF-8") from error
+
+
+def source_text(blob: bytes, name: str) -> str:
+    """Return a source's text as ``weft.toolkit.export`` reads a file.
+
+    The text is decoded as UTF-8 without a leading byte order mark, and its
+    line ends are folded to LF.
+
+    Raises:
+        RefError: The blob is not UTF-8.
+    """
+    try:
+        text = blob.decode("utf-8-sig")
+    except UnicodeDecodeError as error:
+        raise RefError(f"{name} is not UTF-8") from error
+    return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
+def tree_modes(root: Path, commit: str) -> dict[str, str]:
+    """Return the mode of every file in the tree of ``commit``, keyed by its full path.
+
+    A path is decoded as UTF-8 with ``surrogateescape``, so a path that is not
+    UTF-8 keeps its bytes as lone surrogates.
+
+    Raises:
+        RefError: The commit cannot be read.
+    """
+    listing = git(root, "ls-tree", "-r", "-z", "--full-tree", commit)
+    modes = {}
+    for entry in filter(None, listing.split(b"\0")):
+        header, path = entry.split(b"\t", 1)
+        modes[path.decode("utf-8", "surrogateescape")] = header.split(b" ", 1)[0].decode("ascii")
+    return modes
+
+
+def index_modes(root: Path) -> dict[str, str]:
+    """Return the mode of every file in the index of the working tree that holds ``root``.
+
+    Paths are full paths from the top level, decoded as :func:`tree_modes`
+    decodes them.
+
+    Raises:
+        RefError: ``root`` is not in a git working tree.
+    """
+    listing = git(root, "ls-files", "-s", "-z", "--full-name", ":/")
+    modes = {}
+    for entry in filter(None, listing.split(b"\0")):
+        header, path = entry.split(b"\t", 1)
+        modes[path.decode("utf-8", "surrogateescape")] = header.split(b" ", 1)[0].decode("ascii")
+    return modes
+
+
+def sources_at(root: Path, commit: str, patterns: Sequence[str]) -> list[tuple[str, str]]:
+    """Return the project's sources as they are at ``commit``.
+
+    Args:
+        root: The project's root directory, inside a git working tree.
+        commit: The commit to read.
+        patterns: ``/``-separated patterns, relative to ``root``, that select
+            the project's source files, such as ``models/*.sysml``.
+
+    Returns:
+        ``(source name, text)`` pairs in name order, each named by its path
+        relative to ``root``, for ``weft.toolkit.export_texts``.
+
+    Raises:
+        RefError: A pattern contains ``**``; ``root`` is not in a git working
+            tree; the commit cannot be read; the path or the contents of a
+            selected file is not UTF-8; a selected file is a symbolic link;
+            or no pattern selects a file.
+    """
+    recursive = [pattern for pattern in patterns if RECURSIVE_WILDCARD in pattern]
+    if recursive:
+        raise RefError(f"the source patterns {recursive} contain {RECURSIVE_WILDCARD}")
+    prefix = utf8(git(root, "rev-parse", "--show-prefix"), f"the path of {root}").strip()
+    modes = tree_modes(root, commit)
+    names = sorted(
+        path[len(prefix) :]
+        for path in modes
+        if path.startswith(prefix) and any(matches(path[len(prefix) :], p) for p in patterns)
+    )
+    if not names:
+        raise RefError(f"no file at {commit} under {root} matches {list(patterns)}")
+    for name in names:
+        utf8(name.encode("utf-8", "surrogateescape"), f"the path {name!r} at {commit}")
+        if modes[f"{prefix}{name}"] == SYMBOLIC_LINK_MODE:
+            raise RefError(f"the source {name!r} at {commit} is a symbolic link")
+    return [
+        (name, source_text(git(root, "cat-file", "blob", f"{commit}:{prefix}{name}"), name))
+        for name in names
+    ]
+
+
+def blob(root: Path, commit: str, path: str) -> bytes:
+    """Return the contents of the file ``path`` at ``commit``.
+
+    Raises:
+        RefError: The commit or the file cannot be read.
+    """
+    return git(root, "cat-file", "blob", f"{commit}:{path}")
+
+
+def file_at(root: Path, commit: str, path: str) -> bytes | None:
+    """Return the contents of the file at ``path`` in the tree of ``commit``, or ``None``.
+
+    Args:
+        root: A directory inside the git working tree.
+        commit: The commit to read.
+        path: The file's ``/``-separated path from the top level of the repository.
+
+    Returns:
+        The contents, or ``None`` when the tree of ``commit`` holds no entry at ``path``.
+
+    Raises:
+        RefError: The commit cannot be read, or the entry at ``path`` is a
+            symbolic link, a directory, or a submodule.
+    """
+    listing = git(root, "--literal-pathspecs", "ls-tree", "-z", "--full-tree", commit, "--", path)
+    for entry in filter(None, listing.split(b"\0")):
+        header, name = entry.split(b"\t", 1)
+        if name.decode("utf-8", "surrogateescape") != path:
+            continue
+        mode = header.split(b" ", 1)[0].decode("ascii")
+        if mode not in FILE_MODES:
+            raise RefError(f"{path} at {commit} is not a regular file (mode {mode})")
+        return blob(root, commit, path)
+    return None
+
+
+def files_at(root: Path, commit: str, patterns: Sequence[str]) -> list[tuple[str, bytes]]:
+    """Return the files that ``patterns`` select in the tree of ``commit``.
+
+    Args:
+        root: A directory inside the git working tree.
+        commit: The commit to read.
+        patterns: ``/``-separated patterns from the top level of the
+            repository, matched as :func:`matches` states.
+
+    Returns:
+        ``(path, contents)`` pairs in path order.
+
+    Raises:
+        RefError: The commit cannot be read, a selected file is not a regular
+            file, or no pattern selects a file.
+    """
+    modes = tree_modes(root, commit)
+    paths = sorted(path for path in modes if any(matches(path, pattern) for pattern in patterns))
+    if not paths:
+        raise RefError(f"no file at {commit} matches {list(patterns)}")
+    for path in paths:
+        if modes[path] not in FILE_MODES:
+            raise RefError(f"{path} at {commit} is not a regular file (mode {modes[path]})")
+    return [(path, blob(root, commit, path)) for path in paths]
+
+
+def top_level(root: Path) -> Path:
+    """Return the top level of the git working tree that holds ``root``.
+
+    Raises:
+        RefError: ``root`` is not in a git working tree.
+    """
+    return Path(utf8(git(root, "rev-parse", "--show-toplevel"), f"the top level of {root}").strip())
