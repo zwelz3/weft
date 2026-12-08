@@ -80,3 +80,137 @@ proj:verifiedBy
     rdfs:domain proj:Requirement ;
     rdfs:range proj:VerificationCase ;
     vs:term_status "draft" .
+
+proj:ThreadRequirement
+    a owl:Class ;
+    rdfs:isDefinedBy proj: ;
+    rdfs:label "thread requirement" ;
+    rdfs:comment "A requirement usage or concern usage that is not a verification objective, not the requirement a verify creates, and not a requirement with no declared short name owned by another requirement or concern or a definition of either, as the profile's wsh:RequirementVerificationMethodShape selects them (decision 0016). A thread requirement need not have a declared short name, so it need not be a proj:Requirement." ;
+    vs:term_status "draft" .
+
+proj:StereotypedPart
+    a owl:Class ;
+    rdfs:isDefinedBy proj: ;
+    rdfs:label "stereotyped part" ;
+    rdfs:comment "A part usage that WeftProfile::Component, StandInProfile::Component, or a specialization of either annotates, directly or through one of its types, with or without a declared short name (decision 0016). A stereotyped part with a declared short name is also a proj:Component." ;
+    vs:term_status "draft" .
+
+proj:Derivation
+    a owl:Class ;
+    rdfs:isDefinedBy proj: ;
+    rdfs:label "derivation" ;
+    rdfs:comment "A connection that RequirementDerivation::DerivationMetadata annotates (decision 0016)." ;
+    vs:term_status "draft" .
+
+proj:VerificationMethod
+    a owl:Class ;
+    rdfs:isDefinedBy proj: ;
+    rdfs:label "verification method" ;
+    rdfs:comment "A literal of the standard library's VerificationCases::VerificationMethodKind, one individual per literal (decision 0016)." ;
+    owl:oneOf ( proj:inspect proj:analyze proj:demo proj:test ) ;
+    vs:term_status "draft" .
+
+proj:inspect
+    a owl:NamedIndividual , proj:VerificationMethod ;
+    rdfs:isDefinedBy proj: ;
+    rdfs:label "inspect" ;
+    rdfs:comment "VerificationCases::VerificationMethodKind::inspect." ;
+    vs:term_status "draft" .
+
+proj:analyze
+    a owl:NamedIndividual , proj:VerificationMethod ;
+    rdfs:isDefinedBy proj: ;
+    rdfs:label "analyze" ;
+    rdfs:comment "VerificationCases::VerificationMethodKind::analyze." ;
+    vs:term_status "draft" .
+
+proj:demo
+    a owl:NamedIndividual , proj:VerificationMethod ;
+    rdfs:isDefinedBy proj: ;
+    rdfs:label "demo" ;
+    rdfs:comment "VerificationCases::VerificationMethodKind::demo." ;
+    vs:term_status "draft" .
+
+proj:test
+    a owl:NamedIndividual , proj:VerificationMethod ;
+    rdfs:isDefinedBy proj: ;
+    rdfs:label "test" ;
+    rdfs:comment "VerificationCases::VerificationMethodKind::test." ;
+    vs:term_status "draft" .
+
+proj:qualifiedName
+    a owl:DatatypeProperty ;
+    rdfs:isDefinedBy proj: ;
+    rdfs:label "qualified name" ;
+    rdfs:comment "The element's qualified name." ;
+    rdfs:range xsd:string ;
+    vs:term_status "draft" .
+
+proj:declaredName
+    a owl:DatatypeProperty ;
+    rdfs:isDefinedBy proj: ;
+    rdfs:label "declared name" ;
+    rdfs:comment "The element's declared name." ;
+    rdfs:range xsd:string ;
+    vs:term_status "draft" .
+
+proj:text
+    a owl:DatatypeProperty ;
+    rdfs:isDefinedBy proj: ;
+    rdfs:label "text" ;
+    rdfs:comment "The text of one of the thread requirement's documentation comments." ;
+    rdfs:domain proj:ThreadRequirement ;
+    rdfs:range xsd:string ;
+    vs:term_status "draft" .
+
+proj:verificationMethod
+    a owl:ObjectProperty ;
+    rdfs:isDefinedBy proj: ;
+    rdfs:label "verification method" ;
+    rdfs:comment "A verification method the model states for the requirement or concern usage: in VerificationCases::VerificationMethod metadata on the usage, on its definition, on a verification case whose objective verifies it, on that objective, or on a usage of that case." ;
+    rdfs:range proj:VerificationMethod ;
+    vs:term_status "draft" .
+
+proj:subrequirementOf
+    a owl:ObjectProperty ;
+    rdfs:isDefinedBy proj: ;
+    rdfs:label "subrequirement of" ;
+    rdfs:comment "The requirement usage, concern usage, or definition of either that owns the requirement or concern usage. No range is declared, because the owner can be a usage or a definition." ;
+    vs:term_status "draft" .
+
+proj:frames
+    a owl:ObjectProperty ;
+    rdfs:isDefinedBy proj: ;
+    rdfs:label "frames" ;
+    rdfs:comment "A concern the requirement or concern frames, by a framed concern membership it owns. No domain or range is declared, because either end can be a usage or a definition." ;
+    vs:term_status "draft" .
+
+proj:verifies
+    a owl:ObjectProperty ;
+    rdfs:isDefinedBy proj: ;
+    rdfs:label "verifies" ;
+    rdfs:comment "A requirement or concern that a verify in the verification case's objective verifies, whether or not it has a declared short name. Unlike proj:verifiedBy, it entails no proj:Requirement." ;
+    vs:term_status "draft" .
+
+proj:caseDefinition
+    a owl:ObjectProperty ;
+    rdfs:isDefinedBy proj: ;
+    rdfs:label "case definition" ;
+    rdfs:comment "A verification case definition that defines the verification case usage, directly or through the definitions of other cases." ;
+    vs:term_status "draft" .
+
+proj:originalRequirement
+    a owl:ObjectProperty ;
+    rdfs:isDefinedBy proj: ;
+    rdfs:label "original requirement" ;
+    rdfs:comment "A requirement a derivation's end that RequirementDerivation::OriginalRequirementMetadata annotates references." ;
+    rdfs:domain proj:Derivation ;
+    vs:term_status "draft" .
+
+proj:derivedRequirement
+    a owl:ObjectProperty ;
+    rdfs:isDefinedBy proj: ;
+    rdfs:label "derived requirement" ;
+    rdfs:comment "A requirement a derivation's end that RequirementDerivation::DerivedRequirementMetadata annotates references." ;
+    rdfs:domain proj:Derivation ;
+    vs:term_status "draft" .

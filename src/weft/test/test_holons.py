@@ -25,6 +25,7 @@ from weft.holons import (
     build_holons,
     model_holon,
     policy_boundary,
+    report_graph,
     source_holon,
     version_holon,
 )
@@ -141,7 +142,7 @@ def synthetic_version(kind, name, commit_hash, current=False):
         RecordedRef(kind, name, commit_hash if kind == "tag" else None, current),
         commit_hash,
         normative,
-        Projection(Graph(), []),
+        Projection(Graph(), Graph(), []),
     )
 
 
@@ -323,8 +324,33 @@ def test_a_version_holon_registers_its_normative_graph_and_its_projection(fprime
     for version in versions:
         iri = version_holon(configuration.project_base(), version.ref)
         assert set(layer(dataset, iri, CGA.hasInterior)) == set(version.normative)
-        assert set(layer(dataset, iri, CGA.hasProjection)) == set(version.projection.graph)
+        assert set(registry(dataset).objects(URIRef(iri), CGA.hasProjection)) == {
+            URIRef(f"{iri}/projection"),
+            URIRef(report_graph(iri)),
+        }
+        stored = {
+            graph: set(dataset.backend.get_graph(graph))
+            for graph in (f"{iri}/projection", report_graph(iri))
+        }
+        assert stored == {
+            f"{iri}/projection": set(version.projection.graph),
+            report_graph(iri): set(version.projection.report),
+        }
         assert len(version.projection.graph) > 0
+        assert len(version.projection.report) > 0
+
+
+def test_each_version_holons_report_graph_is_a_projection_layer_under_the_holons_iri(synthetic):
+    _, versions, dataset = synthetic
+    graph = registry(dataset)
+    for version in versions:
+        iri = version_holon(BASE, version.ref)
+        assert report_graph(iri) == f"{iri}/projection/report"
+        assert (URIRef(iri), CGA.hasProjection, URIRef(report_graph(iri))) in graph
+        assert (URIRef(report_graph(iri)), CGA.graphRole, CGA.ProjectionRole) in graph
+        info = dataset.get_holon(iri)
+        assert info is not None
+        assert sorted(info.projection_graphs) == [f"{iri}/projection", report_graph(iri)]
 
 
 def test_a_portal_query_from_the_model_holon_reaches_every_version_and_source_holon(synthetic):
@@ -413,7 +439,7 @@ def test_every_holon_portal_and_layer_graph_is_minted_under_the_projects_base(sy
             for value in graph.objects(None, predicate)
         }
     )
-    assert len(minted) == 5 + 4 + 11
+    assert len(minted) == 5 + 4 + 13
     assert sorted(str(iri) for iri in minted if not str(iri).startswith(BASE)) == []
 
 
@@ -464,10 +490,12 @@ def test_the_minted_iris_and_labels_are_the_contracts():
         "https://example.org/pump/holon/branch/feature%2Fx",
         "https://example.org/pump/holon/branch/feature%2Fx/interior",
         "https://example.org/pump/holon/branch/feature%2Fx/projection",
+        "https://example.org/pump/holon/branch/feature%2Fx/projection/report",
         "https://example.org/pump/holon/branch/feature%2Fx/context",
         "https://example.org/pump/holon/tag/v1",
         "https://example.org/pump/holon/tag/v1/interior",
         "https://example.org/pump/holon/tag/v1/projection",
+        "https://example.org/pump/holon/tag/v1/projection/report",
         "https://example.org/pump/holon/tag/v1/context",
         "https://example.org/pump/holon/source/issues",
         "https://example.org/pump/holon/source/issues/interior",

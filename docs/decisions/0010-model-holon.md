@@ -143,6 +143,7 @@ Decision 0003 and OQ3 refer to the model holon this record defines. Portals that
 - `build_holons` writes each layer graph Weft derives with the backend's `put_graph` and registers it on its holon with holonic's `register_layer`, so the graph holds exactly the triples Weft derives. The graph `{holon}/boundary` is registered on its holon before it holds any triple, and holonic's `add_portal` and `add_template` write the portals and templates into it.
 - A tag resolves as `refs/tags/<name>`. A branch resolves as `refs/heads/<name>`, or as `refs/remotes/origin/<name>` when the checkout has no local branch of that name.
 - The project the model holon's description names is minted as `{project base}project`. A ref's resolved commit is recorded as a string holding the full hash; an IRI for the commit would be a separate property ([zwelz3/weft#102](https://github.com/zwelz3/weft/issues/102)).
+- Each version holon registers two projection graphs: the projection at `{holon}/projection` and the report graph at `{holon}/projection/report` (decision [0016](0016-report-projection-graph.md)).
 - The caller of `weft.holons.build_holons` names each source holon, one per extraction of a source, and states the recorded ref whose normative graph the extraction's keys were resolved against. The model holon's interior records that ref's version holon with `mdl:resolvedAgainst`. A source holon is not `cga:memberOf` the model holon.
 
 The following parts are not built:

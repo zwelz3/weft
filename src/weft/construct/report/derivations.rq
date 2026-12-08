@@ -1,0 +1,27 @@
+PREFIX tk: <https://example.org/weft/toolkit-vocab#>
+PREFIX proj: <https://example.org/weft/projection-vocab#>
+
+# The metadata definitions are RequirementDerivation::DerivationMetadata,
+# OriginalRequirementMetadata, and DerivedRequirementMetadata, each named by the
+# identifier the standard library gives it.
+CONSTRUCT {
+  ?connection a proj:Derivation ;
+      proj:originalRequirement ?original ;
+      proj:derivedRequirement ?derived .
+}
+WHERE {
+  ?derivation tk:metadataDefinition <urn:uuid:29dd1e66-15fb-5ae5-b208-ef5bddc8a416> ;
+      tk:annotatedElement ?connection .
+  OPTIONAL {
+    ?connection tk:connectorEnd ?originalEnd .
+    ?originalMark tk:metadataDefinition <urn:uuid:5ef82706-d17f-5400-8a7b-69b0ce919d1a> ;
+        tk:annotatedElement ?originalEnd .
+    ?originalEnd tk:ownedReferenceSubsetting/tk:referencedFeature ?original .
+  }
+  OPTIONAL {
+    ?connection tk:connectorEnd ?derivedEnd .
+    ?derivedMark tk:metadataDefinition <urn:uuid:a115191d-b821-5a34-b5c0-af125754d725> ;
+        tk:annotatedElement ?derivedEnd .
+    ?derivedEnd tk:ownedReferenceSubsetting/tk:referencedFeature ?derived .
+  }
+}

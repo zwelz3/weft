@@ -185,10 +185,22 @@ def add_template(
     )
 
 
-def add_layer(dataset: HolonicDataset, holon: str, layer: str, graph: Graph) -> str:
-    """Store ``graph`` as the graph ``{holon}/{layer}`` and register it as that layer of ``holon``.
+def report_graph(holon: str) -> str:
+    """Return the IRI of the report graph of the version holon ``holon`` (decision 0016)."""
+    return f"{holon}/projection/report"
 
-    ``layer`` is ``interior``, ``boundary``, ``projection``, or ``context``.
+
+def add_layer(
+    dataset: HolonicDataset,
+    holon: str,
+    layer: str,
+    graph: Graph,
+    graph_iri: str | None = None,
+) -> str:
+    """Store ``graph`` as the graph ``graph_iri`` and register it as that layer of ``holon``.
+
+    ``layer`` is ``interior``, ``boundary``, ``projection``, or ``context``,
+    and ``graph_iri`` is ``{holon}/{layer}`` unless given.
 
     Returns:
         The graph's IRI.
@@ -197,7 +209,7 @@ def add_layer(dataset: HolonicDataset, holon: str, layer: str, graph: Graph) -> 
         ValueError: ``layer`` is none of the four, or an IRI is invalid. The
             graph is stored and not registered.
     """
-    graph_iri = f"{holon}/{layer}"
+    graph_iri = graph_iri or f"{holon}/{layer}"
     dataset.backend.put_graph(graph_iri, graph)
     return dataset.register_layer(holon, graph_iri, layer)
 
@@ -285,6 +297,7 @@ def build_holons(
             dataset.add_holon(iri, version.ref.full_name, member_of=model, holon_type=DATA_HOLON)
             add_layer(dataset, iri, "interior", version.normative)
             add_layer(dataset, iri, "projection", version.projection.graph)
+            add_layer(dataset, iri, "projection", version.projection.report, report_graph(iri))
             dataset.register_layer(iri, policy_boundary(base), "boundary")
             context = Graph()
             for graph in (context, description):

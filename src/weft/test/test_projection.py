@@ -1,4 +1,4 @@
-"""The projection and its draft vocabulary (docs/SPEC.md R3.1 to R3.3)."""
+"""The projection, its report graph, and their draft vocabulary (docs/SPEC.md R3.1 to R3.3)."""
 
 import re
 import shutil
@@ -18,6 +18,7 @@ from weft.normative import (
     specializations,
     standard_library_iri,
 )
+from weft.profile import TRACE_PROPERTIES
 from weft.projection import ClaimVerdict
 from weft.test._checkout import ROOT, needs_checkout
 from weft.test._model import CORPUS, model_sources
@@ -42,6 +43,136 @@ WEFT_NAMESPACES = (
 )
 IRI = re.compile(r"""https?://[^\s<>"']+""")
 THREAD_QUERIES = ROOT / "queries"
+DATA = Path(__file__).parent / "data"
+REPORT_CASES = DATA / "report-cases"
+GAPS = DATA / "gaps"
+LABELS = {
+    TOOLKIT_PROPERTY.declaredShortName: PROJECTION.shortName,
+    TOOLKIT_PROPERTY.qualifiedName: PROJECTION.qualifiedName,
+    TOOLKIT_PROPERTY.declaredName: PROJECTION.declaredName,
+}
+REPORT_TERMS = {
+    "profile-corpus": {
+        "thread requirements": {"SYS-001", "SYS-002", "SYS-003", "SYS-004", "SYS-005", "SYS-007"},
+        "stereotyped parts": {"CMP-007", "CMP-008", "controller", "pump1", "pump2", "tank"},
+        "methods": {
+            ("SYS-001", "test"),
+            ("SYS-002", "analyze"),
+            ("SYS-003", "demo"),
+            ("SYS-004", "test"),
+            ("SYS-005", "inspect"),
+            ("SYS-007", "inspect"),
+        },
+        "subrequirements": {("motorShare", "SYS-001")},
+        "frames": {("SYS-005", "SYS-007")},
+        "verifies": {
+            ("VER-001", "SYS-005"),
+            ("VER-001", "SYS-007"),
+            ("VER-002", "SYS-001"),
+            ("VER-002", "SYS-002"),
+            ("VER-003", "SYS-003"),
+            ("VER-003", "SYS-004"),
+        },
+        "case definitions": set(),
+        "derivations": {(("SYS-001",), ("SYS-002",))},
+        "trace links": {
+            ("SYS-001", "trackedBy"),
+            ("SYS-001", "implementedBy"),
+            ("SYS-001", "validatedBy"),
+            ("SYS-001", "decidedBy"),
+        },
+    },
+    "report-cases": {
+        "thread requirements": {
+            "1",
+            "1.1",
+            "C-0",
+            "C-1",
+            "C-2",
+            "C-3",
+            "D-1.1",
+            "M-1",
+            "M-2",
+            "M-3",
+            "M-4",
+            "M-5",
+            "M-6",
+            "S-1",
+            "S-2",
+            "S-3",
+            "U-1",
+            "noShortName",
+        },
+        "stereotyped parts": {"P-1", "noShortNamePump"},
+        "methods": {
+            ("M-1", "analyze"),
+            ("M-2", "test"),
+            ("M-3", "inspect"),
+            ("M-4", "demo"),
+            ("M-5", "analyze"),
+            ("M-6", "analyze"),
+            ("M-6", "test"),
+            ("ReportCases::Analysis::obj", "analyze"),
+            ("ReportCases::objectiveUsage::obj", "inspect"),
+        },
+        "subrequirements": {
+            ("1", "S-1"),
+            ("1.1", "1"),
+            ("C-0", "S-1"),
+            ("D-1.1", "D-1"),
+            ("unnamedPart", "S-1"),
+            ("unnamedShare", "D-1"),
+        },
+        "frames": {("C-2", "C-3"), ("C-3", "C-2"), ("S-1", "C-0"), ("S-2", "C-1")},
+        "verifies": {("VC-1", "M-2"), ("VC-2", "M-3"), ("VD-3", "M-4"), ("VD-4", "M-5")},
+        "case definitions": {("VC-3", "VD-3")},
+        "derivations": set(),
+        "trace links": set(),
+    },
+    "gaps": {
+        "thread requirements": {
+            "GAP-1",
+            "GAP-2",
+            "GAP-3",
+            "GAP-4",
+            "GAP-5",
+            "GAP-6",
+            "GAP-7",
+            "GAP-8",
+        },
+        "stereotyped parts": {"CMP-1", "CMP-2", "CMP-3"},
+        "methods": {
+            ("GAP-1", "test"),
+            ("GAP-2", "analyze"),
+            ("GAP-3", "inspect"),
+            ("GAP-4", "demo"),
+            ("GAP-5", "analyze"),
+            ("GAP-6", "test"),
+            ("GAP-7", "inspect"),
+            ("GAP-8", "test"),
+        },
+        "subrequirements": {("GAP-2", "GAP-1")},
+        "frames": set(),
+        "verifies": {
+            ("VER-1", requirement)
+            for requirement in ("GAP-1", "GAP-2", "GAP-3", "GAP-5", "GAP-6", "GAP-7", "GAP-8")
+        },
+        "case definitions": set(),
+        "derivations": {(("GAP-1",), ("GAP-6",)), ((), ("GAP-7",))},
+        "trace links": {
+            ("GAP-1", "trackedBy"),
+            ("GAP-1", "implementedBy"),
+            ("GAP-1", "validatedBy"),
+            ("GAP-2", "trackedBy"),
+            ("GAP-3", "trackedBy"),
+            ("GAP-4", "trackedBy"),
+            ("GAP-6", "trackedBy"),
+            ("GAP-6", "validatedBy"),
+            ("GAP-7", "trackedBy"),
+            ("GAP-8", "trackedBy"),
+        },
+    },
+}
 EXPECTED_COLUMNS = re.compile(r"^# Expected columns: (.+)$", re.MULTILINE)
 PROJECTED_TERMS = {
     "pump-system": {
@@ -320,6 +451,54 @@ def rendered(term, named):
     return str(term) if isinstance(term, Literal) else named[term]
 
 
+def labeled(elements, configuration):
+    iris = element_iris(elements, configuration)
+    return {
+        iris[element["@id"]]: element.get("declaredShortName")
+        or element.get("declaredName")
+        or element.get("qualifiedName")
+        for element in elements
+    }
+
+
+def report_rows(graph, named):
+    def name(node):
+        return named.get(node) or str(node).removeprefix(str(PROJECTION))
+
+    def pairs(predicate):
+        return {
+            (name(subject), name(value))
+            for subject, value in graph.subject_objects(predicate)
+            if named.get(subject)
+        }
+
+    return {
+        "thread requirements": {
+            name(node) for node in graph.subjects(RDF.type, PROJECTION.ThreadRequirement)
+        },
+        "stereotyped parts": {
+            name(node) for node in graph.subjects(RDF.type, PROJECTION.StereotypedPart)
+        },
+        "methods": pairs(PROJECTION.verificationMethod),
+        "subrequirements": pairs(PROJECTION.subrequirementOf),
+        "frames": pairs(PROJECTION.frames),
+        "verifies": pairs(PROJECTION.verifies),
+        "case definitions": pairs(PROJECTION.caseDefinition),
+        "derivations": {
+            tuple(
+                tuple(sorted(name(node) for node in graph.objects(derivation, predicate)))
+                for predicate in (PROJECTION.originalRequirement, PROJECTION.derivedRequirement)
+            )
+            for derivation in graph.subjects(RDF.type, PROJECTION.Derivation)
+        },
+        "trace links": {
+            (name(subject), feature)
+            for feature, predicate in TRACE_PROPERTIES.items()
+            for subject in graph.subjects(predicate, None)
+        },
+    }
+
+
 def project_source(library, tmp_path, text, packaged=(), configuration=None):
     from weft.toolkit import export
 
@@ -332,6 +511,24 @@ def project_source(library, tmp_path, text, packaged=(), configuration=None):
         derive(exported.elements, configuration), exported.verdicts, iris, BASE
     )
     return exported, derived, names(exported.elements, configuration)
+
+
+@pytest.fixture(scope="module")
+def report_fixtures(library):
+    from weft.toolkit import export
+
+    found = {}
+    for directory in (REPORT_CASES, GAPS):
+        configuration = read_configuration(directory / CONFIGURATION_FILE, profile.CONFIGURATION)
+        exported = export(directory, model_sources(directory), library, [profile.source()])
+        derived = projection.project(
+            derive(exported.elements, configuration),
+            exported.verdicts,
+            element_iris(exported.elements, configuration),
+            configuration.project_base(),
+        )
+        found[directory.name] = (derived.report, labeled(exported.elements, configuration))
+    return found
 
 
 def test_every_requirement_component_claim_and_verification_appears(projected_model):
@@ -618,10 +815,12 @@ def test_the_projection_emits_object_properties_as_iris_and_datatype_properties_
 ):
     _, derived, _ = projected_model
     terms = projection.vocabulary()
-    for predicate in terms.subjects(RDF.type, OWL.ObjectProperty):
-        assert all(isinstance(node, URIRef) for node in derived.graph.objects(None, predicate))
-    for predicate in terms.subjects(RDF.type, OWL.DatatypeProperty):
-        assert all(isinstance(node, Literal) for node in derived.graph.objects(None, predicate))
+    object_properties = {*terms.subjects(RDF.type, OWL.ObjectProperty), *TRACE_PROPERTIES.values()}
+    for graph in (derived.graph, derived.report):
+        for predicate in object_properties:
+            assert all(isinstance(node, URIRef) for node in graph.objects(None, predicate))
+        for predicate in terms.subjects(RDF.type, OWL.DatatypeProperty):
+            assert all(isinstance(node, Literal) for node in graph.objects(None, predicate))
 
 
 def test_the_projection_uses_only_the_vocabularys_terms(projected_model):
@@ -629,18 +828,31 @@ def test_the_projection_uses_only_the_vocabularys_terms(projected_model):
     terms = set(projection.vocabulary().subjects(VOCABULARY_STATUS, None))
     used = set(derived.graph.predicates()) | set(derived.graph.objects(None, RDF.type))
     assert used - {RDF.type} <= terms
+    reported = set(derived.report.predicates()) | set(derived.report.objects(None, RDF.type))
+    assert reported - {RDF.type} <= terms | set(TRACE_PROPERTIES.values())
+    methods = set(derived.report.objects(None, PROJECTION.verificationMethod))
+    assert methods <= set(projection.vocabulary().subjects(RDF.type, PROJECTION.VerificationMethod))
 
 
 def test_the_models_use_every_projection_term(
     model_projection, fprime_projection, corpus_projection
 ):
-    graph = model_projection.graph + fprime_projection.graph + corpus_projection.graph
+    graph = Graph()
+    for derived in (model_projection, fprime_projection, corpus_projection):
+        graph += derived.graph
+        graph += derived.report
     terms = projection.vocabulary()
     for term in terms.subjects(RDF.type, OWL.Class):
-        assert (None, RDF.type, term) in graph, term
+        individuals = set(terms.subjects(RDF.type, term))
+        if individuals:
+            assert individuals == set(graph.objects(None, PROJECTION.verificationMethod)), term
+        else:
+            assert (None, RDF.type, term) in graph, term
     for kind in (OWL.ObjectProperty, OWL.DatatypeProperty):
         for term in terms.subjects(RDF.type, kind):
             assert (None, term, None) in graph, term
+    for predicate in TRACE_PROPERTIES.values():
+        assert (None, predicate, None) in corpus_projection.report, predicate
     assert {str(verdict) for verdict in graph.objects(None, PROJECTION.verdict)} == VERDICTS
 
 
@@ -650,12 +862,19 @@ def construct_template(path):
 
 
 def test_each_projection_term_but_the_short_name_is_constructed_by_one_query():
-    templates = {path.name: construct_template(path) for path in projection.construct_queries()}
-    assert len(templates) == 4
+    templates = {
+        str(path.relative_to(projection.CONSTRUCTS)): construct_template(path)
+        for path in [*projection.construct_queries(), *projection.report_queries()]
+    }
+    assert len(templates) == 4 + 9
     terms = projection.vocabulary()
+    enumerated = {
+        PROJECTION.VerificationMethod,
+        *terms.subjects(RDF.type, PROJECTION.VerificationMethod),
+    }
     for term in terms.subjects(VOCABULARY_STATUS, None):
         name = str(term).removeprefix(str(PROJECTION))
-        if not name or term in (PROJECTION.shortName, PROJECTION.verdict):
+        if not name or term in {PROJECTION.shortName, PROJECTION.verdict, *enumerated}:
             continue
         constructing = [
             file for file, template in templates.items() if re.search(rf"proj:{name}\b", template)
@@ -697,6 +916,7 @@ def test_the_shipped_vocabulary_shape_and_query_files_take_weft_namespaces_from_
         *shipped_vocabularies(),
         profile.SHAPES,
         *projection.construct_queries(),
+        *projection.report_queries(),
     ]
     assert weft_iris_outside_the_definition(paths) == set()
     assert dict(projection.vocabulary().namespaces())["proj"] == URIRef(str(PROJECTION))
@@ -768,3 +988,82 @@ def test_projecting_the_fprime_model_takes_a_bounded_time(
         fprime_graph, fprime_export.verdicts, iris, fprime_configuration.project_base()
     )
     assert time.perf_counter() - start < FPRIME_PROJECTION_SECONDS
+
+
+@pytest.mark.parametrize("model", sorted(REPORT_TERMS))
+def test_the_report_graph_of_the_corpus_and_the_report_fixtures_holds_their_report_terms(
+    request, report_fixtures, model
+):
+    if model in report_fixtures:
+        graph, named = report_fixtures[model]
+    else:
+        graph = request.getfixturevalue(PROJECTIONS[model]).report
+        named = labeled(
+            request.getfixturevalue(ELEMENTS[model]),
+            request.getfixturevalue(CONFIGURATIONS[model]),
+        )
+    assert report_rows(graph, named) == REPORT_TERMS[model]
+
+
+def test_the_report_graph_restates_every_trace_link_of_the_normative_graph(projected_model):
+    elements, derived, configuration = projected_model
+    normative = derive(elements, configuration)
+    for predicate in TRACE_PROPERTIES.values():
+        assert set(derived.report.subject_objects(predicate)) == set(
+            normative.subject_objects(predicate)
+        )
+
+
+def test_each_thread_requirement_carries_its_documentation_text(projected_model):
+    elements, derived, configuration = projected_model
+    iris = element_iris(elements, configuration)
+    texts = {
+        iris[element["@id"]]: {Literal(text) for text in element.get("text") or []}
+        for element in elements
+    }
+    requirements = set(derived.report.subjects(RDF.type, PROJECTION.ThreadRequirement))
+    assert requirements
+    assert any(texts[requirement] for requirement in requirements)
+    for requirement in requirements:
+        assert set(derived.report.objects(requirement, PROJECTION.text)) == texts[requirement]
+    assert set(derived.report.subjects(PROJECTION.text, None)) <= requirements
+
+
+def test_the_report_graph_labels_each_element_a_report_term_or_a_claim_names(projected_model):
+    elements, derived, configuration = projected_model
+    normative = derive(elements, configuration)
+    report = derived.report
+    individuals = set(projection.vocabulary().subjects(RDF.type, OWL.NamedIndividual))
+    traced = {
+        target
+        for predicate in TRACE_PROPERTIES.values()
+        for target in report.objects(None, predicate)
+    }
+    named = {
+        node
+        for graph in (report, derived.graph)
+        for triple in graph
+        if triple[1] not in TRACE_PROPERTIES.values()
+        for node in (triple[0], triple[2])
+        if isinstance(node, URIRef)
+        and node not in individuals
+        and not str(node).startswith(str(PROJECTION))
+        and (node, RDF.type, PROJECTION.SatisfyClaim) not in derived.graph
+        and (node, RDF.type, PROJECTION.Derivation) not in report
+    } - traced
+    assert named
+    for node in named:
+        for source, target in LABELS.items():
+            assert set(report.objects(node, target)) == set(normative.objects(node, source)), (
+                node,
+                target,
+            )
+
+
+def test_the_report_graph_shares_only_the_short_name_with_the_projection_graph(projected_model):
+    _, derived, _ = projected_model
+
+    def terms(graph):
+        return (set(graph.predicates()) | set(graph.objects(None, RDF.type))) - {RDF.type}
+
+    assert terms(derived.graph) & terms(derived.report) == {PROJECTION.shortName}
