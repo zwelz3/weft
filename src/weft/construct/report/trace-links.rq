@@ -1,8 +1,6 @@
 PREFIX oslc_rm: <http://open-services.net/ns/rm#>
 PREFIX wp: <https://example.org/weft/profile-vocab#>
 
-# Restates each trace link of the normative graph (docs/graph-contract.md,
-# Trace links) under the property it is emitted as there.
 CONSTRUCT {
   ?element ?link ?target .
 }

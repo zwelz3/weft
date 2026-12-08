@@ -2,9 +2,6 @@ PREFIX sysml: <https://www.omg.org/spec/SysML/20250201/>
 PREFIX tk: <https://example.org/weft/toolkit-vocab#>
 PREFIX proj: <https://example.org/weft/projection-vocab#>
 
-# Labels every element a report term can name: requirements, concerns,
-# verification cases, and their definitions, part usages, and satisfying
-# elements.
 CONSTRUCT {
   ?element proj:shortName ?shortName ;
       proj:qualifiedName ?qualifiedName ;

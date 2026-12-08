@@ -10,7 +10,7 @@ DN7 of [docs/SPEC.md](../SPEC.md) states that each report is a set of SPARQL que
 
 The maintainer decided on 2026-12-07 that reports read the projection, that the projection is extended with the terms the reports need in a contract increment, and that those terms are stored in a projection named graph of their own.
 
-Decision [0010](0010-model-holon.md) mints every holon Weft builds under the project's base, as `{project base}holon/{kind}/{name}`, and each layer graph of a holon as `{holon IRI}/{layer}`. holonic's `add_projection` names a holon's default projection graph `{holon IRI}/projection`, and holonic's own tests register a further projection as `{holon IRI}/projection/{name}`. holonic `4bb7e46` registers a graph Weft stores with `register_layer`, and a holon may register any number of graphs in one role.
+Weft mints every holon it builds under the project's base, and each layer graph of a holon as `{holon IRI}/{layer}` ([docs/graph-contract.md](../graph-contract.md), IRI minting). holonic's `add_projection` names a holon's default projection graph `{holon IRI}/projection`, and holonic's own tests register a further projection as `{holon IRI}/projection/{name}`. holonic `4bb7e46` registers a graph Weft stores with `register_layer`, and a holon may register any number of graphs in one role.
 
 ## Decision
 
