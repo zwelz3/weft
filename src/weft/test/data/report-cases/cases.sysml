@@ -68,4 +68,9 @@ package ReportCases {
 	}
 	requirement <'U-1'> budget : Budget;
 	satisfy budget by pump;
+
+	concern def <'CD-1'> Exposure {
+		requirement <'CD-1.1'> exposureLimit;
+		concern unnamedExposure;
+	}
 }

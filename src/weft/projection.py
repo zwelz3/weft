@@ -1,7 +1,8 @@
 """Derive the projection, the normative graph restated in the thread's vocabulary.
 
 ``docs/graph-contract.md`` (Projection vocabulary) states the terms, their
-ranges, and the normative-graph pattern each derives from.
+ranges, and the normative-graph pattern each derives from, and which terms the
+report graph holds (decision 0016).
 """
 
 from __future__ import annotations
@@ -16,10 +17,13 @@ from rdflib import Graph, Literal, URIRef, Variable
 from rdflib.plugins.sparql import prepareQuery
 from rdflib.plugins.sparql.sparql import Query
 
-from weft.vocabulary import PROJECTION
+from weft.vocabulary import OSLC_RM, PROFILE_PROPERTY, PROJECTION
 
 CONSTRUCTS = Path(__file__).with_name("construct")
 """The directory of CONSTRUCT queries, one ``.rq`` file per term group."""
+
+REPORT_CONSTRUCTS = CONSTRUCTS / "report"
+"""The directory of the report graph's CONSTRUCT queries, one ``.rq`` file per term group."""
 
 CLAIMS = CONSTRUCTS / "satisfy.rq"
 """The query that mints each ``proj:SatisfyClaim`` from a ``satisfy`` usage."""
@@ -45,6 +49,8 @@ class Projection(NamedTuple):
 
     graph: Graph
     """The projected triples."""
+    report: Graph
+    """The report graph: the triples of the report terms (decision 0016)."""
     unattached: list[ClaimVerdict]
     """The verdicts attached to no claim: each one whose ``satisfy`` usage
     projects to no ``proj:SatisfyClaim``, and every verdict for a claim whose
@@ -52,8 +58,13 @@ class Projection(NamedTuple):
 
 
 def construct_queries() -> list[Path]:
-    """Return the CONSTRUCT query files in name order."""
+    """Return the CONSTRUCT query files of the projection graph in name order."""
     return sorted(CONSTRUCTS.glob("*.rq"))
+
+
+def report_queries() -> list[Path]:
+    """Return the CONSTRUCT query files of the report graph in name order."""
+    return sorted(REPORT_CONSTRUCTS.glob("*.rq"))
 
 
 def vocabulary() -> Graph:
@@ -101,6 +112,23 @@ def claims_by_usage(normative: Graph, base: str) -> dict[URIRef, URIRef]:
     return claims
 
 
+def constructed(normative: Graph, queries: Iterable[Path], base: str) -> Graph:
+    """Return the union of the graphs ``queries`` construct from ``normative``.
+
+    Each query runs with ``?base`` bound to ``base``.
+
+    Not safe to call from more than one thread at a time, because the parsed
+    queries are shared within the process.
+    """
+    graph = Graph()
+    graph.bind("proj", PROJECTION)
+    for path in queries:
+        graph += (
+            normative.query(prepared(path), initBindings={"base": Literal(base)}).graph or Graph()
+        )
+    return graph
+
+
 def project(
     normative: Graph,
     verdicts: Iterable[ClaimVerdict],
@@ -118,18 +146,16 @@ def project(
         base: The project's base, under which each claim is minted.
 
     Returns:
-        The graph, with each claim's verdict as ``proj:verdict``, and the
-        verdicts attached to no claim.
+        The projection graph, with each claim's verdict as ``proj:verdict``;
+        the report graph; and the verdicts attached to no claim.
 
     Not safe to call from more than one thread at a time, because the parsed
     queries are shared within the process.
     """
-    graph = Graph()
-    graph.bind("proj", PROJECTION)
-    for path in construct_queries():
-        graph += (
-            normative.query(prepared(path), initBindings={"base": Literal(base)}).graph or Graph()
-        )
+    graph = constructed(normative, construct_queries(), base)
+    report = constructed(normative, report_queries(), base)
+    report.bind("oslc_rm", OSLC_RM)
+    report.bind("wp", PROFILE_PROPERTY)
     claims = claims_by_usage(normative, base)
     found: dict[URIRef, list[ClaimVerdict]] = {}
     unattached: list[ClaimVerdict] = []
@@ -145,4 +171,4 @@ def project(
             graph.add((claim, PROJECTION.verdict, Literal(given[0].verdict)))
         else:
             unattached.extend(given)
-    return Projection(graph, unattached)
+    return Projection(graph, report, unattached)

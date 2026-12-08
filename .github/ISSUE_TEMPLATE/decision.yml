@@ -1,0 +1,36 @@
+name: Decision for the maintainer
+description: A question the maintainer settles before work depends on it.
+labels: [question]
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: Question
+      description: One question, stated so that each option answers it.
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Context
+      description: What raised the question, and the decision records, SPEC items, open questions (docs/OPEN-QUESTIONS.md), and pull requests it touches.
+    validations:
+      required: true
+  - type: textarea
+    id: options
+    attributes:
+      label: Options
+      description: Each option with its consequences for people who author and review the model, for agents that work from it, and for the graph contract.
+    validations:
+      required: true
+  - type: textarea
+    id: recommendation
+    attributes:
+      label: Recommendation
+      description: The option recommended, and the default the work takes until the maintainer answers.
+    validations:
+      required: true
+  - type: textarea
+    id: blocks
+    attributes:
+      label: What it blocks

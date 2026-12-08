@@ -9,17 +9,15 @@ import subprocess
 
 import pytest
 
-from weft.adapters import read_dictionary, read_test_inventory, read_test_results
-from weft.holons import Intent, Source
+from weft.configuration import CONFIGURATION_FILE
+from weft.holons import Intent
 from weft.test._checkout import ROOT
 from weft.test._model import FPRIME
 
 FPRIME_BASE_COMMIT = "659059a23f926084db5d826b4342a9e156df8cd4"
 FPRIME_CAPTURE_COMMIT = "59fe8e9fca405015b652983a3805d70608f6a534"
 FPRIME_PATTERNS = ("models/fprime-comccsds/*.sysml", "spike/model/profile.sysml")
-DATA = ROOT / "data" / "fprime-comccsds"
-BEFORE_PULL_REQUEST_6174 = DATA / "at" / "fbdc473"
-AT_PULL_REQUEST_6174 = DATA / "at" / "fa2fe56"
+FPRIME_CONFIGURATION = "models/fprime-comccsds/weft.toml"
 RESULTS_COMMIT = "fa2fe5654e386171111cc659cefaa13afd4e9e09"
 DROP_COUNT_CHANNELS = {
     "ComCcsds.comQueue.comIngressDropped",
@@ -57,7 +55,8 @@ def git(directory, *arguments):
 
 def clone(directory):
     """Return a clone of this checkout in ``directory``, with the F Prime model's base and
-    capture commits tagged and ``main`` at the checkout's commit."""
+    capture commits tagged, ``main`` at the checkout's commit, and the checkout's F Prime
+    configuration as the only file of its working tree and its index."""
     if shutil.which("git") is None:
         pytest.skip("git is not on the path")
     if not FPRIME.is_dir():
@@ -79,36 +78,10 @@ def clone(directory):
     git(clone, "tag", "-f", "fprime-base", FPRIME_BASE_COMMIT)
     git(clone, "tag", "-f", "fprime-capture", FPRIME_CAPTURE_COMMIT)
     git(clone, "update-ref", "refs/heads/main", git(ROOT, "rev-parse", "HEAD"))
+    (clone / FPRIME_CONFIGURATION).parent.mkdir(parents=True)
+    shutil.copyfile(FPRIME / CONFIGURATION_FILE, clone / FPRIME_CONFIGURATION)
+    git(clone, "add", FPRIME_CONFIGURATION)
     return clone
-
-
-def source_holons(versions, configuration):
-    """The demonstration's source holons, each named by its extraction and resolved against
-    the ref the demonstration pairs it with (docs/outreach/openmbee-2027-proposal.md)."""
-    base, capture, main = (
-        next(version for version in versions if version.ref.name == name)
-        for name in ("fprime-base", "fprime-capture", "main")
-    )
-    before_dictionary = BEFORE_PULL_REQUEST_6174 / "instance" / "comccsds-dictionary.csv"
-    before_inventory = BEFORE_PULL_REQUEST_6174 / "trace" / "tests.csv"
-    at_dictionary = AT_PULL_REQUEST_6174 / "instance" / "comccsds-dictionary.csv"
-
-    def dictionary(path, version):
-        return Source(read_dictionary(path, version.normative, configuration), version.ref)
-
-    def inventory(path, version):
-        return Source(read_test_inventory(path, version.normative, configuration), version.ref)
-
-    return {
-        "dictionary-fbdc473": dictionary(before_dictionary, base),
-        "test-inventory-fbdc473": inventory(before_inventory, base),
-        "dictionary-fa2fe56": dictionary(at_dictionary, capture),
-        "test-inventory-fbdc473-fprime-capture": inventory(before_inventory, capture),
-        "test-inventory-433db6e": inventory(DATA / "trace" / "tests.csv", main),
-        "test-results-fa2fe56": Source(
-            read_test_results(DATA / "trace" / "test-results.xml", RESULTS_COMMIT, configuration)
-        ),
-    }
 
 
 FPRIME_PAIRING = {

@@ -1,0 +1,17 @@
+PREFIX sysml: <https://www.omg.org/spec/SysML/20250201/>
+PREFIX tk: <https://example.org/weft/toolkit-vocab#>
+PREFIX proj: <https://example.org/weft/projection-vocab#>
+
+CONSTRUCT {
+  ?requirement proj:subrequirementOf ?owner .
+}
+WHERE {
+  VALUES ?requirementKind { sysml:RequirementUsage sysml:ConcernUsage }
+  VALUES ?ownerKind {
+    sysml:RequirementUsage sysml:ConcernUsage
+    sysml:RequirementDefinition sysml:ConcernDefinition
+  }
+  ?requirement a ?requirementKind ;
+      tk:owningNamespace ?owner .
+  ?owner a ?ownerKind .
+}

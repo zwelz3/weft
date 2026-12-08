@@ -14,8 +14,9 @@ from weft.configuration import CONFIGURATION_FILE, read_configuration
 from weft.holons import build_holons
 from weft.normative import derive, element_iris
 from weft.projection import project
+from weft.sources import read_sources
 from weft.test._checkout import ROOT
-from weft.test._fprime import FPRIME_INTENTS, FPRIME_PATTERNS, clone, source_holons
+from weft.test._fprime import FPRIME_CONFIGURATION, FPRIME_INTENTS, FPRIME_PATTERNS, clone
 from weft.test._model import (
     BUILT_LIBRARY,
     CORPUS,
@@ -161,8 +162,9 @@ def projected_model(request):
 
 @pytest.fixture(scope="session")
 def fprime_clone(tmp_path_factory):
-    """A clone of this checkout with the F Prime model's base and capture commits tagged and
-    ``main`` at the checkout's commit."""
+    """A clone of this checkout with the F Prime model's base and capture commits tagged,
+    ``main`` at the checkout's commit, and the checkout's F Prime configuration as the only
+    file of its working tree and its index."""
     return clone(tmp_path_factory.mktemp("fprime"))
 
 
@@ -171,8 +173,10 @@ def fprime_holons(library, fprime_clone):
     from weft.versions import derive_versions
 
     configuration = read_configuration(FPRIME / CONFIGURATION_FILE)
-    versions = derive_versions(fprime_clone, configuration, FPRIME_PATTERNS, library)
-    sources = source_holons(versions, configuration)
+    versions = derive_versions(
+        fprime_clone, configuration, FPRIME_CONFIGURATION, FPRIME_PATTERNS, library
+    )
+    sources = read_sources(fprime_clone, configuration, versions)
     start = time.perf_counter()
     dataset = build_holons(configuration, versions, sources, FPRIME_INTENTS)
     built = time.perf_counter() - start

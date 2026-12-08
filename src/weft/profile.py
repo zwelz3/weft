@@ -9,10 +9,14 @@ from pathlib import Path
 
 from rdflib import Graph, URIRef
 
+from weft import __version__
 from weft.vocabulary import OSLC_RM, PROFILE_PROPERTY
 
 PACKAGE = "WeftProfile"
 """The profile's qualified name."""
+
+VERSION = __version__
+"""The profile's version; the profile and its shapes are released with the package."""
 
 SOURCE = Path(__file__).with_name("library") / "WeftProfile.sysml"
 """The profile's textual notation."""
