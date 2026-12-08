@@ -138,68 +138,132 @@ def corpus(library):
     return Project(CORPUS, CORPUS / "weft.toml", ("*.sysml",), library, True)
 
 
+def shape(schema, definitions):
+    """Return a JSON schema in decision 0017's notation: a type name, ``[item]`` for an
+    array, a dict whose optional keys end with ``?`` for an object, ``("enum", values)``,
+    and ``("anyOf", alternatives)``."""
+    if "$ref" in schema:
+        return shape(definitions[schema["$ref"].rsplit("/", 1)[1]], definitions)
+    if "anyOf" in schema:
+        return ("anyOf", [shape(alternative, definitions) for alternative in schema["anyOf"]])
+    if "enum" in schema:
+        return ("enum", schema["enum"])
+    if schema["type"] == "array":
+        return [shape(schema["items"], definitions)]
+    if schema["type"] == "object":
+        required = set(schema.get("required", []))
+        return {
+            name if name in required else f"{name}?": shape(field, definitions)
+            for name, field in schema["properties"].items()
+        }
+    return schema["type"]
+
+
+def nullable(type_):
+    return ("anyOf", [type_, "null"])
+
+
+def enum(*values):
+    return ("enum", list(values))
+
+
+POINT = {"line": "integer", "column": "integer"}
+POSITION = {"path": "string", "line": "integer", "column": "integer", "packaged?": "boolean"}
+SPAN = {"path": "string", "start": POINT, "end": POINT, "packaged?": "boolean"}
+SUMMARY = {
+    "qualified_name": nullable("string"),
+    "name": nullable("string"),
+    "short_name": nullable("string"),
+    "metaclass": "string",
+    "site": nullable(POSITION),
+}
+CONTRACT = {
+    "check": (
+        {"paths?": nullable(["string"])},
+        {
+            "passed": "boolean",
+            "findings": [
+                {
+                    "severity": enum("error", "warning"),
+                    "stage": enum("parse", "context", "referential", "semantic"),
+                    "rule": nullable("string"),
+                    "message": "string",
+                    "span": SPAN,
+                }
+            ],
+            "untracked": ["string"],
+        },
+    ),
+    "describe_element": (
+        {"element": "string"},
+        {
+            **SUMMARY,
+            "iri": nullable("string"),
+            "owner": nullable(SUMMARY),
+            "features": [SUMMARY],
+            "typed_by": [SUMMARY],
+            "specializes": [SUMMARY],
+            "referenced_from": [SPAN],
+            "trace_links": [{"property": "string", "target": "string"}],
+        },
+    ),
+    "list_members": ({"element": "string"}, {"element": SUMMARY, "members": [SUMMARY]}),
+    "apply_transformation": (
+        {
+            "operation": enum("rename", "insert_member", "remove", "extract_definition"),
+            "element": "string",
+            "new_name?": nullable("string"),
+            "text?": nullable("string"),
+            "definition_name?": nullable("string"),
+        },
+        {
+            "changed": [{"path": "string", "diff": "string"}],
+            "moved_ids": [{"old": "string", "new": "string"}],
+            "notes": ["string"],
+        },
+    ),
+    "render_view": (
+        {
+            "view": enum(
+                "tree", "interconnection", "state", "action", "sequence", "case", "mixed"
+            ),
+            "element?": nullable("string"),
+            "horizontal?": "boolean",
+            "show_values?": "boolean",
+            "show_notes?": "boolean",
+            "show_metadata?": "boolean",
+            "show_inherited?": "boolean",
+        },
+        {"plantuml": "string"},
+    ),
+}
+
+
 def test_the_tools_and_their_schemas_are_the_contract(fprime):
     tools = {tool.name: tool for tool in listed(fprime)}
     assert set(tools) == TOOLS
-    inputs = {name: set(tool.input_schema["properties"]) for name, tool in tools.items()}
-    assert inputs == {
-        "check": {"paths"},
-        "describe_element": {"element"},
-        "list_members": {"element"},
-        "apply_transformation": {"operation", "element", "new_name", "text", "definition_name"},
-        "render_view": {
-            "view",
-            "element",
-            "horizontal",
-            "show_values",
-            "show_notes",
-            "show_metadata",
-            "show_inherited",
-        },
+    schemas = {
+        name: (
+            shape(tool.input_schema, tool.input_schema.get("$defs", {})),
+            shape(tool.output_schema, tool.output_schema.get("$defs", {})),
+        )
+        for name, tool in tools.items()
     }
-    required = {name: set(tool.input_schema.get("required", [])) for name, tool in tools.items()}
-    assert required == {
-        "check": set(),
-        "describe_element": {"element"},
-        "list_members": {"element"},
-        "apply_transformation": {"operation", "element"},
-        "render_view": {"view"},
+    assert schemas == CONTRACT
+    defaults = {
+        name: field["default"]
+        for name, field in tools["render_view"].input_schema["properties"].items()
+        if name != "view"
     }
-    assert tools["apply_transformation"].input_schema["properties"]["operation"]["enum"] == [
-        "rename",
-        "insert_member",
-        "remove",
-        "extract_definition",
-    ]
-    assert tools["render_view"].input_schema["properties"]["view"]["enum"] == [
-        "tree",
-        "interconnection",
-        "state",
-        "action",
-        "sequence",
-        "case",
-        "mixed",
-    ]
-    summary = {"qualified_name", "name", "short_name", "metaclass", "site"}
-    outputs = {name: set(tool.output_schema["properties"]) for name, tool in tools.items()}
-    assert outputs == {
-        "check": {"passed", "findings", "untracked"},
-        "describe_element": summary
-        | {
-            "iri",
-            "owner",
-            "features",
-            "typed_by",
-            "specializes",
-            "referenced_from",
-            "trace_links",
-        },
-        "list_members": {"element", "members"},
-        "apply_transformation": {"changed", "moved_ids", "notes"},
-        "render_view": {"plantuml"},
+    assert defaults == {
+        "element": None,
+        "horizontal": False,
+        "show_values": True,
+        "show_notes": True,
+        "show_metadata": True,
+        "show_inherited": False,
     }
     for name, tool in tools.items():
-        assert set(tool.output_schema["required"]) == outputs[name]
         writes = name == "apply_transformation"
         assert tool.annotations.read_only_hint is not writes
         assert tool.description
