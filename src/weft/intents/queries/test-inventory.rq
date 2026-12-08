@@ -1,6 +1,3 @@
-# The input from a test inventory's source holon: each test with its name and
-# the requirements it is tagged with.
-
 PREFIX tst: <https://example.org/weft/test-vocab#>
 
 CONSTRUCT {

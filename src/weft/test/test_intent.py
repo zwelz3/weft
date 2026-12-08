@@ -3,17 +3,18 @@
 import shutil
 
 import pytest
+from holonic import SealedPortalError
 from rdflib import RDF, Graph, Literal, Namespace, URIRef
 from rdflib.plugins.sparql import prepareQuery
 
 from weft.configuration import Configuration, ConfiguredIntent, ConfiguredSource, RecordedRef
-from weft.holons import Source, Version, build_holons, source_holon, template
+from weft.holons import Source, Version, build_holons, model_holon, source_holon, template
 from weft.intent import (
     INTENTS,
     QUERIES,
     SH,
     IntentError,
-    property_shapes,
+    property_path,
     read_intent,
     shape_graph,
     shipped_definitions,
@@ -25,6 +26,7 @@ from weft.test._fprime import DROP_COUNT_CHANNELS, SVC_COMQUEUE_013
 from weft.vocabulary import DICTIONARY, MODEL, PROJECTION, TEST
 
 PROV = Namespace("http://www.w3.org/ns/prov#")
+CGA = Namespace("urn:holonic:ontology:")
 BASE = "https://example.org/pump/"
 TASK = "verification-task"
 AGENT = "agent-1"
@@ -104,6 +106,18 @@ def described(dataset):
     }
 
 
+def store(dataset):
+    """Every named graph's triples, by graph, without holonic's inventory of the
+    registry."""
+    graphs = {}
+    for name in dataset.backend.list_named_graphs():
+        triples = set(dataset.backend.get_graph(name))
+        if name == dataset.registry_iri:
+            triples = {triple for triple in triples if not str(triple[0]).startswith(name)}
+        graphs[name] = triples
+    return graphs
+
+
 def holons_of(dataset):
     return {holon.iri for holon in dataset.list_holons()}
 
@@ -173,6 +187,7 @@ def test_a_conforming_run_returns_what_the_shape_reaches_from_the_focus():
 
 def test_a_run_with_a_violation_returns_no_content_and_names_each_missing_path():
     configuration, dataset = pump_project()
+    before = store(dataset)
     run = run_intent(dataset, configuration, read_intent(TASK), "v1", str(REQUIREMENT), AGENT)
     assert run.content is None
     assert run.commit == "b" * 40
@@ -182,18 +197,82 @@ def test_a_run_with_a_violation_returns_no_content_and_names_each_missing_path()
         violated
     )
     assert {finding.focus for finding in run.findings} == {str(REQUIREMENT)}
+    assert store(dataset) == before
 
 
 def test_a_closed_input_ends_the_run_with_a_denial_and_no_content():
     configuration, dataset = pump_project(closed=("dictionary",))
-    holons = holons_of(dataset)
+    before = store(dataset)
     run = run_intent(dataset, configuration, read_intent(TASK), "main", str(REQUIREMENT), AGENT)
     assert run.denial == Denial(
         template(BASE, TASK, "source", "dictionary"), source_holon(BASE, "dictionary")
     )
     assert run.content is None
     assert run.report is None
-    assert holons_of(dataset) == holons
+    assert store(dataset) == before
+
+
+def test_a_run_stops_at_the_first_closed_input_and_traverses_no_other():
+    configuration, dataset = pump_project(closed=("dictionary", "tests"))
+    run = run_intent(dataset, configuration, read_intent(TASK), "main", str(REQUIREMENT), AGENT)
+    assert run.denial is not None
+    assert run.denial.template == template(BASE, TASK, "source", "dictionary")
+    configuration, dataset = pump_project(closed=("dictionary",))
+    run = run_intent(dataset, configuration, read_intent(TASK), "main", str(REQUIREMENT), AGENT)
+    assert set(run.provenance.objects(None, PROV.hadPlan)) == {
+        URIRef(template(BASE, TASK, "branch", "main"))
+    }
+
+
+def test_a_template_sealed_by_its_type_is_raised_not_reported_as_a_closed_input():
+    configuration, dataset = pump_project()
+    sealed = URIRef(template(BASE, TASK, "source", "dictionary"))
+    boundary = f"{model_holon(BASE)}/boundary"
+    dataset.backend.update(
+        f"INSERT DATA {{ GRAPH <{boundary}> {{ <{sealed}> a <{CGA.SealedPortal}> }} }}"
+    )
+    before = store(dataset)
+    with pytest.raises(SealedPortalError) as refused:
+        run_intent(dataset, configuration, read_intent(TASK), "main", str(REQUIREMENT), AGENT)
+    assert not refused.value.declared_not_traversable
+    assert store(dataset) == before
+
+
+def failing_on(calls):
+    """A replacement that raises on its ``calls``-th call and delegates the others."""
+
+    def replace(method):
+        count = 0
+
+        def wrapper(*arguments, **keywords):
+            nonlocal count
+            count += 1
+            if count == calls:
+                raise RuntimeError("injected")
+            return method(*arguments, **keywords)
+
+        return wrapper
+
+    return replace
+
+
+@pytest.mark.parametrize(
+    ("method", "calls"),
+    [
+        ("add_holon", 2),
+        ("traverse_template", 1),
+        ("traverse_template", 2),
+        ("validate_membrane", 1),
+        ("record_validation", 1),
+    ],
+)
+def test_a_run_that_raises_leaves_the_store_as_it_was(monkeypatch, method, calls):
+    configuration, dataset = pump_project()
+    before = store(dataset)
+    monkeypatch.setattr(dataset, method, failing_on(calls)(getattr(dataset, method)))
+    with pytest.raises(RuntimeError, match="injected"):
+        run_intent(dataset, configuration, read_intent(TASK), "main", str(REQUIREMENT), AGENT)
+    assert store(dataset) == before
 
 
 @pytest.mark.parametrize(
@@ -267,18 +346,19 @@ def constructed(query):
     return list(prepareQuery(query).algebra.template)
 
 
-def violation_shapes(definition):
-    for shape, path in property_shapes(definition.shapes, definition.focus):
+def violation_paths(definition):
+    """The path of every property shape of the shape graph at Violation severity."""
+    for shape in set(definition.shapes.subjects(SH.path, None)):
         severity = definition.shapes.value(shape, SH.severity, default=SH.Violation)
         if severity == SH.Violation:
-            yield shape, path
+            yield property_path(definition.shapes, shape)
 
 
 def test_every_property_an_intent_requires_at_violation_severity_is_one_its_queries_produce():
     for definition in shipped_definitions().values():
         queries = [definition.version_query, *definition.source_queries.values()]
         produced = {predicate for query in queries for _, predicate, _ in constructed(query)}
-        for _, path in violation_shapes(definition):
+        for path in violation_paths(definition):
             assert {step.predicate for step in path.steps} <= produced, path.sparql()
 
 
@@ -298,6 +378,12 @@ def test_the_satisfy_claim_query_exists_once_and_every_intent_reads_its_queries_
         for file in definition.query_files.values()
     }
     assert used <= {path.name for path in QUERIES.glob("*.rq")}
+
+
+def test_the_queries_emitted_as_template_triples_hold_no_comment():
+    for path in QUERIES.glob("*.rq"):
+        lines = path.read_text(encoding="utf-8").splitlines()
+        assert not [line for line in lines if line.lstrip().startswith("#")], path.name
 
 
 def test_an_intents_shapes_are_minted_under_its_shape_graph():
@@ -326,6 +412,8 @@ def copied_intent(tmp_path, change=None, shapes=None):
 
 PREFIXES = (
     "@prefix sh: <http://www.w3.org/ns/shacl#> .\n"
+    "@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .\n"
+    "@prefix proj: <https://example.org/weft/projection-vocab#> .\n"
     "@prefix task: <https://example.org/weft/intent/verification-task#> .\n"
 )
 
@@ -343,7 +431,19 @@ PREFIXES = (
         (
             None,
             PREFIXES + "task:RequirementShape sh:targetClass task:X .\n",
-            "not a node shape of shape.ttl without a target",
+            r"gives \['https://example.org/weft/intent/verification-task#RequirementShape'\]",
+        ),
+        (
+            None,
+            PREFIXES
+            + "task:ExtraShape a sh:NodeShape ; sh:targetClass proj:Component ;\n"
+            + "    sh:property [ sh:path proj:owner ; sh:minCount 1 ] .\n",
+            r"ExtraShape'\] a target; a run targets only the focus shape",
+        ),
+        (
+            None,
+            PREFIXES + "task:ClassShape a sh:NodeShape, rdfs:Class .\n",
+            r"ClassShape'\] a target",
         ),
         (
             None,

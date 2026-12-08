@@ -1049,6 +1049,15 @@ def test_the_fprime_holons_use_every_model_term_and_each_holon_kind(fprime_holon
     assert len(list(kinds.subjects(RDF.type, CGA.IconPortal))) == len(versions) + 6
     interior = layer(dataset, model_holon(base), CGA.hasInterior)
     assert len(set(interior.subjects(RDF.type, CGA.Capability))) == len(configuration.intents)
+    task = holons.capability(base, TASK)
+    read = {source.name for source in configuration.sources if source.adapter != "test-results"}
+    assert {
+        (found.iri, found.source_iri) for found in dataset.find_portal_templates(capability=task)
+    } == {
+        (holons.template(base, TASK, ref.kind, ref.name), version_holon(base, ref))
+        for ref in configuration.refs
+    } | {(holons.template(base, TASK, "source", name), source_holon(base, name)) for name in read}
+    assert (None, RDF.type, CGA.PortalTemplate) in kinds
 
 
 @needs_checkout

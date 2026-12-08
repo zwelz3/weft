@@ -174,8 +174,10 @@ def run_intent(
     agent_name)``, the intent's template whose source is the ref's version
     holon and its templates whose source is a source holon paired with the
     ref or with no ref. It then validates the working holon's membrane and
-    removes the holon. A template ``traverse_template`` refuses ends the run
-    with a denial, and no other template is traversed.
+    removes the holon. A template ``traverse_template`` refuses because it
+    has ``cga:isTraversable false`` ends the run with a denial, and no other
+    template is traversed. The working holon is removed whether the run
+    completes or raises.
 
     Args:
         dataset: The dataset ``weft.holons.build_holons`` built for the project.
@@ -193,6 +195,8 @@ def run_intent(
         ValueError: ``ref`` names no recorded ref or several, the model holon
             does not offer the intent, or it offers no template of the intent
             for the ref.
+        holonic.SealedPortalError: A template is sealed by its type rather
+            than suspended with ``cga:isTraversable false``.
     """
     base = configuration.project_base()
     selected = selected_ref(configuration, ref)
@@ -212,20 +216,22 @@ def run_intent(
         raise ValueError(f"no template of {definition.name!r} reads {selected.full_name}")
     run_agent = agent(base, agent_name)
     working = f"{base}holon/working/{uuid.uuid4().hex}"
-    for holon_type in WORKING_HOLON_TYPES:
-        dataset.add_holon(
-            working, f"{definition.name} on {selected.full_name}", holon_type=holon_type
-        )
     denial, report, content = None, None, None
     traversed: set[URIRef] = set()
     try:
+        for holon_type in WORKING_HOLON_TYPES:
+            dataset.add_holon(
+                working, f"{definition.name} on {selected.full_name}", holon_type=holon_type
+            )
         add_layer(dataset, working, "boundary", boundary(definition, focus))
         for template in templates:
             try:
                 dataset.traverse_template(
                     template.iri, working, validate=False, agent_iri=run_agent
                 )
-            except SealedPortalError:
+            except SealedPortalError as refused:
+                if not refused.declared_not_traversable:
+                    raise
                 denial = Denial(template.iri, template.source_iri)
                 break
             traversed.add(URIRef(template.source_iri))

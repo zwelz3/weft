@@ -17,7 +17,8 @@ A query is named by its file in ``src/weft/intents/queries/``, which every
 intent reads its queries from. The shape graph's IRI is ``{INTENT}{name}``
 and its shapes are minted under ``{INTENT}{name}#``. Each property shape of the
 focus shape states a path from the focus element: an IRI, an ``sh:inversePath``
-of one, or a list of those.
+of one, or a list of those. No shape of the graph has a target, so a run
+validates only what the focus shape requires of the focus element.
 """
 
 from __future__ import annotations
@@ -27,7 +28,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import NamedTuple
 
-from rdflib import RDF, BNode, Graph, Namespace, URIRef
+from rdflib import OWL, RDF, RDFS, BNode, Graph, Namespace, URIRef
 from rdflib.collection import Collection
 from rdflib.plugins.sparql import prepareQuery
 from rdflib.term import Node
@@ -206,9 +207,10 @@ def read_intent(name: str, directory: Path | None = None) -> IntentDefinition:
         IntentError: The directory holds no definition, or the definition
             holds a key other than ``label``, ``focus``, ``version``, and
             ``sources``, names a query :func:`read_query` refuses or an adapter
-            that is not one of ``weft.configuration.ADAPTERS``, or names a
-            focus that is not a node shape of the shape graph without a
-            target, whose property shapes :func:`property_shapes` accepts.
+            that is not one of ``weft.configuration.ADAPTERS``, names a
+            focus that is not a node shape of the shape graph whose property
+            shapes :func:`property_shapes` accepts, or the shape graph holds
+            a shape with a target, explicit or as a class.
         OSError: A file cannot be read.
     """
     directory = INTENTS / name if directory is None else directory
@@ -239,12 +241,23 @@ def read_intent(name: str, directory: Path | None = None) -> IntentDefinition:
         files[adapter], source_queries[adapter] = read_query(file, f"sources.{adapter}", directory)
     shapes = Graph().parse(directory / SHAPES_FILE, format="turtle")
     focus = URIRef(f"{shape_graph(name)}#{definition.get('focus')}")
-    if (focus, RDF.type, SH.NodeShape) not in shapes or any(
-        (focus, target, None) in shapes for target in TARGETS
-    ):
+    if (focus, RDF.type, SH.NodeShape) not in shapes:
         raise IntentError(
-            f"{definition_path}: focus names {focus}, which is not a node shape of "
-            f"{SHAPES_FILE} without a target"
+            f"{definition_path}: focus names {focus}, which is not a node shape of {SHAPES_FILE}"
+        )
+    targeted = sorted(
+        {str(shape) for target in TARGETS for shape in shapes.subjects(target, None)}
+        | {
+            str(shape)
+            for kind in (SH.NodeShape, SH.PropertyShape)
+            for shape in shapes.subjects(RDF.type, kind)
+            if (shape, RDF.type, RDFS.Class) in shapes or (shape, RDF.type, OWL.Class) in shapes
+        }
+    )
+    if targeted:
+        raise IntentError(
+            f"{definition_path}: {SHAPES_FILE} gives {targeted} a target; a run targets only "
+            "the focus shape, at the focus element"
         )
     property_shapes(shapes, focus)
     return IntentDefinition(name, label, shapes, focus, version_query, source_queries, files)

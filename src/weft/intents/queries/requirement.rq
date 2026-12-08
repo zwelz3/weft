@@ -1,8 +1,3 @@
-# The input from the selected ref's version holon, which reads its projection
-# and its report graph: each requirement with a declared short name, its
-# verification method and text, and each satisfy claim that names it, with the
-# labels of the satisfying element.
-
 PREFIX proj: <https://example.org/weft/projection-vocab#>
 
 CONSTRUCT {

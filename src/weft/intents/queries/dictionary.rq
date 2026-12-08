@@ -1,6 +1,3 @@
-# The input from a dictionary's source holon: each command, event, and
-# telemetry channel with its name and the element that defines it.
-
 PREFIX dict: <https://example.org/weft/dictionary-vocab#>
 
 CONSTRUCT {
