@@ -403,6 +403,7 @@ package Traced {
 }
 """
 COMPONENTS = """
+package StandInProfile { metadata def Component; }
 package Stereotyped {
     private import WeftProfile::*;
     package Other { metadata def Component; }
@@ -415,6 +416,7 @@ package Stereotyped {
     part <'D-1'> d : Box { @WeftProfile::Component { bearer = material; } }
     part <'T-1'> t : Kit;
     part <'F-1'> f : Box { @Firmware { bearer = information; } }
+    part <'Z-1'> z : Box { @StandInProfile::Component; }
 }
 """
 
@@ -858,12 +860,13 @@ def test_a_component_is_a_part_usage_with_the_component_stereotype_or_a_speciali
         [profile.source()],
         Configuration(BASE, read_configuration(profile.CONFIGURATION).library_bases),
     )
-    assert {named[node] for node in derived.graph.subjects(RDF.type, PROJECTION.Component)} == {
-        "S-1",
-        "D-1",
-        "T-1",
-        "F-1",
-    }
+    stereotyped = {"S-1", "D-1", "T-1", "F-1"}
+    assert {
+        named[node] for node in derived.graph.subjects(RDF.type, PROJECTION.Component)
+    } == stereotyped
+    assert {
+        named[node] for node in derived.report.subjects(RDF.type, PROJECTION.StereotypedPart)
+    } == stereotyped
 
 
 def test_a_requirement_verified_in_an_objective_is_verified_by_the_case(

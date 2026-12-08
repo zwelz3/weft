@@ -92,7 +92,7 @@ proj:StereotypedPart
     a owl:Class ;
     rdfs:isDefinedBy proj: ;
     rdfs:label "stereotyped part" ;
-    rdfs:comment "A part usage that WeftProfile::Component, StandInProfile::Component, or a specialization of either annotates, directly or through one of its types, with or without a declared short name (decision 0016). A stereotyped part with a declared short name is also a proj:Component." ;
+    rdfs:comment "A part usage that WeftProfile::Component or a specialization of it annotates, directly or through one of its types, with or without a declared short name (decision 0016). A stereotyped part with a declared short name is also a proj:Component." ;
     vs:term_status "draft" .
 
 proj:Derivation
