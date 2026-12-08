@@ -1,0 +1,11 @@
+[project]
+base = "https://example.org/weft/gap-fixture/"
+
+[key-kind.issue]
+base = "https://example.org/weft/gap-fixture/issue/"
+
+[key-kind.commit]
+base = "https://example.org/weft/gap-fixture/commit/"
+
+[key-kind.test]
+base = "https://example.org/weft/gap-fixture/test/"

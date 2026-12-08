@@ -1,7 +1,8 @@
 # 0010. The model holon describes a model and the paths to the data its processes need
 
 - Status: accepted
-- Date: 2026-11-27, revised and accepted 2026-11-30, revised and accepted 2026-12-03 for holonic `4550710`, revised and accepted 2026-12-05 for holonic `e2ca387` and again for holonic `48e4778`, revised and accepted 2026-12-06 for holonic `d82da73`, amended 2026-12-06 with what [zwelz3/weft#101](https://github.com/zwelz3/weft/pull/101) builds, revised and accepted 2026-12-07 for holonic `4bb7e46`, amended 2026-12-08 with the maintainer's direction of 2026-12-07 (W2 and W3) as [zwelz3/weft#112](https://github.com/zwelz3/weft/issues/112) and [zwelz3/weft#113](https://github.com/zwelz3/weft/issues/113) state it
+- Date: 2026-11-27, revised and accepted 2026-11-30, revised and accepted 2026-12-03 for holonic `4550710`, revised and accepted 2026-12-05 for holonic `e2ca387` and again for holonic `48e4778`, revised and accepted 2026-12-06 for holonic `d82da73`, amended 2026-12-06 with what [zwelz3/weft#101](https://github.com/zwelz3/weft/pull/101) builds, revised and accepted 2026-12-07 for holonic `4bb7e46`, amended 2026-12-08 by decision 0016 and with the maintainer's direction of 2026-12-07 (W2 and W3) as [zwelz3/weft#112](https://github.com/zwelz3/weft/issues/112) and [zwelz3/weft#113](https://github.com/zwelz3/weft/issues/113) state it
+- Amended by: [0016](0016-report-projection-graph.md), which adds the report graph to each version holon's projection layer
 
 ## Context
 
@@ -151,6 +152,7 @@ Decision 0003 and OQ3 refer to the model holon this record defines. Portals that
 - `build_holons` writes each layer graph Weft derives with the backend's `put_graph` and registers it on its holon with holonic's `register_layer`, so the graph holds exactly the triples Weft derives. The graph `{holon}/boundary` is registered on its holon before it holds any triple, and `weft.holons.add_portal` and `weft.holons.add_template` write the portals and templates into it through holonic's `add_portal` and `add_portal_template`.
 - A tag resolves as `refs/tags/<name>`. A branch resolves as `refs/heads/<name>`, or as `refs/remotes/origin/<name>` when the checkout has no local branch of that name.
 - The project the model holon's description names is minted as `{project base}project`. A ref's resolved commit is recorded as a string holding the full hash; an IRI for the commit would be a separate property ([zwelz3/weft#102](https://github.com/zwelz3/weft/issues/102)).
+- Each version holon registers two projection graphs: the projection at `{holon}/projection` and the report graph at `{holon}/projection/report` (decision [0016](0016-report-projection-graph.md)).
 - A source holon is not `cga:memberOf` the model holon. The model holon's interior records the version holon a source holon's keys were resolved against with `mdl:resolvedAgainst`.
 
 [zwelz3/weft#112](https://github.com/zwelz3/weft/issues/112) and [zwelz3/weft#113](https://github.com/zwelz3/weft/issues/113) build the configuration of each ref and the source holons the configuration names, which replace three answers the maintainer gave on 2026-12-06 in [zwelz3/weft#101](https://github.com/zwelz3/weft/pull/101): one configuration from the working tree for every ref, source holons as arguments of the caller, and one source holon per extraction named by the caller. The following parts are built as stated here:

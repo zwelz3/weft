@@ -1,0 +1,23 @@
+PREFIX sysml: <https://www.omg.org/spec/SysML/20250201/>
+PREFIX tk: <https://example.org/weft/toolkit-vocab#>
+PREFIX proj: <https://example.org/weft/projection-vocab#>
+
+# Unlike ../verified-by.rq, the requirement need not have a declared short name.
+CONSTRUCT {
+  ?case proj:verifies ?requirement .
+  ?usage proj:caseDefinition ?definition .
+}
+WHERE {
+  {
+    VALUES ?caseKind { sysml:VerificationCaseUsage sysml:VerificationCaseDefinition }
+    ?membership a sysml:RequirementVerificationMembership ;
+        tk:verifiedRequirement ?requirement ;
+        tk:owningType ?objective .
+    ?objective tk:owner ?case .
+    ?case a ?caseKind .
+  } UNION {
+    ?usage a sysml:VerificationCaseUsage ;
+        tk:definition ?definition .
+    ?definition a sysml:VerificationCaseDefinition .
+  }
+}
