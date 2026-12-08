@@ -248,6 +248,10 @@ This specification states what Weft builds, as requirements with acceptance crit
   - verifiedBy: src/weft/test/test_profile.py::test_a_requirement_no_case_verifies_is_named
   - verifiedBy: src/weft/test/test_profile.py::test_a_requirement_without_a_short_name_is_warned_of
   - verifiedBy: src/weft/test/test_profile.py::test_a_nested_requirement_without_a_short_name_is_part_of_its_owners_statement
+  - verifiedBy: src/weft/test/test_profile.py::test_the_bearer_shape_reports_what_its_reference_formulation_reports_on_each_model
+  - verifiedBy: src/weft/test/test_profile.py::test_the_bearer_shape_reports_what_its_reference_formulation_reports_on_test_models
+  - verifiedBy: src/weft/test/test_profile.py::test_the_bearer_shape_reports_what_its_reference_formulation_reports_on_each_fixture
+  - verifiedBy: src/weft/test/test_profile.py::test_the_most_specific_bearer_binding_of_unrelated_or_cyclic_definitions
 
 ## R5 Adapters
 

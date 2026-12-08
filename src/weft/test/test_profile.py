@@ -2,6 +2,7 @@
 
 import uuid
 from collections.abc import Mapping
+from pathlib import Path
 
 import pytest
 from pyshacl import validate
@@ -42,6 +43,19 @@ THREAD_REQUIREMENT_SHAPES = (
     "RequirementShortNameShape",
 )
 SYSML = "https://www.omg.org/spec/SysML/20250201/"
+DATA = Path(__file__).parent / "data"
+REFERENCE_BEARER_SHAPE = DATA / "reference-shapes" / "component-bearer-shape.ttl"
+"""``wsh:ComponentBearerShape`` as decision 0017 measured it, whose reports the
+profile's formulation of the shape must reproduce."""
+RESULT_TERMS = (
+    SH.focusNode,
+    SH.resultPath,
+    SH.value,
+    SH.resultSeverity,
+    SH.resultMessage,
+    SH.sourceShape,
+    SH.sourceConstraintComponent,
+)
 EXTERNAL_NAMESPACES = (
     "http://www.w3.org/",
     "https://www.omg.org/spec/SysML/20250201/",
@@ -153,6 +167,21 @@ package Replaced {
     part def <'R-6'> ReplacedByDefinition { @DeepReplacedComponent; }
     part def <'R-7'> Unbound { @MaterialComponent { :>> bearer; } }
     part def <'R-8'> ReplacedFarther { @ShortcutComponent; }
+}
+"""
+
+TANGLED = """
+package Tangled {
+    private import WeftProfile::*;
+    metadata def MaterialComponent :> Component { :>> bearer default = material; }
+    metadata def StringComponent :> Component { :>> bearer default = "string"; }
+    metadata def Unrelated :> MaterialComponent, StringComponent;
+    metadata def CycleA :> Component, CycleB { :>> bearer default = material; }
+    metadata def CycleB :> CycleA;
+    part def <'T-1'> BothUnrelated { @Unrelated; }
+    part def <'T-2'> OnCycle { @CycleB; }
+    part def <'T-3'> ListWithNull { @Component { bearer = (material, null); } }
+    part def <'T-4'> Nested { @Component { bearer = ((material, information), "x"); } }
 }
 """
 
@@ -952,6 +981,75 @@ def test_the_most_specific_bearer_binding_replaces_every_one_it_specializes(libr
             ("EmptiedByDefinition", BEARER_MESSAGE),
             ("Unset", BEARER_KIND_MESSAGE),
         )
+    }
+
+
+def bearer_shapes(shape):
+    """Return the profile's prefix declarations with ``shape`` as the only shape."""
+    return profile.shapes().cbd(URIRef(str(vocabulary.SHAPES))) + shape
+
+
+def bearer_reports(graph):
+    """Return the results of the profile's ``wsh:ComponentBearerShape`` and of its
+    reference formulation on ``graph``, each as a sorted list of result terms."""
+    shapes = profile.shapes()
+    profiled = bearer_shapes(shapes.cbd(vocabulary.SHAPES.ComponentBearerShape))
+    reference = bearer_shapes(Graph().parse(REFERENCE_BEARER_SHAPE, format="turtle"))
+    reports = []
+    for shape in (profiled, reference):
+        _, report, _ = validate(graph, shacl_graph=shape, advanced=True, allow_infos=True)
+        reports.append(
+            sorted(
+                tuple(report.value(result, term) for term in RESULT_TERMS)
+                for result in report.subjects(RDF.type, SH.ValidationResult)
+            )
+        )
+    return reports
+
+
+@pytest.mark.parametrize("model", ["fprime_graph", "corpus_graph", "model_graph"])
+def test_the_bearer_shape_reports_what_its_reference_formulation_reports_on_each_model(
+    request, model
+):
+    profiled, reference = bearer_reports(request.getfixturevalue(model))
+    assert profiled == reference
+
+
+@pytest.mark.parametrize("directory", ["gaps", "report-cases"])
+def test_the_bearer_shape_reports_what_its_reference_formulation_reports_on_test_models(
+    library, directory
+):
+    from weft.toolkit import export
+
+    root = DATA / directory
+    configuration = read_configuration(root / "weft.toml", profile.CONFIGURATION)
+    exported = export(root, model_sources(root), library, [profile.source()])
+    profiled, reference = bearer_reports(derive(exported.elements, configuration))
+    assert profiled == reference
+
+
+def test_the_bearer_shape_reports_what_its_reference_formulation_reports_on_each_fixture(
+    library, tmp_path
+):
+    messages = set()
+    for index, text in enumerate((BROKEN, STEREOTYPED, REPLACED, TANGLED)):
+        directory = tmp_path / str(index)
+        directory.mkdir()
+        _, graph = derive_text(directory, library, text, project_configuration())
+        profiled, reference = bearer_reports(graph)
+        assert profiled == reference
+        messages |= {str(row[RESULT_TERMS.index(SH.resultMessage)]) for row in profiled}
+    assert messages == {BEARER_MESSAGE, BEARER_KIND_MESSAGE}
+
+
+def test_the_most_specific_bearer_binding_of_unrelated_or_cyclic_definitions(library, tmp_path):
+    elements, graph = derive_text(tmp_path, library, TANGLED, project_configuration())
+    _, report = shape_validation(graph)
+    assert foci(report, SH.Violation, BEARER_MESSAGE) == {
+        component_usage_iri(elements, "Tangled::OnCycle")
+    }
+    assert foci(report, SH.Violation, BEARER_KIND_MESSAGE) == {
+        component_usage_iri(elements, f"Tangled::{name}") for name in ("BothUnrelated", "Nested")
     }
 
 
