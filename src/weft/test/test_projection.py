@@ -112,6 +112,7 @@ REPORT_TERMS = {
             "S-2",
             "S-3",
             "U-1",
+            "innerLimit",
             "noShortName",
         },
         "stereotyped parts": {"P-1", "noShortNamePump"},

@@ -32,7 +32,7 @@ from rdflib.term import Node
 from weft.configuration import RecordedRef
 from weft.holons import model_holon, version_holon
 from weft.projection import prepared
-from weft.vocabulary import DICTIONARY, MODEL, PROJECTION, TEST
+from weft.vocabulary import MODEL, PROJECTION, TEST
 
 QUERIES = Path(__file__).with_name("queries")
 """The directory of the reports' SELECT queries, one ``.rq`` file per question."""
@@ -42,7 +42,6 @@ LABELS = (
     PROJECTION.qualifiedName,
     PROJECTION.declaredName,
     TEST.name,
-    DICTIONARY.name,
 )
 """The properties a node is labeled by, in order of preference; a node with none is
 labeled by its IRI."""

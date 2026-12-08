@@ -337,6 +337,7 @@ def test_subrequirements_and_framed_concerns_are_satisfied_at_any_depth(cases_an
         "M-6",
         "CD-1.1",
         "ReportCases::noShortName",
+        "innerLimit",
     }
 
 
@@ -369,6 +370,7 @@ def test_a_requirement_with_no_short_name_has_a_row_by_its_qualified_name(cases_
     assert "ReportCases::specification::unnamedPart" not in labels
     assert "ReportCases::Budget::unnamedShare" not in labels
     assert [parent.label for parent in row_of(cases_analysis.rows, "D-1.1").parents] == ["D-1"]
+    assert row_of(cases_analysis.rows, "innerLimit").name == "innerLimit"
 
 
 def test_a_row_that_loses_a_value_and_a_gap_that_closes_are_reported(fixture_graph):
