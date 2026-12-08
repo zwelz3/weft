@@ -50,6 +50,8 @@ BYTE_ORDER_MARK = b"\xef\xbb\xbf"
 
 LINE = re.compile(rb"([^\r\n]*)(\r\n|\r|\n)")
 
+TEXT_LINE = re.compile(r"[^\n]*\n|[^\n]+\Z")
+
 SPECIALIZATIONS = frozenset(
     {
         "Specialization",
@@ -680,6 +682,18 @@ def mapped(data: bytes, edited: str) -> bytes:
     return mark + b"".join(content + end for content, end in written)
 
 
+def unified_diff(path: str, before: str, after: str) -> str:
+    """Return the unified diff of two texts of the file at ``path`` whose lines end
+    with LF; a line without one is followed by ``\\ No newline at end of file``.
+    """
+    return "".join(
+        line if line.endswith("\n") else f"{line}\n\\ No newline at end of file\n"
+        for line in difflib.unified_diff(
+            TEXT_LINE.findall(before), TEXT_LINE.findall(after), path, path
+        )
+    )
+
+
 def check_writable(top: Path, source: Source) -> None:
     """Refuse a source that is not, after resolving symbolic links, a regular file
     under ``top`` whose bytes are those the call read.
@@ -822,17 +836,7 @@ def apply_transformation(
     )
     return {
         "changed": [
-            {
-                "path": source.path,
-                "diff": "".join(
-                    difflib.unified_diff(
-                        source.text.splitlines(keepends=True),
-                        after.splitlines(keepends=True),
-                        source.path,
-                        source.path,
-                    )
-                ),
-            }
+            {"path": source.path, "diff": unified_diff(source.path, source.text, after)}
             for source, after in changes
         ],
         "moved_ids": [{"old": old, "new": new} for old, new in report.id_map],

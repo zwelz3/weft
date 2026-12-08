@@ -537,11 +537,44 @@ def test_a_remove_keeps_the_line_ends_of_unchanged_lines(tmp_path, library):
 
 def test_a_rename_on_a_last_line_without_a_line_end_leaves_it_without_one(tmp_path, library):
     project = small(tmp_path, library, {"a.sysml": b"package Q {\n}\npackage P { part def A; }"})
-    output(
+    renamed = output(
         project, "apply_transformation", {"operation": "rename", "element": "P::A", "new_name": "B"}
     )
     assert (project.root / "models/a.sysml").read_bytes() == (
         b"package Q {\n}\npackage P { part def B; }"
+    )
+    assert renamed["changed"] == [
+        {
+            "path": "models/a.sysml",
+            "diff": (
+                "--- models/a.sysml\n"
+                "+++ models/a.sysml\n"
+                "@@ -1,3 +1,3 @@\n"
+                " package Q {\n"
+                " }\n"
+                "-package P { part def A; }\n"
+                "\\ No newline at end of file\n"
+                "+package P { part def B; }\n"
+                "\\ No newline at end of file\n"
+            ),
+        }
+    ]
+
+
+def test_the_diff_ends_lines_at_line_ends_only(tmp_path, library):
+    text = "package P {\n\tpart def A; // a\u2028b\x0cc\x85d\n}\n"
+    project = small(tmp_path, library, {"a.sysml": text.encode("utf-8")})
+    renamed = output(
+        project, "apply_transformation", {"operation": "rename", "element": "P::A", "new_name": "B"}
+    )
+    assert renamed["changed"][0]["diff"] == (
+        "--- models/a.sysml\n"
+        "+++ models/a.sysml\n"
+        "@@ -1,3 +1,3 @@\n"
+        " package P {\n"
+        "-\tpart def A; // a\u2028b\x0cc\x85d\n"
+        "+\tpart def B; // a\u2028b\x0cc\x85d\n"
+        " }\n"
     )
 
 
