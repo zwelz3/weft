@@ -9,6 +9,8 @@ of them and small models in temporary repositories when a test writes.
 import importlib.util
 import os
 import sys
+import threading
+import time
 import tomllib
 
 import pytest
@@ -309,6 +311,16 @@ def test_check_limits_its_findings_to_the_paths_given(tmp_path, library):
     assert checked["passed"] is False
     assert [finding["span"]["path"] for finding in checked["findings"]] == ["models/b.sysml"]
     assert "models/c.sysml" in refusal(project, "check", {"paths": ["models/c.sysml"]})
+
+
+def test_check_fails_on_a_finding_outside_the_paths_given(tmp_path, library):
+    project = small(
+        tmp_path,
+        library,
+        {"a.sysml": b"package A { part a : Nope; }\n", "b.sysml": b"package B;\n"},
+    )
+    checked = output(project, "check", {"paths": ["models/b.sysml"]})
+    assert checked == {"passed": False, "findings": [], "untracked": []}
 
 
 def test_check_counts_columns_in_code_points(tmp_path, library):
@@ -899,6 +911,32 @@ def test_the_library_cache_is_off_unless_its_directory_is_named(fprime, monkeypa
     monkeypatch.delenv(service.CACHE_DIRECTORY_VARIABLE)
     server(fprime)
     assert os.environ[service.LIBRARY_CACHE_VARIABLE] == "off"
+
+
+def test_the_service_runs_one_call_at_a_time_on_one_thread(fprime, monkeypatch):
+    running = []
+    overlapped = []
+    threads = set()
+
+    def checking(project, paths=None):
+        """Record the calls that overlap."""
+        threads.add(threading.get_ident())
+        overlapped.append(bool(running))
+        running.append(True)
+        time.sleep(0.2)
+        running.pop()
+        return {"passed": True, "findings": [], "untracked": []}
+
+    monkeypatch.setattr(service, "check", checking)
+
+    async def calling():
+        async with mcp.Client(server(fprime)) as client, anyio.create_task_group() as group:
+            for _ in range(4):
+                group.start_soon(client.call_tool, "check", {})
+
+    anyio.run(calling)
+    assert overlapped == [False] * 4
+    assert len(threads) == 1
 
 
 def test_every_tool_runs_on_a_model_in_this_repository(fprime, fprime_copy):
