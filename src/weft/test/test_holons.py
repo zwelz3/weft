@@ -1,8 +1,11 @@
 """Version holons, source holons, and the model holon (docs/SPEC.md R6.1 to R6.6)."""
 
+import os
+import re
 import shutil
 import subprocess
 import time
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -10,11 +13,14 @@ from holonic import SealedPortalError
 from pyshacl import validate
 from rdflib import OWL, RDF, RDFS, Graph, Literal, Namespace, URIRef
 
+import weft
 from weft import holons, profile
-from weft.adapters import read_dictionary, read_test_inventory, read_test_results
+from weft.adapters import SourceGraph, read_dictionary, read_test_inventory, read_test_results
 from weft.configuration import (
     CONFIGURATION_FILE,
     Configuration,
+    ConfigurationError,
+    ConfiguredSource,
     RecordedRef,
     read_configuration,
 )
@@ -23,13 +29,17 @@ from weft.holons import (
     Source,
     Version,
     build_holons,
+    configured_sources,
     model_holon,
     policy_boundary,
+    project_policy,
+    report_graph,
     source_holon,
     version_holon,
 )
 from weft.projection import Projection
-from weft.refs import RefError, resolve, sources_at
+from weft.refs import RefError, file_at, files_at, index_modes, resolve, sources_at
+from weft.sources import read_sources
 from weft.test._checkout import ROOT, needs_checkout
 from weft.test._model import FPRIME
 from weft.vocabulary import DICTIONARY, MODEL, TEST, TOOLKIT_PROPERTY
@@ -37,6 +47,7 @@ from weft.vocabulary import DICTIONARY, MODEL, TEST, TOOLKIT_PROPERTY
 CGA = Namespace("urn:holonic:ontology:")
 SH = Namespace("http://www.w3.org/ns/shacl#")
 BOOLEAN = URIRef("http://www.w3.org/2001/XMLSchema#boolean")
+SYSML = Namespace("https://www.omg.org/spec/SysML/20250201/")
 STRING = URIRef("http://www.w3.org/2001/XMLSchema#string")
 WSH = Namespace("https://example.org/weft/shapes#")
 MODEL_VOCABULARY = Path(holons.__file__).with_name("vocabularies") / "model.ttl"
@@ -44,6 +55,8 @@ MODEL_VOCABULARY = Path(holons.__file__).with_name("vocabularies") / "model.ttl"
 FPRIME_BASE_COMMIT = "4cf4ab5f556f9a602fa09e9e2b3af746c0054724"
 FPRIME_CAPTURE_COMMIT = "e0cdfafbc0db15f5b588d363a4b8aa3d4971bb46"
 FPRIME_PATTERNS = ("models/fprime-comccsds/*.sysml",)
+FPRIME_CONFIGURATION = "models/fprime-comccsds/weft.toml"
+EXTRACTIONS_COMMIT = "94234847af70b7c414e083cb8ff85dd139d48e5a"
 FPRIME_BUILD_SECONDS = 10
 FPRIME_COMPONENT_ANNOTATIONS = 13
 COMPONENT_METADATA = """
@@ -131,16 +144,18 @@ def repository(tmp_path):
 
 
 def pump_configuration(directory, tag_commit):
-    path = directory.parent / CONFIGURATION_FILE
+    """The pump project's configuration, staged but in no commit, so git tracks it."""
+    path = directory / CONFIGURATION_FILE
     path.write_text(
         f'[project]\nbase = "{BASE}"\nrepository = "{REPOSITORY}"\n\n'
         f'[branch.main]\ncurrent = true\n\n[tag.v1]\ncommit = "{tag_commit}"\n',
         encoding="utf-8",
     )
+    git(directory, "add", CONFIGURATION_FILE)
     return read_configuration(path)
 
 
-def synthetic_version(kind, name, commit_hash, current=False):
+def synthetic_version(kind, name, commit_hash, current=False, configuration=None):
     commit_hash = commit_hash * 40
     normative = Graph()
     normative.add((URIRef(f"{BASE}element/{name}"), RDF.type, URIRef(f"{BASE}Thing")))
@@ -148,33 +163,51 @@ def synthetic_version(kind, name, commit_hash, current=False):
         RecordedRef(kind, name, commit_hash if kind == "tag" else None, current),
         commit_hash,
         normative,
-        Projection(Graph(), []),
+        Projection(Graph(), Graph(), []),
+        Configuration(BASE) if configuration is None else configuration,
+        None,
     )
 
 
-def synthetic_configuration(versions):
-    return Configuration(BASE, repository=REPOSITORY, refs=tuple(v.ref for v in versions))
+def synthetic_configuration(versions, sources=()):
+    return Configuration(
+        BASE, repository=REPOSITORY, refs=tuple(v.ref for v in versions), sources=tuple(sources)
+    )
 
 
-def synthetic_source(name, resolved_against=None):
+def configured(name, ref=None):
+    """A configured test report, or with ``ref`` a test inventory paired with that ref."""
+    if ref is None:
+        return ConfiguredSource(name, "test-results", f"{name}.xml", None, "c" * 40, "d" * 40)
+    return ConfiguredSource(name, "test-inventory", f"{name}.csv", ref)
+
+
+def synthetic_source(source, resolved_against=None):
     graph = Graph()
-    graph.add((URIRef(f"{BASE}{name}/record"), RDF.type, URIRef(f"{BASE}Record")))
-    return Source(graph, resolved_against)
+    graph.add((URIRef(f"{BASE}{source.name}/record"), RDF.type, URIRef(f"{BASE}Record")))
+    return Source(source, graph, source.at or "e" * 40, resolved_against)
+
+
+def configured_project(versions, sources):
+    """The configuration naming ``sources``, and ``versions`` derived with it from the
+    working tree."""
+    configuration = synthetic_configuration(versions, sources)
+    return configuration, [version._replace(configuration=configuration) for version in versions]
 
 
 @pytest.fixture
 def synthetic():
     """Holons of a project with two refs, of which the tag is current, two source holons,
     and two intents, built without the toolkit."""
-    versions = [
-        synthetic_version("branch", "main", "a"),
-        synthetic_version("tag", "v1", "b", current=True),
-    ]
-    configuration = synthetic_configuration(versions)
-    sources = {
-        "issues": synthetic_source("issues"),
-        "tests": synthetic_source("tests", versions[1].ref),
-    }
+    issues, tests = configured("issues"), configured("tests", "v1")
+    configuration, versions = configured_project(
+        [
+            synthetic_version("branch", "main", "a"),
+            synthetic_version("tag", "v1", "b", current=True),
+        ],
+        [issues, tests],
+    )
+    sources = [synthetic_source(issues), synthetic_source(tests, versions[1].ref)]
     intents = [
         Intent("status", SHAPES.format("status"), ("tests",)),
         Intent("review", SHAPES.format("review"), ("issues", "tests")),
@@ -193,8 +226,9 @@ def layer(dataset, holon, predicate):
 
 @pytest.fixture(scope="module")
 def fprime_clone(tmp_path_factory):
-    """A clone of this checkout with the F Prime model's base and capture commits tagged and
-    ``main`` at the checkout's commit."""
+    """A clone of this checkout with the F Prime model's base and capture commits tagged,
+    ``main`` at the checkout's commit, and the checkout's F Prime configuration as the only
+    file of its working tree and its index."""
     if shutil.which("git") is None:
         pytest.skip("git is not on the path")
     if not FPRIME.is_dir():
@@ -216,36 +250,10 @@ def fprime_clone(tmp_path_factory):
     git(clone, "tag", "-f", "fprime-base", FPRIME_BASE_COMMIT)
     git(clone, "tag", "-f", "fprime-capture", FPRIME_CAPTURE_COMMIT)
     git(clone, "update-ref", "refs/heads/main", git(ROOT, "rev-parse", "HEAD"))
+    (clone / FPRIME_CONFIGURATION).parent.mkdir(parents=True)
+    shutil.copyfile(FPRIME / CONFIGURATION_FILE, clone / FPRIME_CONFIGURATION)
+    git(clone, "add", FPRIME_CONFIGURATION)
     return clone
-
-
-def fprime_sources(versions, configuration):
-    """The demonstration's source holons, each named by its extraction and resolved against
-    the ref the demonstration pairs it with (docs/outreach/openmbee-2027-proposal.md)."""
-    base, capture, main = (
-        next(version for version in versions if version.ref.name == name)
-        for name in ("fprime-base", "fprime-capture", "main")
-    )
-    before_dictionary = BEFORE_PULL_REQUEST_6174 / "instance" / "comccsds-dictionary.csv"
-    before_inventory = BEFORE_PULL_REQUEST_6174 / "trace" / "tests.csv"
-    at_dictionary = AT_PULL_REQUEST_6174 / "instance" / "comccsds-dictionary.csv"
-
-    def dictionary(path, version):
-        return Source(read_dictionary(path, version.normative, configuration), version.ref)
-
-    def inventory(path, version):
-        return Source(read_test_inventory(path, version.normative, configuration), version.ref)
-
-    return {
-        "dictionary-fbdc473": dictionary(before_dictionary, base),
-        "test-inventory-fbdc473": inventory(before_inventory, base),
-        "dictionary-fa2fe56": dictionary(at_dictionary, capture),
-        "test-inventory-fbdc473-fprime-capture": inventory(before_inventory, capture),
-        "test-inventory-433db6e": inventory(DATA / "trace" / "tests.csv", main),
-        "test-results-fa2fe56": Source(
-            read_test_results(DATA / "trace" / "test-results.xml", RESULTS_COMMIT, configuration)
-        ),
-    }
 
 
 FPRIME_PAIRING = {
@@ -275,9 +283,15 @@ def fprime_holons(library, fprime_clone):
 
     configuration = read_configuration(FPRIME / CONFIGURATION_FILE, profile.CONFIGURATION)
     versions = derive_versions(
-        fprime_clone, configuration, FPRIME_PATTERNS, library, [profile.source()]
+        fprime_clone,
+        configuration,
+        FPRIME_CONFIGURATION,
+        FPRIME_PATTERNS,
+        library,
+        [profile.source()],
+        [profile.CONFIGURATION],
     )
-    sources = fprime_sources(versions, configuration)
+    sources = read_sources(fprime_clone, configuration, versions)
     start = time.perf_counter()
     dataset = build_holons(configuration, versions, sources, FPRIME_INTENTS)
     built = time.perf_counter() - start
@@ -359,8 +373,33 @@ def test_a_version_holon_registers_its_normative_graph_and_its_projection(fprime
     for version in versions:
         iri = version_holon(configuration.project_base(), version.ref)
         assert set(layer(dataset, iri, CGA.hasInterior)) == set(version.normative)
-        assert set(layer(dataset, iri, CGA.hasProjection)) == set(version.projection.graph)
+        assert set(registry(dataset).objects(URIRef(iri), CGA.hasProjection)) == {
+            URIRef(f"{iri}/projection"),
+            URIRef(report_graph(iri)),
+        }
+        stored = {
+            graph: set(dataset.backend.get_graph(graph))
+            for graph in (f"{iri}/projection", report_graph(iri))
+        }
+        assert stored == {
+            f"{iri}/projection": set(version.projection.graph),
+            report_graph(iri): set(version.projection.report),
+        }
         assert len(version.projection.graph) > 0
+        assert len(version.projection.report) > 0
+
+
+def test_each_version_holons_report_graph_is_a_projection_layer_under_the_holons_iri(synthetic):
+    _, versions, dataset = synthetic
+    graph = registry(dataset)
+    for version in versions:
+        iri = version_holon(BASE, version.ref)
+        assert report_graph(iri) == f"{iri}/projection/report"
+        assert (URIRef(iri), CGA.hasProjection, URIRef(report_graph(iri))) in graph
+        assert (URIRef(report_graph(iri)), CGA.graphRole, CGA.ProjectionRole) in graph
+        info = dataset.get_holon(iri)
+        assert info is not None
+        assert sorted(info.projection_graphs) == [f"{iri}/projection", report_graph(iri)]
 
 
 def test_a_portal_query_from_the_model_holon_reaches_every_version_and_source_holon(synthetic):
@@ -387,14 +426,40 @@ def test_a_version_holons_portal_is_labeled_with_its_ref(synthetic):
     assert labels[source_holon(BASE, "tests")] == "tests"
 
 
-def test_a_version_holons_context_names_its_ref_and_commit(synthetic):
+def test_a_version_holons_context_names_its_ref_commit_configuration_and_weft(synthetic):
     _, versions, dataset = synthetic
     for version in versions:
         holon = URIRef(version_holon(BASE, version.ref))
         assert set(layer(dataset, holon, CGA.hasContext)) == {
             (holon, MODEL.refName, Literal(version.ref.full_name)),
             (holon, MODEL.commit, Literal(version.commit)),
+            (holon, MODEL.configuredFromWorkingTree, Literal(True)),
+            (holon, MODEL.weftVersion, Literal(weft.__version__)),
+            (holon, MODEL.profileVersion, Literal(profile.VERSION)),
         }
+
+
+def test_a_version_configured_at_its_commit_names_the_commit_and_its_project_policy():
+    policy = Graph()
+    policy.add((WSH.ProjectShape, RDF.type, SH.NodeShape))
+    configured_at = synthetic_version("branch", "main", "a")._replace(
+        configured_at="a" * 40, policy=policy
+    )
+    versions = [configured_at, synthetic_version("tag", "v1", "b", current=True)]
+    dataset = build_holons(synthetic_configuration(versions), versions, [])
+    main, v1 = (version_holon(BASE, version.ref) for version in versions)
+    context = layer(dataset, main, CGA.hasContext)
+    assert context.value(URIRef(main), MODEL.configurationCommit) == Literal("a" * 40)
+    assert (URIRef(main), MODEL.configuredFromWorkingTree, None) not in context
+    assert project_policy(main) == "https://example.org/pump/holon/branch/main/boundary/policy"
+    assert set(registry(dataset).objects(URIRef(main), CGA.hasBoundary)) == {
+        URIRef(policy_boundary(BASE)),
+        URIRef(project_policy(main)),
+    }
+    assert set(dataset.backend.get_graph(project_policy(main))) == set(policy)
+    assert set(registry(dataset).objects(URIRef(v1), CGA.hasBoundary)) == {
+        URIRef(policy_boundary(BASE))
+    }
 
 
 def test_the_model_holons_interior_describes_the_project_its_refs_and_its_intents(synthetic):
@@ -414,6 +479,12 @@ def test_the_model_holons_interior_describes_the_project_its_refs_and_its_intent
     assert set(interior.subject_objects(MODEL.resolvedAgainst)) == {
         (URIRef(source_holon(BASE, "tests")), URIRef(version_holon(BASE, versions[1].ref)))
     }
+    tests, issues = (URIRef(source_holon(BASE, name)) for name in ("tests", "issues"))
+    assert {
+        (str(interior.value(holon, MODEL.adapter)), str(interior.value(holon, MODEL.sourcePath)))
+        for holon in (tests, issues)
+    } == {("test-inventory", "tests.csv"), ("test-results", "issues.xml")}
+    assert interior.value(issues, MODEL.sourceCommit) == Literal("c" * 40)
     capabilities = set(interior.subjects(RDF.type, CGA.Capability))
     assert capabilities == set(interior.objects(model, CGA.providesCapability))
     assert {str(interior.value(c, RDFS.label)) for c in capabilities} == {"status", "review"}
@@ -449,7 +520,7 @@ def test_every_holon_portal_and_layer_graph_is_minted_under_the_projects_base(sy
             for value in graph.objects(None, predicate)
         }
     )
-    assert len(minted) == 5 + 4 + 11
+    assert len(minted) == 5 + 4 + 13
     assert sorted(str(iri) for iri in minted if not str(iri).startswith(BASE)) == []
 
 
@@ -471,13 +542,17 @@ def test_every_version_holon_registers_the_one_policy_boundary_graph(synthetic):
 
 
 def test_the_minted_iris_and_labels_are_the_contracts():
-    versions = [
-        synthetic_version("branch", "feature/x", "a", current=True),
-        synthetic_version("tag", "v1", "b"),
-    ]
-    sources = {"issues": synthetic_source("issues", versions[0].ref)}
+    issues = configured("issues", "feature/x")
+    configuration, versions = configured_project(
+        [
+            synthetic_version("branch", "feature/x", "a", current=True),
+            synthetic_version("tag", "v1", "b")._replace(configured_at="b" * 40, policy=Graph()),
+        ],
+        [issues],
+    )
+    sources = [synthetic_source(issues, versions[0].ref)]
     intents = [Intent("status", SHAPES.format("status"), ("issues",))]
-    dataset = build_holons(synthetic_configuration(versions), versions, sources, intents)
+    dataset = build_holons(configuration, versions, sources, intents)
     graph = registry(dataset)
     interior = layer(dataset, "https://example.org/pump/holon/model", CGA.hasInterior)
     minted = {
@@ -500,11 +575,14 @@ def test_the_minted_iris_and_labels_are_the_contracts():
         "https://example.org/pump/holon/branch/feature%2Fx",
         "https://example.org/pump/holon/branch/feature%2Fx/interior",
         "https://example.org/pump/holon/branch/feature%2Fx/projection",
+        "https://example.org/pump/holon/branch/feature%2Fx/projection/report",
         "https://example.org/pump/holon/branch/feature%2Fx/context",
         "https://example.org/pump/holon/tag/v1",
         "https://example.org/pump/holon/tag/v1/interior",
         "https://example.org/pump/holon/tag/v1/projection",
+        "https://example.org/pump/holon/tag/v1/projection/report",
         "https://example.org/pump/holon/tag/v1/context",
+        "https://example.org/pump/holon/tag/v1/boundary/policy",
         "https://example.org/pump/holon/source/issues",
         "https://example.org/pump/holon/source/issues/interior",
     }
@@ -527,23 +605,37 @@ def test_versions_that_are_not_one_per_recorded_ref_are_refused(synthetic, names
     configuration, versions, _ = synthetic
     given = [*versions[:1], *(synthetic_version("tag", name, "c") for name in names[1:])]
     with pytest.raises(ValueError, match="not one per recorded ref"):
-        build_holons(configuration, given, {})
+        build_holons(configuration, given, [])
 
 
-def test_a_source_resolved_against_a_ref_not_recorded_is_refused(synthetic):
+def test_only_the_sources_the_configuration_names_are_accepted(synthetic):
     configuration, versions, _ = synthetic
-    other = synthetic_version("tag", "v2", "c")
-    with pytest.raises(ValueError, match=r"source 'tests' was resolved against refs/tags/v2"):
-        build_holons(configuration, versions, {"tests": synthetic_source("tests", other.ref)})
+    issues, tests = configured("issues"), configured("tests", "v1")
+    main, v1 = (version.ref for version in versions)
+    for wrong in (
+        synthetic_source(configured("other", "v1"), v1),
+        synthetic_source(tests, main),
+        synthetic_source(replace(tests, path="other.csv"), v1),
+    ):
+        with pytest.raises(ValueError, match="are not configured as given"):
+            build_holons(configuration, versions, [synthetic_source(issues), wrong])
+    with pytest.raises(ValueError, match=r"the configured sources \['tests'\] are not given"):
+        build_holons(configuration, versions, [synthetic_source(issues)])
+    twice = [synthetic_source(issues), synthetic_source(issues), synthetic_source(tests, v1)]
+    with pytest.raises(ValueError, match="are not given once each"):
+        build_holons(configuration, versions, twice)
 
 
 def test_an_intent_that_reads_a_source_holon_not_given_is_refused(synthetic):
-    configuration, versions, _ = synthetic
+    _, versions, _ = synthetic
+    configuration, versions = configured_project(versions, [])
     intent = Intent("status", SHAPES.format("status"), ("tests",))
     with pytest.raises(ValueError, match=r"intent 'status' reads source holons \['tests'\]"):
-        build_holons(configuration, versions, {}, [intent])
+        build_holons(configuration, versions, [], [intent])
+    tests = configured("tests")
+    configuration, versions = configured_project(versions, [tests])
     with pytest.raises(ValueError, match=r"intents \['status'\] are given more than once"):
-        build_holons(configuration, versions, {"tests": Source(Graph())}, [intent, intent])
+        build_holons(configuration, versions, [synthetic_source(tests)], [intent, intent])
 
 
 def test_a_sealed_portal_and_a_portal_that_is_not_traversable_are_not_traversed(synthetic):
@@ -628,8 +720,8 @@ def test_membrane_validation_names_a_requirement_without_a_verification_method(l
 
     directory, first, _ = repository
     configuration = pump_configuration(directory, first)
-    versions = derive_versions(directory, configuration, ["*.sysml"], library)
-    dataset = build_holons(configuration, versions, {})
+    versions = derive_versions(directory, configuration, CONFIGURATION_FILE, ["*.sysml"], library)
+    dataset = build_holons(configuration, versions, [])
     unverified = {
         version.ref.name: {
             violation.focus_node
@@ -660,7 +752,7 @@ def test_a_baseline_tag_that_resolves_to_another_commit_fails_the_derivation(
     with pytest.raises(
         RefError, match=rf'tag\."v1"\.commit records {second}, but refs/tags/v1 resolves to {first}'
     ):
-        versions.derive_versions(directory, configuration, ["*.sysml"], library)
+        versions.derive_versions(directory, configuration, CONFIGURATION_FILE, ["*.sysml"], library)
 
 
 def test_a_recorded_ref_that_does_not_resolve_fails_naming_it(library, repository):
@@ -669,7 +761,8 @@ def test_a_recorded_ref_that_does_not_resolve_fails_naming_it(library, repositor
     directory, first, _ = repository
     git(directory, "tag", "-d", "v1")
     with pytest.raises(RefError, match="no commit in .* is named refs/tags/v1$"):
-        derive_versions(directory, pump_configuration(directory, first), ["*.sysml"], library)
+        configuration = pump_configuration(directory, first)
+        derive_versions(directory, configuration, CONFIGURATION_FILE, ["*.sysml"], library)
     git(directory, "branch", "-m", "main", "trunk")
     with pytest.raises(RefError, match="is named refs/heads/main or refs/remotes/origin/main$"):
         resolve(directory, RecordedRef("branch", "main"))
@@ -774,6 +867,64 @@ def test_a_selected_file_committed_as_a_symbolic_link_is_refused(repository):
     assert sources_at(directory, head, ["pump.sysml"]) == [("pump.sysml", SECOND_MODEL)]
     with pytest.raises(RefError, match=f"the source 'link.sysml' at {head} is a symbolic link"):
         sources_at(directory, head, ["*.sysml"])
+
+
+def test_a_file_is_read_at_a_commit_by_its_path_from_the_top_level(repository):
+    directory, first, second = repository
+    subdirectory = directory / "models"
+    subdirectory.mkdir()
+    head = commit(directory, "package A;\n", "Nested", "models/a.sysml")
+    assert file_at(subdirectory, head, "models/a.sysml") == b"package A;\n"
+    assert file_at(subdirectory, head, "pump.sysml") == SECOND_MODEL.encode("utf-8")
+    assert file_at(directory, first, "models/a.sysml") is None
+    assert file_at(directory, head, "models/*.sysml") is None
+    with pytest.raises(RefError, match="models at .* is not a regular file"):
+        file_at(directory, head, "models")
+    assert files_at(subdirectory, head, ["*.sysml", "models/*"]) == [
+        ("models/a.sysml", b"package A;\n"),
+        ("pump.sysml", SECOND_MODEL.encode("utf-8")),
+    ]
+    with pytest.raises(RefError, match=r"no file at .* matches \['\*\.ttl'\]"):
+        files_at(directory, second, ["*.ttl"])
+
+
+def test_a_configuration_or_shapes_file_at_a_commit_that_is_invalid_is_named(repository):
+    from weft.versions import configuration_at, policy_at
+
+    directory, _, _ = repository
+    broken = commit(directory, '[project]\nbase = "relative/"\n', "Relative base", "weft.toml")
+    with pytest.raises(ConfigurationError, match=rf"^{broken}:weft\.toml: project\.base must be"):
+        configuration_at(directory, broken, CONFIGURATION_FILE)
+    (directory / "policy").mkdir()
+    commit(directory, "not turtle <\n", "Not Turtle", "policy/bad.ttl")
+    shaped = commit(
+        directory,
+        f'[project]\nbase = "{BASE}"\nshapes = ["policy/*.ttl"]\n',
+        "Configure the shapes",
+        "weft.toml",
+    )
+    configured = configuration_at(directory, shaped, CONFIGURATION_FILE)
+    assert configured is not None and configured.shapes == ("policy/*.ttl",)
+    with pytest.raises(ConfigurationError, match=r"^policy/bad\.ttl, which project\.shapes"):
+        policy_at(directory, shaped, configured)
+    assert policy_at(directory, shaped, Configuration(BASE)) is None
+
+
+def test_a_file_committed_as_a_symbolic_link_is_not_read(repository):
+    directory, _, _ = repository
+    link = subprocess.run(
+        ["git", "-C", str(directory), "hash-object", "-w", "--stdin"],
+        input=b"pump.sysml",
+        capture_output=True,
+        check=True,
+    )
+    head = commit_entry(
+        directory, "120000", link.stdout.decode("ascii").strip(), b"weft.toml", "A link"
+    )
+    with pytest.raises(RefError, match=r"weft\.toml at .* is not a regular file \(mode 120000\)"):
+        file_at(directory, head, "weft.toml")
+    with pytest.raises(RefError, match="mode 120000"):
+        files_at(directory, head, ["*.toml"])
 
 
 @needs_checkout
@@ -883,6 +1034,8 @@ def test_the_fprime_holons_use_every_model_term_and_each_holon_kind(fprime_holon
                 expected = declared.value(predicate, RDFS.range)
                 if expected == STRING:
                     assert isinstance(value, Literal) and value.datatype in (None, STRING)
+                elif expected == BOOLEAN:
+                    assert isinstance(value, Literal) and value.datatype == BOOLEAN
                 else:
                     assert isinstance(value, URIRef), (predicate, value)
     kinds = registry(dataset)
@@ -898,3 +1051,688 @@ def test_the_fprime_holons_use_every_model_term_and_each_holon_kind(fprime_holon
 def test_building_the_fprime_holons_takes_a_bounded_time(fprime_holons):
     _, _, _, built = fprime_holons
     assert built < FPRIME_BUILD_SECONDS
+
+
+@needs_checkout
+def test_the_fprime_source_holons_are_those_its_configuration_names(fprime_holons):
+    configuration, versions, dataset, _ = fprime_holons
+    base = configuration.project_base()
+    interior = layer(dataset, model_holon(base), CGA.hasInterior)
+    main = next(version.commit for version in versions if version.ref.name == "main")
+    read = {
+        str(interior.value(holon, RDFS.label) or holon).rsplit("/", 1)[-1]: (
+            str(interior.value(holon, MODEL.adapter)),
+            str(interior.value(holon, MODEL.sourcePath)),
+            str(interior.value(holon, MODEL.sourceCommit)),
+        )
+        for holon in interior.subjects(MODEL.adapter, None)
+    }
+    at = f"{DATA.relative_to(ROOT).as_posix()}/at"
+    assert read == {
+        "dictionary-fbdc473": (
+            "dictionary",
+            f"{at}/fbdc473/instance/comccsds-dictionary.csv",
+            EXTRACTIONS_COMMIT,
+        ),
+        "test-inventory-fbdc473": (
+            "test-inventory",
+            f"{at}/fbdc473/trace/tests.csv",
+            EXTRACTIONS_COMMIT,
+        ),
+        "dictionary-fa2fe56": (
+            "dictionary",
+            f"{at}/fa2fe56/instance/comccsds-dictionary.csv",
+            EXTRACTIONS_COMMIT,
+        ),
+        "test-inventory-fbdc473-fprime-capture": (
+            "test-inventory",
+            f"{at}/fbdc473/trace/tests.csv",
+            EXTRACTIONS_COMMIT,
+        ),
+        "test-inventory-433db6e": ("test-inventory", "data/fprime-comccsds/trace/tests.csv", main),
+        "test-results-fa2fe56": (
+            "test-results",
+            "data/fprime-comccsds/trace/test-results.xml",
+            EXTRACTIONS_COMMIT,
+        ),
+    }
+    assert {source.name for source in configuration.sources} == set(read)
+
+
+@needs_checkout
+def test_a_source_read_from_git_holds_the_graph_its_file_gives(fprime_holons):
+    configuration, versions, dataset, _ = fprime_holons
+    base = configuration.project_base()
+    by_name = {version.ref.name: version for version in versions}
+    for source in configuration.sources:
+        interior = layer(dataset, source_holon(base, source.name), CGA.hasInterior)
+        path = ROOT / source.path
+        if source.ref is None:
+            expected = read_test_results(path, source.tested_commit, configuration)
+        else:
+            version = by_name[source.ref]
+            adapter = read_dictionary if source.adapter == "dictionary" else read_test_inventory
+            expected = adapter(path, version.normative, version.configuration).graph
+        assert set(interior) == set(expected), source.name
+
+
+@needs_checkout
+def test_the_fprime_tags_use_the_working_tree_configuration_their_commits_lack(fprime_holons):
+    configuration, versions, dataset, _ = fprime_holons
+    base = configuration.project_base()
+    recorded = {}
+    for version in versions:
+        holon = URIRef(version_holon(base, version.ref))
+        context = layer(dataset, holon, CGA.hasContext)
+        recorded[version.ref.name] = (
+            context.value(holon, MODEL.configurationCommit),
+            context.value(holon, MODEL.configuredFromWorkingTree),
+        )
+    head = git(ROOT, "rev-parse", "HEAD")
+    assert recorded == {
+        "main": (Literal(head), None),
+        "fprime-base": (None, Literal(True)),
+        "fprime-capture": (None, Literal(True)),
+    }
+    assert [version.configured_at for version in versions] == [head, None, None]
+
+
+OTHER_BASE = "https://example.org/pump-before/"
+NAMED_FLOW = """@prefix sh: <http://www.w3.org/ns/shacl#> .
+
+<{base}shapes/NamedFlow> a sh:NodeShape ;
+    sh:targetClass <https://www.omg.org/spec/SysML/20250201/RequirementUsage> ;
+    sh:property [
+        sh:path <https://example.org/weft/toolkit-vocab#declaredName> ;
+        sh:hasValue "flow" ;
+        sh:message "A requirement is not named flow." ;
+    ] .
+"""
+NAMED_FLOW_MESSAGE = "A requirement is not named flow."
+
+
+def project_file(base, sources, refs="", shapes=None):
+    """The text of a project's ``weft.toml`` with a ``test`` key kind under ``base``."""
+    text = f'[project]\nbase = "{base}"\nrepository = "{REPOSITORY}"\n'
+    if shapes is not None:
+        text += f"shapes = {shapes!r}\n".replace("'", '"')
+    text += f'\n[key-kind.test]\nbase = "{base}test/"\n\n{refs}'
+    for name, path, ref in sources:
+        text += f'\n[source.{name}]\nadapter = "test-inventory"\npath = "{path}"\nref = "{ref}"\n'
+    return text
+
+
+def source_graph(source):
+    return source.graph.graph if isinstance(source.graph, SourceGraph) else source.graph
+
+
+def commit_files(directory, files, message):
+    for name, text in files.items():
+        (directory / name).parent.mkdir(parents=True, exist_ok=True)
+        (directory / name).write_bytes(text.encode("utf-8"))
+        git(directory, "add", name)
+    git(directory, "commit", "-q", "-m", message)
+    return git(directory, "rev-parse", "HEAD")
+
+
+@pytest.fixture
+def reconfigured(tmp_path):
+    """A repository whose tag ``v1`` configures another project base, a policy shape, and
+    another file for its source than the commit after it, which ``main`` names."""
+    if shutil.which("git") is None:
+        pytest.skip("git is not on the path")
+    directory = tmp_path / "pump"
+    directory.mkdir()
+    git(directory, "init", "-q")
+    git(directory, "symbolic-ref", "HEAD", "refs/heads/main")
+    first = commit_files(
+        directory,
+        {
+            "pump.sysml": FIRST_MODEL,
+            "tests-a.csv": "test,requirements\nT-a,P-1\n",
+            "policy/named.ttl": NAMED_FLOW.format(base=OTHER_BASE),
+            CONFIGURATION_FILE: project_file(
+                OTHER_BASE, [("inventory-v1", "tests-a.csv", "v1")], shapes=["policy/*.ttl"]
+            ),
+        },
+        "Add P-1 under the earlier base",
+    )
+    git(directory, "tag", "v1")
+    refs = f'[branch.main]\ncurrent = true\n\n[tag.v1]\ncommit = "{first}"\n'
+    second = commit_files(
+        directory,
+        {
+            "pump.sysml": SECOND_MODEL,
+            "tests-b.csv": "test,requirements\nT-b,P-1\n",
+            CONFIGURATION_FILE: project_file(
+                BASE,
+                [("inventory-main", "tests-b.csv", "main"), ("inventory-v1", "tests-b.csv", "v1")],
+                refs,
+            ),
+        },
+        "Move the base, drop the policy shape, and pair other tests",
+    )
+    return directory, first, second
+
+
+def test_each_ref_is_derived_with_the_configuration_at_its_commit(library, reconfigured):
+    from weft.versions import derive_versions
+
+    directory, first, second = reconfigured
+    configuration = read_configuration(directory / CONFIGURATION_FILE)
+    assert configuration.project_base() == BASE
+    versions = derive_versions(directory, configuration, CONFIGURATION_FILE, ["*.sysml"], library)
+    by_name = {version.ref.name: version for version in versions}
+    assert {name: version.configured_at for name, version in by_name.items()} == {
+        "main": second,
+        "v1": first,
+    }
+    assert (URIRef(f"{OTHER_BASE}requirement/P-1"), None, None) in by_name["v1"].normative
+    assert (URIRef(f"{BASE}requirement/P-1"), None, None) not in by_name["v1"].normative
+    assert (URIRef(f"{BASE}requirement/P-1"), None, None) in by_name["main"].normative
+    assert by_name["v1"].configuration.project_base() == OTHER_BASE
+    assert by_name["v1"].configuration.refs == ()
+    dataset = build_holons(
+        configuration, versions, read_sources(directory, configuration, versions)
+    )
+    v1 = URIRef(version_holon(BASE, by_name["v1"].ref))
+    assert str(v1) == f"{BASE}holon/tag/v1"
+    context = layer(dataset, v1, CGA.hasContext)
+    assert context.value(v1, MODEL.configurationCommit) == Literal(first)
+    assert context.value(v1, MODEL.configuredFromWorkingTree) is None
+
+
+def test_a_ref_is_validated_with_the_project_policy_at_its_commit(library, reconfigured):
+    from weft.versions import derive_versions
+
+    directory, _, _ = reconfigured
+    configuration = read_configuration(directory / CONFIGURATION_FILE)
+    versions = derive_versions(directory, configuration, CONFIGURATION_FILE, ["*.sysml"], library)
+    dataset = build_holons(
+        configuration, versions, read_sources(directory, configuration, versions)
+    )
+    flagged = {
+        version.ref.name: {
+            violation.focus_node
+            for violation in dataset.validate_membrane(
+                version_holon(BASE, version.ref)
+            ).shape_violations
+            if violation.message == NAMED_FLOW_MESSAGE
+        }
+        for version in versions
+    }
+    assert flagged == {"main": set(), "v1": {f"{OTHER_BASE}requirement/P-1"}}
+    main = version_holon(BASE, versions[0].ref)
+    assert set(registry(dataset).objects(URIRef(main), CGA.hasBoundary)) == {
+        URIRef(policy_boundary(BASE))
+    }
+
+
+def test_a_change_to_the_pairing_applies_only_to_refs_at_or_after_it(library, reconfigured):
+    from weft.versions import derive_versions
+
+    directory, first, second = reconfigured
+    configuration = read_configuration(directory / CONFIGURATION_FILE)
+    versions = derive_versions(directory, configuration, CONFIGURATION_FILE, ["*.sysml"], library)
+    sources = {
+        source.configured.name: source
+        for source in read_sources(directory, configuration, versions)
+    }
+    assert {name: (s.configured.path, s.read_at) for name, s in sources.items()} == {
+        "inventory-main": ("tests-b.csv", second),
+        "inventory-v1": ("tests-a.csv", first),
+    }
+    tagged = {
+        name: set(source_graph(source).subject_objects(TEST.taggedWith))
+        for name, source in sources.items()
+    }
+    assert tagged == {
+        "inventory-main": {(URIRef(f"{BASE}test/T-b"), URIRef(f"{BASE}requirement/P-1"))},
+        "inventory-v1": {(URIRef(f"{OTHER_BASE}test/T-a"), URIRef(f"{OTHER_BASE}requirement/P-1"))},
+    }
+    dataset = build_holons(configuration, versions, list(sources.values()))
+    interior = layer(dataset, model_holon(BASE), CGA.hasInterior)
+    assert interior.value(URIRef(source_holon(BASE, "inventory-v1")), MODEL.resolvedAgainst) == (
+        URIRef(f"{BASE}holon/tag/v1")
+    )
+
+
+def test_a_commit_without_a_configuration_uses_the_working_trees_and_records_it(
+    library, repository
+):
+    from weft.versions import derive_versions
+
+    directory, first, _ = repository
+    (directory / "policy").mkdir()
+    (directory / "policy" / "named.ttl").write_text(NAMED_FLOW.format(base=BASE), "utf-8")
+    git(directory, "add", "policy/named.ttl")
+    pump_configuration(directory, first)
+    with (directory / CONFIGURATION_FILE).open("a", encoding="utf-8") as file:
+        file.write('\n[key-kind.test]\nbase = "https://example.org/pump/test/"\n')
+    text = (directory / CONFIGURATION_FILE).read_text(encoding="utf-8")
+    (directory / CONFIGURATION_FILE).write_text(
+        text.replace(
+            f'repository = "{REPOSITORY}"\n',
+            f'repository = "{REPOSITORY}"\nshapes = ["policy/*.ttl"]\n',
+        ),
+        encoding="utf-8",
+    )
+    configuration = read_configuration(directory / CONFIGURATION_FILE)
+    versions = derive_versions(directory, configuration, CONFIGURATION_FILE, ["*.sysml"], library)
+    assert [version.configured_at for version in versions] == [None, None]
+    assert all(version.configuration is configuration for version in versions)
+    dataset = build_holons(configuration, versions, [])
+    for version in versions:
+        holon = URIRef(version_holon(BASE, version.ref))
+        context = layer(dataset, holon, CGA.hasContext)
+        assert context.value(holon, MODEL.configuredFromWorkingTree) == Literal(True)
+        assert context.value(holon, MODEL.configurationCommit) is None
+        report = dataset.validate_membrane(str(holon))
+        assert {
+            v.focus_node for v in report.shape_violations if v.message == NAMED_FLOW_MESSAGE
+        } == {f"{BASE}requirement/P-1"}
+
+
+def test_a_configuration_path_the_working_tree_holds_is_read_at_each_commit(library, reconfigured):
+    from weft.versions import derive_versions
+
+    directory, first, second = reconfigured
+    configuration = read_configuration(directory / CONFIGURATION_FILE)
+    versions = derive_versions(directory, configuration, "./weft.toml", ["*.sysml"], library)
+    by_name = {version.ref.name: version for version in versions}
+    assert {name: version.configured_at for name, version in by_name.items()} == {
+        "main": second,
+        "v1": first,
+    }
+    assert (URIRef(f"{OTHER_BASE}requirement/P-1"), None, None) in by_name["v1"].normative
+
+
+@pytest.mark.parametrize(
+    "given",
+    [
+        lambda top: "weft.toml",
+        lambda top: "./weft.toml",
+        lambda top: "policy/../weft.toml",
+        lambda top: str(top / "weft.toml"),
+        lambda top: top / "weft.toml",
+    ],
+    ids=["top-level", "dot", "dot-dot", "absolute", "path"],
+)
+def test_a_configuration_path_is_normalized_from_the_top_level(reconfigured, given):
+    from weft.versions import configuration_at, configuration_path
+
+    directory, first, _ = reconfigured
+    assert configuration_path(directory / "policy", given(directory)) == "weft.toml"
+    configured = configuration_at(directory, first, given(directory))
+    assert configured is not None and configured.project_base() == OTHER_BASE
+
+
+@pytest.fixture
+def nested(tmp_path):
+    """A repository whose project, with its ``weft.toml``, lies below the top level."""
+    if shutil.which("git") is None:
+        pytest.skip("git is not on the path")
+    directory = tmp_path / "repository"
+    project = directory / "models" / "pump"
+    project.mkdir(parents=True)
+    git(directory, "init", "-q")
+    commit_files(
+        directory,
+        {"models/pump/pump.sysml": FIRST_MODEL, "models/pump/weft.toml": project_file(BASE, [])},
+        "Add the pump below the top level",
+    )
+    outside = tmp_path / "weft.toml"
+    outside.write_text(project_file(BASE, []), encoding="utf-8")
+    return directory, project, outside
+
+
+@pytest.mark.parametrize(
+    "given",
+    [
+        lambda nested: "missing.toml",
+        lambda nested: "weft.toml",
+        lambda nested: str(nested[2]),
+        lambda nested: "models",
+        lambda nested: "../weft.toml",
+    ],
+    ids=["missing", "relative-to-project", "outside", "directory", "parent"],
+)
+def test_a_configuration_path_git_does_not_track_is_refused(nested, given):
+    from weft.versions import configuration_at
+
+    directory, project, _ = nested
+    path = given(nested)
+    with pytest.raises(RefError, match=re.escape(f"the configuration file {path!r}")):
+        configuration_at(project, git(directory, "rev-parse", "HEAD"), path)
+
+
+def test_a_configuration_path_with_backslashes_is_read_only_where_they_separate(nested):
+    from weft.versions import configuration_path
+
+    directory, project, _ = nested
+    given = "models\\pump\\weft.toml"
+    if os.sep == "\\":
+        assert configuration_path(project, given) == "models/pump/weft.toml"
+    else:
+        with pytest.raises(RefError, match="names no file git tracks"):
+            configuration_path(project, given)
+
+
+def test_a_configuration_file_that_is_a_symbolic_link_is_refused(nested):
+    from weft.versions import configuration_path
+
+    directory, project, outside = nested
+    try:
+        os.symlink(outside, directory / "weft.toml")
+    except OSError:
+        pytest.skip("symbolic links cannot be created here")
+    with pytest.raises(RefError, match="names no file git tracks"):
+        configuration_path(project, "weft.toml")
+
+
+def respell(directory, name):
+    """Give ``directory`` the name ``name`` as a filesystem that folds the two names finds it.
+
+    Where the filesystem already finds ``name`` as ``directory``, the directory
+    is renamed. Elsewhere a second directory ``name`` is made beside it,
+    holding a hard link to each of its files, and ``directory`` is kept.
+    """
+    variant = directory.with_name(name)
+    if variant.exists():
+        directory.rename(variant)
+    else:
+        variant.mkdir()
+        for entry in directory.iterdir():
+            os.link(entry, variant / entry.name)
+
+
+def assert_read_or_refused_as_tracked(directory, commit, tracked):
+    """Assert that ``tracked`` is read at ``commit``, or refused naming it as git's spelling."""
+    from weft.versions import configuration_at
+
+    try:
+        configured = configuration_at(directory, commit, tracked)
+    except RefError as error:
+        assert f"git tracks only as {tracked};" in str(error)
+    else:
+        assert configured is not None and configured.project_base() == BASE
+
+
+def test_a_configuration_path_in_another_letter_case_is_refused(reconfigured):
+    from weft.versions import configuration_at
+
+    directory, first, _ = reconfigured
+    variant = directory / "WEFT.toml"
+    if not variant.exists():
+        os.link(directory / CONFIGURATION_FILE, variant)
+    with pytest.raises(
+        RefError,
+        match=re.escape("the configuration file 'WEFT.toml' is WEFT.toml from the top level"),
+    ) as refused:
+        configuration_at(directory, first, "WEFT.toml")
+    assert "git tracks only as weft.toml;" in str(refused.value)
+
+
+def test_a_directory_renamed_in_letter_case_outside_git_is_read_only_as_git_spells_it(nested):
+    from weft.versions import configuration_at
+
+    directory, project, _ = nested
+    git(directory, "config", "core.ignorecase", "true")
+    respell(project, "Pump")
+    head = git(directory, "rev-parse", "HEAD")
+    tracked = "models/pump/weft.toml"
+    with pytest.raises(RefError, match=re.escape(f"git tracks only as {tracked};")):
+        configuration_at(directory, head, "models/Pump/weft.toml")
+    assert_read_or_refused_as_tracked(directory, head, tracked)
+
+
+def test_a_directory_git_holds_in_another_unicode_normalization_is_read_only_as_git_spells_it(
+    tmp_path,
+):
+    from weft.versions import configuration_at
+
+    if shutil.which("git") is None:
+        pytest.skip("git is not on the path")
+    composed, decomposed = "caf\u00e9", "cafe\u0301"
+    directory = tmp_path / "repository"
+    directory.mkdir()
+    git(directory, "init", "-q")
+    tracked = f"{composed}/weft.toml"
+    head = commit_files(directory, {tracked: project_file(BASE, [])}, "Add a composed name")
+    assert list(index_modes(directory)) == [tracked]
+    respell(directory / composed, decomposed)
+    with pytest.raises(RefError, match=re.escape(f"git tracks only as {tracked};")):
+        configuration_at(directory, head, f"{decomposed}/weft.toml")
+    assert_read_or_refused_as_tracked(directory, head, tracked)
+
+
+def test_an_untracked_configuration_file_is_refused(nested):
+    from weft.versions import configuration_at
+
+    directory, _, outside = nested
+    (directory / CONFIGURATION_FILE).write_bytes(outside.read_bytes())
+    with pytest.raises(
+        RefError, match=re.escape("the configuration file 'weft.toml' names no file git tracks")
+    ):
+        configuration_at(directory, git(directory, "rev-parse", "HEAD"), CONFIGURATION_FILE)
+
+
+def test_a_tracked_configuration_file_that_is_a_symbolic_link_is_refused(nested):
+    from weft.versions import configuration_path
+
+    directory, _, _ = nested
+    try:
+        os.symlink("models/pump/weft.toml", directory / CONFIGURATION_FILE)
+    except OSError:
+        pytest.skip("symbolic links cannot be created here")
+    git(directory, "add", CONFIGURATION_FILE)
+    with pytest.raises(
+        RefError, match=r"'weft\.toml' is refused: weft\.toml .* not a regular file .*mode 120000"
+    ):
+        configuration_path(directory, CONFIGURATION_FILE)
+
+
+@pytest.mark.parametrize(
+    "given",
+    [
+        lambda directory, alias: "models/pump/weft.toml",
+        lambda directory, alias: "models/other/../pump/weft.toml",
+        lambda directory, alias: str(directory / "models" / "pump" / "weft.toml"),
+        lambda directory, alias: str(alias / directory.name / "models" / "pump" / "weft.toml"),
+    ],
+    ids=["relative", "parent segment", "absolute", "absolute through an outside link"],
+)
+def test_a_configuration_path_through_a_symbolic_link_to_another_tracked_file_is_refused(
+    nested, given
+):
+    from weft.versions import configuration_path
+
+    directory, project, _ = nested
+    commit_files(directory, {"models/other/weft.toml": project_file(BASE, [])}, "Add another")
+    shutil.rmtree(project)
+    alias = directory.parent / "alias"
+    try:
+        os.symlink("other", project, target_is_directory=True)
+        os.symlink(directory.parent, alias, target_is_directory=True)
+    except OSError:
+        pytest.skip("symbolic links cannot be created here")
+    with pytest.raises(RefError, match=r"passes through models/pump, a symbolic link"):
+        configuration_path(directory, given(directory, alias))
+
+
+def test_a_configuration_path_through_a_symbolic_link_at_the_top_level_is_refused(nested):
+    from weft.versions import configuration_path
+
+    directory, _, _ = nested
+    try:
+        os.symlink("models", directory / "toplink", target_is_directory=True)
+    except OSError:
+        pytest.skip("symbolic links cannot be created here")
+    with pytest.raises(RefError, match=r"passes through toplink, a symbolic link"):
+        configuration_path(directory, "toplink/pump/weft.toml")
+
+
+def test_a_configuration_path_through_a_symbolic_link_loop_outside_the_working_tree_is_refused(
+    nested,
+):
+    from weft.versions import configuration_path
+
+    directory, _, _ = nested
+    loop = directory.parent / "loop"
+    try:
+        os.symlink("loop", loop, target_is_directory=True)
+    except OSError:
+        pytest.skip("symbolic links cannot be created here")
+    with pytest.raises(RefError, match="names no file git tracks"):
+        configuration_path(directory, loop / "models" / "weft.toml")
+
+
+def test_a_configuration_path_through_a_symbolic_link_outside_the_working_tree_is_accepted(
+    nested,
+):
+    from weft.versions import configuration_path
+
+    directory, _, _ = nested
+    alias = directory.parent / "alias"
+    try:
+        os.symlink(directory.parent, alias, target_is_directory=True)
+    except OSError:
+        pytest.skip("symbolic links cannot be created here")
+    given = alias / directory.name / "models" / "pump" / "weft.toml"
+    assert configuration_path(directory, given) == "models/pump/weft.toml"
+
+
+def test_a_commit_configuration_combines_the_library_configurations(reconfigured):
+    from weft.versions import configuration_at
+
+    directory, first, _ = reconfigured
+    bare = configuration_at(directory, first, CONFIGURATION_FILE)
+    assert bare is not None and "WeftProfile" not in bare.library_bases
+    combined = configuration_at(directory, first, CONFIGURATION_FILE, [profile.CONFIGURATION])
+    assert combined is not None
+    assert combined.library_base("WeftProfile") == read_configuration(
+        profile.CONFIGURATION
+    ).library_base("WeftProfile")
+    assert combined.project_base() == OTHER_BASE
+
+
+def test_the_working_tree_shapes_are_read_only_from_tracked_regular_files(reconfigured):
+    from weft.versions import policy_at
+
+    directory, _, _ = reconfigured
+    configuration = Configuration(BASE, shapes=("policy/*.ttl",))
+    (directory / "policy" / "untracked.ttl").write_text("not turtle <\n", encoding="utf-8")
+    shapes = policy_at(directory, None, configuration)
+    assert shapes is not None and len(shapes) == len(
+        Graph().parse(data=NAMED_FLOW.format(base=OTHER_BASE), format="turtle")
+    )
+    try:
+        os.symlink(directory / "pump.sysml", directory / "policy" / "link.ttl")
+    except OSError:
+        pytest.skip("symbolic links cannot be created here")
+    git(directory, "add", "policy/link.ttl")
+    with pytest.raises(
+        RefError, match=r"policy/link\.ttl in the working tree .* not a regular .*mode 120000"
+    ):
+        policy_at(directory, None, configuration)
+
+
+def test_a_tracked_shapes_file_under_a_symbolic_link_is_refused(reconfigured, tmp_path):
+    from weft.versions import policy_at
+
+    directory, _, _ = reconfigured
+    moved = tmp_path / "moved-policy"
+    (directory / "policy").rename(moved)
+    try:
+        os.symlink(moved, directory / "policy", target_is_directory=True)
+    except OSError:
+        pytest.skip("symbolic links cannot be created here")
+    with pytest.raises(RefError, match=r"policy/named\.ttl in the working tree .* lies under one"):
+        policy_at(directory, None, Configuration(BASE, shapes=("policy/*.ttl",)))
+
+
+def test_a_tracked_shapes_file_missing_from_the_working_tree_is_named_missing(reconfigured):
+    from weft.versions import policy_at
+
+    directory, _, _ = reconfigured
+    (directory / "policy" / "named.ttl").unlink()
+    with pytest.raises(
+        RefError, match=r"policy/named\.ttl is tracked but missing from the working tree"
+    ):
+        policy_at(directory, None, Configuration(BASE, shapes=("policy/*.ttl",)))
+
+
+def test_a_source_at_a_commit_missing_from_the_clone_names_its_setting(reconfigured):
+    from weft.sources import read_source
+
+    directory, _, _ = reconfigured
+    missing = "1" * 40
+    source = ConfiguredSource("inventory", "test-inventory", "tests-a.csv", "v1", missing, None)
+    with pytest.raises(RefError, match=rf'^source\."inventory"\.at names {missing}, which is not'):
+        read_source(directory, source, None, Configuration(BASE))
+
+
+def test_the_sources_of_each_ref_come_from_the_configuration_it_is_derived_with():
+    main_source, v1_source = configured("tests", "main"), configured("tests-v1", "v1")
+    own = Configuration(BASE, sources=(configured("tests-v1", "refs/tags/v1"), main_source))
+    versions = [
+        synthetic_version("branch", "main", "a", current=True),
+        synthetic_version("tag", "v1", "b", configuration=own)._replace(configured_at="b" * 40),
+    ]
+    configuration = synthetic_configuration(versions, [main_source, v1_source])
+    versions[0] = versions[0]._replace(configuration=configuration)
+    found = [
+        (source, version and version.ref.name)
+        for source, version in configured_sources(configuration, versions)
+    ]
+    assert found == [
+        (main_source, "main"),
+        (configured("tests-v1", "refs/tags/v1"), "v1"),
+    ]
+
+
+@pytest.mark.parametrize(
+    "index, own, message",
+    [
+        (
+            [configured("tests", "v2")],
+            [],
+            r"source\.\"tests\"\.ref names 'v2', which is not a recorded ref",
+        ),
+        (
+            [configured("tests", "main")],
+            [configured("tests", "v1")],
+            "source 'tests' is named for refs/tags/v1 and for refs/heads/main",
+        ),
+        (
+            [configured("results")],
+            [ConfiguredSource("results", "test-inventory", "r.csv", "v1")],
+            "source 'results' is named for refs/tags/v1 and for no ref",
+        ),
+    ],
+    ids=["unrecorded", "two refs", "unpaired"],
+)
+def test_sources_that_do_not_name_one_holon_each_are_refused(index, own, message):
+    versions = [
+        synthetic_version("branch", "main", "a", current=True),
+        synthetic_version("tag", "v1", "b", configuration=Configuration(BASE, sources=tuple(own))),
+    ]
+    configuration = synthetic_configuration(versions, index)
+    versions[0] = versions[0]._replace(configuration=configuration)
+    with pytest.raises(ConfigurationError, match=message):
+        configured_sources(configuration, versions)
+
+
+def test_a_source_naming_a_recorded_branch_and_tag_by_their_short_name_is_refused():
+    versions = [
+        synthetic_version("branch", "v1", "a", current=True),
+        synthetic_version("tag", "v1", "b"),
+    ]
+    configuration, versions = configured_project(versions, [configured("tests", "v1")])
+    with pytest.raises(ConfigurationError, match="names refs/heads/v1 and refs/tags/v1"):
+        configured_sources(configuration, versions)
+    full = configured("tests", "refs/tags/v1")
+    configuration, versions = configured_project(versions, [full])
+    assert [(s, v and v.ref.full_name) for s, v in configured_sources(configuration, versions)] == [
+        (full, "refs/tags/v1")
+    ]

@@ -1,0 +1,16 @@
+PREFIX tk: <https://example.org/weft/toolkit-vocab#>
+PREFIX proj: <https://example.org/weft/projection-vocab#>
+
+CONSTRUCT {
+  ?dependency a proj:TraceDependency ;
+      proj:traceClient ?client ;
+      proj:traceSupplier ?supplier .
+}
+WHERE {
+  ?trace tk:qualifiedName "WeftProfile::Trace" ;
+      (^tk:superclassifier/tk:subclassifier)* ?definition .
+  ?metadata tk:metadataDefinition ?definition ;
+      tk:annotatedElement ?dependency .
+  OPTIONAL { ?dependency tk:client ?client }
+  OPTIONAL { ?dependency tk:supplier ?supplier }
+}

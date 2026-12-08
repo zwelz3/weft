@@ -71,3 +71,66 @@ mdl:commit
     rdfs:domain cga:Holon ;
     rdfs:range xsd:string ;
     vs:term_status "draft" .
+
+mdl:configurationCommit
+    a owl:DatatypeProperty ;
+    rdfs:isDefinedBy mdl: ;
+    rdfs:label "configuration commit" ;
+    rdfs:comment "The full hash of the commit whose weft.toml configured the derivation of the version holon's ref." ;
+    rdfs:domain cga:Holon ;
+    rdfs:range xsd:string ;
+    vs:term_status "draft" .
+
+mdl:configuredFromWorkingTree
+    a owl:DatatypeProperty ;
+    rdfs:isDefinedBy mdl: ;
+    rdfs:label "configured from the working tree" ;
+    rdfs:comment "True when the commit of the version holon's ref holds no weft.toml at the project's configuration path, so the working tree's configuration and policy shapes were used." ;
+    rdfs:domain cga:Holon ;
+    rdfs:range xsd:boolean ;
+    vs:term_status "draft" .
+
+mdl:weftVersion
+    a owl:DatatypeProperty ;
+    rdfs:isDefinedBy mdl: ;
+    rdfs:label "Weft version" ;
+    rdfs:comment "The version of the Weft package that derived the version holon's graphs and built the holon." ;
+    rdfs:domain cga:Holon ;
+    rdfs:range xsd:string ;
+    vs:term_status "draft" .
+
+mdl:profileVersion
+    a owl:DatatypeProperty ;
+    rdfs:isDefinedBy mdl: ;
+    rdfs:label "profile version" ;
+    rdfs:comment "The version of the WeftProfile library package and its shapes, as the installed Weft package ships them." ;
+    rdfs:domain cga:Holon ;
+    rdfs:range xsd:string ;
+    vs:term_status "draft" .
+
+mdl:adapter
+    a owl:DatatypeProperty ;
+    rdfs:isDefinedBy mdl: ;
+    rdfs:label "adapter" ;
+    rdfs:comment "The adapter that read a source holon's file, as the project's configuration names it: dictionary, test-inventory, or test-results." ;
+    rdfs:domain cga:Holon ;
+    rdfs:range xsd:string ;
+    vs:term_status "draft" .
+
+mdl:sourcePath
+    a owl:DatatypeProperty ;
+    rdfs:isDefinedBy mdl: ;
+    rdfs:label "source path" ;
+    rdfs:comment "The path, from the top level of the repository, of the file a source holon's graph was read from." ;
+    rdfs:domain cga:Holon ;
+    rdfs:range xsd:string ;
+    vs:term_status "draft" .
+
+mdl:sourceCommit
+    a owl:DatatypeProperty ;
+    rdfs:isDefinedBy mdl: ;
+    rdfs:label "source commit" ;
+    rdfs:comment "The full hash of the commit a source holon's file was read at." ;
+    rdfs:domain cga:Holon ;
+    rdfs:range xsd:string ;
+    vs:term_status "draft" .

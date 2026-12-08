@@ -1,7 +1,8 @@
 # 0010. The model holon describes a model and the paths to the data its processes need
 
 - Status: accepted
-- Date: 2026-11-27, revised and accepted 2026-11-30, revised and accepted 2026-12-03 for holonic `4550710`, revised and accepted 2026-12-05 for holonic `e2ca387` and again for holonic `48e4778`, revised and accepted 2026-12-06 for holonic `d82da73`, amended 2026-12-06 with what [zwelz3/weft#101](https://github.com/zwelz3/weft/pull/101) builds, revised and accepted 2026-12-07 for holonic `4bb7e46`
+- Date: 2026-11-27, revised and accepted 2026-11-30, revised and accepted 2026-12-03 for holonic `4550710`, revised and accepted 2026-12-05 for holonic `e2ca387` and again for holonic `48e4778`, revised and accepted 2026-12-06 for holonic `d82da73`, amended 2026-12-06 with what [zwelz3/weft#101](https://github.com/zwelz3/weft/pull/101) builds, revised and accepted 2026-12-07 for holonic `4bb7e46`, amended 2026-12-08 by decision 0016 and with the maintainer's direction of 2026-12-07 (W2 and W3) as [zwelz3/weft#112](https://github.com/zwelz3/weft/issues/112) and [zwelz3/weft#113](https://github.com/zwelz3/weft/issues/113) state it
+- Amended by: [0016](0016-report-projection-graph.md), which adds the report graph to each version holon's projection layer
 
 ## Context
 
@@ -60,7 +61,7 @@ One model is one Weft project configuration, the configuration decision 0009 pla
 
 | Holon layer | Content of the model holon |
 |---|---|
-| Interior | The model's description: its project and repository, its recorded refs with the commit each resolved to at the last derivation, which ref is current, and one `cga:Capability` per intent the model offers |
+| Interior | The model's description: its project and repository, its recorded refs with the commit each resolved to at the last derivation, which ref is current, each source holon with its adapter, file, commit, and paired ref, and one `cga:Capability` per intent the model offers |
 | Boundary | Shapes for that description, the portals whose source is the model holon, written to the registered boundary graph by IRI (behavior 10), and the portal templates of the intents the model offers |
 | Projection | A summary for consumers: the model's name, the current ref, and the intents it offers |
 | Context | Membership of the version holons and the provenance of each derivation |
@@ -73,11 +74,19 @@ The recorded refs are git branches and tags named in the project's Weft configur
 
 A version holon is minted per recorded ref, from the ref's name, as OQ3 states. Its context records the commit the ref resolved to at derivation, and every run of an intent copies that commit into its provenance, so a result names the state it read and not only the ref.
 
+A ref is derived and validated as it stood at its commit. Weft reads the project's `weft.toml` from the ref's commit, at the path the working tree's file has, and derives the ref with that configuration's bases and key kinds. The configuration's `shapes` patterns select the project's policy shapes, which Weft reads at the same commit; the version holon registers them as a boundary graph of its own, besides the graph of the shapes the Weft package ships that every version holon registers. When the commit holds no `weft.toml` at that path, Weft derives the ref with the working tree's configuration and the policy shapes it selects among the files git tracks, read from the working tree. The list of recorded refs, the current ref, the repository, and the project's base under which the holons are minted are always the working tree's, because they index the refs: a tag's configuration cannot record the commit the tag resolves to. The version holon's context records the commit the configuration came from, or that it came from the working tree, and the versions of the Weft package and of its profile, so a reader can tell which configuration and which policy judged the ref. The shapes and library packages the package ships come from the installed Weft, and deriving an older ref with an older Weft is out of scope.
+
 The model holon has one `cga:IconPortal` to the version holon of each recorded ref, labeled with the ref's name, and one model holon covers every recorded ref. Changing which ref is current rewrites one statement in the model holon's interior. Moving a ref re-derives that ref's version holon in place, under the same IRI, so the portal to it does not change. No model data is copied into the model holon.
 
 ### References to other sources
 
-Each source an adapter covers is a holon of its own (decision 0003), and the project configuration names the source holons the model draws on. The model holon has one `cga:IconPortal` to each of them. The configuration that maps a trace-link key kind to a base IRI (the profile brief) also names, for each key kind, the source holon holding the data that kind of key identifies, so a trace link on an element leads to the source holon its target is read from.
+Each source an adapter covers is a holon of its own (decision 0003), and the project configuration names the source holons the model draws on. A source holon holds one extraction: one file, read by one adapter at one commit of the project's repository, with its keys resolved against one recorded ref. The F Prime data has three dictionaries and two test inventories extracted at different F Prime commits, and each extraction paired with a ref is one source holon. A source holon per source, holding every extraction, would put several states of one source in one interior, which holonic validates as one dataset (OQ3).
+
+A `[source.<name>]` table of the configuration names each source holon with its adapter, the file's path from the top level of the repository, the commit the file is read at, and the recorded ref the adapter resolves the file's keys against. Without a commit, the file is read at the commit the ref resolves to. A test report resolves no key against a ref, so its table names no ref and names both the commit the file is read at and the commit the report's run tested. The source holon's IRI is minted from the table's name as `{project base}holon/source/{name}`, under the working tree's base, as a version holon's is, so the names the caller gave before this amendment keep their IRIs. The model holon's interior records each source holon's adapter, path, commit, and paired ref.
+
+The pairing of a ref with its source holons is part of the configuration the ref is derived with (References to versions). A ref's source holons are the tables whose ref names it in that configuration, so a change to the pairing in a commit applies to the refs at or after that commit, and a baseline keeps the pairing its commit states. A table in that configuration that names another ref is not read for this ref. The test reports, which pair with no ref, are the tables without a ref in the working tree's configuration. One name denotes one source holon in the model, and configurations that give one name to different extractions fail the build.
+
+The model holon has one `cga:IconPortal` to each source holon. The configuration that maps a trace-link key kind to a base IRI (the profile brief) also names, for each key kind, the source holon holding the data that kind of key identifies, so a trace link on an element leads to the source holon its target is read from.
 
 ### Intents
 
@@ -143,11 +152,19 @@ Decision 0003 and OQ3 refer to the model holon this record defines. Portals that
 - `build_holons` writes each layer graph Weft derives with the backend's `put_graph` and registers it on its holon with holonic's `register_layer`, so the graph holds exactly the triples Weft derives. The graph `{holon}/boundary` is registered on its holon before it holds any triple, and `weft.holons.add_portal` and `weft.holons.add_template` write the portals and templates into it through holonic's `add_portal` and `add_portal_template`.
 - A tag resolves as `refs/tags/<name>`. A branch resolves as `refs/heads/<name>`, or as `refs/remotes/origin/<name>` when the checkout has no local branch of that name.
 - The project the model holon's description names is minted as `{project base}project`. A ref's resolved commit is recorded as a string holding the full hash; an IRI for the commit would be a separate property ([zwelz3/weft#102](https://github.com/zwelz3/weft/issues/102)).
-- The caller of `weft.holons.build_holons` names each source holon, one per extraction of a source, and states the recorded ref whose normative graph the extraction's keys were resolved against. The model holon's interior records that ref's version holon with `mdl:resolvedAgainst`. A source holon is not `cga:memberOf` the model holon.
+- Each version holon registers two projection graphs: the projection at `{holon}/projection` and the report graph at `{holon}/projection/report` (decision [0016](0016-report-projection-graph.md)).
+- A source holon is not `cga:memberOf` the model holon. The model holon's interior records the version holon a source holon's keys were resolved against with `mdl:resolvedAgainst`.
+
+[zwelz3/weft#112](https://github.com/zwelz3/weft/issues/112) and [zwelz3/weft#113](https://github.com/zwelz3/weft/issues/113) build the configuration of each ref and the source holons the configuration names, which replace three answers the maintainer gave on 2026-12-06 in [zwelz3/weft#101](https://github.com/zwelz3/weft/pull/101): one configuration from the working tree for every ref, source holons as arguments of the caller, and one source holon per extraction named by the caller. The following parts are built as stated here:
+
+- `weft.versions.derive_versions` takes the working tree's configuration and the path of the project's `weft.toml` from the top level of the repository, reads the file at each ref's commit with `git ls-tree` and `git cat-file`, and records in each `weft.holons.Version` the configuration and project policy shapes the ref was derived with and the commit they came from. The `shapes` key of the `[project]` table holds the patterns that select the project's policy shapes, and a version holon whose configuration selects any registers them as `{version holon}/boundary/policy`.
+- `weft.sources.read_sources` reads each configured source's file from git and runs its adapter with the paired ref's normative graph and the key-kind bases of the paired ref's configuration. A test report takes the working tree's. `weft.holons.build_holons` refuses sources other than those the configurations name.
+- `models/fprime-comccsds/weft.toml` names the six source holons the F Prime tests named before, with the same pairing. The commits of `fprime-base` and `fprime-capture` hold no `weft.toml`, so both tags are derived with the working tree's configuration, and their contexts record it.
 
 The following parts are not built:
 
-- The project configuration does not name the source holons, and a key kind names no source holon (References to other sources).
+- A key kind names no source holon (References to other sources).
+- The model's source patterns, which select its `.sysml` files, stay arguments of `derive_versions`, as [zwelz3/weft#101](https://github.com/zwelz3/weft/pull/101) left them for the command-line work of R10.
 - The model holon's boundary holds no shapes for its description and no portal templates. The templates wait on the intent definitions of [zwelz3/weft#40](https://github.com/zwelz3/weft/issues/40) (R7.6).
 - The model holon has no projection layer and no context layer. Version membership is holonic's `cga:memberOf` in the registry, each version holon's context holds its ref and commit, and no derivation provenance is written.
 - Intents are arguments to `build_holons`, not definitions kept in git (Intents), until zwelz3/weft#40 and OQ17 decide where they live.
@@ -192,5 +209,11 @@ Withholding the template of a closed input, so that the model holon offers no te
 Suspending a template by typing it `cga:SealedPortal`. `traverse_template` refuses it, as it refuses `cga:isTraversable false`. Rejected because `cga:PortalTemplateShape` reports a template typed as a portal class as a Violation.
 
 Sealing a portal with a Weft class declared a subclass of `cga:SealedPortal`. Not chosen because holonic honors the subclass only when one named graph states the whole `rdfs:subClassOf` chain (behavior 18), so a portal's being sealed would depend on which graph holds Weft's vocabulary.
+
+Pairing sources with refs in the working tree's configuration only, each file read at a commit the table names. One table would pair every ref, and editing it would need no knowledge of which configuration a ref is derived with. Rejected because a change to the working tree's table would change the pairing of every ref, baselines included, which the maintainer's direction of 2026-12-07 (W2 with W3) rules out.
+
+Minting a source holon under the version holon it pairs with, `{version holon}/source/{name}`, so that a configuration shared by several refs could pair one table with each of them without naming the ref. Not chosen because it changes the IRIs of the source holons [zwelz3/weft#101](https://github.com/zwelz3/weft/pull/101) built, a data migration (AGENTS.md rule 3), and the direction of 2026-12-07 names the source holons from the configuration.
+
+Deriving a ref whose commit has no `weft.toml` with the configuration of the nearest ancestor that has one. Not chosen because the direction of 2026-12-07 falls back to the working tree, and an ancestor's configuration can name bases the ref's sources never used.
 
 Registering the intent's shape graph on the model holon instead of copying it. Rejected because every intent's shape would then join the model holon's validation, and a shape that targets a class the model holon's description uses, or names a node with `sh:targetNode`, would report on the model holon.
