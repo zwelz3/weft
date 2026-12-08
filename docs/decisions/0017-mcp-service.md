@@ -1,6 +1,7 @@
 # 0017. A local MCP service gives agents Weft's capture and serve tools
 
-- Status: proposed (for [zwelz3/weft#42](https://github.com/zwelz3/weft/issues/42), step 1 of [docs/plans/mcp-service.md](../plans/mcp-service.md)); the numbered choices under Decisions for the maintainer await confirmation
+- Status: accepted 2026-12-08, with every numbered choice under Decisions for the maintainer at its default (for [zwelz3/weft#42](https://github.com/zwelz3/weft/issues/42), step 1 of [docs/plans/mcp-service.md](../plans/mcp-service.md))
+- Amends: [0002](0002-sysml-toolkit-for-parsing-and-checking.md), which no longer uses the toolkit's CLI in CI (choice 4)
 - Date: 2026-12-08
 - Implements: the contract of R9.1 to R9.4 of [docs/SPEC.md](../SPEC.md); [zwelz3/weft#42](https://github.com/zwelz3/weft/issues/42), [zwelz3/weft#90](https://github.com/zwelz3/weft/issues/90), and [zwelz3/weft#43](https://github.com/zwelz3/weft/issues/43) build the tools
 
@@ -205,7 +206,7 @@ The service makes no network request (AGENTS.md rule 9): it offers no HTTP or SS
 
 ## Decisions for the maintainer
 
-Each choice below states the default this record takes and its alternative. The defaults are agent defaults until the maintainer confirms them.
+Each choice below states the default this record takes and its alternative. The maintainer confirmed every default on 2026-12-08.
 
 1. **Packaging.** Default: the optional extra `weft[mcp]` in the `weft` package. Alternative: a separate package in its own repository, as decision [0015](0015-flexo-mirror-extension.md) places the Flexo mirror, which keeps `mcp` and its 27 dependencies out of `weft`'s extras entirely.
 2. **Entry point.** Default: the subcommand `weft mcp` of the existing `weft` console script. Alternative: a second console script, `weft-mcp`, so that an agent harness's configuration names one executable with no subcommand.
@@ -251,7 +252,6 @@ This record settles no open question in [docs/OPEN-QUESTIONS.md](../OPEN-QUESTIO
 
 - [zwelz3/weft#125](https://github.com/zwelz3/weft/issues/125): a toolkit patch that makes the bindings' `check` report end positions and unused private imports (choice 4).
 - [zwelz3/weft#126](https://github.com/zwelz3/weft/issues/126): a toolkit patch that adds `sysmlv2.lint` to the bindings (choice 4).
-- On acceptance under choice 4's default, decision 0002's "through its CLI in CI" is amended.
 - [zwelz3/weft#42](https://github.com/zwelz3/weft/issues/42): `weft.service`, `weft.versions.working_tree_sources`, the capture tools other than `validate`, the extra, the subcommand, and their tests through the SDK's in-process client.
 - [zwelz3/weft#90](https://github.com/zwelz3/weft/issues/90): `validate`, with `weft.holons.build_version_holon`, `weft.versions.derive_working_tree`, and, under choice 25's default, the rewrite of `ComponentBearerShape`'s two `sh:sparql` constraints.
 - [zwelz3/weft#43](https://github.com/zwelz3/weft/issues/43): `list_intents` and `run_intent`, with the revision of this record that fixes their outputs.
