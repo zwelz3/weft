@@ -44,8 +44,9 @@ body:
     attributes:
       label: Graph contract
       options:
-        - The fix changes no minted IRI, emitted triple, or range
-        - The fix changes emitted triples
+        - No change to minted IRIs, emitted triples, or ranges
+        - Additive increment (new terms or triples only)
+        - Change to existing IRIs, triples, or ranges
         - Not known
     validations:
       required: true

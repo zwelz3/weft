@@ -8,7 +8,7 @@ Weft is a thought experiment and a working space for combining these domains: sy
 
 In the current design, the model holds requirements, interfaces, components, and actions, written as SysML v2 textual notation in git and linked to the decision records behind them. Weft derives RDF graphs from the model, links its elements to the tickets, commits, tests, decision records, and records in other systems that make up the rest of an engineering digital thread, and validates both the model and those links.
 
-The project is in design. The design is made with adopters in view, and their role and the timing of adoption are not decided. The repository holds design documents, thread queries, and the `weft` package. The package derives the normative graph from sysml-toolkit's JSON. It exports a library package's classes and properties as OWL. It ships the profile package with its SHACL shapes. It derives the projection, the normative graph restated in the thread's draft vocabulary. It reads the F Prime dictionary, a test inventory, and JUnit XML test results into graphs. From a git checkout it derives each ref the configuration records, and builds a version holon for each ref, a source holon for each extraction, and the model holon that pairs them, with holonic. The reports, the derived shapes for instance data, the intents, and the MCP service are planned.
+The project is in design. The design is made with adopters in view, and their role and the timing of adoption are not decided. The repository holds design documents, thread queries, and the `weft` package. The package derives the normative graph from sysml-toolkit's JSON. It exports a library package's classes and properties as OWL. It ships the profile package with its SHACL shapes. It derives the projection, the normative graph restated in the thread's draft vocabulary. It reads the F Prime dictionary, a test inventory, and JUnit XML test results into graphs. From a git checkout it derives each ref the configuration records, and builds a version holon for each ref, a source holon for each extraction, and the model holon that reaches them, with holonic. The reports, the derived shapes for instance data, the intents, and the MCP service are planned.
 
 ## Workflows
 
@@ -55,7 +55,7 @@ In a harness that runs none of these hooks, the agent runs `python .claude/hooks
 
 - [zwelz3/weft#32](https://github.com/zwelz3/weft/issues/32), the project status issue, records the current state and open work.
 - [docs/decisions/](docs/decisions/) holds the decision records, summarized in its README.
-- [docs/plans/](docs/plans/) holds briefs for work that has not started.
+- [docs/plans/](docs/plans/) holds the plans and briefs behind the build issues.
 - [docs/OPEN-QUESTIONS.md](docs/OPEN-QUESTIONS.md) lists the design questions that are not yet decided, with the current leaning for each.
 - [docs/VERSIONS.md](docs/VERSIONS.md) records the version of each dependency and the commit it is pinned at.
 - [CONTRIBUTING.md](CONTRIBUTING.md) describes the development environment, checks, and pull requests; [STYLE_GUIDE.md](STYLE_GUIDE.md) the code and prose style.
