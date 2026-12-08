@@ -63,7 +63,7 @@ def check_tracked_file(top: Path, modes: Mapping[str, str], path: str) -> None:
         raise RefError(
             f"{path} in the working tree at {top} is not a regular file (index mode {modes[path]})"
         )
-    if located.resolve() != located:
+    if Path(os.path.realpath(located)) != located:
         raise RefError(f"{path} in the working tree at {top} is a symbolic link or lies under one")
     if not os.path.lexists(located):
         raise RefError(f"{path} is tracked but missing from the working tree at {top}")
@@ -76,9 +76,10 @@ def configuration_path(root: Path, configuration_file: str | Path) -> str:
 
     ``configuration_file`` is followed one segment at a time, and the
     location it reaches is made relative to the top level and looked up
-    among the paths the index holds by exact match. A symbolic link is
-    followed only where it lies outside the working tree; a path that names
-    a directory inside the working tree through a symbolic link is refused.
+    among the paths the index holds by exact match. Directories outside the
+    working tree are resolved as the operating system resolves them; a path
+    that names a directory inside the working tree through a symbolic link
+    is refused.
     The path returned is therefore the one git reads at each commit. An
     untracked file is refused, as the working tree fallback reads only
     tracked files.
@@ -110,16 +111,18 @@ def configuration_path(root: Path, configuration_file: str | Path) -> str:
         following = located / segment
         if segment == "..":
             located = located.parent
-        elif index == len(candidate.parts) or not os.path.islink(following):
+        elif index == len(candidate.parts):
             located = following
-        elif located.is_relative_to(top):
+        elif not located.is_relative_to(top):
+            located = Path(os.path.realpath(following))
+        elif os.path.islink(following):
             raise RefError(
                 f"{named} passes through {following.relative_to(top).as_posix()}, a symbolic "
                 f"link in the working tree at {top}; git does not follow links when it reads "
                 "a commit's files"
             )
         else:
-            located = following.resolve()
+            located = following
     untracked = RefError(
         f"{named} names no file git tracks in the working tree at {top}; a relative "
         "path is read from that top level"

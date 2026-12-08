@@ -1520,6 +1520,33 @@ def test_a_configuration_path_through_a_symbolic_link_to_another_tracked_file_is
         configuration_path(directory, given(directory, alias))
 
 
+def test_a_configuration_path_through_a_symbolic_link_at_the_top_level_is_refused(nested):
+    from weft.versions import configuration_path
+
+    directory, _, _ = nested
+    try:
+        os.symlink("models", directory / "toplink", target_is_directory=True)
+    except OSError:
+        pytest.skip("symbolic links cannot be created here")
+    with pytest.raises(RefError, match=r"passes through toplink, a symbolic link"):
+        configuration_path(directory, "toplink/pump/weft.toml")
+
+
+def test_a_configuration_path_through_a_symbolic_link_loop_outside_the_working_tree_is_refused(
+    nested,
+):
+    from weft.versions import configuration_path
+
+    directory, _, _ = nested
+    loop = directory.parent / "loop"
+    try:
+        os.symlink("loop", loop, target_is_directory=True)
+    except OSError:
+        pytest.skip("symbolic links cannot be created here")
+    with pytest.raises(RefError, match="names no file git tracks"):
+        configuration_path(directory, loop / "models" / "weft.toml")
+
+
 def test_a_configuration_path_through_a_symbolic_link_outside_the_working_tree_is_accepted(
     nested,
 ):
