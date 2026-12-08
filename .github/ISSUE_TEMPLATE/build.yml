@@ -1,0 +1,62 @@
+name: Build item
+description: Work that implements requirements of docs/SPEC.md.
+labels: [enhancement]
+body:
+  - type: input
+    id: requirements
+    attributes:
+      label: Requirements
+      description: The SPEC items this issue implements, such as `R8.2, R10.1`.
+    validations:
+      required: true
+  - type: textarea
+    id: objective
+    attributes:
+      label: Objective
+      description: The capability or design note the work serves (`docs/plans/adopter-capabilities.md`, a DN item of docs/SPEC.md), and the decision records it relies on.
+    validations:
+      required: true
+  - type: textarea
+    id: elements
+    attributes:
+      label: Model elements
+      description: The SysML v2 elements the work concerns, one per line, by short name or qualified name (`SVC-COMQUEUE-013`, `ComCcsds::comQueue`). An element whose trace metadata names this issue belongs here.
+  - type: dropdown
+    id: contract
+    attributes:
+      label: Graph contract
+      description: AGENTS.md rule 3.
+      options:
+        - No change to minted IRIs, emitted triples, or ranges
+        - Additive increment (new terms or triples only)
+        - Change to existing IRIs, triples, or ranges
+    validations:
+      required: true
+  - type: dropdown
+    id: provisional
+    attributes:
+      label: Provisional
+      description: AGENTS.md rule 21. A departure from a record, a SPEC item, or the graph contract names the issue that removes it.
+      options:
+        - "No"
+        - "Yes: the departure and its removal issue are stated under Work"
+    validations:
+      required: true
+  - type: textarea
+    id: work
+    attributes:
+      label: Work
+      description: The changes, as a numbered list.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance
+      description: Given a model or state, when an action runs, then the observable result.
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Out of scope
