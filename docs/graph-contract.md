@@ -344,7 +344,7 @@ The run's provenance record is the working holon's context graph, as holonic wri
 
 ## Versioning of the contract
 
-The contract carries its own version, and a change to emitted triples increments it regardless of the package version (AGENTS.md rule 3). Version: **0.12.0**. Version 0.2.0 was the first version the package implements. The contract covers the configuration format, the IRI minting rules, the toolkit-JSON-to-RDF mapping, the trace links, the ordered-property representation, the library package export, the projection vocabulary, the adapters, the holons, and the intents. Shape derivation (`spike/shapes/`) is not yet covered.
+The contract carries its own version, and a change to emitted triples increments it regardless of the package version (AGENTS.md rule 3). After 0.12.0, a change that is not additive increments the minor version, and an additive change increments the patch version; decision 0020 defines additive. Each "Changes from" entry states which kind the increment is. Earlier versions incremented the minor version for every change. Version: **0.12.0**. Version 0.2.0 was the first version the package implements. The contract covers the configuration format, the IRI minting rules, the toolkit-JSON-to-RDF mapping, the trace links, the ordered-property representation, the library package export, the projection vocabulary, the adapters, the holons, and the intents. Shape derivation (`spike/shapes/`) is not yet covered.
 
 Changes from 0.11.0:
 
