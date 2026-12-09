@@ -406,12 +406,15 @@ This specification states what Weft builds, as requirements with acceptance crit
 
 - R7.3 Weft MUST ship the verification task intent for a requirement, which holds the requirement, its verification method, the satisfying component, the dictionary rows that component defines, and its existing tests.
   - priority: MUST
-  - implementation: in-progress
+  - implementation: verified
   - constrains: IntentRunner
   - acceptance: Given the stand-in model, dictionary, and test inventory, when the intent runs on SVC-COMQUEUE-013, then the working holon conforms and holds the four drop-count channels.
   - acceptance: Given the dictionary removed, when the intent runs, then the report has a Violation that names the missing property.
   - verifiedBy: src/weft/test/test_intent.py::test_the_verification_task_for_svc_comqueue_013_conforms_and_holds_the_drop_counts
   - verifiedBy: src/weft/test/test_intent.py::test_the_verification_task_without_the_dictionary_names_the_missing_property
+  - verifiedBy: src/weft/test/test_intent.py::test_the_verification_task_for_svc_comqueue_013_holds_comqueues_existing_tests
+  - verifiedBy: src/weft/test/test_intent.py::test_the_verification_task_for_a_component_with_no_verification_case_holds_no_test
+  - verifiedBy: src/weft/test/test_intent.py::test_a_conforming_run_returns_what_the_shape_reaches_from_the_focus
 
 - R7.4 Every property an intent requires at Violation severity MUST be produced by one of the intent's queries, and intents MUST reuse a shared query rather than restate it.
   - priority: MUST

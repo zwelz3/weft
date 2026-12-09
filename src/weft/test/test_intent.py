@@ -29,8 +29,13 @@ from weft.intent import (
 )
 from weft.projection import Projection
 from weft.runner import Denial, run_intent
-from weft.test._fprime import DROP_COUNT_CHANNELS, SVC_COMQUEUE_013
-from weft.vocabulary import DICTIONARY, MODEL, PROJECTION, TEST
+from weft.test._fprime import (
+    DROP_COUNT_CHANNELS,
+    PARENT_INVENTORY,
+    SVC_COMQUEUE_013,
+    inventory_tests,
+)
+from weft.vocabulary import DICTIONARY, MODEL, OSLC_QM, PROJECTION, TEST
 
 PROV = Namespace("http://www.w3.org/ns/prov#")
 CGA = Namespace("urn:holonic:ontology:")
@@ -42,6 +47,9 @@ COMPONENT = URIRef(f"{BASE}element/pump")
 CLAIM = URIRef(f"{BASE}satisfy/P-1")
 ENTRY = URIRef(f"{BASE}dictionary/pump.flow")
 TESTED = URIRef(f"{BASE}test/flow")
+TAGGED = URIRef(f"{BASE}test/pressure")
+CASE = URIRef(f"{BASE}element/pump-tests")
+SVC_COMCCSDS_003 = "https://example.org/weft/fprime-comccsds/requirement/SVC-COMCCSDS-003"
 MAIN = RecordedRef("branch", "main", None, True)
 V1 = RecordedRef("tag", "v1", "b" * 40)
 DICTIONARY_SOURCE = ConfiguredSource("dictionary", "dictionary", "dictionary.csv", "main")
@@ -58,6 +66,8 @@ def projection():
     graph.add((COMPONENT, RDF.type, PROJECTION.Component))
     graph.add((COMPONENT, PROJECTION.shortName, Literal("pump")))
     report.add((REQUIREMENT, PROJECTION.verificationMethod, PROJECTION.test))
+    report.add((CASE, PROJECTION.caseSubject, COMPONENT))
+    report.add((CASE, OSLC_QM.usesTestScript, TESTED))
     return Projection(graph, report, [])
 
 
@@ -73,14 +83,17 @@ def inventory():
     graph = Graph()
     graph.add((TESTED, RDF.type, TEST.Test))
     graph.add((TESTED, TEST.name, Literal("flow")))
-    graph.add((TESTED, TEST.taggedWith, REQUIREMENT))
+    graph.add((TAGGED, RDF.type, TEST.Test))
+    graph.add((TAGGED, TEST.name, Literal("pressure")))
+    graph.add((TAGGED, TEST.taggedWith, REQUIREMENT))
     return graph
 
 
 def pump_project(closed=(), intents=(TASK,)):
     """A project offering ``intents``, whose ``main`` holds a requirement its component
-    satisfies, with a dictionary and a test inventory paired with ``main``, and an empty
-    tag ``v1``."""
+    satisfies and a verification case of the component that uses one test, with a
+    dictionary and a test inventory paired with ``main``, and an empty tag ``v1``. The
+    inventory holds that test and another tagged with the requirement."""
     configuration = Configuration(
         BASE,
         repository="https://example.org/pump.git",
@@ -200,7 +213,11 @@ def test_a_conforming_run_returns_what_the_shape_reaches_from_the_focus():
     assert run.findings == []
     assert run.content is not None
     assert (ENTRY, DICTIONARY.definedBy, COMPONENT) in run.content
-    assert (TESTED, TEST.taggedWith, REQUIREMENT) in run.content
+    assert (CASE, PROJECTION.caseSubject, COMPONENT) in run.content
+    assert (CASE, OSLC_QM.usesTestScript, TESTED) in run.content
+    assert (TESTED, TEST.name, Literal("flow")) in run.content
+    assert (TAGGED, None, None) not in run.content
+    assert (None, TEST.taggedWith, None) not in run.content
     assert (REQUIREMENT, PROJECTION.verificationMethod, PROJECTION.test) in run.content
 
 
@@ -347,9 +364,36 @@ def test_the_verification_task_without_the_dictionary_names_the_missing_property
     assert violation.message == "The satisfying component defines no dictionary entry."
 
 
+def test_the_verification_task_for_svc_comqueue_013_holds_comqueues_existing_tests(fprime_task):
+    content = fprime_task.content
+    assert content is not None
+    (case,) = set(content.subjects(PROJECTION.caseSubject, None))
+    tests = set(content.objects(case, OSLC_QM.usesTestScript))
+    assert len(tests) == 26
+    assert {str(content.value(test, TEST.name)) for test in tests} == inventory_tests(
+        PARENT_INVENTORY
+    )
+
+
+def test_the_verification_task_for_a_component_with_no_verification_case_holds_no_test(
+    fprime_holons,
+):
+    configuration, _, dataset, _ = fprime_holons
+    run = run_intent(
+        dataset, configuration, read_intent(TASK), "fprime-capture", SVC_COMCCSDS_003, AGENT
+    )
+    assert run.report is not None and run.report.conforms
+    assert run.content is not None
+    assert (None, DICTIONARY.definedBy, None) in run.content
+    for predicate in (PROJECTION.caseSubject, OSLC_QM.usesTestScript, TEST.name):
+        assert (None, predicate, None) not in run.content
+
+
 FIXTURE_RUNS = {
     TASK: (
         test_the_verification_task_for_svc_comqueue_013_conforms_and_holds_the_drop_counts,
+        test_the_verification_task_for_svc_comqueue_013_holds_comqueues_existing_tests,
+        test_the_verification_task_for_a_component_with_no_verification_case_holds_no_test,
         test_the_verification_task_without_the_dictionary_names_the_missing_property,
     ),
 }
@@ -729,16 +773,16 @@ CELL = f"holds {BLANK} .*{REFUSED}: a path list cell holds no"
         (
             None,
             replaced(
-                "[ sh:inversePath tst:taggedWith ] .",
-                "[ sh:inversePath tst:taggedWith , tst:name ] .",
+                "sh:path [ sh:inversePath proj:requirement ] ;",
+                "sh:path [ sh:inversePath proj:requirement , proj:text ] ;",
             ),
             f"holds {BLANK} .*at most 1",
         ),
         (
             None,
             replaced(
-                "[ sh:inversePath tst:taggedWith ] .",
-                "[ sh:inversePath tst:taggedWith ; sh:targetClass proj:Component ] .",
+                "sh:path [ sh:inversePath proj:requirement ] ;",
+                "sh:path [ sh:inversePath proj:requirement ; sh:targetClass proj:Component ] ;",
             ),
             refused(BLANK, SH.targetClass),
         ),
@@ -1040,7 +1084,7 @@ def foreign_member(shapes):
 
 
 def inverse_of(shapes, value):
-    path = path_of(shapes, TASK_SHAPES.TestShape)
+    path = path_of(shapes, TASK_SHAPES.ClaimShape)
     shapes.remove((path, SH.inversePath, None))
     shapes.add((path, SH.inversePath, value))
 
