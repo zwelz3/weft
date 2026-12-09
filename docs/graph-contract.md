@@ -352,7 +352,7 @@ Changes from 0.12.0 (not additive):
 - The text of `requirement.rq` and `test-inventory.rq` changes, so the `cga:constructQuery` of each template of the verification task that reads a version holon or a test inventory source holon changes. `requirement.rq` adds `proj:caseSubject` and `oslc_qm:usesTestScript` triples to what it constructs, and `test-inventory.rq` no longer constructs `tst:taggedWith`. In the F Prime model holon's boundary, six of the intent's eight templates change: the three that read a version holon and the three that read a test inventory.
 - On `fprime-capture`, the working holon of the run on SVC-COMQUEUE-013 holds 385 triples in place of 358, and the run's content holds 97 triples in place of 44, with the 26 tests of `ComQueueVerification::comQueueUnitTests` and their names.
 - No IRI is minted or changed, and no triple of a version holon, a source holon, the model holon's description, or its portals changes. No existing term's range changes.
-- The increment is not additive (decision 0020): a shipped shape of an intent changes its path, another is removed, and the text of two shipped queries changes, and for a run over a test inventory that tags the focus requirement, the content and the working holon no longer hold the `tst:taggedWith` triples the previous version held.
+- The increment is not additive (decision 0020): a shipped shape of an intent changes its path, another is removed, and the text of two shipped queries changes, and the working holon of a run over a test inventory no longer holds any of the inventory's `tst:taggedWith` triples, whichever requirement the run focuses on, nor does its content.
 
 Changes from 0.11.0:
 
