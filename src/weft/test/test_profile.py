@@ -1,11 +1,13 @@
 """The profile package, its trace metadata, and its shapes (docs/SPEC.md R4.1, R4.2, R4.4-R4.6)."""
 
+import random
 import uuid
 from collections.abc import Mapping
+from pathlib import Path
 
 import pytest
 from pyshacl import validate
-from rdflib import RDF, Graph, Literal, URIRef
+from rdflib import RDF, Graph, Literal, Namespace, URIRef
 from rdflib.compare import isomorphic
 from rdflib.namespace import SH
 
@@ -42,6 +44,19 @@ THREAD_REQUIREMENT_SHAPES = (
     "RequirementShortNameShape",
 )
 SYSML = "https://www.omg.org/spec/SysML/20250201/"
+DATA = Path(__file__).parent / "data"
+REFERENCE_BEARER_SHAPE = DATA / "reference-shapes" / "component-bearer-shape.ttl"
+"""``wsh:ComponentBearerShape`` as decision 0017 measured it, whose reports the
+profile's formulation of the shape must reproduce."""
+RESULT_TERMS = (
+    SH.focusNode,
+    SH.resultPath,
+    SH.value,
+    SH.resultSeverity,
+    SH.resultMessage,
+    SH.sourceShape,
+    SH.sourceConstraintComponent,
+)
 EXTERNAL_NAMESPACES = (
     "http://www.w3.org/",
     "https://www.omg.org/spec/SysML/20250201/",
@@ -153,6 +168,18 @@ package Replaced {
     part def <'R-6'> ReplacedByDefinition { @DeepReplacedComponent; }
     part def <'R-7'> Unbound { @MaterialComponent { :>> bearer; } }
     part def <'R-8'> ReplacedFarther { @ShortcutComponent; }
+}
+"""
+
+TANGLED = """
+package Tangled {
+    private import WeftProfile::*;
+    metadata def MaterialComponent :> Component { :>> bearer default = material; }
+    metadata def StringComponent :> Component { :>> bearer default = "string"; }
+    metadata def Unrelated :> MaterialComponent, StringComponent;
+    part def <'T-1'> BothUnrelated { @Unrelated; }
+    part def <'T-3'> ListWithNull { @Component { bearer = (material, null); } }
+    part def <'T-4'> Nested { @Component { bearer = ((material, information), "x"); } }
 }
 """
 
@@ -982,6 +1009,157 @@ def test_the_most_specific_bearer_binding_replaces_every_one_it_specializes(libr
             ("EmptiedByDefinition", BEARER_MESSAGE),
             ("Unset", BEARER_KIND_MESSAGE),
         )
+    }
+
+
+def bearer_shapes(shape):
+    """Return the profile's prefix declarations with ``shape`` as the only shape."""
+    return profile.shapes().cbd(URIRef(str(vocabulary.SHAPES))) + shape
+
+
+def bearer_formulations():
+    """Return the profile's ``wsh:ComponentBearerShape`` and its reference formulation,
+    each with the profile's prefix declarations."""
+    shapes = profile.shapes()
+    return (
+        bearer_shapes(shapes.cbd(vocabulary.SHAPES.ComponentBearerShape)),
+        bearer_shapes(Graph().parse(REFERENCE_BEARER_SHAPE, format="turtle")),
+    )
+
+
+def bearer_reports(graph, formulations=None):
+    """Return the results of the profile's ``wsh:ComponentBearerShape`` and of its
+    reference formulation on ``graph``, each as a sorted list of result terms.
+    ``formulations`` is the pair :func:`bearer_formulations` returns."""
+    reports = []
+    for shape in formulations or bearer_formulations():
+        _, report, _ = validate(graph, shacl_graph=shape, advanced=True, allow_infos=True)
+        reports.append(
+            sorted(
+                tuple(report.value(result, term) for term in RESULT_TERMS)
+                for result in report.subjects(RDF.type, SH.ValidationResult)
+            )
+        )
+    return reports
+
+
+RANDOM = Namespace("urn:weft:random:")
+TK = vocabulary.TOOLKIT_PROPERTY
+
+
+def random_bearer_graph(rng, size):
+    """Return a graph of ``size`` nodes joined at random by the predicates
+    ``wsh:ComponentBearerShape`` reads, with specializations of ``Component`` and
+    metadata usages that bind ``bearer`` features."""
+    graph = Graph()
+    graph.add((RANDOM.Component, TK.qualifiedName, Literal("WeftProfile::Component")))
+    graph.add((RANDOM.BearerKind, TK.qualifiedName, Literal("WeftProfile::BearerKind")))
+    graph.add((RANDOM.material, RDF.type, URIRef(f"{SYSML}EnumerationUsage")))
+    graph.add((RANDOM.material, TK.type, RANDOM.BearerKind))
+    definitions = [RANDOM[f"n{index}"] for index in range(size)]
+    nodes = [*definitions, RANDOM.Component, RANDOM.BearerKind, RANDOM.material]
+    predicates = [
+        TK.ownedFeature,
+        TK.featureWithValue,
+        TK.value,
+        TK.input,
+        TK.metadataDefinition,
+        TK.subclassifier,
+        TK.superclassifier,
+        TK.referent,
+        TK.type,
+    ]
+    for _ in range(rng.randint(size, 4 * size)):
+        graph.add((rng.choice(nodes), rng.choice(predicates), rng.choice(nodes)))
+    for index in range(rng.randint(1, size)):
+        specialization = RANDOM[f"specialization{index}"]
+        graph.add((specialization, TK.subclassifier, rng.choice(definitions)))
+        supertypes = [*definitions, RANDOM.Component, RANDOM.Component, RANDOM.Component]
+        graph.add((specialization, TK.superclassifier, rng.choice(supertypes)))
+    for index in range(rng.randint(1, 3)):
+        usage = RANDOM[f"usage{index}"]
+        graph.add((usage, RDF.type, URIRef(f"{SYSML}MetadataUsage")))
+        graph.add((usage, TK.metadataDefinition, rng.choice(definitions)))
+        for feature_index in range(rng.randint(0, size)):
+            feature = RANDOM[f"feature{index}_{feature_index}"]
+            binding = RANDOM[f"binding{index}_{feature_index}"]
+            graph.add((rng.choice([*definitions, usage, usage]), TK.ownedFeature, feature))
+            graph.add((feature, TK.name, Literal("bearer" if rng.random() < 0.8 else "kind")))
+            graph.add((binding, TK.featureWithValue, feature))
+            if rng.random() < 0.8:
+                graph.add((binding, TK.value, rng.choice(nodes)))
+    for node in definitions:
+        if rng.random() < 0.25:
+            graph.add((node, TK.name, Literal("bearer")))
+        if rng.random() < 0.3:
+            graph.add((node, RDF.type, URIRef(f"{SYSML}MetadataUsage")))
+        kind = rng.random()
+        if kind < 0.1:
+            graph.add((node, RDF.type, URIRef(f"{SYSML}NullExpression")))
+        elif kind < 0.25:
+            graph.add((node, RDF.type, URIRef(f"{SYSML}OperatorExpression")))
+            graph.add((node, TK.operator, Literal(",")))
+        elif kind < 0.45:
+            graph.add((node, RDF.type, URIRef(f"{SYSML}FeatureReferenceExpression")))
+    return graph
+
+
+def test_the_bearer_shape_reports_what_its_reference_formulation_reports_on_random_graphs():
+    formulations = bearer_formulations()
+    rng = random.Random(1307)
+    reported = 0
+    messages = set()
+    for _ in range(200):
+        profiled, reference = bearer_reports(random_bearer_graph(rng, 6), formulations)
+        assert profiled == reference
+        reported += bool(profiled)
+        messages |= {str(row[RESULT_TERMS.index(SH.resultMessage)]) for row in profiled}
+    assert reported >= 50
+    assert messages == {BEARER_MESSAGE, BEARER_KIND_MESSAGE}
+
+
+@pytest.mark.parametrize("model", ["corpus_graph", "model_graph"])
+def test_the_bearer_shape_reports_what_its_reference_formulation_reports_on_each_model(
+    request, model
+):
+    profiled, reference = bearer_reports(request.getfixturevalue(model))
+    assert profiled == reference
+
+
+@pytest.mark.parametrize("directory", ["gaps", "report-cases"])
+def test_the_bearer_shape_reports_what_its_reference_formulation_reports_on_test_models(
+    library, directory
+):
+    from weft.toolkit import export
+
+    root = DATA / directory
+    configuration = read_configuration(root / "weft.toml", profile.CONFIGURATION)
+    exported = export(root, model_sources(root), library, [profile.source()])
+    profiled, reference = bearer_reports(derive(exported.elements, configuration))
+    assert profiled == reference
+
+
+def test_the_bearer_shape_reports_what_its_reference_formulation_reports_on_each_fixture(
+    library, tmp_path
+):
+    messages = set()
+    for index, text in enumerate((BROKEN, STEREOTYPED, REPLACED, TANGLED)):
+        directory = tmp_path / str(index)
+        directory.mkdir()
+        _, graph = derive_text(directory, library, text, project_configuration())
+        profiled, reference = bearer_reports(graph)
+        assert profiled == reference
+        messages |= {str(row[RESULT_TERMS.index(SH.resultMessage)]) for row in profiled}
+    assert messages == {BEARER_MESSAGE, BEARER_KIND_MESSAGE}
+
+
+def test_the_most_specific_bearer_binding_of_unrelated_definitions(library, tmp_path):
+    assert check([profile.source(), ("tangled.sysml", TANGLED)], library) == []
+    elements, graph = derive_text(tmp_path, library, TANGLED, project_configuration())
+    _, report = shape_validation(graph)
+    assert foci(report, SH.Violation, BEARER_MESSAGE) == set()
+    assert foci(report, SH.Violation, BEARER_KIND_MESSAGE) == {
+        component_usage_iri(elements, f"Tangled::{name}") for name in ("BothUnrelated", "Nested")
     }
 
 

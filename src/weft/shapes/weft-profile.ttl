@@ -44,11 +44,13 @@ wsh:ComponentBearerShape
                         $this tk:ownedFeature ?bearer .
                         ?bearer tk:name "bearer" ;
                             ^tk:featureWithValue ?binding .
+                        ?binding tk:value/(tk:input/^tk:featureWithValue/tk:value)* ?value .
                     } UNION {
                         $this tk:metadataDefinition/(^tk:subclassifier/tk:superclassifier)* ?definition .
                         ?definition tk:ownedFeature ?bearer .
                         ?bearer tk:name "bearer" ;
                             ^tk:featureWithValue ?binding .
+                        ?binding tk:value/(tk:input/^tk:featureWithValue/tk:value)* ?value .
                         FILTER NOT EXISTS {
                             $this tk:ownedFeature ?usageBearer .
                             ?usageBearer tk:name "bearer" ;
@@ -62,7 +64,6 @@ wsh:ComponentBearerShape
                                 ^tk:featureWithValue ?nearerBinding .
                         }
                     }
-                    ?binding tk:value/(tk:input/^tk:featureWithValue/tk:value)* ?value .
                     FILTER NOT EXISTS { ?value a sysml:NullExpression }
                     FILTER NOT EXISTS { ?value a sysml:OperatorExpression ; tk:operator "," }
                 }
@@ -79,11 +80,13 @@ wsh:ComponentBearerShape
                     $this tk:ownedFeature ?bearer .
                     ?bearer tk:name "bearer" ;
                         ^tk:featureWithValue ?binding .
+                    ?binding tk:value/(tk:input/^tk:featureWithValue/tk:value)* ?value .
                 } UNION {
                     $this tk:metadataDefinition/(^tk:subclassifier/tk:superclassifier)* ?definition .
                     ?definition tk:ownedFeature ?bearer .
                     ?bearer tk:name "bearer" ;
                         ^tk:featureWithValue ?binding .
+                    ?binding tk:value/(tk:input/^tk:featureWithValue/tk:value)* ?value .
                     FILTER NOT EXISTS {
                         $this tk:ownedFeature ?usageBearer .
                         ?usageBearer tk:name "bearer" ;
@@ -97,7 +100,6 @@ wsh:ComponentBearerShape
                             ^tk:featureWithValue ?nearerBinding .
                     }
                 }
-                ?binding tk:value/(tk:input/^tk:featureWithValue/tk:value)* ?value .
                 FILTER NOT EXISTS { ?value a sysml:NullExpression }
                 FILTER NOT EXISTS { ?value a sysml:OperatorExpression ; tk:operator "," }
                 FILTER NOT EXISTS {
