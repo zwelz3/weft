@@ -103,4 +103,12 @@ package ComQueueRequirements {
 		@VerificationMethod { kind = VerificationMethodKind::test; }
 	}
 	satisfy acceptZeroDepth by ComCcsds::comQueue;
+
+	requirement <'SVC-COMQUEUE-013'> reportDropCounts {
+		doc /* `Svc::ComQueue` shall report cumulative, per-port message drops caused by async ingress and managed queue overflow separately, including both overflow policies and disabled queues. */
+		subject queue : ComQueue;
+		@Rationale { text = "Provide observability without generating additional messages during ingress saturation."; }
+		@VerificationMethod { kind = VerificationMethodKind::test; }
+	}
+	satisfy reportDropCounts by ComCcsds::comQueue;
 }
