@@ -94,7 +94,7 @@ mdl:configurationBlob
     a owl:DatatypeProperty ;
     rdfs:isDefinedBy mdl: ;
     rdfs:label "configuration blob" ;
-    rdfs:comment "The object id of the file at the working tree's weft.toml path in the tree of the commit HEAD names, when git diff finds no difference between that file and the working tree's; otherwise the object id git hash-object gives the working tree's weft.toml. Present when mdl:configuredFromWorkingTree is true." ;
+    rdfs:comment "The object id git add would give the working tree's weft.toml, which configured the derivation of the version holon's ref, in an index read from the tree of the commit HEAD names. Present when mdl:configuredFromWorkingTree is true." ;
     rdfs:domain cga:Holon ;
     rdfs:range xsd:string ;
     vs:term_status "draft" .
@@ -103,7 +103,7 @@ mdl:configurationDiffersFromHead
     a owl:DatatypeProperty ;
     rdfs:isDefinedBy mdl: ;
     rdfs:label "configuration differs from HEAD" ;
-    rdfs:comment "False when the commit HEAD names holds a file at the working tree's weft.toml path and git diff finds no difference between the two, and true otherwise, including when HEAD names no commit. Present when mdl:configuredFromWorkingTree is true." ;
+    rdfs:comment "False when the tree of the commit HEAD names holds an entry at the working tree's weft.toml path with the version holon's mdl:configurationBlob as its object id and the mode git add would give the file, and true otherwise, including when HEAD names no commit. Present when mdl:configuredFromWorkingTree is true." ;
     rdfs:domain cga:Holon ;
     rdfs:range xsd:boolean ;
     vs:term_status "draft" .

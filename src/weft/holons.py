@@ -52,15 +52,16 @@ class WorkingTreeConfiguration(NamedTuple):
     """The working tree's ``weft.toml`` as a derivation that fell back to it read it."""
 
     blob: str
-    """The object id of the file at its path in the tree of :attr:`head` when
-    :attr:`differs_from_head` is ``False``; otherwise the object id ``git hash-object``
-    gives the working tree's file."""
+    """The object id ``git add`` would give the file in an index read from the tree of
+    :attr:`head`, which is the object id of :attr:`head`'s file when
+    :attr:`differs_from_head` is ``False``."""
     head: str | None
     """The full hash of the commit ``HEAD`` names, or ``None`` when ``HEAD`` names no
     commit."""
     differs_from_head: bool
-    """``False`` when ``git diff`` finds no difference between the working tree's file
-    and the file at its path in the tree of :attr:`head`, and ``True`` otherwise."""
+    """``False`` when the tree of :attr:`head` holds an entry at the file's path with
+    :attr:`blob` as its object id and the mode ``git add`` would give the file, and
+    ``True`` otherwise."""
 
 
 class Version(NamedTuple):

@@ -1506,6 +1506,80 @@ def test_a_configuration_git_stores_with_crlf_is_unmodified_in_a_converting_chec
         assert recorded == WorkingTreeConfiguration(blob, head, False), checkout
 
 
+def git_directory_files(directory):
+    """Each file under ``directory``'s ``.git``, with its contents."""
+    return {path: path.read_bytes() for path in (directory / ".git").rglob("*") if path.is_file()}
+
+
+def test_a_modified_configuration_git_stores_with_crlf_has_one_id_in_both_checkouts(
+    repository, tmp_path
+):
+    from weft.versions import working_tree_configuration
+
+    directory, _, _ = repository
+    git(directory, "config", "core.autocrlf", "false")
+    head = commit(directory, "a = 1\r\nb = 2\r\n", "Store CRLF", CONFIGURATION_FILE)
+    (directory / CONFIGURATION_FILE).write_bytes(b"a = 1\r\nb = 3\r\n")
+    copy = tmp_path / "converting"
+    shutil.copytree(directory, copy, symlinks=True)
+    git(copy, "config", "core.autocrlf", "true")
+    edited = git(directory, "hash-object", CONFIGURATION_FILE)
+    for checkout in (directory, copy):
+        recorded = working_tree_configuration(checkout, CONFIGURATION_FILE)
+        assert recorded == WorkingTreeConfiguration(edited, head, True), checkout
+
+
+@pytest.mark.parametrize("bit", ["--skip-worktree", "--assume-unchanged"])
+def test_an_edit_the_index_hides_is_recorded_as_a_difference(repository, bit):
+    from weft.versions import working_tree_configuration
+
+    directory, _, _ = repository
+    head = commit(directory, f'[project]\nbase = "{BASE}"\n', "Configure", CONFIGURATION_FILE)
+    git(directory, "update-index", bit, CONFIGURATION_FILE)
+    (directory / CONFIGURATION_FILE).write_text('[project]\nbase = "https://example.org/x/"\n')
+    assert git(directory, "status", "--porcelain") == ""
+    edited = git(directory, "hash-object", CONFIGURATION_FILE)
+    assert working_tree_configuration(directory, CONFIGURATION_FILE) == (
+        WorkingTreeConfiguration(edited, head, True)
+    )
+
+
+def test_identifying_a_working_tree_configuration_writes_nothing_in_the_repository(repository):
+    from weft.versions import working_tree_configuration
+
+    directory, _, _ = repository
+    head = commit(directory, "a = 1\n", "Configure", CONFIGURATION_FILE)
+    git(directory, "config", "core.splitIndex", "true")
+    git(directory, "config", "core.untrackedCache", "true")
+    git(directory, "update-index", "--split-index", "--untracked-cache")
+    git(directory, "status", "--porcelain")
+    (directory / CONFIGURATION_FILE).write_bytes(b"a = 2\n")
+    before = git_directory_files(directory)
+    recorded = working_tree_configuration(directory, CONFIGURATION_FILE)
+    assert recorded == WorkingTreeConfiguration(
+        git(directory, "hash-object", CONFIGURATION_FILE), head, True
+    )
+    assert git_directory_files(directory) == before
+    missing = subprocess.run(
+        ["git", "-C", str(directory), "cat-file", "-e", recorded.blob], check=False
+    )
+    assert missing.returncode != 0
+
+
+def test_a_configuration_that_is_a_directory_at_head_differs_from_heads(repository):
+    from weft.versions import working_tree_configuration
+
+    directory, _, _ = repository
+    head = commit_files(directory, {f"{CONFIGURATION_FILE}/inner": "a = 1\n"}, "A directory")
+    git(directory, "rm", "-q", "-r", "--cached", CONFIGURATION_FILE)
+    shutil.rmtree(directory / CONFIGURATION_FILE)
+    (directory / CONFIGURATION_FILE).write_bytes(b"a = 1\n")
+    git(directory, "add", CONFIGURATION_FILE)
+    assert working_tree_configuration(directory, CONFIGURATION_FILE) == (
+        WorkingTreeConfiguration(git(directory, "hash-object", CONFIGURATION_FILE), head, True)
+    )
+
+
 def test_a_configuration_that_is_a_symbolic_link_at_head_differs_from_heads(repository):
     from weft.versions import working_tree_configuration
 

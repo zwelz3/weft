@@ -6,7 +6,9 @@ makes no network request.
 
 from __future__ import annotations
 
+import os
 import subprocess
+import tempfile
 from collections.abc import Iterable, Sequence
 from fnmatch import fnmatchcase
 from pathlib import Path
@@ -17,6 +19,14 @@ REMOTE = "origin"
 RECURSIVE_WILDCARD = "**"
 SYMBOLIC_LINK_MODE = "120000"
 FILE_MODES = frozenset({"100644", "100755"})
+WRITES_ONLY_THE_INDEX_FILE = (
+    "-c",
+    "core.splitIndex=false",
+    "-c",
+    "core.untrackedCache=false",
+    "-c",
+    "core.fsmonitor=false",
+)
 
 
 class RefError(ValueError):
@@ -25,16 +35,26 @@ class RefError(ValueError):
     """
 
 
-def git(root: Path, *arguments: str) -> bytes:
+def git(root: Path, *arguments: str, index: Path | None = None) -> bytes:
     """Return the standard output of ``git -C root <arguments>``.
+
+    Args:
+        root: The directory git runs in.
+        arguments: The arguments after ``git -C root``.
+        index: The index file git reads and writes in place of the
+            repository's, or ``None`` for the repository's.
 
     Raises:
         RefError: ``git`` is not on the path, or exits with a nonzero status;
             the message holds its standard error.
     """
+    environment = None if index is None else {**os.environ, "GIT_INDEX_FILE": str(index)}
     try:
         completed = subprocess.run(
-            ["git", "-C", str(root), *arguments], capture_output=True, check=False
+            ["git", "-C", str(root), *arguments],
+            capture_output=True,
+            check=False,
+            env=environment,
         )
     except FileNotFoundError as error:
         raise RefError("git is not on the path") from error
@@ -274,34 +294,54 @@ def entry_at(root: Path, commit: str, path: str) -> tuple[str, str] | None:
     return None
 
 
-def differs_from(top: Path, commit: str, path: str) -> bool:
-    """Return whether the working tree's file at ``path`` differs from its entry at ``commit``.
+def staged_entry(top: Path, commit: str | None, path: str) -> tuple[str, str]:
+    """Return the mode and object id ``git add`` would give the working tree's file at
+    ``path`` in an index read from the tree of ``commit``.
 
-    The comparison is ``git diff``'s, so it applies the filters and the line
-    end rules ``git add`` applies, and a change of the entry's mode or type
-    is a difference.
+    The index is a temporary file outside the repository, and the file is
+    added with ``git update-index --info-only``, so neither the repository's
+    index nor its object store is written.
 
     Args:
         top: The top level of the git working tree.
-        commit: The commit to compare with.
+        commit: The commit whose tree the index is read from, or ``None`` for
+            an empty index.
         path: The file's ``/``-separated path from ``top``.
 
+    Returns:
+        ``(mode, object id)``.
+
     Raises:
-        RefError: ``git`` is not on the path, or ``git diff`` fails.
+        RefError: ``git`` cannot read the tree of ``commit`` or add the file.
     """
-    arguments = ["diff", "--quiet", "--no-ext-diff", "--no-textconv", commit, "--", path]
-    try:
-        completed = subprocess.run(
-            ["git", "-C", str(top), "--literal-pathspecs", *arguments],
-            capture_output=True,
-            check=False,
+    with tempfile.TemporaryDirectory() as directory:
+        index = Path(directory) / "index"
+        if commit is not None:
+            git(top, *WRITES_ONLY_THE_INDEX_FILE, "read-tree", commit, index=index)
+        git(
+            top,
+            *WRITES_ONLY_THE_INDEX_FILE,
+            "update-index",
+            "--add",
+            "--replace",
+            "--info-only",
+            "--",
+            path,
+            index=index,
         )
-    except FileNotFoundError as error:
-        raise RefError("git is not on the path") from error
-    if completed.returncode not in (0, 1):
-        stderr = completed.stderr.decode("utf-8", errors="replace").strip()
-        raise RefError(f"git {' '.join(arguments)} failed in {top}: {stderr}")
-    return completed.returncode == 1
+        listing = git(
+            top,
+            *WRITES_ONLY_THE_INDEX_FILE,
+            "--literal-pathspecs",
+            "ls-files",
+            "--stage",
+            "-z",
+            "--",
+            path,
+            index=index,
+        )
+    mode, object_id, _ = listing.split(b"\t", 1)[0].decode("ascii").split(" ")
+    return mode, object_id
 
 
 def file_at(root: Path, commit: str, path: str) -> bytes | None:

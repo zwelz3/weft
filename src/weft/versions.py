@@ -30,7 +30,6 @@ from weft.refs import (
     FILE_MODES,
     RefError,
     commit_named,
-    differs_from,
     entry_at,
     file_at,
     files_at,
@@ -42,6 +41,7 @@ from weft.refs import (
     source_names,
     source_text,
     sources_at,
+    staged_entry,
     top_level,
     utf8,
 )
@@ -203,24 +203,20 @@ def working_tree_configuration(
             :func:`configuration_path` takes it.
 
     Returns:
-        The commit ``HEAD`` names, whether the file differs from ``HEAD``'s
-        as ``weft.refs.differs_from`` compares them, and the object id of
-        ``HEAD``'s file when it does not, or the object id ``git
-        hash-object`` gives the working tree's file when it does.
+        The mode and object id ``weft.refs.staged_entry`` gives the file
+        against ``HEAD``'s tree, the commit ``HEAD`` names, and whether that
+        mode and object id differ from ``HEAD``'s entry at the file's path.
 
     Raises:
         weft.refs.RefError: ``configuration_file`` is refused as
-            :func:`configuration_path` states, git cannot compare or hash
-            the file, or ``HEAD``'s tree cannot be read.
+            :func:`configuration_path` states, or git cannot read ``HEAD``'s
+            tree or stage the file.
     """
     path = configuration_path(root, configuration_file)
-    top = top_level(root)
     head = commit_named(root, "HEAD")
-    entry = None if head is None else entry_at(root, head, path)
-    if head is not None and entry is not None and not differs_from(top, head, path):
-        return WorkingTreeConfiguration(entry[1], head, False)
-    hashed = git(top, "hash-object", "--", path).decode("ascii").strip()
-    return WorkingTreeConfiguration(hashed, head, True)
+    mode, staged = staged_entry(top_level(root), head, path)
+    at_head = None if head is None else entry_at(root, head, path)
+    return WorkingTreeConfiguration(staged, head, at_head != (mode, staged))
 
 
 def parsed_shapes(files: Iterable[tuple[str, bytes]]) -> Graph:
