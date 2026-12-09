@@ -409,6 +409,13 @@ package Subjects {
         subject tested : Pump = spare;
     }
     verification usage : BoundDefinition;
+    verification valued : BoundDefinition = usage;
+    verification def DefaultDefinition {
+        subject tested : Pump default spare;
+    }
+    verification initial {
+        subject tested : Pump := pump;
+    }
     verification subsetted {
         subject tested :> pump;
     }
@@ -1105,7 +1112,12 @@ def test_a_verification_cases_subject_bound_to_a_feature_is_its_case_subject(lib
     assert {
         (named[case], named[subject])
         for case, subject in derived.report.subject_objects(PROJECTION.caseSubject)
-    } == {("bound", "pump"), ("BoundDefinition", "spare")}
+    } == {
+        ("bound", "pump"),
+        ("BoundDefinition", "spare"),
+        ("DefaultDefinition", "spare"),
+        ("initial", "pump"),
+    }
     assert (None, PROJECTION.caseSubject, None) not in derived.graph
 
 

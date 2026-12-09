@@ -2,6 +2,7 @@
 
 - Status: accepted (2026-12-04)
 - Date: 2026-12-04
+- Amended by: [0018](0018-verification-case-subject-and-tests.md), proposed, which on its acceptance emits a `validatedBy` key on a verification case as `oslc_qm:usesTestScript`
 
 ## Context
 

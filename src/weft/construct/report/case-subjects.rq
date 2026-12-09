@@ -9,6 +9,7 @@ WHERE {
   VALUES ?caseKind { sysml:VerificationCaseUsage sysml:VerificationCaseDefinition }
   ?case a ?caseKind ;
       tk:subjectParameter ?parameter .
+  FILTER (?parameter != ?case)
   ?value a sysml:FeatureValue ;
       tk:featureWithValue ?parameter ;
       tk:value ?expression .
