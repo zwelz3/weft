@@ -38,10 +38,6 @@ library package Svc {
 
 		item comQueueDepth : TelemetryChannel;
 		item buffQueueDepth : TelemetryChannel;
-		item comIngressDropped : TelemetryChannel;
-		item buffIngressDropped : TelemetryChannel;
-		item comManagedDropped : TelemetryChannel;
-		item buffManagedDropped : TelemetryChannel;
 	}
 
 	part def <'Svc.FrameAccumulator'> FrameAccumulator :> FprimeComponent {
