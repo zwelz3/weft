@@ -52,16 +52,18 @@ LINE = re.compile(rb"([^\r\n]*)(\r\n|\r|\n)")
 
 TEXT_LINE = re.compile(r"[^\n]*\n|[^\n]+\Z")
 
-SPECIALIZATIONS = frozenset(
-    {
-        "Specialization",
-        "Subclassification",
-        "Subsetting",
-        "ReferenceSubsetting",
-        "CrossSubsetting",
-        "Redefinition",
-    }
-)
+RELATIONSHIP_VERBS = {
+    "Specialization": "specializes",
+    "Subclassification": "specializes",
+    "Subsetting": "subsets",
+    "ReferenceSubsetting": "subsets",
+    "CrossSubsetting": "subsets",
+    "Redefinition": "redefines",
+    "FeatureTyping": "is typed by",
+}
+"""The verb a note uses for a relationship of each metaclass whose target does not resolve."""
+
+SPECIALIZATIONS = frozenset(RELATIONSHIP_VERBS) - {"FeatureTyping"}
 """The relationship metaclasses whose targets ``specializes`` gives; ``FeatureTyping``
 targets are ``typed_by``."""
 
@@ -419,17 +421,38 @@ def element_with_id(session: Any, metaclass: str, identifier: str) -> Any | None
     )
 
 
-def specialized(model: Model, element: Any) -> list[ElementSummary]:
-    """Return the targets of the element's owned specializations other than its typings."""
+def owned_targets(model: Model, element: Any) -> list[tuple[str, dict[str, Any]]]:
+    """Return each target of the element's owned relationships with the relationship's metaclass.
+
+    A target is as ``tree_json`` gives it: with ``metaclass`` when it
+    resolves, and with only ``spelling`` when it does not.
+    """
     node = json.loads(model.session.tree_json(root=element, depth=1, ids=True))[0]
-    targets = [
-        reference["target"]
+    return [
+        (relationship["metaclass"], reference["target"])
         for relationship in node.get("relationships", [])
-        if relationship["metaclass"] in SPECIALIZATIONS
         for reference in relationship.get("references", [])
     ]
+
+
+def unresolved_targets(targets: Iterable[tuple[str, dict[str, Any]]]) -> list[str]:
+    """Return a note for each specialization or typing target that does not resolve."""
+    return [
+        f"{RELATIONSHIP_VERBS[metaclass]} {target.get('spelling', 'a target')}, "
+        "which does not resolve"
+        for metaclass, target in targets
+        if metaclass in RELATIONSHIP_VERBS and "metaclass" not in target
+    ]
+
+
+def specialized(
+    model: Model, targets: Iterable[tuple[str, dict[str, Any]]]
+) -> list[ElementSummary]:
+    """Return the resolved targets of the element's owned specializations, typings excepted."""
     summaries: list[ElementSummary] = []
-    for target in targets:
+    for metaclass, target in targets:
+        if metaclass not in SPECIALIZATIONS or "metaclass" not in target:
+            continue
         found = (
             element_with_id(model.session, target["metaclass"], target["id"])
             if "id" in target
@@ -548,8 +571,10 @@ def describe_element(project: Project, element: str) -> ElementDescription:
     declared short name. The IRI and the trace links are those the derivation
     of the working tree gives the element. When that derivation fails, for
     example on a reference that does not resolve or a base that is not set,
-    ``iri`` and ``trace_links`` are ``None`` and ``notes`` states the failure;
-    ``notes`` is empty otherwise.
+    ``iri`` and ``trace_links`` are ``None`` and the first entry of ``notes``
+    states the failure. A specialization or typing target of the element that
+    does not resolve is left out of ``specializes`` and ``typed_by``, and
+    ``notes`` names it. ``notes`` is empty otherwise.
 
     Raises:
         ServiceError: The element does not resolve.
@@ -578,6 +603,8 @@ def describe_element(project: Project, element: str) -> ElementDescription:
                 "the derivation of the working tree failed, so iri and trace_links are null: "
                 f"{error}"
             )
+    targets = owned_targets(model, found)
+    notes.extend(unresolved_targets(targets))
     owner = session.owner(found)
     referenced_from = []
     for reference in session.references(found):
@@ -593,7 +620,7 @@ def describe_element(project: Project, element: str) -> ElementDescription:
         "owner": None if owner is None else summary(model, owner),
         "features": [summary(model, feature) for feature in session.features(found)],
         "typed_by": [summary(model, typing) for typing in session.typings(found)],
-        "specializes": specialized(model, found),
+        "specializes": specialized(model, targets),
         "referenced_from": referenced_from,
         "trace_links": links,
         "notes": notes,

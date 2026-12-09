@@ -19,10 +19,11 @@ pytest.importorskip("sysmlv2")
 mcp = pytest.importorskip("mcp")
 
 import anyio  # noqa: E402
+import jsonschema  # noqa: E402
 
 from weft import profile, service  # noqa: E402
 from weft.cli import main  # noqa: E402
-from weft.normative import element_iris  # noqa: E402
+from weft.normative import DerivationError, element_iris  # noqa: E402
 from weft.refs import RefError, sources_at  # noqa: E402
 from weft.service import Project, mapped, server  # noqa: E402
 from weft.test._checkout import ROOT, needs_checkout  # noqa: E402
@@ -406,6 +407,8 @@ def test_describe_element_gives_specializations_and_library_iris(fprime):
     ]
     integer = output(fprime, "describe_element", {"element": "ScalarValues::Integer"})
     assert integer["iri"].startswith("urn:uuid:")
+    assert integer["trace_links"] == []
+    assert integer["notes"] == []
     assert integer["site"] is None
     assert integer["referenced_from"]
     assert {span["path"] for span in integer["referenced_from"]} == {
@@ -490,7 +493,7 @@ def test_describe_element_describes_an_element_while_a_reference_does_not_resolv
         described = output(project, "describe_element", {"element": element})
         assert described["iri"] is None
         assert described["trace_links"] is None
-        [note] = described["notes"]
+        note = described["notes"][0]
         assert "derivation of the working tree failed" in note
         assert "models/b.sysml:2" in note
         assert "NotYetDefined" in note
@@ -501,6 +504,93 @@ def test_describe_element_describes_an_element_while_a_reference_does_not_resolv
     assert holding["metaclass"] == "PartUsage"
     assert holding["site"] == {"path": "models/b.sysml", "line": 2, "column": 7}
     assert holding["owner"]["qualified_name"] == "B"
+    assert holding["typed_by"] == []
+    assert holding["notes"][1:] == ["is typed by A::NotYetDefined, which does not resolve"]
+    assert described["notes"][1:] == []
+
+
+def checked_output(project, tool, arguments):
+    """Return a tool's structured output after validating it against the tool's
+    ``outputSchema`` from ``tools/list``."""
+    described = output(project, tool, arguments)
+    [schema] = [
+        listed_tool.output_schema for listed_tool in listed(project) if listed_tool.name == tool
+    ]
+    jsonschema.validate(described, schema)
+    return described
+
+
+SPECIALIZING = b"package A {\n\tpart def X;\n\tpart def Y { part w; }\n}\n"
+
+
+@pytest.mark.parametrize(
+    ("source", "element", "unresolved", "resolved"),
+    [
+        (
+            b"package B {\n\tpart def Z :> A::Y { part v :>> nosuch; }\n}\n",
+            "B::Z::v",
+            "redefines nosuch",
+            [],
+        ),
+        (
+            b"package B {\n\tpart def Z { part v :> nosuch; }\n}\n",
+            "B::Z::v",
+            "subsets nosuch",
+            [],
+        ),
+        (
+            b"package B {\n\tpart def Z :> A::Undefined, A::X;\n}\n",
+            "B::Z",
+            "specializes A::Undefined",
+            ["A::X"],
+        ),
+        (
+            b"package B {\n\tpart z : A::X :> nosuch;\n}\n",
+            "B::z",
+            "subsets nosuch",
+            [],
+        ),
+    ],
+)
+def test_describe_element_leaves_out_and_notes_a_specialization_target_that_does_not_resolve(
+    tmp_path, library, source, element, unresolved, resolved
+):
+    project = small(tmp_path, library, {"a.sysml": SPECIALIZING, "b.sysml": source})
+    described = checked_output(project, "describe_element", {"element": element})
+    assert described["qualified_name"] == element
+    assert described["iri"] is None
+    assert described["trace_links"] is None
+    assert "derivation of the working tree failed" in described["notes"][0]
+    assert described["notes"][1:] == [f"{unresolved}, which does not resolve"]
+    assert [general["qualified_name"] for general in described["specializes"]] == resolved
+    typed = [typing["qualified_name"] for typing in described["typed_by"]]
+    assert typed == (["A::X"] if element == "B::z" else [])
+
+
+def test_describe_element_degrades_on_a_derivation_error(tmp_path, library, monkeypatch):
+    def refused(*arguments):
+        raise DerivationError("the derivation refused an element")
+
+    monkeypatch.setattr(service, "derive", refused)
+    project = small(tmp_path, library, {"a.sysml": DEFINED})
+    described = checked_output(project, "describe_element", {"element": "A::X"})
+    assert described["iri"] is None
+    assert described["trace_links"] is None
+    [note] = described["notes"]
+    assert note.endswith(": the derivation refused an element")
+
+
+def test_describe_element_does_not_degrade_on_a_failure_outside_the_derivation(
+    tmp_path, library, monkeypatch
+):
+    def failed(*arguments):
+        raise OSError("not a derivation failure")
+
+    monkeypatch.setattr(service, "derive", failed)
+    project = small(tmp_path, library, {"a.sysml": DEFINED})
+    assert refusal(project, "describe_element", {"element": "A::X"}).endswith(
+        ": not a derivation failure"
+    )
 
 
 def test_describe_element_describes_an_element_without_a_base(tmp_path, library):
