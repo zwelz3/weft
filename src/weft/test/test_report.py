@@ -67,6 +67,15 @@ CASE_METHODS = {
     "M-6": ("analyze", "test"),
 }
 ADDED_GAPS = {"unsatisfied", "unverified", "untracked"}
+CAPTURE_GAP_COUNTS = {
+    "unsatisfied": 0,
+    "unverified": 20,
+    "untested": 12,
+    "untracked": 20,
+    "unconcerned-component": 18,
+    "derived-without-original": 0,
+    "violated-claim": 0,
+}
 SVC_COMQUEUE_013_GAPS = {
     ("unverified", SVC_COMQUEUE_013),
     ("untested", SVC_COMQUEUE_013),
@@ -174,6 +183,27 @@ def test_the_captured_ref_shows_svc_comqueue_013_with_method_test_and_no_traced_
     line = matrix_line(rendered, SVC_COMQUEUE_013)
     assert "| test |" in line and f"{COM_QUEUE} (undecided)" in line
     assert "ComCcsds.comQueue.comIngressDropped (telemetry)" in matrix_line(rendered, COM_QUEUE)
+
+
+@needs_checkout
+def test_the_verification_case_of_comqueues_tests_verifies_and_tests_no_requirement(
+    fprime_reports,
+):
+    for name in ("fprime-base", "fprime-capture"):
+        found = fprime_reports[name]
+        assert all(not row.verification_cases and not row.tests for row in found.rows), name
+        gaps = by_kind(found.gaps)
+        assert gaps["unverified"] == {row.requirement.label for row in found.rows}, name
+        assert gaps["untested"] == {
+            row.requirement.label for row in found.rows if "test" in row.methods
+        }, name
+    captured = fprime_reports["fprime-capture"]
+    assert len(captured.rows) == 20
+    assert {kind: len(entries) for kind, entries in by_kind(captured.gaps).items()} == (
+        CAPTURE_GAP_COUNTS
+    )
+    traced = {link.target.label for row in fprime_reports["main"].rows for link in row.tests}
+    assert traced == TAGGED_TESTS
 
 
 @needs_checkout

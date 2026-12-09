@@ -17,7 +17,7 @@ from rdflib import Graph, Literal, URIRef, Variable
 from rdflib.plugins.sparql import prepareQuery
 from rdflib.plugins.sparql.sparql import Query
 
-from weft.vocabulary import OSLC_RM, PROFILE_PROPERTY, PROJECTION
+from weft.vocabulary import OSLC_QM, OSLC_RM, PROFILE_PROPERTY, PROJECTION
 
 CONSTRUCTS = Path(__file__).with_name("construct")
 """The directory of CONSTRUCT queries, one ``.rq`` file per term group."""
@@ -155,6 +155,7 @@ def project(
     graph = constructed(normative, construct_queries(), base)
     report = constructed(normative, report_queries(), base)
     report.bind("oslc_rm", OSLC_RM)
+    report.bind("oslc_qm", OSLC_QM)
     report.bind("wp", PROFILE_PROPERTY)
     claims = claims_by_usage(normative, base)
     found: dict[URIRef, list[ClaimVerdict]] = {}

@@ -16,8 +16,8 @@ from rdflib.term import Node
 
 from weft.configuration import Configuration
 from weft.metamodel import Metaclass, Metamodel, load_metamodel
-from weft.profile import TRACE_LINKS, TRACE_PROPERTIES
-from weft.vocabulary import OSLC_RM, PROFILE_PROPERTY, TOOLKIT_PROPERTY
+from weft.profile import TRACE_LINKS, TRACE_PROPERTIES, trace_property
+from weft.vocabulary import OSLC_QM, OSLC_RM, PROFILE_PROPERTY, TOOLKIT_PROPERTY
 
 Element = Mapping[str, Any]
 
@@ -487,8 +487,8 @@ def trace_links(
     or of a metadata definition that specializes it.
 
     Each key a trace feature holds becomes one triple from each annotated element
-    to the key's IRI, under the feature's property in
-    ``weft.profile.TRACE_PROPERTIES``. The trace features are the usage's own and
+    to the key's IRI, under the property ``weft.profile.trace_property`` gives the
+    feature for the element's metaclass. The trace features are the usage's own and
     those bound in the specializations of ``TraceLinks`` it instantiates; a
     value the usage binds replaces a definition's for the feature of the same
     name, and a definition's replaces the value of every definition it
@@ -511,19 +511,25 @@ def trace_links(
         if reference(usage, "metadataDefinition") not in definitions:
             continue
         subjects = [
-            minted.get(item["@id"]) or standard_library_iri(item["@id"])
+            (
+                minted.get(item["@id"]) or standard_library_iri(item["@id"]),
+                by_id.get(item["@id"], {}).get("@type", ""),
+            )
             for item in usage.get("annotatedElement") or []
         ]
         for feature, owner in trace_features(usage, definitions, general, by_id):
+            name = feature.get("name") or ""
             where = f"{TRACE_LINKS}.{feature.get('name')} on {owner}"
-            predicate = TRACE_PROPERTIES.get(feature.get("name") or "")
-            if predicate is None:
+            if name not in TRACE_PROPERTIES:
                 raise DerivationError(f"{where} is not a feature of {TRACE_LINKS}")
             expression = value_expression(feature, by_id)
             keys = [] if expression is None else string_values(expression, by_id, where)
             for key in keys:
                 iri = resolve_key(key, configuration, where)
-                triples.extend((subject, predicate, iri) for subject in subjects)
+                triples.extend(
+                    (subject, trace_property(name, metaclass), iri)
+                    for subject, metaclass in subjects
+                )
     return triples
 
 
@@ -559,6 +565,7 @@ def derive(
     graph.bind("sysml", "https://www.omg.org/spec/SysML/20250201/")
     graph.bind("tk", TOOLKIT_PROPERTY)
     graph.bind("oslc_rm", OSLC_RM)
+    graph.bind("oslc_qm", OSLC_QM)
     graph.bind("wp", PROFILE_PROPERTY)
     links = trace_links(elements, minted, configuration)
     for element in elements:

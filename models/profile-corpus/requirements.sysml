@@ -91,6 +91,7 @@ package PlantRequirements {
 	}
 
 	verification def <'VER-003'> TransferTest {
+		@TraceLinks { validatedBy = "test:skid/test_transfer.py::test_transfer_rate"; }
 		objective {
 			verify transferRate;
 			verify transferRateDetail;

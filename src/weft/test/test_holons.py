@@ -36,6 +36,7 @@ from weft.holons import (
     source_holon,
     version_holon,
 )
+from weft.normative import escape_name
 from weft.projection import Projection
 from weft.refs import RefError, file_at, files_at, index_modes, resolve, sources_at
 from weft.sources import read_sources
@@ -46,11 +47,13 @@ from weft.test._fprime import (
     FPRIME_CAPTURE_COMMIT,
     FPRIME_INTENTS,
     FPRIME_PAIRING,
+    PAIRED_INVENTORY,
     RESULTS_COMMIT,
     TAGGED_TESTS,
     git,
+    inventory_tests,
 )
-from weft.vocabulary import DICTIONARY, MODEL, TEST, TOOLKIT_PROPERTY
+from weft.vocabulary import DICTIONARY, MODEL, PROJECTION, TEST, TOOLKIT_PROPERTY
 
 CGA = Namespace("urn:holonic:ontology:")
 SH = Namespace("http://www.w3.org/ns/shacl#")
@@ -236,6 +239,34 @@ def test_only_the_capture_holon_holds_svc_comqueue_013(fprime_holons):
         for version in versions
     }
     assert held == {"main": True, "fprime-base": False, "fprime-capture": True}
+
+
+@needs_checkout
+def test_each_fprime_ref_holds_the_verification_case_of_comqueues_existing_tests(fprime_holons):
+    configuration, versions, dataset, _ = fprime_holons
+    base = configuration.project_base()
+    sizes = {}
+    for version in versions:
+        tests = {
+            URIRef(f"{configuration.key_base('test')}{escape_name(name)}")
+            for name in inventory_tests(PAIRED_INVENTORY[version.ref.name])
+        }
+        sizes[version.ref.name] = len(tests)
+        report = version.projection.report
+        reached = {
+            (str(report.value(component, PROJECTION.shortName)), test)
+            for case, component in report.subject_objects(PROJECTION.caseSubject)
+            for test in report.objects(case, profile.CASE_TEST_PROPERTY)
+        }
+        assert reached == {("ComCcsds.comQueue", test) for test in tests}, version.ref.name
+        (inventory,) = [
+            name
+            for name, ref in FPRIME_PAIRING.items()
+            if ref == version.ref.name and name.startswith("test-inventory")
+        ]
+        interior = layer(dataset, source_holon(base, inventory), CGA.hasInterior)
+        assert tests <= set(interior.subjects(RDF.type, TEST.Test)), version.ref.name
+    assert sizes == {"main": 31, "fprime-base": 26, "fprime-capture": 26}
 
 
 @needs_checkout
