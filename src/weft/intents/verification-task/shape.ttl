@@ -1,4 +1,5 @@
 @prefix dict: <https://example.org/weft/dictionary-vocab#> .
+@prefix oslc_qm: <http://open-services.net/ns/qm#> .
 @prefix owl: <http://www.w3.org/2002/07/owl#> .
 @prefix proj: <https://example.org/weft/projection-vocab#> .
 @prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
@@ -11,7 +12,7 @@
 <https://example.org/weft/intent/verification-task>
     a owl:Ontology ;
     rdfs:label "Verification task for a requirement" ;
-    rdfs:comment "What an agent that writes the tests for a requirement holds: the requirement, its verification method, the component that satisfies it, the dictionary rows that component defines, and the tests tagged with the requirement (docs/SPEC.md R7.3). The tagged tests stand for the existing tests R7.3 names until the second part of zwelz3/weft#40 builds the reading the maintainer chose, in which the existing tests are those of the satisfying component. A run targets RequirementShape at its focus element, and each property shape states a path from it." ;
+    rdfs:comment "What an agent that writes the tests for a requirement holds: the requirement, its verification method, the component that satisfies it, the dictionary rows that component defines, and the component's existing tests (docs/SPEC.md R7.3). The existing tests are the tests a verification case whose subject is the satisfying component uses, named by the test inventory (decision 0018). A run targets RequirementShape at its focus element, and each property shape states a path from it." ;
     vs:term_status "draft" .
 
 task:RequirementShape
@@ -32,7 +33,6 @@ task:RequirementShape
         task:EntryShape ,
         task:EntryTypeShape ,
         task:EntryNameShape ,
-        task:TestShape ,
         task:TestNameShape .
 
 task:RequirementTypeShape
@@ -117,12 +117,7 @@ task:EntryNameShape
     vs:term_status "draft" ;
     sh:path ( [ sh:inversePath proj:requirement ] proj:satisfiedBy [ sh:inversePath dict:definedBy ] dict:name ) .
 
-task:TestShape
-    a sh:PropertyShape ;
-    vs:term_status "draft" ;
-    sh:path [ sh:inversePath tst:taggedWith ] .
-
 task:TestNameShape
     a sh:PropertyShape ;
     vs:term_status "draft" ;
-    sh:path ( [ sh:inversePath tst:taggedWith ] tst:name ) .
+    sh:path ( [ sh:inversePath proj:requirement ] proj:satisfiedBy [ sh:inversePath proj:caseSubject ] oslc_qm:usesTestScript tst:name ) .
