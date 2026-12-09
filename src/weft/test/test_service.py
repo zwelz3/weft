@@ -20,10 +20,11 @@ pytest.importorskip("sysmlv2")
 mcp = pytest.importorskip("mcp")
 
 import anyio  # noqa: E402
+import jsonschema  # noqa: E402
 
 from weft import profile, service  # noqa: E402
 from weft.cli import main  # noqa: E402
-from weft.normative import element_iris  # noqa: E402
+from weft.normative import DerivationError, element_iris  # noqa: E402
 from weft.refs import RefError, sources_at  # noqa: E402
 from weft.service import Project, mapped, server  # noqa: E402
 from weft.test._checkout import ROOT, needs_checkout  # noqa: E402
@@ -216,7 +217,8 @@ CONTRACT = {
             "typed_by": [SUMMARY],
             "specializes": [SUMMARY],
             "referenced_from": [SPAN],
-            "trace_links": [{"property": "string", "target": "string"}],
+            "trace_links": nullable([{"property": "string", "target": "string"}]),
+            "notes": ["string"],
         },
     ),
     "list_members": ({"element": "string"}, {"element": SUMMARY, "members": [SUMMARY]}),
@@ -426,6 +428,7 @@ def test_describe_element_by_a_qualified_name_and_by_a_short_name(fprime):
         }
     ]
     assert described["trace_links"] == []
+    assert described["notes"] == []
     subject = output(
         fprime, "describe_element", {"element": "ComQueueRequirements::queueIncomingBuffers::queue"}
     )
@@ -439,6 +442,8 @@ def test_describe_element_gives_specializations_and_library_iris(fprime):
     ]
     integer = output(fprime, "describe_element", {"element": "ScalarValues::Integer"})
     assert integer["iri"].startswith("urn:uuid:")
+    assert integer["trace_links"] == []
+    assert integer["notes"] == []
     assert integer["site"] is None
     assert integer["referenced_from"]
     assert {span["path"] for span in integer["referenced_from"]} == {
@@ -481,6 +486,7 @@ def test_describe_element_gives_trace_links_and_iris_under_a_root_below_the_top_
             "target": "https://example.org/weft/decision/0008",
         },
     ]
+    assert described["notes"] == []
     mass_limit = output(corpus, "describe_element", {"element": "PlantRequirements::MassLimit"})
     [element] = [
         element
@@ -490,6 +496,225 @@ def test_describe_element_gives_trace_links_and_iris_under_a_root_below_the_top_
     iris = element_iris(corpus_elements, corpus_configuration)
     assert mass_limit["iri"] == str(iris[element["@id"]])
     assert "/element/" in mass_limit["iri"]
+
+
+DEFINED = b"package A {\n\tpart def X;\n}\n"
+MID_EDIT = b"package B {\n\tpart y : A::NotYetDefined;\n}\n"
+DERIVED = ("iri", "trace_links", "notes")
+
+
+def without_derived(described):
+    return {key: value for key, value in described.items() if key not in DERIVED}
+
+
+def test_describe_element_derives_iris_when_every_reference_resolves(tmp_path, library):
+    project = small(tmp_path, library, {"a.sysml": DEFINED})
+    described = output(project, "describe_element", {"element": "A::X"})
+    assert described["iri"].startswith("https://example.org/weft/service-test/element/")
+    assert described["trace_links"] == []
+    assert described["notes"] == []
+
+
+def test_describe_element_describes_an_element_while_a_reference_does_not_resolve(
+    tmp_path, library
+):
+    whole = output(
+        small(tmp_path / "whole", library, {"a.sysml": DEFINED}),
+        "describe_element",
+        {"element": "A::X"},
+    )
+    project = small(tmp_path / "mid-edit", library, {"a.sysml": DEFINED, "b.sysml": MID_EDIT})
+    for element in ("A::X", "B::y"):
+        described = output(project, "describe_element", {"element": element})
+        assert described["iri"] is None
+        assert described["trace_links"] is None
+        note = described["notes"][0]
+        assert "derivation of the working tree failed" in note
+        assert "models/b.sysml:2" in note
+        assert "NotYetDefined" in note
+    described = output(project, "describe_element", {"element": "A::X"})
+    assert without_derived(described) == without_derived(whole)
+    holding = output(project, "describe_element", {"element": "B::y"})
+    assert holding["qualified_name"] == "B::y"
+    assert holding["metaclass"] == "PartUsage"
+    assert holding["site"] == {"path": "models/b.sysml", "line": 2, "column": 7}
+    assert holding["owner"]["qualified_name"] == "B"
+    assert holding["typed_by"] == []
+    assert holding["notes"][1:] == ["is typed by A::NotYetDefined, which does not resolve"]
+    assert described["notes"][1:] == []
+
+
+def checked_output(project, tool, arguments):
+    """Return a tool's structured output after validating it against the tool's
+    ``outputSchema`` from ``tools/list``."""
+    described = output(project, tool, arguments)
+    [schema] = [
+        listed_tool.output_schema for listed_tool in listed(project) if listed_tool.name == tool
+    ]
+    jsonschema.validate(described, schema)
+    return described
+
+
+SPECIALIZING = b"package A {\n\tpart def X;\n\tpart def Y { part w; }\n}\n"
+
+
+@pytest.mark.parametrize(
+    ("source", "element", "unresolved", "resolved"),
+    [
+        (
+            b"package B {\n\tpart def Z :> A::Y { part v :>> nosuch; }\n}\n",
+            "B::Z::v",
+            "redefines nosuch",
+            [],
+        ),
+        (
+            b"package B {\n\tpart def Z { part v :> nosuch; }\n}\n",
+            "B::Z::v",
+            "subsets nosuch",
+            [],
+        ),
+        (
+            b"package B {\n\tpart def Z :> A::Undefined, A::X;\n}\n",
+            "B::Z",
+            "specializes A::Undefined",
+            ["A::X"],
+        ),
+        (
+            b"package B {\n\tpart z : A::X :> nosuch;\n}\n",
+            "B::z",
+            "subsets nosuch",
+            [],
+        ),
+        (
+            b"package B {\n\tpart def Z { ref part r ::> nosuch; }\n}\n",
+            "B::Z::r",
+            "subsets nosuch",
+            [],
+        ),
+        (
+            b"package B {\n\tconnection def C { end part x crosses nosuch; end part y; }\n}\n",
+            "B::C::x",
+            "subsets nosuch",
+            [],
+        ),
+        (
+            b"package B {\n\tpart def Z { port p : ~A::Undefined; }\n}\n",
+            "B::Z::p",
+            "is typed by A::Undefined",
+            [],
+        ),
+    ],
+)
+def test_describe_element_leaves_out_and_notes_a_specialization_target_that_does_not_resolve(
+    tmp_path, library, source, element, unresolved, resolved
+):
+    project = small(tmp_path, library, {"a.sysml": SPECIALIZING, "b.sysml": source})
+    described = checked_output(project, "describe_element", {"element": element})
+    assert described["qualified_name"] == element
+    assert described["iri"] is None
+    assert described["trace_links"] is None
+    assert "derivation of the working tree failed" in described["notes"][0]
+    assert described["notes"][1:] == [f"{unresolved}, which does not resolve"]
+    assert [general["qualified_name"] for general in described["specializes"]] == resolved
+    typed = [typing["qualified_name"] for typing in described["typed_by"]]
+    assert typed == (["A::X"] if element == "B::z" else [])
+
+
+def test_describe_element_lists_a_conjugated_port_typing_as_a_typing(tmp_path, library):
+    project = small(
+        tmp_path,
+        library,
+        {"a.sysml": b"package A {\n\tport def P;\n\tpart def Z { port p : ~A::P; }\n}\n"},
+    )
+    described = checked_output(project, "describe_element", {"element": "A::Z::p"})
+    assert [typing["qualified_name"] for typing in described["typed_by"]] == ["A::P::'~P'"]
+    assert described["specializes"] == []
+    assert described["notes"] == []
+
+
+def test_every_relationship_with_an_unresolved_target_has_its_note():
+    verbs = {
+        "Specialization": "specializes",
+        "Subclassification": "specializes",
+        "Subsetting": "subsets",
+        "ReferenceSubsetting": "subsets",
+        "CrossSubsetting": "subsets",
+        "Redefinition": "redefines",
+        "FeatureTyping": "is typed by",
+        "ConjugatedPortTyping": "is typed by",
+    }
+    targets = [(metaclass, {"spelling": "nosuch"}) for metaclass in verbs]
+    targets.append(("Subsetting", {"metaclass": "PartUsage", "id": "resolved"}))
+    targets.append(("OwningMembership", {"spelling": "nosuch"}))
+    assert service.unresolved_targets(targets) == [
+        f"{verb} nosuch, which does not resolve" for verb in verbs.values()
+    ]
+
+
+def test_describe_element_degrades_on_a_derivation_error(tmp_path, library, monkeypatch):
+    def refused(*arguments):
+        raise DerivationError("the derivation refused an element")
+
+    monkeypatch.setattr(service, "derive", refused)
+    project = small(tmp_path, library, {"a.sysml": DEFINED})
+    described = checked_output(project, "describe_element", {"element": "A::X"})
+    assert described["iri"] is None
+    assert described["trace_links"] is None
+    [note] = described["notes"]
+    assert note.endswith(": the derivation refused an element")
+
+
+def test_describe_element_does_not_degrade_on_a_failure_outside_the_derivation(
+    tmp_path, library, monkeypatch
+):
+    def failed(*arguments):
+        raise OSError("not a derivation failure")
+
+    monkeypatch.setattr(service, "derive", failed)
+    project = small(tmp_path, library, {"a.sysml": DEFINED})
+    assert refusal(project, "describe_element", {"element": "A::X"}).endswith(
+        ": not a derivation failure"
+    )
+
+
+def test_describe_element_describes_an_element_without_a_base(tmp_path, library):
+    project = small(tmp_path, library, {"a.sysml": DEFINED})
+    project.configuration_file.write_bytes(b"")
+    described = output(project, "describe_element", {"element": "A::X"})
+    assert described["iri"] is None
+    assert described["trace_links"] is None
+    [note] = described["notes"]
+    assert "derivation of the working tree failed" in note
+    assert "project.base is not set" in note
+    assert described["qualified_name"] == "A::X"
+    assert described["site"] == {"path": "models/a.sysml", "line": 2, "column": 11}
+
+
+def test_describe_element_refuses_an_invalid_configuration(tmp_path, library):
+    project = small(tmp_path, library, {"a.sysml": DEFINED})
+    project.configuration_file.write_bytes(b"[project\n")
+    assert "weft.toml" in refusal(project, "describe_element", {"element": "A::X"})
+
+
+USES_TEST_SCRIPT = "http://open-services.net/ns/qm#usesTestScript"
+
+
+def test_describe_element_gives_the_test_scripts_of_a_verification_case(corpus):
+    described = output(corpus, "describe_element", {"element": "VER-003"})
+    assert described["trace_links"] == [
+        {
+            "property": USES_TEST_SCRIPT,
+            "target": "https://example.org/weft/profile-corpus/test/skid%2Ftest_transfer%2Epy%3A%3Atest_transfer_rate",
+        }
+    ]
+
+
+def test_describe_element_gives_the_31_test_scripts_of_the_stand_in_case(fprime):
+    described = output(
+        fprime, "describe_element", {"element": "ComQueueVerification::comQueueUnitTests"}
+    )
+    assert len(described["trace_links"]) == 31
+    assert {link["property"] for link in described["trace_links"]} == {USES_TEST_SCRIPT}
 
 
 def test_source_names_under_a_root_are_the_derivations(corpus):

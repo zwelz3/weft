@@ -36,7 +36,13 @@ from rdflib.term import Node
 from typing_extensions import TypedDict
 
 from weft import __version__, profile
-from weft.configuration import Configuration, RecordedRef, is_absolute_iri, read_configuration
+from weft.configuration import (
+    Configuration,
+    ConfigurationError,
+    RecordedRef,
+    is_absolute_iri,
+    read_configuration,
+)
 from weft.holons import CGA, build_version_holon, version_holon
 from weft.metamodel import load_metamodel
 from weft.normative import DerivationError, derive, element_iris, standard_library_iri
@@ -64,18 +70,23 @@ LINE = re.compile(rb"([^\r\n]*)(\r\n|\r|\n)")
 
 TEXT_LINE = re.compile(r"[^\n]*\n|[^\n]+\Z")
 
-SPECIALIZATIONS = frozenset(
-    {
-        "Specialization",
-        "Subclassification",
-        "Subsetting",
-        "ReferenceSubsetting",
-        "CrossSubsetting",
-        "Redefinition",
-    }
-)
-"""The relationship metaclasses whose targets ``specializes`` gives; ``FeatureTyping``
-targets are ``typed_by``."""
+RELATIONSHIP_VERBS = {
+    "Specialization": "specializes",
+    "Subclassification": "specializes",
+    "Subsetting": "subsets",
+    "ReferenceSubsetting": "subsets",
+    "CrossSubsetting": "subsets",
+    "Redefinition": "redefines",
+    "FeatureTyping": "is typed by",
+    "ConjugatedPortTyping": "is typed by",
+}
+"""The verb a note uses for a relationship of each metaclass whose target does not resolve."""
+
+TYPINGS = frozenset({"FeatureTyping", "ConjugatedPortTyping"})
+"""The relationship metaclasses whose targets ``typed_by`` gives."""
+
+SPECIALIZATIONS = frozenset(RELATIONSHIP_VERBS) - TYPINGS
+"""The relationship metaclasses whose targets ``specializes`` gives."""
 
 PACKAGES = frozenset({"Package", "LibraryPackage"})
 
@@ -175,7 +186,8 @@ class ElementDescription(ElementSummary):
     typed_by: list[ElementSummary]
     specializes: list[ElementSummary]
     referenced_from: list[Span]
-    trace_links: list[TraceLink]
+    trace_links: list[TraceLink] | None
+    notes: list[str]
 
 
 class MembersOutput(TypedDict):
@@ -478,17 +490,38 @@ def element_with_id(session: Any, metaclass: str, identifier: str) -> Any | None
     )
 
 
-def specialized(model: Model, element: Any) -> list[ElementSummary]:
-    """Return the targets of the element's owned specializations other than its typings."""
+def owned_targets(model: Model, element: Any) -> list[tuple[str, dict[str, Any]]]:
+    """Return each target of the element's owned relationships with the relationship's metaclass.
+
+    A target is as ``tree_json`` gives it: with ``metaclass`` when it
+    resolves, and with only ``spelling`` when it does not.
+    """
     node = json.loads(model.session.tree_json(root=element, depth=1, ids=True))[0]
-    targets = [
-        reference["target"]
+    return [
+        (relationship["metaclass"], reference["target"])
         for relationship in node.get("relationships", [])
-        if relationship["metaclass"] in SPECIALIZATIONS
         for reference in relationship.get("references", [])
     ]
+
+
+def unresolved_targets(targets: Iterable[tuple[str, dict[str, Any]]]) -> list[str]:
+    """Return a note for each specialization or typing target that does not resolve."""
+    return [
+        f"{RELATIONSHIP_VERBS[metaclass]} {target.get('spelling', 'a target')}, "
+        "which does not resolve"
+        for metaclass, target in targets
+        if metaclass in RELATIONSHIP_VERBS and "metaclass" not in target
+    ]
+
+
+def specialized(
+    model: Model, targets: Iterable[tuple[str, dict[str, Any]]]
+) -> list[ElementSummary]:
+    """Return the resolved targets of the element's owned specializations, typings excepted."""
     summaries: list[ElementSummary] = []
-    for target in targets:
+    for metaclass, target in targets:
+        if metaclass not in SPECIALIZATIONS or "metaclass" not in target:
+            continue
         found = (
             element_with_id(model.session, target["metaclass"], target["id"])
             if "id" in target
@@ -551,21 +584,33 @@ def check(project: Project, paths: Sequence[str] | None = None) -> CheckOutput:
     }
 
 
+DERIVATION_FAILURES = (ToolkitError, DerivationError, ConfigurationError)
+"""The exceptions :func:`trace_links` raises when the derivation of the working tree fails."""
+
+
+def project_configuration(project: Project) -> Configuration:
+    """Read the project's configuration, with the profile's when the profile is added.
+
+    Raises:
+        weft.configuration.ConfigurationError: The configuration is invalid.
+        OSError: The configuration cannot be read.
+    """
+    libraries = [profile.CONFIGURATION] if project.profile else []
+    return read_configuration(project.configuration_file, *libraries)
+
+
 def trace_links(
-    project: Project, tree: WorkingTree, identifier: str
+    configuration: Configuration, tree: WorkingTree, library: Path, identifier: str
 ) -> tuple[str | None, list[TraceLink]]:
     """Return the IRI the derivation mints for an element and the trace links it emits for it.
 
     Raises:
-        weft.configuration.ConfigurationError: The configuration is invalid,
-            or a base the derivation needs is not set.
-        OSError: The configuration cannot be read.
-        weft.toolkit.ToolkitError: The toolkit cannot export the sources.
+        weft.configuration.ConfigurationError: A base the derivation needs is not set.
+        weft.toolkit.ToolkitError: The toolkit cannot export the sources, for
+            example because a reference does not resolve.
         DerivationError: The derivation fails.
     """
-    libraries = [profile.CONFIGURATION] if project.profile else []
-    configuration = read_configuration(project.configuration_file, *libraries)
-    exported = export_texts(tree.texts(packaged=False), project.library, tree.texts(packaged=True))
+    exported = export_texts(tree.texts(packaged=False), library, tree.texts(packaged=True))
     iri = element_iris(exported.elements, configuration).get(identifier)
     if iri is None:
         return None, []
@@ -573,7 +618,7 @@ def trace_links(
     links = sorted(
         {
             (str(predicate), str(target))
-            for predicate in profile.TRACE_PROPERTIES.values()
+            for predicate in profile.LINK_PROPERTIES
             for target in normative.objects(iri, predicate)
         }
     )
@@ -593,15 +638,18 @@ def describe_element(project: Project, element: str) -> ElementDescription:
 
     ``element`` is a qualified name, whose segments may be short names, or a
     declared short name. The IRI and the trace links are those the derivation
-    of the working tree gives the element.
+    of the working tree gives the element. When that derivation fails, for
+    example on a reference that does not resolve or a base that is not set,
+    ``iri`` and ``trace_links`` are ``None`` and the first entry of ``notes``
+    states the failure. A specialization or typing target of the element that
+    does not resolve is left out of ``specializes`` and ``typed_by``, and
+    ``notes`` names it. ``notes`` is empty otherwise.
 
     Raises:
         ServiceError: The element does not resolve.
         sysmlv2.Error: A source does not parse.
         weft.refs.RefError: The sources are refused.
         weft.configuration.ConfigurationError: The configuration is invalid.
-        weft.toolkit.ToolkitError: The toolkit cannot export the sources.
-        DerivationError: The derivation fails.
         OSError: A source or the configuration cannot be read.
     """
     tree = read_working_tree(project)
@@ -609,11 +657,23 @@ def describe_element(project: Project, element: str) -> ElementDescription:
     session = model.session
     found = resolve_element(model, element)
     identifier = session.element_id(found)
-    links: list[TraceLink] = []
+    iri: str | None
+    links: list[TraceLink] | None = []
+    notes: list[str] = []
     if session.is_library_element(found):
         iri = library_iri(identifier)
     else:
-        iri, links = trace_links(project, tree, identifier)
+        configuration = project_configuration(project)
+        try:
+            iri, links = trace_links(configuration, tree, project.library, identifier)
+        except DERIVATION_FAILURES as error:
+            iri, links = None, None
+            notes.append(
+                "the derivation of the working tree failed, so iri and trace_links are null: "
+                f"{error}"
+            )
+    targets = owned_targets(model, found)
+    notes.extend(unresolved_targets(targets))
     owner = session.owner(found)
     referenced_from = []
     for reference in session.references(found):
@@ -629,9 +689,10 @@ def describe_element(project: Project, element: str) -> ElementDescription:
         "owner": None if owner is None else summary(model, owner),
         "features": [summary(model, feature) for feature in session.features(found)],
         "typed_by": [summary(model, typing) for typing in session.typings(found)],
-        "specializes": specialized(model, found),
+        "specializes": specialized(model, targets),
         "referenced_from": referenced_from,
         "trace_links": links,
+        "notes": notes,
     }
 
 
