@@ -1,9 +1,11 @@
 // Not derived from F Prime. F Prime has no verification case: its FPP files
 // and design documents state no element that this package restates. Weft adds
 // the case to express Svc::ComQueue's existing unit tests in the model. The
-// test identifiers are the 31 rows of data/fprime-comccsds/stripped/trace/tests.csv
-// (nasa/fprime 433db6e, Apache-2.0), the test inventory this ref pairs, in the
-// order the test source declares them.
+// test identifiers are the 31 rows of data/fprime-comccsds/trace/tests.csv
+// (nasa/fprime 433db6e, Apache-2.0), the test inventory this ref pairs: the 26
+// tests at fbdc473, the parent of fa2fe56, followed by the five that
+// 433db6e's inventory adds. The tags fprime-base and fprime-capture pair the
+// inventory at fbdc473 and name its 26 tests.
 package ComQueueVerification {
 	private import WeftProfile::*;
 	private import Svc::*;
@@ -28,11 +30,6 @@ package ComQueueVerification {
 				"test:Nominal.Priority",
 				"test:Nominal.ExternalQueueOverflow",
 				"test:Nominal.InternalQueueOverflow",
-				"test:OffNominal.ComPacketAsyncIngressDrop",
-				"test:OffNominal.BufferAsyncIngressDrop",
-				"test:OffNominal.ConcurrentComAsyncIngressDrop",
-				"test:OffNominal.FifoDropNewestAccounting",
-				"test:OffNominal.FifoDropOldestAccounting",
 				"test:Nominal.DepthZeroQueue",
 				"test:OffNominal.AllQueuesDisabled",
 				"test:Nominal.ReadyFirst",
@@ -50,7 +47,12 @@ package ComQueueVerification {
 				"test:Commands.SetQueuePriorityInvalidBufferIndex",
 				"test:Commands.SetQueuePriorityNegativeIndex",
 				"test:Commands.SetQueuePriorityInvalidPriority",
-				"test:Commands.SetQueuePriorityNegativePriority"
+				"test:Commands.SetQueuePriorityNegativePriority",
+				"test:OffNominal.ComPacketAsyncIngressDrop",
+				"test:OffNominal.BufferAsyncIngressDrop",
+				"test:OffNominal.ConcurrentComAsyncIngressDrop",
+				"test:OffNominal.FifoDropNewestAccounting",
+				"test:OffNominal.FifoDropOldestAccounting"
 			);
 		}
 	}
