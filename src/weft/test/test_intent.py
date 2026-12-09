@@ -90,8 +90,8 @@ def pump_project(closed=(), intents=(TASK,)):
     )
     empty = Projection(Graph(), Graph(), [])
     versions = [
-        Version(MAIN, "a" * 40, Graph(), projection(), configuration, None),
-        Version(V1, "b" * 40, Graph(), empty, configuration, None),
+        Version(MAIN, "a" * 40, Graph(), projection(), configuration, "a" * 40),
+        Version(V1, "b" * 40, Graph(), empty, configuration, "b" * 40),
     ]
     sources = [
         Source(DICTIONARY_SOURCE, dictionary(), "c" * 40, MAIN),

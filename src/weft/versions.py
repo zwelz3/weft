@@ -23,12 +23,14 @@ from weft.configuration import (
     parse_configuration,
     shapes_setting,
 )
-from weft.holons import Version
+from weft.holons import Version, WorkingTreeConfiguration
 from weft.normative import derive, element_iris
 from weft.projection import project
 from weft.refs import (
     FILE_MODES,
     RefError,
+    commit_named,
+    entry_at,
     file_at,
     files_at,
     git,
@@ -189,6 +191,34 @@ def configuration_at(
     )
 
 
+def working_tree_configuration(
+    root: Path, configuration_file: str | Path
+) -> WorkingTreeConfiguration:
+    """Return the working tree's ``weft.toml`` as git identifies it.
+
+    Args:
+        root: A directory inside the project's git working tree.
+        configuration_file: The path of the working tree's ``weft.toml``, as
+            :func:`configuration_path` takes it.
+
+    Returns:
+        The object id git gives the file's contents, the commit ``HEAD``
+        names, and whether ``HEAD``'s tree holds the file with that object id
+        at the same path.
+
+    Raises:
+        weft.refs.RefError: ``configuration_file`` is refused as
+            :func:`configuration_path` states, git cannot hash the file, or
+            ``HEAD``'s tree cannot be read.
+    """
+    path = configuration_path(root, configuration_file)
+    hashed = git(top_level(root), "hash-object", "--", path).decode("ascii").strip()
+    head = commit_named(root, "HEAD")
+    entry = None if head is None else entry_at(root, head, path)
+    same = entry is not None and entry[0] in FILE_MODES and entry[1] == hashed
+    return WorkingTreeConfiguration(hashed, head, not same)
+
+
 def parsed_shapes(files: Iterable[tuple[str, bytes]]) -> Graph:
     """Return the union of Turtle files, each given as ``(name, contents)``.
 
@@ -328,7 +358,9 @@ def derive_version(
     The derivation uses the configuration and the policy shapes at
     ``commit``, or, when ``commit`` holds no file at ``configuration_file``,
     ``configuration`` and the policy shapes it selects among the files the
-    index tracks, read from the working tree.
+    index tracks, read from the working tree. In that case the version
+    records the working tree's configuration file as
+    :func:`working_tree_configuration` identifies it.
 
     Args:
         root: The project's root directory, inside a git working tree.
@@ -352,8 +384,10 @@ def derive_version(
         weft.refs.RefError: ``configuration_file`` is refused as
             :func:`configuration_path` states; the sources, the
             configuration, or the policy shapes cannot be read at
-            ``commit``; or the policy shapes cannot be read from the working
-            tree, as :func:`working_tree_files` states.
+            ``commit``; the policy shapes cannot be read from the working
+            tree, as :func:`working_tree_files` states; or the working tree's
+            configuration file cannot be identified, as
+            :func:`working_tree_configuration` states.
         weft.toolkit.ToolkitError: The toolkit cannot export the sources.
         weft.configuration.ConfigurationError: The configuration at ``commit``
             is invalid, a base the derivation needs is not set, or a policy
@@ -363,12 +397,13 @@ def derive_version(
     own = configuration_at(root, commit, configuration_file, libraries)
     used = configuration if own is None else own
     configured_at = None if own is None else commit
+    working_tree = working_tree_configuration(root, configuration_file) if own is None else None
     policy = policy_at(root, configured_at, used)
     exported = export_texts(sources_at(root, commit, patterns), library, packaged)
     normative = derive(exported.elements, used)
     iris = element_iris(exported.elements, used)
     projection = project(normative, exported.verdicts, iris, used.project_base())
-    return Version(ref, commit, normative, projection, used, configured_at, policy)
+    return Version(ref, commit, normative, projection, used, configured_at, policy, working_tree)
 
 
 class WorkingTreeDerivation(NamedTuple):

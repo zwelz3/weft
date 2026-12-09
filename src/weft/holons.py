@@ -48,6 +48,20 @@ SOURCE_LAYER = "cga:InteriorRole"
 """The layer of a source holon a template reads: the adapter's graph."""
 
 
+class WorkingTreeConfiguration(NamedTuple):
+    """The working tree's ``weft.toml`` as a derivation that fell back to it read it."""
+
+    blob: str
+    """The object id git gives the file's contents, as ``git hash-object`` computes it
+    with the filters the repository's attributes and configuration select for the file's path."""
+    head: str | None
+    """The full hash of the commit ``HEAD`` names, or ``None`` when ``HEAD`` names no
+    commit."""
+    differs_from_head: bool
+    """``False`` when the tree of :attr:`head` holds a regular file at the file's path
+    whose object id is :attr:`blob`, and ``True`` otherwise."""
+
+
 class Version(NamedTuple):
     """One recorded ref, derived from the commit it resolved to."""
 
@@ -67,6 +81,9 @@ class Version(NamedTuple):
     policy: Graph | None = None
     """The project's policy shapes as :attr:`configuration` selects them, or ``None``
     when it selects none."""
+    working_tree: WorkingTreeConfiguration | None = None
+    """The working tree's ``weft.toml`` as read, when :attr:`configured_at` is ``None``;
+    otherwise ``None``."""
 
 
 class Source(NamedTuple):
@@ -360,14 +377,25 @@ def checked_inputs(
     Raises:
         weft.configuration.ConfigurationError: The sources the configurations
             name are malformed as :func:`configured_sources` states.
-        ValueError: The versions are not one per recorded ref, or the sources
-            are not exactly those :func:`configured_sources` returns, each
-            resolved against the ref it names.
+        ValueError: The versions are not one per recorded ref, a version gives
+            both or neither of ``configured_at`` and ``working_tree``, or the
+            sources are not exactly those :func:`configured_sources` returns,
+            each resolved against the ref it names.
     """
     recorded = sorted((ref.kind, ref.name) for ref in configuration.refs)
     given = sorted((version.ref.kind, version.ref.name) for version in versions)
     if recorded != given:
         raise ValueError(f"the versions {given} are not one per recorded ref {recorded}")
+    unrecorded = sorted(
+        version.ref.full_name
+        for version in versions
+        if (version.configured_at is None) == (version.working_tree is None)
+    )
+    if unrecorded:
+        raise ValueError(
+            f"the versions of {unrecorded} do not give exactly one of a configuration "
+            "commit and the working tree's configuration file"
+        )
     expected = {
         (source, None if version is None else version.ref)
         for source, version in configured_sources(configuration, versions)
@@ -389,8 +417,13 @@ def version_context(version: Version, holon: URIRef) -> Graph:
     context = Graph()
     context.add((holon, MODEL.refName, Literal(version.ref.full_name)))
     context.add((holon, MODEL.commit, Literal(version.commit)))
-    if version.configured_at is None:
+    if version.working_tree is not None:
         context.add((holon, MODEL.configuredFromWorkingTree, Literal(True)))
+        context.add((holon, MODEL.configurationBlob, Literal(version.working_tree.blob)))
+        differs = version.working_tree.differs_from_head
+        context.add((holon, MODEL.configurationDiffersFromHead, Literal(differs)))
+        if version.working_tree.head is not None:
+            context.add((holon, MODEL.workingTreeHead, Literal(version.working_tree.head)))
     else:
         context.add((holon, MODEL.configurationCommit, Literal(version.configured_at)))
     context.add((holon, MODEL.weftVersion, Literal(__version__)))

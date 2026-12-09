@@ -250,6 +250,30 @@ def blob(root: Path, commit: str, path: str) -> bytes:
     return git(root, "cat-file", "blob", f"{commit}:{path}")
 
 
+def entry_at(root: Path, commit: str, path: str) -> tuple[str, str] | None:
+    """Return the mode and the object id of the entry at ``path`` in the tree of ``commit``.
+
+    Args:
+        root: A directory inside the git working tree.
+        commit: The commit to read.
+        path: The entry's ``/``-separated path from the top level of the repository.
+
+    Returns:
+        ``(mode, object id)``, or ``None`` when the tree of ``commit`` holds no
+        entry at ``path``.
+
+    Raises:
+        RefError: The commit cannot be read.
+    """
+    listing = git(root, "--literal-pathspecs", "ls-tree", "-z", "--full-tree", commit, "--", path)
+    for entry in filter(None, listing.split(b"\0")):
+        header, name = entry.split(b"\t", 1)
+        if name.decode("utf-8", "surrogateescape") == path:
+            mode, _, object_id = header.decode("ascii").split(" ")
+            return mode, object_id
+    return None
+
+
 def file_at(root: Path, commit: str, path: str) -> bytes | None:
     """Return the contents of the file at ``path`` in the tree of ``commit``, or ``None``.
 
@@ -265,16 +289,13 @@ def file_at(root: Path, commit: str, path: str) -> bytes | None:
         RefError: The commit cannot be read, or the entry at ``path`` is a
             symbolic link, a directory, or a submodule.
     """
-    listing = git(root, "--literal-pathspecs", "ls-tree", "-z", "--full-tree", commit, "--", path)
-    for entry in filter(None, listing.split(b"\0")):
-        header, name = entry.split(b"\t", 1)
-        if name.decode("utf-8", "surrogateescape") != path:
-            continue
-        mode = header.split(b" ", 1)[0].decode("ascii")
-        if mode not in FILE_MODES:
-            raise RefError(f"{path} at {commit} is not a regular file (mode {mode})")
-        return blob(root, commit, path)
-    return None
+    entry = entry_at(root, commit, path)
+    if entry is None:
+        return None
+    mode, _ = entry
+    if mode not in FILE_MODES:
+        raise RefError(f"{path} at {commit} is not a regular file (mode {mode})")
+    return blob(root, commit, path)
 
 
 def files_at(root: Path, commit: str, patterns: Sequence[str]) -> list[tuple[str, bytes]]:
