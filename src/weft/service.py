@@ -963,24 +963,28 @@ def named(term: str | None) -> str | None:
     return term if term is not None and is_absolute_iri(term) else None
 
 
-def named_first(node: Node) -> tuple[bool, str]:
-    """Return the key that orders IRIs before blank nodes, then by their text."""
-    return isinstance(node, BNode), str(node)
-
-
 def owning_shape(shapes: Graph, shape: str | None) -> str | None:
-    """Return ``shape`` when it is an absolute IRI, and for a blank node's label the
-    IRI of the nearest named node of ``shapes`` that reaches the blank node, through
-    ``sh:property``, ``sh:or``, or any other predicate; ``None`` when there is none.
+    """Return ``shape`` when it is an absolute IRI. For a blank node's label, return
+    the one named shape of ``shapes`` from which a chain of ``sh:property`` triples
+    through blank nodes reaches the blank node, and ``None`` when no named shape or
+    more than one reaches it.
     """
     if shape is None or is_absolute_iri(shape):
         return shape
-    node: Node | None = BNode(shape)
+    owners: set[URIRef] = set()
+    pending: list[Node] = [BNode(shape)]
     visited: set[Node] = set()
-    while isinstance(node, BNode) and node not in visited:
+    while pending:
+        node = pending.pop()
+        if node in visited:
+            continue
         visited.add(node)
-        node = min(shapes.subjects(None, node), key=named_first, default=None)
-    return str(node) if isinstance(node, URIRef) else None
+        for parent in shapes.subjects(SH.property, node):
+            if isinstance(parent, URIRef):
+                owners.add(parent)
+            else:
+                pending.append(parent)
+    return str(owners.pop()) if len(owners) == 1 else None
 
 
 def untargeted_severity(shapes: Graph, holon: str) -> UntargetedSeverity:
@@ -1047,8 +1051,9 @@ def validate(project: Project, ref: str | None = None) -> ValidationOutput:
 
     Raises:
         ServiceError: ``ref`` is not a recorded ref; a shape's targets cannot
-            be evaluated, and the message names the shape; or pyshacl cannot
-            apply the shapes, and the message gives its reason.
+            be evaluated, and the message names the shape; or applying the
+            shapes raises another exception, whose type and text the message
+            gives and whose traceback is logged at warning level.
         weft.refs.RefError: The ref, the sources, the configuration, or the
             policy shapes cannot be read.
         weft.configuration.ConfigurationError: A configuration is invalid, or
@@ -1097,6 +1102,7 @@ def validate(project: Project, ref: str | None = None) -> ValidationOutput:
     except ShapeTargetError as error:
         raise ServiceError(str(error)) from error
     except Exception as error:
+        logger.warning("the shapes cannot be applied to the %s", label, exc_info=True)
         raise ServiceError(
             f"the shapes cannot be applied to the {label}: {type(error).__name__}: {error}"
         ) from error

@@ -497,6 +497,8 @@ This specification states what Weft builds, as requirements with acceptance crit
   - verifiedBy: src/weft/test/test_service.py::test_validate_gives_the_untargeted_nodes_count_and_severity
   - verifiedBy: src/weft/test/test_service.py::test_validate_refuses_a_shape_whose_targets_cannot_be_evaluated
   - verifiedBy: src/weft/test/test_service.py::test_validate_refuses_a_policy_shape_pyshacl_cannot_load_and_states_why
+  - verifiedBy: src/weft/test/test_service.py::test_validate_refuses_a_policy_shape_pyshacl_cannot_load_on_a_ref
+  - verifiedBy: src/weft/test/test_service.py::test_validate_names_the_one_shape_whose_property_chain_reaches_a_blank_shape
   - verifiedBy: src/weft/test/test_service.py::test_validate_fails_a_ref_whose_policy_gives_a_violation_and_orders_the_results
   - verifiedBy: src/weft/test/test_service.py::test_validate_gives_the_untargeted_severity_a_ref_declares
   - verifiedBy: src/weft/test/test_service.py::test_the_working_tree_takes_the_untargeted_severity_of_the_current_ref

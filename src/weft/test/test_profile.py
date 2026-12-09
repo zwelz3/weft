@@ -1054,7 +1054,7 @@ def random_bearer_graph(rng, size):
             feature = RANDOM[f"feature{index}_{feature_index}"]
             binding = RANDOM[f"binding{index}_{feature_index}"]
             graph.add((rng.choice([*definitions, usage, usage]), TK.ownedFeature, feature))
-            graph.add((feature, TK.name, Literal("bearer")))
+            graph.add((feature, TK.name, Literal("bearer" if rng.random() < 0.8 else "kind")))
             graph.add((binding, TK.featureWithValue, feature))
             if rng.random() < 0.8:
                 graph.add((binding, TK.value, rng.choice(nodes)))

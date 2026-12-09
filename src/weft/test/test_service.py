@@ -1243,12 +1243,17 @@ UNLOADABLE = {
 
 @pytest.mark.parametrize("case", UNLOADABLE)
 def test_validate_refuses_a_policy_shape_pyshacl_cannot_load_and_states_why(
-    tmp_path, library, case
+    tmp_path, library, case, caplog
 ):
     shape, reason = UNLOADABLE[case]
     policy = POLICY.split(b"\n\n")[0] + b"\n\n" + shape
     refused = refusal(policy_project(tmp_path, library, policy), "validate")
     assert f"the shapes cannot be applied to the working tree: {reason}" in refused
+    assert [
+        record.exc_info is not None
+        for record in caplog.records
+        if record.name == "weft.service" and record.levelname == "WARNING"
+    ] == [True]
 
 
 VIOLATING_POLICY = POLICY.split(b"\n\n")[0] + (
@@ -1288,6 +1293,52 @@ def policed(tmp_path, library, policy):
     git(checkout, "symbolic-ref", "HEAD", "refs/heads/main")
     git(checkout, "commit", "-q", "-m", "Add P and its policy")
     return Project(checkout, checkout / "weft.toml", ("models/*.sysml",), library)
+
+
+def test_validate_refuses_a_policy_shape_pyshacl_cannot_load_on_a_ref(tmp_path, library):
+    shape, reason = UNLOADABLE["a count that is not an integer"]
+    policy = POLICY.split(b"\n\n")[0] + b"\n\n" + shape
+    refused = refusal(policed(tmp_path, library, policy), "validate", {"ref": "main"})
+    assert f"the shapes cannot be applied to the refs/heads/main: {reason}" in refused
+
+
+OWNERS_POLICY = POLICY.split(b"\n\n")[0] + (
+    b"""
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+
+ex:NestedShape a sh:NodeShape ;
+    sh:targetClass sysml:RequirementUsage ;
+    sh:property [
+        sh:path rdf:type ;
+        sh:property [ sh:path tk:noSuchProperty ; sh:minCount 1 ; sh:message "nested" ] ;
+    ] .
+
+ex:A a sh:NodeShape ; sh:targetClass sysml:StateUsage ; sh:property _:shared .
+ex:Z a sh:NodeShape ; sh:targetClass sysml:RequirementUsage ; sh:property _:shared .
+_:shared sh:path tk:declaredShortName ; sh:maxCount 0 ; sh:message "shared" .
+
+ex:AAA rdfs:seeAlso _:seen .
+ex:Y a sh:NodeShape ; sh:targetClass sysml:RequirementUsage ; sh:property _:seen .
+_:seen sh:path tk:declaredShortName ; sh:maxCount 0 ; sh:message "seen" .
+"""
+)
+
+
+def test_validate_names_the_one_shape_whose_property_chain_reaches_a_blank_shape(tmp_path, library):
+    validated = output(policy_project(tmp_path, library, OWNERS_POLICY), "validate")
+    policy = f"{SERVICE_BASE}policy#"
+    owners = {
+        message: {
+            result["shape"] for result in validated["results"] if result["message"] == message
+        }
+        for message in ("nested", "shared", "seen")
+    }
+    assert owners == {
+        "nested": {f"{policy}NestedShape"},
+        "shared": {None},
+        "seen": {f"{policy}Y"},
+    }
 
 
 def test_validate_fails_a_ref_whose_policy_gives_a_violation_and_orders_the_results(
@@ -1426,9 +1477,25 @@ def test_the_working_tree_takes_the_untargeted_severity_of_the_current_ref(
 def test_a_severity_declared_for_the_working_trees_holon_precedes_the_current_refs(
     tmp_path, library
 ):
+    from rdflib import Graph, URIRef
+    from rdflib.namespace import SH
+
+    from weft.configuration import read_configuration
+    from weft.holons import CGA
+
     declarations = {"holon/branch/main": "sh:Violation", "holon/working-tree": "sh:Warning"}
     validated = working_tree_validated(tmp_path, library, CURRENT_MAIN, declarations)
     assert_untargeted_agrees(validated, "Warning")
+    configuration = read_configuration(tmp_path / "checkout" / "weft.toml")
+    holon = URIRef(f"{SERVICE_BASE}holon/working-tree")
+    policy = Graph()
+    policy.add(
+        (URIRef(f"{SERVICE_BASE}holon/branch/main"), CGA.untargetedTypeSeverity, SH.Violation)
+    )
+    policy.add((holon, CGA.untargetedTypeSeverity, SH.Warning))
+    restated = service.working_tree_policy(policy, SERVICE_BASE, configuration)
+    assert restated is not None
+    assert set(restated.objects(holon, CGA.untargetedTypeSeverity)) == {SH.Warning}
 
 
 def test_validate_names_no_holon_for_the_working_tree_and_lists_untracked_sources(
