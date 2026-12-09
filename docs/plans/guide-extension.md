@@ -1,12 +1,12 @@
 # MBSE guide extension
 
-Decision [0019](../decisions/0019-mbse-guide-extension.md), proposed, makes the MBSE guide an optional extra of the `weft` package, `weft[guide]`, started with `weft guide` as a second MCP server beside `weft mcp`. This plan states the reference package, the catalog of default process steps, the templates and the scaffold, the tools, the user documentation, the measurement, and an optional row for the workshop demonstration. Decision 0019 supersedes this plan where the two differ, and the choice numbers below are its own.
+Decision [0019](../decisions/0019-mbse-guide-extension.md), accepted on 2026-12-09, makes the MBSE guide an optional extra of the `weft` package, `weft[guide]`, started with `weft guide` as a second MCP server beside `weft mcp`. The reference package reaches a project's derivation as a packaged source through the start-up option `--guide` of `weft mcp` and `weft report` (choice 5). This plan states the reference package, the catalog of default process steps, the templates and the scaffold, the tools, the user documentation, the measurement, and an optional row for the workshop demonstration. Decision 0019 supersedes this plan where the two differ, and the choice numbers below are its own.
 
 Every SysML v2 block in this plan is valid textual notation. The nine blocks were checked together, as nine units, with `sysmlv2.check` from the bindings built from sysml-toolkit `c8d256b` with the patch series of `toolkit/patches/`, against the standard library at `de1070a`, with no finding. The bindings do not report unused private imports ([zwelz3/weft#125](https://github.com/zwelz3/weft/issues/125)), so the blocks are not verified against `sysmlv2 check --strict`. The worked example names a generic heater; it stands for any system and is not a model Weft ships.
 
 ## Reference package
 
-The reference package is abstract and generic. Its definitions carry no feature a project must redefine, so a project specializes one without restating anything. `ScaffoldRecord` is the provenance a scaffold writes (choice 3). `ProcessStep` makes each step self-describing: it names the ISO/IEC/IEEE 15288 technical process the step belongs to, whether the step is that process or a technique within it, the IRIs of its entry and exit criteria shapes, and the intents that serve it (choice 10). The criteria IRIs of the verification step are the profile's two shapes and one guide shape; under choice 15's option c, two guide shapes replace the profile's.
+The reference package is abstract and generic. Its definitions carry no feature a project must redefine, so a project specializes one without restating anything. `ScaffoldRecord` is the provenance a scaffold writes (choice 3). `ProcessStep` makes each step self-describing: it names the ISO/IEC/IEEE 15288 technical process the step belongs to, whether the step is that process or a technique within it, the IRIs of its entry and exit criteria shapes, and the intents that serve it (choice 10). The criteria IRIs of the verification step are three guide shapes (choice 15, option c).
 
 ```sysml
 library package MbseReference {
@@ -153,8 +153,8 @@ library package MbseReference {
 				kind = StepKind::process;
 				entryCriteria = "https://example.org/weft/guide/shapes#VerificationEntry";
 				exitCriteria = (
-					"https://example.org/weft/shapes#RequirementVerificationMethodShape",
-					"https://example.org/weft/shapes#RequirementVerificationCaseShape",
+					"https://example.org/weft/guide/shapes#VerificationMethodExit",
+					"https://example.org/weft/guide/shapes#VerificationCaseExit",
 					"https://example.org/weft/guide/shapes#VerificationSubjectExit"
 				);
 				intents = ("verification-task", "verification-status");
@@ -301,7 +301,7 @@ package HeaterRequirements {
 }
 ```
 
-Under the profile's shapes, `STK-001` is a thread requirement and draws the profile's verification method and verification case warnings (decision 0019, choice 15).
+Under the profile's shapes, `STK-001` is a thread requirement and draws the profile's verification method and verification case warnings. The guide expects them: the verification step's exit criteria select system requirements only, so the warnings on stakeholder needs do not hold the step back (decision 0019, choice 15).
 
 ### 4. Architecture definition (structure and interfaces)
 
@@ -446,10 +446,9 @@ package HeaterAllocation {
 - Inputs: the system requirements.
 - Outputs: verification definitions specializing `SystemVerification`, each with a verification method, a subject, and an objective that verifies requirements.
 - Entry criterion (`VerificationEntry`): at least one system requirement exists.
-- Exit criteria, which depend on choice 15:
-  - under options a, b, and d, the profile's `RequirementVerificationMethodShape` and `RequirementVerificationCaseShape`, which select thread requirements by metaclass, and which `next_steps` attributes only when #130 reports the owning node shape's IRI for a result from a blank property shape;
-  - under option c, two guide shapes, `VerificationMethodExit` and `VerificationCaseExit`, that state the same two conditions over system requirements only, with IRI-named property shapes;
-  - under every option, `VerificationSubjectExit`: every verification definition specializing `SystemVerification` has a subject typed by a specialization of `SystemElement`, and at least one exists.
+- Exit criteria (choice 15, option c):
+  - `VerificationMethodExit` and `VerificationCaseExit`, which state the conditions of the profile's `RequirementVerificationMethodShape` and `RequirementVerificationCaseShape` over system requirements only, with IRI-named property shapes;
+  - `VerificationSubjectExit`: every verification definition specializing `SystemVerification` has a subject typed by a specialization of `SystemElement`, and at least one exists.
 - Technique: a `verification def` with `@VerificationMethod`, a `subject`, and `objective { verify r; }` for each requirement it decides.
 - Intents: the verification task intent (R7.3) and the verification status intent (R7.2), once [zwelz3/weft#40](https://github.com/zwelz3/weft/issues/40) ships them.
 
@@ -481,7 +480,7 @@ The guide's shape file, `weft/guide/shapes/guide.ttl` in the package, holds ever
 | Kind | Shapes | Named by a step | Deactivation |
 |---|---|---|---|
 | Entry criteria | `StakeholderNeedsEntry`, `SystemRequirementsEntry`, `RequirementsBreakdownEntry`, `ArchitectureEntry`, `FunctionalBehaviorEntry`, `StateBehaviorEntry`, `FunctionAllocationEntry`, `VerificationEntry` | Yes | Drops the criterion from its step (choice 13) |
-| Exit criteria | The eight `...Exit` shapes of the catalog, `VerificationSubjectExit`, and, under choice 15's option c, `VerificationMethodExit` and `VerificationCaseExit` | Yes | Drops the criterion from its step (choice 13) |
+| Exit criteria | The eight `...Exit` shapes of the catalog, `VerificationMethodExit`, `VerificationCaseExit`, and `VerificationSubjectExit` | Yes | Drops the criterion from its step (choice 13) |
 | Recommendations | `ScaffoldRecordValues` (a `ScaffoldRecord` gives both values), `SubsystemHasPort` (every subsystem part definition owns at least one port usage), `InterfaceDefinitionUsed` (every interface definition specializing `SystemInterface` types at least one interface usage), `FunctionPerformed` (every function is performed or is a step of a performed function) | No | Removes the recommendation |
 
 An entry criterion is a node shape with a target and no constraint, so its focus-node count is the whole test. Every node a guide shape targets stops counting as untargeted in a `validate` whose policy selects the shapes (decision 0019, Consequences). `next_steps` adds the criteria to its own validation whether or not the policy selects them.
@@ -548,21 +547,20 @@ Instantiation replaces an example value in every name that equals it or begins w
 A scaffold of the default template writes, under the project root:
 
 - `model/system.sysml`, the instantiated template;
-- under choice 5's default, `mbse/reference/MbseReference.sysml`, the copy of the reference package, unless a released version is already there;
-- `mbse/policy/guide-shapes.ttl`, the copy of the guide's shape file, by the same rule (choice 8).
+- `mbse/policy/guide-shapes.ttl`, the copy of the guide's shape file (choice 8), unless a file with the packaged shape file's bytes is already there.
 
-Its `configuration` output lists the `[library-package.MbseReference]` table with the guide's published base (under choice 5's default), the `shapes` pattern `mbse/policy/*.ttl`, and a source pattern for each written file that the service's `--sources` patterns do not select (for example `model/*.sysml` and `mbse/reference/*.sysml`).
+It writes no copy of the reference package. Its `configuration` output lists the start-up option `--guide` for `weft mcp` and `weft report`, the `shapes` pattern `mbse/policy/*.ttl`, and a source pattern for each written file that the service's `--sources` patterns do not select (for example `model/*.sysml`).
 
 ## Tools
 
 | Tool | Input | Output |
 |---|---|---|
 | `list_templates` | None | Each template's name, version, summary, root package, parameters with their example values, the files it writes, and whether it is packaged or the project's; the project's default |
-| `scaffold` | `{"template"?: string, "parameters": {name: string}}` | `{"written": [path], "kept": [path], "record": {"template", "version"}, "configuration": [string]}`. `kept` lists a reference or shape copy already present at a released version. Refused, with nothing written, when the template's root package exists among the sources, a file to write exists, a path leaves the project root or passes through a symbolic link, a present copy matches no released version, or `check` reports a finding |
+| `scaffold` | `{"template"?: string, "parameters": {name: string}}` | `{"written": [path], "kept": [path], "record": {"template", "version"}, "configuration": [string]}`. `kept` lists a shape file already present with the packaged bytes. Refused, with nothing written, when the template's root package exists among the sources, a file to write exists, a path leaves the project root or passes through a symbolic link, a file at the shape file's path has other bytes, or `check` reports a finding |
 | `guide` | `{"topic"?: string}` | Without a topic, the list of topics. With one, `{"topic", "markdown", "related": [topic]}` |
 | `reference` | `{"element": string}`, a qualified name in `MbseReference` | `{"qualified_name", "metaclass", "text", "doc", "topic", "specialization": string}`, where `specialization` is a checked example that specializes the element, which a model that no scaffold wrote copies to take part in the criteria |
 | `process_steps` | `{"ref"?: string}` | The steps of the selected process in succession order, each with its name, 15288 process, kind, purpose, inputs, outputs, entry and exit criteria (shape IRIs and their messages), technique topic, and intents |
-| `next_steps` | `{"ref"?: string}`, a recorded ref; without it, the working tree | `{"ref": string \| null, "commit": string \| null, "steps": [{"step", "state": "satisfied" \| "ready" \| "waiting", "failing": [{"shape": string, "focus_node": string \| null, "path": string \| null, "message": string}], "deactivated": [string]}], "recommended": [step], "unattributed": [result], "reference_copy": string \| null}`. `reference_copy` is the released version the copy matches, `"none"` when it matches none, and `null` when the project holds no copy |
+| `next_steps` | `{"ref"?: string}`, a recorded ref; without it, the working tree | `{"ref": string \| null, "commit": string \| null, "steps": [{"step", "state": "satisfied" \| "ready" \| "waiting", "failing": [{"shape": string, "focus_node": string \| null, "path": string \| null, "message": string}], "deactivated": [string]}], "recommended": [step], "unattributed": [result]}`. `unattributed` lists the results whose `shape` is `null` or belongs to no criterion. Refused when a criterion's shape owns a blank property shape |
 
 Every tool except `scaffold` is declared `readOnlyHint: true`. `scaffold` is declared `readOnlyHint: false`, `destructiveHint: false`, and `idempotentHint: false`.
 
@@ -595,7 +593,7 @@ Weft's documentation shows a team how to model its own process and supply its ow
 2. The template directory: `template.toml`, its root package, its parameters and example values, and the files it writes.
 3. Choosing example values the substitution rule replaces exactly, and keeping them out of names that must not change.
 4. Writing template files that check as written, specialize reference definitions, write no `library package`, and apply `ScaffoldRecord` with both values to their root package.
-5. Placing files where the project's `--sources` patterns select them.
+5. Placing files where the project's `--sources` patterns select them, and starting `weft mcp` and `weft report` with `--guide`.
 6. Versioning a template, and what its version means in a scaffolded model.
 7. Selecting templates in `weft-guide.toml` and making one the default with `default-template`.
 8. Testing a template: instantiating it with its example values and with other values, and checking both.
@@ -621,19 +619,19 @@ The row below is for the fallback ladder of [docs/outreach/openmbee-2027-proposa
 
 | Level | Demonstration steps | Outcomes demonstrated | Outcomes presented as design | Measurement arm A | Other abstract claims dropped | Work required |
 |---|---|---|---|---|---|---|
-| Process (optional) | After step 4, on the working tree of the live capture: one edit types SVC-COMQUEUE-013 by `SystemRequirement`, and `next_steps` shows each step's state. Verification is ready, with its exit criteria failing on SVC-COMQUEUE-013, and the step names the verification task intent that steps 6 to 8 run. The edit is then discarded | None of the four; shown as an incentive for MBSE-driven agentic processes | None | Unchanged | None | `weft guide` with `next_steps` and the default process's criteria shapes; the reference package among the demonstration's sources (choice 5) |
+| Process (optional) | After step 4, on the working tree of the live capture: one edit types SVC-COMQUEUE-013 by `SystemRequirement`, and `next_steps` shows each step's state. Verification is ready, with its exit criteria failing on SVC-COMQUEUE-013, and the step names the verification task intent that steps 6 to 8 run. The edit is then discarded | None of the four; shown as an incentive for MBSE-driven agentic processes | None | Unchanged | None | `weft guide` with `next_steps` and the default process's criteria shapes; `weft guide` on the live checkout, which derives with the packaged reference package (choice 5) |
 
 The row leaves the thesis demonstration's output unchanged. `next_steps` adds the criteria shapes to its own validation, so the checkout's policy does not select the guide's shapes, and step 4's `validate` report is the same with the row as without it. The row's edit comes after step 4's report and diff and is discarded before step 5, so the captured ref and step 5's gap query are unchanged.
 
 On the stand-in model, stakeholder needs and requirements definition is waiting, because no part definition specializes `SystemContext`. System requirements definition is waiting, because the model has no stakeholder need. Every other step whose entry criterion needs a specialization the model does not declare is waiting as well, and the segment says so.
 
-The reference package must be among the demonstration's sources. Under choice 5's default that is a copy in the checkout and a base in `weft.toml`. Making either part of the commits of `fprime-base` and `fprime-capture` re-makes the demonstration pair a fourth time, while making them part of the live working tree only does not. Under choice 5's alternative it is the `--guide` start-up option of `weft mcp` and `weft guide`, and the checkout is unchanged. The verification step's exit criteria on SVC-COMQUEUE-013 are the profile's shapes or the guide's, as choice 15 decides.
+The reference package reaches the row through `weft guide`, which always derives with the packaged reference package. The demonstration's `weft mcp` keeps its start-up options without `--guide`, so step 4's report and the commits of `fprime-base` and `fprime-capture` are unchanged. The row's edit is made in the working tree and read only by `next_steps`, because `weft mcp`'s `check` does not resolve `SystemRequirement` without `--guide`, and the edit is discarded before step 5. The verification step's exit criteria on SVC-COMQUEUE-013 are the guide's shapes (choice 15).
 
 ## Order of work
 
-1. Decision 0019, proposed.
+1. Decision 0019, accepted on 2026-12-09.
 2. SPEC requirements for the guide, with acceptance criteria.
-3. The reference package, the template format, the default template, `scaffold`, and the model in this repository scaffolded from it.
+3. The reference package, `--guide` on `weft mcp` and `weft report`, the template format, the default template, `scaffold`, and the model in this repository scaffolded from it.
 4. The guide topics, `guide`, `reference`, `list_templates`, the server instructions, the prompts, and the resources.
 5. The criteria and recommendation shapes, `weft-guide.toml`, `process_steps`, and `next_steps`, once `validate` ([zwelz3/weft#90](https://github.com/zwelz3/weft/issues/90), built by #130) is on `main`.
 6. The verification intents in the verification step, once zwelz3/weft#40 ships them.
@@ -645,7 +643,7 @@ The reference package must be among the demonstration's sources. Under choice 5'
 1. A test drives every tool through the MCP SDK's client in the same process.
 2. `scaffold` refuses a template whose root package exists and a target file that exists, and writes nothing; a scaffolded project passes `check`.
 3. Every packaged template, instantiated with its example values and with other values, passes `check`, and no name that does not begin with an example value changes.
-4. `next_steps` gives each default step each of its three states on a model in this repository, drops a deactivated criterion, and reports no step satisfied when a result is unattributed.
+4. `next_steps` gives each default step each of its three states on a model in this repository, drops a deactivated criterion, lists a result with `shape: null` as unattributed, and refuses a criterion whose shape owns a blank property shape.
 5. Every guide shape has a focus node in the corpus, every property it requires is producible from textual notation, and every node and property shape is named by an IRI.
 6. A project process and a project template selected through `weft-guide.toml` are read by `process_steps`, `list_templates`, and `scaffold`.
-7. The corpus's reference package is the packaged version: under choice 5's default, its copy matches the packaged text.
+7. The corpus is derived with `--guide`, holds no copy of the reference package, and `apply_transformation` refuses an edit to the packaged reference package.
