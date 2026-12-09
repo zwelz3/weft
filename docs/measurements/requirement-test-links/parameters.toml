@@ -10,6 +10,10 @@ status = "draft"
 
 [model]
 id = "claude-opus-5-5"
+# Awaiting the maintainer's approval with the prompt. The reasoning effort the
+# runner passes with --effort; "medium" is Claude Code 2.1.340's default. The
+# init event does not report it, so the record fixes it.
+effort = "medium"
 
 [runtime]
 program = "claude"
@@ -17,9 +21,9 @@ program = "claude"
 # `claude --help`. The runner stops when `claude --version` or a session's init
 # event names another version.
 version = "2.1.340"
-# Common to every arm. The runner adds --model, --tools, and the arm's
-# --mcp-config, --allowedTools, and --disallowedTools, and passes the prompt on
-# standard input.
+# Common to every arm. The runner adds --model, --effort, --tools, and the
+# arm's --mcp-config, --allowedTools, and --disallowedTools, and passes the
+# prompt on standard input.
 arguments = [
   "--print",
   "--verbose",
@@ -31,8 +35,37 @@ arguments = [
   "--restricted",
   "--strict-mcp-config",
 ]
+# The variables the runner passes from its own environment to each session,
+# when they are set. The runner sets HOME, USERPROFILE, and CLAUDE_CONFIG_DIR to
+# an empty directory and passes ANTHROPIC_API_KEY, and no other variable reaches
+# the session. A name starting with ANTHROPIC, CCR, or CLAUDE is refused.
+environment = [
+  "PATH",
+  "LANG",
+  "LC_ALL",
+  "LC_CTYPE",
+  "TZ",
+  "TMPDIR",
+  "TEMP",
+  "TMP",
+  "HTTPS_PROXY",
+  "HTTP_PROXY",
+  "NO_PROXY",
+  "https_proxy",
+  "http_proxy",
+  "no_proxy",
+  "NODE_EXTRA_CA_CERTS",
+  "SSL_CERT_FILE",
+  "SSL_CERT_DIR",
+  "SYSTEMROOT",
+  "WINDIR",
+  "COMSPEC",
+  "PATHEXT",
+]
 timeout-seconds = 3600
 
+# The runner runs this many times per arm, and the scorer refuses an arm with
+# another number of completed runs.
 [runs]
 per-arm = 10
 
@@ -98,8 +131,9 @@ Your inputs are the documents below and the tools of the Weft MCP service, which
 """
 
 # Arm A, "Full" level: the service's verification task answer. It runs only once
-# the Full level ships (zwelz3/weft#40, zwelz3/weft#43); its tools and the
-# checkout the service serves are fixed then, before its first run.
+# the Full level ships (zwelz3/weft#40, zwelz3/weft#43); its tools are fixed then,
+# before its first run. The configuration at the ref configures the
+# verification-task intent.
 [arm.A-service]
 ready = false
 ref = "fprime-measurement"

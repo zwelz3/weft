@@ -1,4 +1,4 @@
-"""The measurement scripts of zwelz3/weft#127: the stripped test source."""
+"""The measurement scripts of zwelz3/weft#127."""
 
 import csv
 import importlib.util
@@ -8,9 +8,12 @@ import shutil
 import subprocess
 import sys
 import tarfile
+from dataclasses import replace
+from pathlib import Path
 
 import pytest
 
+from weft.configuration import read_configuration
 from weft.test._checkout import ROOT, needs_checkout
 
 pytestmark = needs_checkout
@@ -99,8 +102,8 @@ def test_the_inputs_of_arms_b_and_c_hold_no_tag_comment_or_trace_table(measureme
         f"workdir/{path}" for path in ("Svc/ComQueue/docs/sdd.md", *measurement.TEST_SOURCES)
     )
     for path, text in stripped.items():
-        assert (b / path).read_text(encoding="utf-8") == text
-        assert (c / "source" / path).read_text(encoding="utf-8") == text
+        assert (b / path).read_bytes() == text.encode("utf-8")
+        assert (c / "source" / path).read_bytes() == text.encode("utf-8")
     c_files = {path.relative_to(c).as_posix() for path in c.rglob("*") if path.is_file()}
     assert not any("trace" in name.split("/") for name in c_files)
     assert "README.md" not in c_files
@@ -168,22 +171,32 @@ def test_the_inputs_of_arm_a_hold_the_measurement_refs_model_and_no_traced_test(
     )
     stripped = measurement.stripped_sources()[measurement.TEST_MAIN]
     assert re.findall(r'"test:([^"]+)"', case) == measurement.test_names(stripped)
+    served = read_configuration(arm / "model" / measurement.CONFIGURATION)
+    assert [intent.name for intent in served.intents] == ["verification-task"]
+    for document in (arm / "documents").rglob("*"):
+        if document.is_file():
+            assert "stripped" not in document.read_text(encoding="utf-8").lower(), document
+    for source in (arm / "model").rglob("*.sysml"):
+        assert "stripped" not in source.read_text(encoding="utf-8").lower(), source
 
 
 KEY = "sk-ant-test-0123456789abcdef"
-"""A stand-in for the API key, so a test can find it in what the scripts write."""
+"""A stand-in for the API key."""
 
 HAND_MADE_ANSWER = {
     "SVC-COMQUEUE-001": ["Nominal.Send"],
-    "SVC-COMQUEUE-011": ["Nominal.Flush", "Nominal.Send"],
-    "SVC-COMQUEUE-012": ["Nominal.DepthZeroQueue"],
+    "SVC-COMQUEUE-011": ["Nominal.Flush", "Nominal.Send", " Nominal.Flush"],
+    "SVC-COMQUEUE-012 ": ["test:Nominal.DepthZeroQueue", 12],
     "SVC-COMQUEUE-013": [
         "OffNominal.ComPacketAsyncIngressDrop",
         "OffNominal.BufferAsyncIngressDrop",
         "OffNominal.NoSuchTest",
     ],
+    "SVC-COMQUEUE-005": "Nominal.Send",
+    "notes": [],
 }
-"""Four of the nine ground-truth links, two links outside it for 011 to 013, and one for 001."""
+"""Four of the nine ground-truth links, two links outside it for 011 to 013, one for 001, a
+duplicate, a test in the model's key form, and three entries the scorer does not read."""
 
 
 def hand_made_stream(model="claude-opus-5-5", tools=("Glob", "Grep", "Read"), servers=()):
@@ -258,18 +271,23 @@ def hand_made_stream(model="claude-opus-5-5", tools=("Glob", "Grep", "Read"), se
     return [json.dumps(event) for event in events]
 
 
-def test_a_hand_made_run_scores_its_known_recall(measurement, tmp_path):
-    record = measurement.read_record()
-    run = tmp_path / "B" / "run-01"
-    run.mkdir(parents=True)
+def hand_made_run(measurement, directory, name="run-01", record_commit="0" * 40, inputs=None):
+    directory.mkdir(parents=True)
     data = {
         "arm": "B",
-        "run": "run-01",
+        "run": name,
         "status": "done",
-        "record_commit": "0" * 40,
+        "record_commit": record_commit,
+        "inputs_commit": inputs or measurement.git("rev-parse", "HEAD").strip(),
         **measurement.summary(measurement.read_transcript(hand_made_stream())),
     }
-    (run / "run.json").write_text(json.dumps(data), encoding="utf-8")
+    (directory / "run.json").write_text(json.dumps(data), encoding="utf-8")
+    return data
+
+
+def test_a_hand_made_run_scores_its_known_recall(measurement, tmp_path):
+    record = replace(measurement.read_record(), runs=1)
+    hand_made_run(measurement, tmp_path / "B" / "run-01")
     (tmp_path / "B" / "run-02.failed-1").mkdir()
     review = tmp_path / "review.toml"
     review.write_text(
@@ -292,6 +310,11 @@ def test_a_hand_made_run_scores_its_known_recall(measurement, tmp_path):
         ["SVC-COMQUEUE-013", "OffNominal.NoSuchTest"],
     ]
     assert scored["undeclared"] == ["OffNominal.NoSuchTest"]
+    assert scored["unparsed"] == [
+        "SVC-COMQUEUE-012: 12 is not a string",
+        "SVC-COMQUEUE-005: 'Nominal.Send' is not a list",
+        "the key 'notes'",
+    ]
     assert scored["context"] == {
         "peak_tokens": 4000,
         "requests": 2,
@@ -315,31 +338,94 @@ def test_a_hand_made_run_scores_its_known_recall(measurement, tmp_path):
 def test_a_run_without_an_answer_has_recall_zero(measurement):
     record = measurement.read_record()
     lines = hand_made_stream()[:-1]
-    data = {"run": "run-01", **measurement.summary(measurement.read_transcript(lines))}
+    data = {
+        "run": "run-01",
+        "inputs_commit": measurement.git("rev-parse", "HEAD").strip(),
+        **measurement.summary(measurement.read_transcript(lines)),
+    }
     scored = measurement.score_run(data, record)
     assert scored["answered"] is False
     assert scored["recall"] == 0
 
 
+@pytest.mark.parametrize(
+    ("second", "message"),
+    [
+        ({"record_commit": "1" * 40}, "several record commits"),
+        ({"inputs": "1" * 40}, "several inputs commits"),
+        (None, "has 1 completed runs; the record fixes 2"),
+    ],
+)
+def test_the_scorer_refuses_runs_the_record_does_not_cover(measurement, tmp_path, second, message):
+    record = replace(measurement.read_record(), runs=2)
+    hand_made_run(measurement, tmp_path / "B" / "run-01")
+    if second is not None:
+        hand_made_run(measurement, tmp_path / "B" / "run-02", "run-02", **second)
+    with pytest.raises(measurement.MeasurementError, match=message):
+        measurement.score(tmp_path, record)
+
+
+INIT_CHANGES = {
+    "model": ("claude-other", "the model is 'claude-other'"),
+    "claude_code_version": ("2.1.999", "Claude Code is '2.1.999'"),
+    "apiKeySource": ("/login managed key", "the API key comes from '/login managed key'"),
+    "tools": (["Bash", "Glob", "Grep", "Read"], "the tools offered are"),
+    "mcp_servers": ([{"name": "weft", "status": "connected"}], "the MCP servers are"),
+}
+
+
+@pytest.mark.parametrize("key", sorted(INIT_CHANGES))
+def test_each_init_check_finds_a_session_that_differs_from_the_record(measurement, key):
+    record = measurement.read_record()
+    lines = hand_made_stream()
+    assert (
+        measurement.start_problems(measurement.read_transcript(lines), record, record.arm("B"))
+        == []
+    )
+    init = json.loads(lines[1])
+    value, message = INIT_CHANGES[key]
+    init[key] = value
+    lines[1] = json.dumps(init)
+    (problem,) = measurement.start_problems(
+        measurement.read_transcript(lines), record, record.arm("B")
+    )
+    assert problem.startswith(message)
+
+
+def test_an_arm_served_by_weft_must_have_the_server_connected(measurement):
+    record = measurement.read_record()
+    arm = record.arm("A-gap")
+    tools = sorted(arm.offered)
+    connected = hand_made_stream(tools=tools, servers=("weft",))
+    assert measurement.start_problems(measurement.read_transcript(connected), record, arm) == []
+    missing = hand_made_stream(tools=tools)
+    (problem,) = measurement.start_problems(measurement.read_transcript(missing), record, arm)
+    assert problem == "the MCP servers are {}, not {'weft': 'connected'}"
+
+
 STUB = """\
-import json, os, sys
+import json, os, sys, time
 from pathlib import Path
 
+settings = json.loads(Path(__file__).with_name("stub.json").read_text())
 argv = sys.argv[1:]
 if argv == ["--version"]:
-    print("2.1.340 (Claude Code)")
+    print(f"{settings['version']} (Claude Code)")
     sys.exit(0)
-log = Path(os.environ["STUB_LOG"])
+log = Path(settings["log"])
 calls = sorted(log.glob("call-*.json"))
 record = {
     "argv": argv,
     "prompt": sys.stdin.read(),
     "cwd": os.getcwd(),
+    "files": sorted(path.name for path in Path.cwd().rglob("*") if path.is_file()),
     "home": os.environ["HOME"],
     "home_exists": Path(os.environ["HOME"]).is_dir(),
+    "environment": sorted(os.environ),
     "key": os.environ.get("ANTHROPIC_API_KEY"),
 }
 (log / f"call-{len(calls) + 1:02d}.json").write_text(json.dumps(record))
+time.sleep(settings["sleep"])
 tools = argv[argv.index("--tools") + 1]
 offered = [tool for tool in tools.split(",") if tool]
 servers = []
@@ -347,38 +433,64 @@ if "--mcp-config" in argv:
     allowed = argv[argv.index("--allowedTools") + 1].split(",")
     offered += [tool for tool in allowed if tool.startswith("mcp__")]
     servers = ["weft"]
-for line in Path(os.environ["STUB_STREAM"]).read_text().splitlines():
+for line in Path(settings["stream"]).read_text().splitlines():
     event = json.loads(line)
     if event.get("subtype") == "init":
-        event["model"] = os.environ.get("STUB_MODEL", argv[argv.index("--model") + 1])
+        event["model"] = settings["model"] or argv[argv.index("--model") + 1]
         event["tools"] = sorted(offered)
         event["mcp_servers"] = [{"name": name, "status": "connected"} for name in servers]
     print(json.dumps(event))
+sys.exit(settings["exit"])
 """
+
+
+class Stub:
+    """A stand-in for Claude Code, started by the Python running the tests."""
+
+    def __init__(self, directory):
+        self.program = directory / "bin" / "claude.py"
+        self.program.parent.mkdir()
+        self.program.write_text(STUB, encoding="utf-8")
+        self.log = directory / "log"
+        self.log.mkdir()
+        stream = directory / "stream.jsonl"
+        stream.write_text("\n".join(hand_made_stream()) + "\n", encoding="utf-8")
+        self.settings = {
+            "log": str(self.log),
+            "stream": str(stream),
+            "model": None,
+            "version": "2.1.340",
+            "sleep": 0,
+            "exit": 0,
+        }
+        self.set()
+
+    @property
+    def command(self):
+        return [sys.executable, str(self.program)]
+
+    def set(self, **settings):
+        self.settings.update(settings)
+        self.program.with_name("stub.json").write_text(json.dumps(self.settings), encoding="utf-8")
+
+    def calls(self):
+        return [json.loads(path.read_text()) for path in sorted(self.log.glob("call-*.json"))]
 
 
 @pytest.fixture
 def stub(tmp_path, monkeypatch):
-    program = tmp_path / "bin" / "claude"
-    program.parent.mkdir()
-    program.write_text(f"#!{sys.executable}\n{STUB}", encoding="utf-8")
-    program.chmod(0o755)
-    log = tmp_path / "log"
-    log.mkdir()
-    monkeypatch.setenv("STUB_LOG", str(log))
-    stream = tmp_path / "stream.jsonl"
-    stream.write_text("\n".join(hand_made_stream()) + "\n", encoding="utf-8")
-    monkeypatch.setenv("STUB_STREAM", str(stream))
     monkeypatch.setenv("ANTHROPIC_API_KEY", KEY)
-    return program, log
+    return Stub(tmp_path)
 
 
-def committed_record(measurement, directory, status="fixed"):
+def committed_record(measurement, directory, status="fixed", runs=2, prompt=None):
     directory.mkdir()
     text = measurement.RECORD.read_text(encoding="utf-8")
-    (directory / "parameters.toml").write_text(
-        text.replace('status = "draft"', f'status = "{status}"'), encoding="utf-8"
-    )
+    text = text.replace('status = "draft"', f'status = "{status}"')
+    text = text.replace("per-arm = 10", f"per-arm = {runs}")
+    if prompt is not None:
+        text = text.replace("Work only from these inputs.", prompt)
+    (directory / "parameters.toml").write_text(text, encoding="utf-8")
     identity = ("-c", "user.name=Weft tests", "-c", "user.email=tests@example.org")
     measurement.git("init", "-q", cwd=directory)
     measurement.git("add", "parameters.toml", cwd=directory)
@@ -404,22 +516,22 @@ def stand_in_inputs(measurement, inputs):
     (inputs / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
 
 
-def test_the_runner_runs_each_arm_in_an_isolated_session(measurement, tmp_path, stub):
-    program, log = stub
+def test_the_runner_runs_each_arm_in_an_isolated_session(measurement, tmp_path, stub, monkeypatch):
+    for name in ("CLAUDE_CODE_MAX_OUTPUT_TOKENS", "CCR_SESSION_NOTE", "MAX_THINKING_TOKENS"):
+        monkeypatch.setenv(name, "1")
     record = committed_record(measurement, tmp_path / "record")
     inputs, transcripts = tmp_path / "inputs", tmp_path / "transcripts"
     stand_in_inputs(measurement, inputs)
-    done = measurement.run_arms(
-        inputs, transcripts, record, ["A-gap", "B"], 2, str(program), tmp_path
-    )
+    done = measurement.run_arms(inputs, transcripts, record, ["A-gap", "B"], stub.command, tmp_path)
     assert [(data["arm"], data["run"]) for data in done] == [
         ("A-gap", "run-01"),
         ("A-gap", "run-02"),
         ("B", "run-01"),
         ("B", "run-02"),
     ]
-    calls = [json.loads(path.read_text()) for path in sorted(log.glob("call-*.json"))]
+    calls = stub.calls()
     assert len(calls) == 4
+    passed = {name.upper() for name in (*record.environment, *measurement.SESSION_VARIABLES)}
     for call, data in zip(calls, done, strict=True):
         run = transcripts / data["arm"] / data["run"]
         assert data["status"] == "done"
@@ -427,59 +539,80 @@ def test_the_runner_runs_each_arm_in_an_isolated_session(measurement, tmp_path, 
             data["record_commit"]
             == measurement.git("rev-parse", "HEAD", cwd=tmp_path / "record").strip()
         )
-        assert call["cwd"] == str(inputs / data["arm"] / "workdir")
-        assert call["home"] == str(run / "home") and call["home_exists"]
-        assert not (run / "home").exists()
+        session = Path(call["cwd"])
+        assert session.name == "work"
+        assert not {"inputs", "workdir", "A-gap", "B"} & set(session.parts)
+        assert call["home"] == str(session.parent / "home") and call["home_exists"]
+        assert not session.parent.exists()
+        assert {name.upper() for name in call["environment"]} <= passed
         assert call["key"] == KEY
         assert call["prompt"] == (run / "prompt.txt").read_text(encoding="utf-8")
         assert "{inputs}" not in call["prompt"]
         common = len(record.arguments)
         assert call["argv"][:common] == list(record.arguments)
-        assert call["argv"][common : common + 2] == ["--model", "claude-opus-5-5"]
+        assert call["argv"][common : common + 4] == [
+            "--model",
+            "claude-opus-5-5",
+            "--effort",
+            record.effort,
+        ]
+        assert data["command"] == call["argv"]
         assert data["answer"]["SVC-COMQUEUE-011"] == ["Nominal.Flush", "Nominal.Send"]
         for path in run.rglob("*"):
             if path.is_file():
                 assert KEY not in path.read_text(encoding="utf-8")
     a, b = calls[0], calls[2]
+    assert a["files"] == []
+    assert b["files"] == ["ComQueueTestMain.cpp", "ComQueueTester.cpp", "sdd.md"]
     mcp_file = transcripts / "A-gap" / "run-01" / "mcp.json"
-    assert a["argv"][common + 2 : common + 6] == ["--tools", "", "--mcp-config", str(mcp_file)]
+    assert a["argv"][common + 4 : common + 8] == ["--tools", "", "--mcp-config", str(mcp_file)]
     assert "--disallowedTools" in a["argv"]
     assert '<document path="gap-report.md">' in a["prompt"]
     assert a["prompt"].index("gap-report.md") < a["prompt"].index(measurement.TEST_MAIN)
-    assert b["argv"][common + 2 : common + 4] == ["--tools", "Read,Grep,Glob"]
+    assert b["argv"][common + 4 : common + 6] == ["--tools", "Read,Grep,Glob"]
     assert "--mcp-config" not in b["argv"] and "<document" not in b["prompt"]
     for call in (a, b):
         assert call["prompt"].startswith(record.prompt.partition("{inputs}")[0])
         assert call["prompt"].endswith(record.prompt.partition("{inputs}")[2])
     mcp = json.loads(mcp_file.read_text())
     assert mcp["mcpServers"]["weft"]["args"][:3] == ["-m", "weft.cli", "mcp"]
-    again = measurement.run_arms(
-        inputs, transcripts, record, ["A-gap", "B"], 2, str(program), tmp_path
-    )
+    again = measurement.run_arms(inputs, transcripts, record, ["A-gap", "B"], stub.command, None)
     assert again == []
-    assert len(list(log.glob("call-*.json"))) == 4
+    assert len(stub.calls()) == 4
     archive = tmp_path / "transcripts.tar.gz"
     assert len(measurement.pack(transcripts, archive)) == 64
     with tarfile.open(archive) as packed:
         names = packed.getnames()
     assert "transcripts/B/run-02/stream.jsonl" in names
-    assert not any("/home/" in name for name in names)
 
 
-def test_the_runner_sets_aside_a_run_whose_session_differs_from_the_record_and_stops(
-    measurement, tmp_path, stub, monkeypatch
+@pytest.mark.parametrize(
+    ("settings", "message"),
+    [
+        ({"model": "claude-other"}, "the model is 'claude-other'"),
+        ({"exit": 3}, "Claude Code exited with status 3"),
+        ({"sleep": 30}, "the session exceeded 2 seconds"),
+    ],
+)
+def test_the_runner_sets_aside_a_run_that_fails_and_stops(
+    measurement, tmp_path, stub, settings, message
 ):
-    program, _ = stub
-    record = committed_record(measurement, tmp_path / "record")
+    record = replace(committed_record(measurement, tmp_path / "record"), timeout=2)
     inputs, transcripts = tmp_path / "inputs", tmp_path / "transcripts"
     stand_in_inputs(measurement, inputs)
-    monkeypatch.setenv("STUB_MODEL", "claude-other")
-    with pytest.raises(measurement.MeasurementError, match="the model is 'claude-other'"):
-        measurement.run_arms(inputs, transcripts, record, ["B"], 2, str(program), None)
+    stub.set(**settings)
+    with pytest.raises(measurement.MeasurementError, match=message):
+        measurement.run_arms(inputs, transcripts, record, ["B"], stub.command, None)
     assert sorted(path.name for path in (transcripts / "B").iterdir()) == ["run-01.failed-1"]
-    monkeypatch.delenv("STUB_MODEL")
-    measurement.run_arms(inputs, transcripts, record, ["B"], 1, str(program), None)
+    assert len(stub.calls()) == 1
+    stub.set(model=None, exit=0, sleep=0)
+    measurement.run_arms(inputs, transcripts, record, ["B"], stub.command, None)
     assert measurement.completed(transcripts / "B" / "run-01")
+    assert sorted(path.name for path in (transcripts / "B").iterdir()) == [
+        "run-01",
+        "run-01.failed-1",
+        "run-02",
+    ]
 
 
 @pytest.mark.parametrize(
@@ -488,16 +621,20 @@ def test_the_runner_sets_aside_a_run_whose_session_differs_from_the_record_and_s
         ("draft", "has status 'draft'"),
         ("uncommitted", "differs from its last commit"),
         ("key", "set ANTHROPIC_API_KEY"),
+        ("version", r"--version gives \['2\.1\.999'"),
         ("inputs", "differs from the manifest"),
         ("instructions", "instruction files would reach the session"),
+        ("prompt", "the prompt of arm B leaks links"),
     ],
 )
 def test_the_runner_refuses_to_start_on_a_broken_control(
     measurement, tmp_path, stub, monkeypatch, change, message
 ):
-    program, log = stub
     record = committed_record(
-        measurement, tmp_path / "record", "draft" if change == "draft" else "fixed"
+        measurement,
+        tmp_path / "record",
+        "draft" if change == "draft" else "fixed",
+        prompt='Read REQUIREMENT("SVC-COMQUEUE-013") first.' if change == "prompt" else None,
     )
     inputs = tmp_path / "inputs"
     stand_in_inputs(measurement, inputs)
@@ -506,22 +643,43 @@ def test_the_runner_refuses_to_start_on_a_broken_control(
             file.write("\n")
     elif change == "key":
         monkeypatch.delenv("ANTHROPIC_API_KEY")
+    elif change == "version":
+        stub.set(version="2.1.999")
     elif change == "inputs":
         (inputs / "B" / "workdir" / measurement.TEST_MAIN).write_text("", encoding="utf-8")
     elif change == "instructions":
-        (inputs / "AGENTS.md").write_text("", encoding="utf-8")
+        (inputs / "B" / "workdir" / "Svc" / "CLAUDE.md").write_text("", encoding="utf-8")
     with pytest.raises(measurement.MeasurementError, match=message):
-        measurement.run_arms(inputs, tmp_path / "t", record, ["B"], 1, str(program), None)
-    assert not list(log.glob("call-*.json"))
+        measurement.run_arms(inputs, tmp_path / "t", record, ["B"], stub.command, None)
+    assert stub.calls() == []
 
 
 def test_the_runner_refuses_an_arm_that_is_not_ready(measurement, tmp_path, stub):
-    program, _ = stub
     record = committed_record(measurement, tmp_path / "record")
     inputs = tmp_path / "inputs"
     stand_in_inputs(measurement, inputs)
     with pytest.raises(measurement.MeasurementError, match="A-service is not ready"):
-        measurement.run_arms(inputs, tmp_path / "t", record, ["A-service"], 1, str(program), None)
+        measurement.run_arms(inputs, tmp_path / "t", record, ["A-service"], stub.command, None)
+    with pytest.raises(measurement.MeasurementError, match="A-service is not ready"):
+        measurement.assemble(tmp_path / "more", record, ["A-service"], None)
+
+
+def test_the_inputs_refuse_a_directory_that_is_not_empty(measurement, tmp_path):
+    (tmp_path / "inputs").mkdir()
+    (tmp_path / "inputs" / "left.txt").write_text("", encoding="utf-8")
+    with pytest.raises(measurement.MeasurementError, match="is not empty"):
+        measurement.assemble(tmp_path / "inputs", measurement.read_record(), ["B"], None)
+
+
+@pytest.mark.parametrize(
+    "name", ["CLAUDE_CODE_MAX_OUTPUT_TOKENS", "ANTHROPIC_BASE_URL", "ccr_note", "HOME"]
+)
+def test_the_record_cannot_pass_a_variable_that_configures_the_session(measurement, tmp_path, name):
+    text = measurement.RECORD.read_text(encoding="utf-8")
+    record = tmp_path / "parameters.toml"
+    record.write_text(text.replace('  "PATH",\n', f'  "PATH",\n  "{name}",\n'), encoding="utf-8")
+    with pytest.raises(measurement.MeasurementError, match="cannot pass"):
+        measurement.read_record(record)
 
 
 def test_pack_refuses_a_file_that_holds_the_api_key(measurement, tmp_path, monkeypatch):
@@ -530,6 +688,20 @@ def test_pack_refuses_a_file_that_holds_the_api_key(measurement, tmp_path, monke
     (transcripts / "B" / "run-01").mkdir(parents=True)
     (transcripts / "B" / "run-01" / "stderr.txt").write_text(f"key {KEY}", encoding="utf-8")
     with pytest.raises(measurement.MeasurementError, match="holds the API key"):
+        measurement.pack(transcripts, tmp_path / "transcripts.tar.gz")
+
+
+def test_pack_refuses_to_run_without_the_api_key_or_with_a_session_home(
+    measurement, tmp_path, monkeypatch
+):
+    transcripts = tmp_path / "transcripts"
+    (transcripts / "B" / "run-01" / "home").mkdir(parents=True)
+    (transcripts / "B" / "run-01" / "home" / "settings.json").write_text("{}", encoding="utf-8")
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    with pytest.raises(measurement.MeasurementError, match="set ANTHROPIC_API_KEY"):
+        measurement.pack(transcripts, tmp_path / "transcripts.tar.gz")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", KEY)
+    with pytest.raises(measurement.MeasurementError, match="in a session's home directory"):
         measurement.pack(transcripts, tmp_path / "transcripts.tar.gz")
 
 
@@ -549,7 +721,9 @@ def test_the_records_flags_are_claude_codes_flags(measurement):
         pytest.skip(f"{record.program} is {version.strip()!r}, not {record.version}")
     help_text = output(program, "--help")
     flags = [argument for argument in record.arguments if argument.startswith("--")]
-    flags += ["--model", "--tools", "--mcp-config", "--allowedTools", "--disallowedTools"]
+    flags += ["--model", "--effort", "--tools", "--mcp-config", "--allowedTools"]
+    flags += ["--disallowedTools"]
     for flag in flags:
         assert re.search(rf"(^|[ ,]){re.escape(flag)}\b", help_text, re.MULTILINE), flag
     assert "stream-json" in help_text and "none" in help_text
+    assert re.search(rf"--effort .*\n.*\b{record.effort}\b", help_text)

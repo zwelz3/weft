@@ -6,7 +6,7 @@ This is the measurement that evidence item 11 of [docs/outreach/openmbee-2027-pr
 
 | File | Content | Committed |
 |---|---|---|
-| `parameters.toml` | The parameter record: the model, the Claude Code version and flags, the runs per arm, the ground truth, the prompt, and each arm's tools and inputs | Before the first run |
+| `parameters.toml` | The parameter record: the model and its reasoning effort, the Claude Code version, flags, and environment, the runs per arm, the ground truth, the prompt, and each arm's tools and inputs | Before the first run |
 | `results.json` | The scored runs, written by `scripts/measurement.py score` | After the runs |
 | `review.toml` | The hand review of each proposed link outside the ground truth, as `confirmed` or `unconfirmed` | After the runs |
 
@@ -25,11 +25,11 @@ The stripped test source is `ComQueueTestMain.cpp` and `ComQueueTester.cpp` at F
 
 The ref `fprime-measurement`, recorded in `models/fprime-comccsds/weft.toml`, is the model on `main` with the verification case `ComQueueVerification::comQueueUnitTests` naming the 31 tests in the order the test source declares them. On `main` the case names the 26 tests of `fa2fe56`'s parent first and the five SVC-COMQUEUE-013 tests last, an order that would separate the five. The ref pairs the dictionary at `fa2fe56` (`dictionary-fa2fe56-fprime-measurement`) and the test inventory derived from the stripped source (`test-inventory-433db6e-stripped`, `data/fprime-comccsds/stripped/trace/tests.csv`), so no tag or `COMMENT` line reaches arm A. The service in arm A serves a git repository that `scripts/measurement.py inputs` makes from the ref's `.sysml` files and `weft.toml` alone.
 
-`scripts/measurement.py inputs` stops when an arm's inputs hold a path under a `trace` directory, a `REQUIREMENT(` or `COMMENT(` call, the header line of a trace table of the dataset, or a test that the traceability report traces by its tag (`(tag)`). `src/weft/test/test_measurement.py` asserts the same of the assembled inputs.
+`scripts/measurement.py inputs` takes the dataset, the design document, and the test source from the repository's `HEAD`, and stops when an arm's inputs hold a path under a `trace` directory, a `REQUIREMENT(` or `COMMENT(` call, the header line of a trace table of the dataset, or a test that the traceability report traces by its tag (`(tag)`). `scripts/measurement.py run` refuses to start when an arm's prompt holds one of the last three. `src/weft/test/test_measurement.py` asserts the same of the assembled inputs.
 
 ## Controls
 
-Every arm runs `claude-opus-5-5` through Claude Code in headless mode, with the version and the flags `parameters.toml` records and the same prompt apart from the description of the inputs. The runner passes the prompt on standard input. For each run it starts Claude Code in the arm's working directory with a new, empty home directory, which it removes after the session, so no user setting, instruction file, or memory reaches the session. `--restricted` ignores the user, project, and local settings files and confines the file tools to the working directory, and `--strict-mcp-config` admits only the MCP configuration the runner writes. The runner refuses to start when an instruction file (`CLAUDE.md`, `CLAUDE.local.md`, or `AGENTS.md`) lies in an arm's working directory or above it.
+Every arm runs `claude-opus-5-5` through Claude Code in headless mode, with the reasoning effort, the version, and the flags `parameters.toml` records and the same prompt apart from the description of the inputs. The runner passes the prompt on standard input. For each run it copies the arm's working directory to `work` in a new temporary directory, beside an empty directory `home`, starts Claude Code in `work`, and removes the temporary directory after the session, so the working directory's path names neither the arm nor the measurement. The session's environment holds the variables that `[runtime] environment` lists and the runner's environment sets, `ANTHROPIC_API_KEY`, and `HOME`, `USERPROFILE`, and `CLAUDE_CONFIG_DIR`, which name the empty directory. No other variable of the runner's environment reaches the session, and the record cannot list a variable whose name starts with `ANTHROPIC`, `CCR`, or `CLAUDE`. According to `claude --help`, `--restricted` ignores the user, project, and local settings files and confines the file tools to the working directory, and `--strict-mcp-config` admits only the MCP configuration the runner writes. The runner refuses to start when an instruction file (`CLAUDE.md`, `CLAUDE.local.md`, or `AGENTS.md`) lies in an arm's working directory or in the temporary directory's parent or above it.
 
 The runner reads each session's init event and sets the run aside, and stops, when the model, the Claude Code version, the source of the API key, the tools offered, or the MCP servers differ from the record. The record's flags were checked against `claude --help` of Claude Code 2.1.340, and the init event of each ready arm was read from that version with no model reachable: arm `A-gap` is offered the five service tools and the `weft` server, connected, and arms B and C are offered `Glob`, `Grep`, and `Read` and no server.
 
@@ -42,46 +42,48 @@ The runner reads each session's init event and sets the run aside, and stops, wh
 - context consumed: the input tokens of the largest model request (cached tokens included), the input and output tokens over the run, and the number of requests;
 - tool calls, by tool.
 
-A run's answer is the last fenced `json` block of its final message. A run that gives no such block has recall 0. A run whose session ended with an error or a timeout is set aside as `run-NN.failed-K` and is not scored, and `results.json` lists it.
+A run's answer is the last fenced `json` block of its final message. A key is read when, without surrounding whitespace, it is a requirement identifier and its value is a list, and a test is read when it is a string, without surrounding whitespace and without a leading `test:` (the key form of the model's trace links). `results.json` lists every entry of the block that is not read. A run that gives no such block has recall 0. A run whose session differs from the record, exits with a status other than 0, or exceeds the record's timeout is set aside as `run-NN.failed-K` and is not scored, the runner stops, and the next start of the runner runs it again; `results.json` lists the runs set aside. The scorer refuses an arm whose number of completed runs differs from the record's, and runs made under more than one commit of the record or from more than one commit of the inputs.
 
 ## Running the measurement
 
-The runs take place on the maintainer's machine, in the repository's devcontainer, with the `dev` environment of pixi. The key comes from 1Password and reaches the runner only as the environment variable `ANTHROPIC_API_KEY`.
+The runs take place on the maintainer's machine: Windows with WSL, and a Linux devcontainer of the maintainer's own that holds a checkout of this repository and its `dev` environment of pixi. The repository holds no devcontainer definition, so `<container>`, `<checkout>`, and `<home>` below stand for that container, the checkout's path in it, and the home directory in it. The key comes from 1Password and reaches the runner only as the environment variable `ANTHROPIC_API_KEY`, which `op run` sets.
 
-1. Install Claude Code in the devcontainer. Set `status = "fixed"` in `parameters.toml`, and update `[runtime] version` to the output of `claude --version` if it differs, with the flags rechecked against `claude --help` (`test_the_records_flags_are_claude_codes_flags` does this when that version is installed). Commit the record.
-2. Assemble the inputs outside the repository:
+1. Install Claude Code in the container. Set `status = "fixed"` in `parameters.toml`, and update `[runtime] version` to the output of `claude --version` if it differs, with the flags rechecked against `claude --help` (`test_the_records_flags_are_claude_codes_flags` does this when that version is installed). Commit the record.
+2. Assemble the inputs outside the repository, in the container, from `<checkout>`:
 
    ```sh
-   pixi run -e dev python scripts/measurement.py inputs ~/weft-measurement/inputs
+   pixi run -e dev python scripts/measurement.py inputs <home>/weft-measurement/inputs
    ```
 
-3. Write an env file outside the repository that holds the 1Password reference and no secret, for example `~/weft-measurement/measurement.env`:
+3. Write an env file in WSL that holds the 1Password reference and no secret, for example `~/weft-measurement/measurement.env`:
 
    ```sh
    ANTHROPIC_API_KEY=op://<vault>/<item>/credential
    ```
 
-4. Run the arms under `op run`. The 1Password CLI runs in WSL, outside the devcontainer, where it can use the 1Password desktop app on Windows to sign in, and `docker exec -e ANTHROPIC_API_KEY` passes only that variable into the container:
+4. Run the arms under `op run`. The 1Password CLI runs in WSL, outside the container, where it can use the 1Password desktop app on Windows to sign in, and `docker exec -e ANTHROPIC_API_KEY` passes only that variable into the container:
 
    ```sh
    op run --env-file ~/weft-measurement/measurement.env -- \
-     docker exec -e ANTHROPIC_API_KEY -w /workspaces/weft <container> \
+     docker exec -e ANTHROPIC_API_KEY -w <checkout> <container> \
      pixi run -e dev python scripts/measurement.py run \
-       /home/vscode/weft-measurement/inputs /home/vscode/weft-measurement/transcripts
+       <home>/weft-measurement/inputs <home>/weft-measurement/transcripts
    ```
 
-   Inside the container, the inputs and transcripts directories are paths of the container. The runner skips the runs that already completed, so the same command resumes after a stop. `--arm A-gap` and the other arms can be run one at a time.
+   The inputs and transcripts directories are paths in the container. The runner skips the runs that already completed, so the same command resumes after a stop. `--arm A-gap` and the other arms can be run one at a time.
 
-5. Score the runs and pack the transcripts:
+5. Score the runs in the container, from `<checkout>`, and pack the transcripts from WSL under `op run`:
 
    ```sh
-   pixi run -e dev python scripts/measurement.py score ~/weft-measurement/transcripts \
+   pixi run -e dev python scripts/measurement.py score <home>/weft-measurement/transcripts \
      --out docs/measurements/requirement-test-links/results.json
-   pixi run -e dev python scripts/measurement.py pack ~/weft-measurement/transcripts \
-     ~/weft-measurement/transcripts.tar.gz
+   op run --env-file ~/weft-measurement/measurement.env -- \
+     docker exec -e ANTHROPIC_API_KEY -w <checkout> <container> \
+     pixi run -e dev python scripts/measurement.py pack <home>/weft-measurement/transcripts \
+       <home>/weft-measurement/transcripts.tar.gz
    ```
 
-   `pack` stops when a file holds the value of `ANTHROPIC_API_KEY`, so run it under `op run` too to have that check.
+   `pack` refuses to run without `ANTHROPIC_API_KEY`, and stops when a file holds its value.
 
 6. Review each link `results.json` lists outside the ground truth, record the verdicts in `review.toml`, and score again:
 

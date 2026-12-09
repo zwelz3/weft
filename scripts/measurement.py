@@ -9,22 +9,23 @@ Usage::
     python scripts/measurement.py strip OUT
     python scripts/measurement.py inventory
     python scripts/measurement.py inputs INPUTS [--arm ARM]... [--library DIR]
-    python scripts/measurement.py run INPUTS TRANSCRIPTS [--arm ARM]... [--runs N]
+    python scripts/measurement.py run INPUTS TRANSCRIPTS [--arm ARM]... [--claude PROGRAM]
     python scripts/measurement.py score TRANSCRIPTS [--out FILE] [--review FILE]
     python scripts/measurement.py pack TRANSCRIPTS ARCHIVE
 
 ``strip`` writes the stripped test source under ``OUT``: the two ComQueue
-test files of ``data/fprime-comccsds/source/`` without their
-``REQUIREMENT(...)`` and ``COMMENT(...)`` lines, at their F Prime paths.
-``inventory`` rewrites ``data/fprime-comccsds/stripped/trace/tests.csv``, the
-test inventory derived from the stripped source. ``inputs`` assembles each
+test files of ``data/fprime-comccsds/source/`` at the repository's ``HEAD``
+without their ``REQUIREMENT(...)`` and ``COMMENT(...)`` lines, at their F Prime
+paths. ``inventory`` rewrites ``data/fprime-comccsds/stripped/trace/tests.csv``,
+the test inventory derived from the stripped source. ``inputs`` assembles each
 arm's inputs under ``INPUTS`` from the repository's ``HEAD`` and stops when an
 arm's inputs hold a tag, a ``COMMENT`` line, or a trace table. ``run`` runs
 each arm the number of times the record fixes with Claude Code in headless
 mode and writes each run's transcript and proposed links under
 ``TRANSCRIPTS``; it reads the API key only from ``ANTHROPIC_API_KEY``.
 ``score`` scores the runs against the ground truth and writes the results.
-``pack`` writes the transcripts into one archive. ``INPUTS``, ``TRANSCRIPTS``,
+``pack`` writes the transcripts into one archive and reads the key from
+``ANTHROPIC_API_KEY`` to check that no file holds it. ``INPUTS``, ``TRANSCRIPTS``,
 and ``ARCHIVE`` must be outside the repository.
 """
 
@@ -47,12 +48,14 @@ from collections import Counter
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from functools import cache
 from pathlib import Path
 from statistics import mean
 from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data" / "fprime-comccsds"
+SOURCE_PREFIX = "data/fprime-comccsds/source"
 TEST_MAIN = "Svc/ComQueue/test/ut/ComQueueTestMain.cpp"
 TEST_SOURCES = (TEST_MAIN, "Svc/ComQueue/test/ut/ComQueueTester.cpp")
 STRIPPED_INVENTORY = DATA / "stripped" / "trace" / "tests.csv"
@@ -66,12 +69,18 @@ LIBRARY_VARIABLE = "WEFT_SYSML_LIBRARY"
 KEY_VARIABLE = "ANTHROPIC_API_KEY"
 MANIFEST = "manifest.json"
 WORKDIR = "workdir"
+SESSION_DIRECTORY = "work"
 DOCUMENTS = "documents"
 MODEL = "model"
 GAP_REPORT = "gap-report.md"
 STREAM = "stream.jsonl"
 RUN = "run.json"
 HOME = "home"
+SESSION_VARIABLES = ("HOME", "USERPROFILE", "CLAUDE_CONFIG_DIR", "ANTHROPIC_API_KEY")
+"""The variables the runner sets in each session's environment."""
+CONFIGURING_PREFIXES = ("ANTHROPIC", "CCR", "CLAUDE")
+"""Prefixes of variable names the record cannot pass through to a session."""
+TEST_KEY = "test:"
 ARMS = ("A-gap", "A-service", "B", "C")
 AGENT_INSTRUCTIONS = ("CLAUDE.md", "CLAUDE.local.md", "AGENTS.md")
 GIT_IDENTITY = ("-c", "user.name=measurement", "-c", "user.email=measurement@example.org")
@@ -117,13 +126,36 @@ def strip_text(text: str) -> tuple[str, int]:
     return stripped, removed
 
 
-def stripped_sources(source: Path = DATA / "source") -> dict[str, str]:
-    """Return the stripped text of each test source under ``source``, by its F Prime path."""
-    texts = {}
-    for path in TEST_SOURCES:
-        with (source / path).open(encoding="utf-8", newline="") as file:
-            texts[path] = strip_text(file.read())[0]
-    return texts
+def file_at(commit: str, path: str) -> bytes:
+    """Return the contents of ``path`` at ``commit``.
+
+    Raises:
+        MeasurementError: The file is not at that commit.
+    """
+    completed = subprocess.run(
+        ["git", "cat-file", "blob", f"{commit}:{path}"], cwd=ROOT, capture_output=True, check=False
+    )
+    if completed.returncode:
+        raise MeasurementError(f"{path} is not at {commit}")
+    return completed.stdout
+
+
+def stripped_sources(commit: str = "HEAD") -> dict[str, str]:
+    """Return the stripped text of each ComQueue test source at ``commit``, by its F Prime path.
+
+    Raises:
+        MeasurementError: A source is not at ``commit``, or cannot be stripped.
+    """
+    return {
+        path: strip_text(file_at(commit, f"{SOURCE_PREFIX}/{path}").decode("utf-8"))[0]
+        for path in TEST_SOURCES
+    }
+
+
+@cache
+def declared_tests(commit: str) -> frozenset[str]:
+    """Return the tests the stripped test source at ``commit`` declares."""
+    return frozenset(test_names(stripped_sources(commit)[TEST_MAIN]))
 
 
 def write_text(target: Path, text: str) -> Path:
@@ -134,9 +166,11 @@ def write_text(target: Path, text: str) -> Path:
     return target
 
 
-def write_stripped(out: Path, source: Path = DATA / "source") -> list[Path]:
-    """Write the stripped test source under ``out`` at its F Prime paths and return the files."""
-    return [write_text(out / path, text) for path, text in stripped_sources(source).items()]
+def write_stripped(out: Path, commit: str = "HEAD") -> list[Path]:
+    """Write the stripped test source at ``commit`` under ``out`` at its F Prime paths and
+    return the files.
+    """
+    return [write_text(out / path, text) for path, text in stripped_sources(commit).items()]
 
 
 def inventory_table(test_main: str) -> str:
@@ -206,9 +240,12 @@ class Record:
     path: Path
     status: str
     model: str
+    effort: str
     program: str
     version: str
     arguments: tuple[str, ...]
+    environment: tuple[str, ...]
+    """The variables passed from the runner's environment to each session, when set."""
     timeout: int
     runs: int
     prompt: str
@@ -239,7 +276,9 @@ def read_record(path: Path = RECORD) -> Record:
     """Read the parameter record at ``path``.
 
     Raises:
-        MeasurementError: A required key is missing.
+        MeasurementError: A required key is missing, or ``[runtime] environment``
+            names a variable of :data:`SESSION_VARIABLES` or one whose name
+            starts with a prefix of :data:`CONFIGURING_PREFIXES`.
         OSError: The file cannot be read.
     """
     with path.open("rb") as file:
@@ -258,13 +297,15 @@ def read_record(path: Path = RECORD) -> Record:
             )
             for name, entry in data["arm"].items()
         }
-        return Record(
+        record = Record(
             path,
             data["status"],
             data["model"]["id"],
+            data["model"]["effort"],
             data["runtime"]["program"],
             data["runtime"]["version"],
             tuple(data["runtime"]["arguments"]),
+            tuple(data["runtime"]["environment"]),
             int(data["runtime"]["timeout-seconds"]),
             int(data["runs"]["per-arm"]),
             data["prompt"]["text"],
@@ -276,6 +317,14 @@ def read_record(path: Path = RECORD) -> Record:
         )
     except KeyError as error:
         raise MeasurementError(f"{path}: the record has no key {error}") from error
+    refused = [
+        name
+        for name in record.environment
+        if name in SESSION_VARIABLES or name.upper().startswith(CONFIGURING_PREFIXES)
+    ]
+    if refused:
+        raise MeasurementError(f"{path}: the record cannot pass {refused} to a session")
+    return record
 
 
 def digest(data: bytes) -> str:
@@ -284,8 +333,12 @@ def digest(data: bytes) -> str:
 
 
 def files_under(directory: Path) -> Iterator[Path]:
-    """Yield the files under ``directory`` in path order, outside any ``.git`` directory."""
-    for path in sorted(directory.rglob("*")):
+    """Yield the files under ``directory`` in the order of their relative POSIX paths, compared
+    case-sensitively, outside any ``.git`` directory.
+    """
+    for path in sorted(
+        directory.rglob("*"), key=lambda found: found.relative_to(directory).as_posix()
+    ):
         if path.is_file() and ".git" not in path.relative_to(directory).parts:
             yield path
 
@@ -297,13 +350,27 @@ def trace_headers() -> set[str]:
     }
 
 
+def text_leaks(name: str, text: str, headers: set[str]) -> list[str]:
+    """Return how ``text``, named ``name`` in each finding, could carry a requirement-to-test
+    link that the measurement withholds: a ``REQUIREMENT(`` or ``COMMENT(`` call, a line
+    of ``headers``, or a test that a traceability report traces by its tag.
+    """
+    found = []
+    if STRIPPED_CALL.search(text):
+        found.append(f"{name}: a REQUIREMENT or COMMENT call")
+    if any(line.strip() in headers for line in text.splitlines()):
+        found.append(f"{name}: the header of a trace table")
+    if TRACED_BY_TAG in text:
+        found.append(f"{name}: a test traced by its tag")
+    return found
+
+
 def leaks(directory: Path) -> list[str]:
     """Return how the files under ``directory`` could carry a requirement-to-test link that
     the measurement withholds, one entry per finding; an empty list when none does.
 
-    A finding is a path under a ``trace`` directory, a ``REQUIREMENT(`` or
-    ``COMMENT(`` call, the header of a trace table of the dataset, or a test
-    that a traceability report traces by its tag.
+    A finding is a path under a ``trace`` directory, or a file whose text
+    :func:`text_leaks` reports, with the trace tables of the dataset as the headers.
     """
     headers = trace_headers()
     found = []
@@ -311,13 +378,7 @@ def leaks(directory: Path) -> list[str]:
         name = path.relative_to(directory).as_posix()
         if "trace" in path.relative_to(directory).parts:
             found.append(f"{name}: a trace table")
-        text = path.read_bytes().decode("utf-8", "replace")
-        if STRIPPED_CALL.search(text):
-            found.append(f"{name}: a REQUIREMENT or COMMENT call")
-        if any(line.strip() in headers for line in text.splitlines()):
-            found.append(f"{name}: the header of a trace table")
-        if TRACED_BY_TAG in text:
-            found.append(f"{name}: a test traced by its tag")
+        found += text_leaks(name, path.read_bytes().decode("utf-8", "replace"), headers)
     return found
 
 
@@ -325,20 +386,6 @@ def tracked_files(commit: str, prefix: str) -> list[str]:
     """Return the paths of the files under ``prefix`` at ``commit``, in path order."""
     listed = git("ls-tree", "-r", "-z", "--name-only", commit, "--", prefix)
     return sorted(name for name in listed.split("\0") if name)
-
-
-def file_at(commit: str, path: str) -> bytes:
-    """Return the contents of ``path`` at ``commit``.
-
-    Raises:
-        MeasurementError: The file is not at that commit.
-    """
-    completed = subprocess.run(
-        ["git", "cat-file", "blob", f"{commit}:{path}"], cwd=ROOT, capture_output=True, check=False
-    )
-    if completed.returncode:
-        raise MeasurementError(f"{path} is not at {commit}")
-    return completed.stdout
 
 
 def excluded_from_c(path: str) -> bool:
@@ -355,8 +402,8 @@ def assemble_b(target: Path, commit: str) -> None:
     """Write arm B's inputs: F Prime's design document for ComQueue and the stripped source."""
     sdd = "Svc/ComQueue/docs/sdd.md"
     (target / sdd).parent.mkdir(parents=True, exist_ok=True)
-    (target / sdd).write_bytes(file_at(commit, f"data/fprime-comccsds/source/{sdd}"))
-    write_stripped(target)
+    (target / sdd).write_bytes(file_at(commit, f"{SOURCE_PREFIX}/{sdd}"))
+    write_stripped(target, commit)
 
 
 def assemble_c(target: Path, commit: str) -> None:
@@ -370,7 +417,7 @@ def assemble_c(target: Path, commit: str) -> None:
             continue
         (target / relative).parent.mkdir(parents=True, exist_ok=True)
         (target / relative).write_bytes(file_at(commit, path))
-    write_stripped(target / "source")
+    write_stripped(target / "source", commit)
 
 
 def recorded_tags(commit: str) -> dict[str, str]:
@@ -478,7 +525,7 @@ def assemble_a(target: Path, arm: Arm, commit: str, library: Path, gap: bool) ->
     documents = target / DOCUMENTS
     if gap:
         write_text(documents / GAP_REPORT, gap_report(commit, arm.ref, library))
-    write_stripped(documents)
+    write_stripped(documents, commit)
     assemble_model(target / MODEL, tags[arm.ref])
     return {"ref": arm.ref, "commit": tags[arm.ref]}
 
@@ -576,11 +623,20 @@ def mcp_configuration(inputs: Path, library: Path) -> dict[str, Any]:
     }
 
 
-def command(record: Record, arm: Arm, claude: str, mcp_file: Path | None) -> list[str]:
-    """Return the Claude Code command line of one run of ``arm``; the prompt goes on standard
-    input, because a list option such as ``--tools`` would take a prompt argument as a value.
+def command(record: Record, arm: Arm, claude: Sequence[str], mcp_file: Path | None) -> list[str]:
+    """Return the command line of one run of ``arm``, which reads its prompt on standard input;
+    ``claude`` is the command that starts Claude Code.
     """
-    argv = [claude, *record.arguments, "--model", record.model, "--tools", ",".join(arm.tools)]
+    argv = [
+        *claude,
+        *record.arguments,
+        "--model",
+        record.model,
+        "--effort",
+        record.effort,
+        "--tools",
+        ",".join(arm.tools),
+    ]
     if mcp_file is not None:
         argv += ["--mcp-config", str(mcp_file)]
     if arm.allowed:
@@ -588,6 +644,19 @@ def command(record: Record, arm: Arm, claude: str, mcp_file: Path | None) -> lis
     if arm.disallowed:
         argv += ["--disallowedTools", ",".join(arm.disallowed)]
     return argv
+
+
+def session_environment(record: Record, home: Path) -> dict[str, str]:
+    """Return the environment of one session: the variables of ``record.environment`` that the
+    runner's environment sets, ``ANTHROPIC_API_KEY``, and ``home`` as the home and Claude
+    Code configuration directories.
+    """
+    environment = {name: os.environ[name] for name in record.environment if name in os.environ}
+    environment["HOME"] = str(home)
+    environment["USERPROFILE"] = str(home)
+    environment["CLAUDE_CONFIG_DIR"] = str(home / ".claude")
+    environment[KEY_VARIABLE] = os.environ[KEY_VARIABLE]
+    return environment
 
 
 def instruction_files(directory: Path) -> list[Path]:
@@ -698,9 +767,21 @@ def start_problems(transcript: Transcript, record: Record, arm: Arm) -> list[str
     return problems
 
 
-def answer(result: Mapping[str, Any] | None) -> dict[str, list[str]] | None:
+def test_name(text: str) -> str:
+    """Return the ``Suite.Name`` a proposed test names: ``text`` without surrounding whitespace
+    and without a leading ``test:``, the key form of the model's trace links.
+    """
+    return text.strip().removeprefix(TEST_KEY).strip()
+
+
+def answer(result: Mapping[str, Any] | None) -> tuple[dict[str, list[str]], list[str]] | None:
     """Return the proposed tests of each requirement from the last JSON block of the final
-    message, or ``None`` when it holds no such object.
+    message, and a description of each entry of the block that is not read; ``None`` when
+    the message holds no such object.
+
+    A key is read when, without surrounding whitespace, it is a requirement
+    identifier and its value is a list; a test is read when it is a string, as
+    :func:`test_name` names it.
     """
     if result is None or not isinstance(result.get("result"), str):
         return None
@@ -713,19 +794,32 @@ def answer(result: Mapping[str, Any] | None) -> dict[str, list[str]] | None:
         return None
     if not isinstance(data, dict):
         return None
-    proposed = {}
-    for requirement, tests in data.items():
-        if REQUIREMENT_ID.fullmatch(str(requirement)) and isinstance(tests, list):
-            proposed[str(requirement)] = sorted({str(test).strip() for test in tests})
-    return proposed
+    proposed: dict[str, set[str]] = {}
+    unparsed = []
+    for key, tests in data.items():
+        requirement = str(key).strip()
+        if not REQUIREMENT_ID.fullmatch(requirement):
+            unparsed.append(f"the key {key!r}")
+        elif not isinstance(tests, list):
+            unparsed.append(f"{requirement}: {tests!r} is not a list")
+        else:
+            named = proposed.setdefault(requirement, set())
+            for test in tests:
+                if isinstance(test, str):
+                    named.add(test_name(test))
+                else:
+                    unparsed.append(f"{requirement}: {test!r} is not a string")
+    return {requirement: sorted(tests) for requirement, tests in proposed.items()}, unparsed
 
 
 def summary(transcript: Transcript) -> dict[str, Any]:
     """Return a run's proposed links, context consumed, and tool calls."""
     result = transcript.result or {}
     usage = result.get("usage") or {}
+    parsed = answer(transcript.result)
     return {
-        "answer": answer(transcript.result),
+        "answer": None if parsed is None else parsed[0],
+        "unparsed": [] if parsed is None else parsed[1],
         "result": {
             "subtype": result.get("subtype"),
             "is_error": result.get("is_error"),
@@ -763,19 +857,18 @@ def run_once(
     arm: Arm,
     inputs: Path,
     run: Path,
-    claude: str,
+    claude: Sequence[str],
     library: Path | None,
     provenance: Mapping[str, str],
 ) -> dict[str, Any]:
     """Run ``arm`` once into the directory ``run`` and return what ``run.json`` records.
 
-    The session's home directory is a new directory under ``run``, removed
-    after the session, so no user setting, instruction file, or memory of the
-    person running the measurement reaches it.
+    The session runs in ``work``, a copy of the arm's working directory, beside
+    an empty home directory ``home``, both in a new temporary directory that is
+    removed after the session, with the environment :func:`session_environment`
+    returns.
     """
     run.mkdir(parents=True)
-    home = run / HOME
-    home.mkdir()
     mcp_file = None
     if arm.mcp:
         mcp_file = run / "mcp.json"
@@ -784,26 +877,26 @@ def run_once(
     argv = command(record, arm, claude, mcp_file)
     text = prompt(record, arm, inputs)
     write_text(run / "prompt.txt", text)
-    environment = dict(os.environ)
-    environment["HOME"] = str(home)
-    environment["CLAUDE_CONFIG_DIR"] = str(home / ".claude")
     started = datetime.now(UTC).isoformat(timespec="seconds")
-    try:
-        with (run / STREAM).open("wb") as stream, (run / "stderr.txt").open("wb") as errors:
-            exit_code: int | None = subprocess.run(
-                argv,
-                input=text.encode("utf-8"),
-                stdout=stream,
-                stderr=errors,
-                cwd=inputs / arm.name / WORKDIR,
-                env=environment,
-                timeout=record.timeout,
-                check=False,
-            ).returncode
-    except subprocess.TimeoutExpired:
-        exit_code = None
-    finally:
-        shutil.rmtree(home)
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as directory:
+        work = Path(directory) / SESSION_DIRECTORY
+        shutil.copytree(inputs / arm.name / WORKDIR, work)
+        home = Path(directory) / HOME
+        home.mkdir()
+        try:
+            with (run / STREAM).open("wb") as stream, (run / "stderr.txt").open("wb") as errors:
+                exit_code: int | None = subprocess.run(
+                    argv,
+                    input=text.encode("utf-8"),
+                    stdout=stream,
+                    stderr=errors,
+                    cwd=work,
+                    env=session_environment(record, home),
+                    timeout=record.timeout,
+                    check=False,
+                ).returncode
+        except subprocess.TimeoutExpired:
+            exit_code = None
     finished = datetime.now(UTC).isoformat(timespec="seconds")
     with (run / STREAM).open(encoding="utf-8", errors="replace") as stream:
         transcript = read_transcript(stream)
@@ -819,7 +912,7 @@ def run_once(
         "problems": problems,
         "started": started,
         "finished": finished,
-        "command": [*argv[1:]],
+        "command": argv[len(claude) :],
         **provenance,
         **summary(transcript),
     }
@@ -832,21 +925,21 @@ def run_arms(
     transcripts: Path,
     record: Record,
     arms: Sequence[str],
-    runs: int | None,
-    claude: str,
+    claude: Sequence[str],
     library: Path | None,
 ) -> list[dict[str, Any]]:
-    """Run each arm until it has the record's number of completed runs.
+    """Run each arm until it has the record's number of completed runs, with the command
+    ``claude`` starting Claude Code.
 
     A run that already completed is kept. A run that did not complete is set
-    aside as ``run-NN.failed-K`` and the runner stops, so the cause is read
-    before another run is spent.
+    aside as ``run-NN.failed-K`` and the runner stops.
 
     Raises:
         MeasurementError: A directory is inside the repository, the API key is
             not set, the record is not committed or not fixed, Claude Code is
             not the recorded version, the inputs are not the manifest's, an
-            instruction file would reach a session, or a run fails.
+            instruction file would reach a session, a prompt leaks a link, or
+            a run fails.
     """
     inputs = outside_repository(inputs, "inputs")
     transcripts = outside_repository(transcripts, "transcripts")
@@ -856,10 +949,18 @@ def run_arms(
         raise MeasurementError(f"{record.path.name} has status {record.status!r}, not 'fixed'")
     record_commit = committed_record(record)
     version = subprocess.run(
-        [claude, "--version"], capture_output=True, text=True, check=False
+        [*claude, "--version"], capture_output=True, text=True, check=False
     ).stdout.split()
     if not version or version[0] != record.version:
-        raise MeasurementError(f"{claude} --version gives {version}, not {record.version}")
+        raise MeasurementError(
+            f"{' '.join(claude)} --version gives {version}, not {record.version}"
+        )
+    sessions = Path(tempfile.gettempdir())
+    if instruction_files(sessions):
+        raise MeasurementError(
+            f"instruction files would reach the session: {instruction_files(sessions)}"
+        )
+    headers = trace_headers()
     manifest = json.loads((inputs / MANIFEST).read_text(encoding="utf-8"))
     provenance = {
         "model": record.model,
@@ -878,12 +979,15 @@ def run_arms(
         for path, expected in manifest["arms"][name]["files"].items():
             if digest((inputs / name / path).read_bytes()) != expected:
                 raise MeasurementError(f"{name}/{path} differs from the manifest")
-        workdir = inputs / name / WORKDIR
-        if instruction_files(workdir):
-            raise MeasurementError(
-                f"instruction files would reach the session: {instruction_files(workdir)}"
-            )
-        for index in range(1, (runs or record.runs) + 1):
+        copied = [
+            path for path in files_under(inputs / name / WORKDIR) if path.name in AGENT_INSTRUCTIONS
+        ]
+        if copied:
+            raise MeasurementError(f"instruction files would reach the session: {copied}")
+        found = text_leaks(f"the prompt of arm {name}", prompt(record, arm, inputs), headers)
+        if found:
+            raise MeasurementError(f"the prompt of arm {name} leaks links: {found}")
+        for index in range(1, record.runs + 1):
             run = transcripts / name / f"run-{index:02d}"
             if completed(run):
                 continue
@@ -908,8 +1012,9 @@ def score_run(data: Mapping[str, Any], record: Record) -> dict[str, Any]:
 
     Recall counts the ground-truth links the run proposed. A link the run
     proposed for a scored requirement that is not in the ground truth is
-    listed for review; a test outside the 31 declared tests is listed too.
-    A run whose final message holds no answer has recall 0.
+    listed for review; a test that the stripped test source at the run's
+    inputs commit does not declare is listed too. A run whose final message
+    holds no answer has recall 0.
     """
     proposed = data.get("answer") or {}
     links = {
@@ -918,7 +1023,7 @@ def score_run(data: Mapping[str, Any], record: Record) -> dict[str, Any]:
         if requirement in record.ground_truth
         for test in tests
     }
-    names = set(test_names(stripped_sources()[TEST_MAIN]))
+    names = declared_tests(data["inputs_commit"])
     found = sorted(links & record.links)
     return {
         "run": data["run"],
@@ -928,6 +1033,7 @@ def score_run(data: Mapping[str, Any], record: Record) -> dict[str, Any]:
         "missed": [list(link) for link in sorted(record.links - links)],
         "outside": [list(link) for link in sorted(links - record.links)],
         "undeclared": sorted({test for _, test in links if test not in names}),
+        "unparsed": data.get("unparsed", []),
         "context": data["context"],
         "tool_calls": data["tool_calls"],
         "total_cost_usd": data["result"].get("total_cost_usd"),
@@ -956,25 +1062,37 @@ def score(transcripts: Path, record: Record, review: Path | None = None) -> dict
     """Score every completed run under ``transcripts`` and return the results.
 
     Raises:
-        MeasurementError: The runs were made under another record commit than
-            each other.
+        MeasurementError: An arm has another number of completed runs than the
+            record fixes, or the runs were made under more than one record
+            commit or from more than one inputs commit.
     """
     verdicts = read_review(review)
-    arms: dict[str, Any] = {}
-    commits = set()
+    loaded: dict[str, tuple[list[dict[str, Any]], list[str]]] = {}
     for arm in sorted(path for path in transcripts.iterdir() if path.is_dir()):
         runs = sorted(path for path in arm.glob("run-*") if completed(path))
-        failed = sorted(path.name for path in arm.glob("run-*.failed-*"))
         if not runs:
             continue
-        scored = []
-        for run in runs:
-            data = json.loads((run / RUN).read_text(encoding="utf-8"))
-            commits.add(data["record_commit"])
-            scored.append(score_run(data, record))
+        if len(runs) != record.runs:
+            raise MeasurementError(
+                f"the arm {arm.name} has {len(runs)} completed runs; the record fixes {record.runs}"
+            )
+        loaded[arm.name] = (
+            [json.loads((run / RUN).read_text(encoding="utf-8")) for run in runs],
+            sorted(path.name for path in arm.glob("run-*.failed-*")),
+        )
+    every = [data for runs, _ in loaded.values() for data in runs]
+    commits = {data["record_commit"] for data in every}
+    if len(commits) > 1:
+        raise MeasurementError(f"the runs were made under several record commits: {commits}")
+    inputs_commits = {data["inputs_commit"] for data in every}
+    if len(inputs_commits) > 1:
+        raise MeasurementError(f"the runs were made from several inputs commits: {inputs_commits}")
+    arms: dict[str, Any] = {}
+    for name, (runs_data, failed) in loaded.items():
+        scored = [score_run(data, record) for data in runs_data]
         outside = Counter(tuple(link) for entry in scored for link in entry["outside"])
         recalls = [entry["recall"] for entry in scored]
-        arms[arm.name] = {
+        arms[name] = {
             "runs": scored,
             "failed_runs": failed,
             "recall": {"mean": mean(recalls), "min": min(recalls), "max": max(recalls)},
@@ -990,10 +1108,9 @@ def score(transcripts: Path, record: Record, review: Path | None = None) -> dict
             "peak_context_mean": mean(entry["context"]["peak_tokens"] for entry in scored),
             "tool_calls_mean": mean(entry["tool_calls"]["total"] for entry in scored),
         }
-    if len(commits) > 1:
-        raise MeasurementError(f"the runs were made under several record commits: {commits}")
     return {
         "record_commit": commits.pop() if commits else None,
+        "inputs_commit": inputs_commits.pop() if inputs_commits else None,
         "ground_truth": [list(link) for link in ground_truth_links(record)],
         "arms": arms,
     }
@@ -1023,17 +1140,20 @@ def pack(transcripts: Path, archive: Path) -> str:
     SHA-256.
 
     Raises:
-        MeasurementError: A path is inside the repository, a session's home
-            directory is left, or a file holds the value of ``ANTHROPIC_API_KEY``.
+        MeasurementError: A path is inside the repository, ``ANTHROPIC_API_KEY``
+            is not set, a session's home directory is left, or a file holds the
+            value of ``ANTHROPIC_API_KEY``.
     """
     transcripts = outside_repository(transcripts, "transcripts")
     archive = outside_repository(archive, "archive")
-    key = os.environ.get(KEY_VARIABLE, "").encode("utf-8")
+    if not os.environ.get(KEY_VARIABLE):
+        raise MeasurementError(f"set {KEY_VARIABLE}; pack checks that no file holds its value")
+    key = os.environ[KEY_VARIABLE].encode("utf-8")
     files = list(files_under(transcripts))
     for path in files:
         if HOME in path.relative_to(transcripts).parts:
             raise MeasurementError(f"{path} is in a session's home directory")
-        if key and key in path.read_bytes():
+        if key in path.read_bytes():
             raise MeasurementError(f"{path} holds the API key")
     with tarfile.open(archive, "w:gz") as packed:
         for path in files:
@@ -1070,8 +1190,7 @@ def run_run(arguments: argparse.Namespace) -> None:
         arguments.transcripts,
         record,
         arms,
-        arguments.runs,
-        arguments.claude,
+        [arguments.claude or record.program],
         arguments.library,
     )
 
@@ -1105,8 +1224,7 @@ def parser() -> argparse.ArgumentParser:
     running = commands.add_parser("run", help="run each arm with Claude Code in headless mode")
     running.add_argument("inputs", type=Path)
     running.add_argument("transcripts", type=Path)
-    running.add_argument("--runs", type=int, help="runs per arm (default: the record's)")
-    running.add_argument("--claude", default="claude", help="the Claude Code program")
+    running.add_argument("--claude", help="the Claude Code program (default: the record's)")
     for subcommand in (assembling, running):
         subcommand.add_argument("--arm", action="append", choices=ARMS)
         subcommand.add_argument("--library", type=Path, help=f"default: ${LIBRARY_VARIABLE}")
