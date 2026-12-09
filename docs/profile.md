@@ -111,7 +111,7 @@ The profile brief lists Material artifact as a candidate stereotype for parts th
 |---|---|---|
 | `trackedBy` | `oslc_rm:trackedBy` | Keys of issues or change requests |
 | `implementedBy` | `oslc_rm:implementedBy` | Keys of changes that implement the element, such as commits |
-| `validatedBy` | `oslc_rm:validatedBy` | Keys of tests |
+| `validatedBy` | `oslc_rm:validatedBy`, or `oslc_qm:usesTestScript` from a verification case usage or definition (decision [0018](decisions/0018-verification-case-subject-and-tests.md)) | Keys of tests |
 | `decidedBy` | `https://example.org/weft/profile-vocab#decidedBy` (draft) | Keys of decision records |
 
 ```sysml
@@ -122,6 +122,15 @@ requirement <'SYS-001'> pumpMass : MassLimit {
         validatedBy = ("test:pump/test_mass.py::test_dry_mass", "test:pump/test_mass.py::test_wet_mass");
         decidedBy = "decision:0008";
     }
+}
+```
+
+A verification case carries the tests that conduct it in the same feature. `oslc_qm:usesTestScript` links the case to each test, and the report graph's `proj:caseSubject` links the case to the feature its subject is bound to, so a component's existing tests are the tests of the cases whose subject it is. A test a case uses traces to no requirement.
+
+```sysml
+verification comQueueUnitTests {
+    subject queue : ComQueue = ComCcsds::comQueue;
+    @TraceLinks { validatedBy = ("test:Nominal.Send", "test:Nominal.Flush"); }
 }
 ```
 

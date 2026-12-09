@@ -5,7 +5,7 @@ A model of a pump skid that uses every stereotype and every trace property of th
 | File | Content |
 |---|---|
 | `plant.sysml` | `Plant`: the Component, Interface, and Process stereotypes on the skid's parts, ports, interfaces, and action, among them a part usage (CMP-008) that the Component metadata annotates directly and whose type it does not |
-| `requirements.sysml` | `PlantRequirements`: requirements linked by `satisfy`, `verify`, a derivation connection, a refinement, a `trace` dependency, and `TraceLinks` metadata, two `satisfy` claims on SYS-001, one that sysml-toolkit's `verify` decides satisfied and one it decides violated, a concern usage (SYS-007) that a verification case verifies, and a requirement (SYS-005) that frames it |
+| `requirements.sysml` | `PlantRequirements`: requirements linked by `satisfy`, `verify`, a derivation connection, a refinement, a `trace` dependency, and `TraceLinks` metadata, two `satisfy` claims on SYS-001, one that sysml-toolkit's `verify` decides satisfied and one it decides violated, a concern usage (SYS-007) that a verification case verifies, a requirement (SYS-005) that frames it, and a verification case definition (VER-003) whose `TraceLinks` metadata names a test, which the derivation emits as `oslc_qm:usesTestScript` (decision 0018) |
 | `weft.toml` | The project's base and the key kinds the trace metadata uses |
 
 The project's base and the key kinds for tests and decision records are in Weft's draft namespace (R3.2). The issue and commit kinds resolve to this repository's issues and commits on GitHub.

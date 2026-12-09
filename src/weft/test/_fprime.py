@@ -5,6 +5,7 @@ commit pair each extraction with a ref, as the demonstration in
 ``docs/outreach/openmbee-2027-proposal.md`` pairs them.
 """
 
+import csv
 import shutil
 import subprocess
 
@@ -33,6 +34,8 @@ TAGGED_TESTS = {
     "OffNominal.FifoDropNewestAccounting",
     "OffNominal.FifoDropOldestAccounting",
 }
+VERIFICATION_CASE = "ComQueueVerification::comQueueUnitTests"
+PARENT_INVENTORY = ROOT / "data" / "fprime-comccsds" / "at" / "fbdc473" / "trace" / "tests.csv"
 GIT_IDENTITY = (
     "-c",
     "user.name=Weft tests",
@@ -52,6 +55,12 @@ def git(directory, *arguments):
         check=True,
     )
     return completed.stdout.decode("utf-8").strip()
+
+
+def parent_tests():
+    """Return the test identifiers of the test inventory at ``fa2fe56``'s parent."""
+    with PARENT_INVENTORY.open(encoding="utf-8", newline="") as file:
+        return {row["test"] for row in csv.DictReader(file)}
 
 
 def clone(directory):

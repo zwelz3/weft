@@ -18,11 +18,12 @@ from weft.normative import (
     specializations,
     standard_library_iri,
 )
-from weft.profile import TRACE_PROPERTIES
+from weft.profile import CASE_TEST_PROPERTY, LINK_PROPERTIES, TRACE_PROPERTIES
 from weft.projection import ClaimVerdict
 from weft.test._checkout import ROOT, needs_checkout
+from weft.test._fprime import VERIFICATION_CASE, parent_tests
 from weft.test._model import CORPUS, model_sources
-from weft.vocabulary import PROJECTION, TOOLKIT_PROPERTY
+from weft.vocabulary import OSLC_RM, PROJECTION, TOOLKIT_PROPERTY
 
 SYSML = Namespace("https://www.omg.org/spec/SysML/20250201/")
 VOCABULARY_STATUS = URIRef("http://www.w3.org/2003/06/sw-vocab-status/ns#term_status")
@@ -91,6 +92,13 @@ REPORT_TERMS = {
             ("SYS-001", "decidedBy"),
         },
         "trace dependencies": {(("SYS-005",), ("SYS-003",))},
+        "case subjects": set(),
+        "case tests": {
+            (
+                "VER-003",
+                "https://example.org/weft/profile-corpus/test/skid%2Ftest_transfer%2Epy%3A%3Atest_transfer_rate",
+            )
+        },
     },
     "report-cases": {
         "thread requirements": {
@@ -150,6 +158,8 @@ REPORT_TERMS = {
         "derivations": set(),
         "trace links": set(),
         "trace dependencies": set(),
+        "case subjects": set(),
+        "case tests": set(),
     },
     "gaps": {
         "thread requirements": {
@@ -208,6 +218,8 @@ REPORT_TERMS = {
             ("GAP-8", "trackedBy"),
         },
         "trace dependencies": set(),
+        "case subjects": set(),
+        "case tests": set(),
     },
 }
 MEMBERSHIP_KEYWORDS = {
@@ -385,7 +397,38 @@ package CaseKinds {
     }
 }
 """
+CASE_SUBJECTS = """
+package Subjects {
+    part def Pump;
+    part pump : Pump;
+    part spare : Pump;
+    verification bound {
+        subject tested : Pump = pump;
+    }
+    verification def BoundDefinition {
+        subject tested : Pump = spare;
+    }
+    verification usage : BoundDefinition;
+    verification subsetted {
+        subject tested :> pump;
+    }
+    verification typed {
+        subject tested : Pump;
+    }
+    case plain {
+        subject tested : Pump = pump;
+    }
+}
+"""
 FPRIME_PROJECTION_SECONDS = 10
+COMPONENT_TESTS = """
+PREFIX proj: <https://example.org/weft/projection-vocab#>
+PREFIX oslc_qm: <http://open-services.net/ns/qm#>
+SELECT ?case ?test WHERE {
+  ?case proj:caseSubject ?component ;
+      oslc_qm:usesTestScript ?test .
+}
+"""
 TRACES = """
 package Traced {
     private import WeftProfile::*;
@@ -584,6 +627,8 @@ def report_rows(graph, named):
             for subject in graph.subjects(predicate, None)
         },
         "trace dependencies": trace_dependencies(graph, name),
+        "case subjects": pairs(PROJECTION.caseSubject),
+        "case tests": pairs(CASE_TEST_PROPERTY),
     }
 
 
@@ -904,7 +949,7 @@ def test_the_projection_emits_object_properties_as_iris_and_datatype_properties_
 ):
     _, derived, _ = projected_model
     terms = projection.vocabulary()
-    object_properties = {*terms.subjects(RDF.type, OWL.ObjectProperty), *TRACE_PROPERTIES.values()}
+    object_properties = {*terms.subjects(RDF.type, OWL.ObjectProperty), *LINK_PROPERTIES}
     for graph in (derived.graph, derived.report):
         for predicate in object_properties:
             assert all(isinstance(node, URIRef) for node in graph.objects(None, predicate))
@@ -918,7 +963,7 @@ def test_the_projection_uses_only_the_vocabularys_terms(projected_model):
     used = set(derived.graph.predicates()) | set(derived.graph.objects(None, RDF.type))
     assert used - {RDF.type} <= terms
     reported = set(derived.report.predicates()) | set(derived.report.objects(None, RDF.type))
-    assert reported - {RDF.type} <= terms | set(TRACE_PROPERTIES.values())
+    assert reported - {RDF.type} <= terms | LINK_PROPERTIES
     methods = set(derived.report.objects(None, PROJECTION.verificationMethod))
     assert methods <= set(projection.vocabulary().subjects(RDF.type, PROJECTION.VerificationMethod))
 
@@ -940,7 +985,7 @@ def test_the_models_use_every_projection_term(
     for kind in (OWL.ObjectProperty, OWL.DatatypeProperty):
         for term in terms.subjects(RDF.type, kind):
             assert (None, term, None) in graph, term
-    for predicate in TRACE_PROPERTIES.values():
+    for predicate in LINK_PROPERTIES:
         assert (None, predicate, None) in corpus_projection.report, predicate
     assert {str(verdict) for verdict in graph.objects(None, PROJECTION.verdict)} == VERDICTS
 
@@ -955,7 +1000,7 @@ def test_each_projection_term_but_the_short_name_is_constructed_by_one_query():
         str(path.relative_to(projection.CONSTRUCTS)): construct_template(path)
         for path in [*projection.construct_queries(), *projection.report_queries()]
     }
-    assert len(templates) == 4 + 10
+    assert len(templates) == 4 + 11
     terms = projection.vocabulary()
     enumerated = {
         PROJECTION.VerificationMethod,
@@ -1055,6 +1100,38 @@ def test_a_claims_iri_escapes_each_end_as_a_name():
     )
 
 
+def test_a_verification_cases_subject_bound_to_a_feature_is_its_case_subject(library, tmp_path):
+    _, derived, named = project_source(library, tmp_path, CASE_SUBJECTS)
+    assert {
+        (named[case], named[subject])
+        for case, subject in derived.report.subject_objects(PROJECTION.caseSubject)
+    } == {("bound", "pump"), ("BoundDefinition", "spare")}
+    assert (None, PROJECTION.caseSubject, None) not in derived.graph
+
+
+@needs_checkout
+def test_comqueues_tests_are_reached_from_the_component_through_its_verification_case(
+    fprime_elements, fprime_projection, fprime_configuration
+):
+    report = fprime_projection.report
+    (component,) = [
+        iri
+        for iri, name in names(fprime_elements, fprime_configuration).items()
+        if name == "ComCcsds.comQueue"
+    ]
+    rows = report.query(COMPONENT_TESTS, initBindings={"component": component})
+    (case,) = {row.case for row in rows}
+    assert str(report.value(case, PROJECTION.qualifiedName)) == VERIFICATION_CASE
+    base = fprime_configuration.key_base("test")
+    tests = {URIRef(f"{base}{escape_name(name)}") for name in parent_tests()}
+    assert len(tests) == 26
+    assert {row.test for row in rows} == tests
+    assert (case, PROJECTION.verifies, None) not in report
+    assert (None, PROJECTION.verifies, None) not in report
+    assert (None, OSLC_RM.validatedBy, None) not in report
+    assert (None, PROJECTION.verifiedBy, None) not in fprime_projection.graph
+
+
 def test_a_verify_in_an_objective_of_a_case_that_verifies_nothing_links_no_verification_case(
     library, tmp_path
 ):
@@ -1128,7 +1205,7 @@ def test_a_dependency_the_profiles_trace_kind_annotates_is_a_trace_dependency_wi
 def test_the_report_graph_restates_every_trace_link_of_the_normative_graph(projected_model):
     elements, derived, configuration = projected_model
     normative = derive(elements, configuration)
-    for predicate in TRACE_PROPERTIES.values():
+    for predicate in LINK_PROPERTIES:
         assert set(derived.report.subject_objects(predicate)) == set(
             normative.subject_objects(predicate)
         )
@@ -1154,16 +1231,12 @@ def test_the_report_graph_labels_each_element_a_report_term_or_a_claim_names(pro
     normative = derive(elements, configuration)
     report = derived.report
     individuals = set(projection.vocabulary().subjects(RDF.type, OWL.NamedIndividual))
-    traced = {
-        target
-        for predicate in TRACE_PROPERTIES.values()
-        for target in report.objects(None, predicate)
-    }
+    traced = {target for predicate in LINK_PROPERTIES for target in report.objects(None, predicate)}
     named = {
         node
         for graph in (report, derived.graph)
         for triple in graph
-        if triple[1] not in TRACE_PROPERTIES.values()
+        if triple[1] not in LINK_PROPERTIES
         for node in (triple[0], triple[2])
         if isinstance(node, URIRef)
         and node not in individuals
