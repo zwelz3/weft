@@ -33,7 +33,6 @@ task:RequirementShape
         task:EntryShape ,
         task:EntryTypeShape ,
         task:EntryNameShape ,
-        task:TestShape ,
         task:TestNameShape .
 
 task:RequirementTypeShape
@@ -117,11 +116,6 @@ task:EntryNameShape
     a sh:PropertyShape ;
     vs:term_status "draft" ;
     sh:path ( [ sh:inversePath proj:requirement ] proj:satisfiedBy [ sh:inversePath dict:definedBy ] dict:name ) .
-
-task:TestShape
-    a sh:PropertyShape ;
-    vs:term_status "draft" ;
-    sh:path ( [ sh:inversePath proj:requirement ] proj:satisfiedBy [ sh:inversePath proj:caseSubject ] oslc_qm:usesTestScript ) .
 
 task:TestNameShape
     a sh:PropertyShape ;

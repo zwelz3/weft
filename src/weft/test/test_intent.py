@@ -49,6 +49,8 @@ ENTRY = URIRef(f"{BASE}dictionary/pump.flow")
 TESTED = URIRef(f"{BASE}test/flow")
 TAGGED = URIRef(f"{BASE}test/pressure")
 CASE = URIRef(f"{BASE}element/pump-tests")
+OTHER = URIRef(f"{BASE}element/valve")
+OTHER_CASE = URIRef(f"{BASE}element/valve-tests")
 SVC_COMCCSDS_003 = "https://example.org/weft/fprime-comccsds/requirement/SVC-COMCCSDS-003"
 MAIN = RecordedRef("branch", "main", None, True)
 V1 = RecordedRef("tag", "v1", "b" * 40)
@@ -514,6 +516,29 @@ def test_the_satisfy_claim_query_exists_once_and_every_intent_reads_its_queries_
         for file in definition.query_files.values()
     }
     assert used <= {path.name for path in QUERIES.glob("*.rq")}
+
+
+def test_the_verification_task_constructs_no_test_tag():
+    definition = read_intent(TASK)
+    for query in (definition.version_query, *definition.source_queries.values()):
+        assert TEST.taggedWith not in {predicate for _, predicate, _ in constructed(query)}
+    read = inventory().query(definition.source_queries["test-inventory"]).graph
+    assert (TAGGED, TEST.name, Literal("pressure")) in read
+    assert (None, TEST.taggedWith, None) not in read
+
+
+def test_the_requirement_query_constructs_only_the_cases_of_a_satisfying_element():
+    version = Graph()
+    pump = projection()
+    for triple in (*pump.graph, *pump.report):
+        version.add(triple)
+    version.add((OTHER_CASE, PROJECTION.caseSubject, OTHER))
+    version.add((OTHER_CASE, OSLC_QM.usesTestScript, TAGGED))
+    read = version.query(read_intent(TASK).version_query).graph
+    assert read is not None
+    assert (CASE, PROJECTION.caseSubject, COMPONENT) in read
+    assert (CASE, OSLC_QM.usesTestScript, TESTED) in read
+    assert (OTHER_CASE, None, None) not in read
 
 
 def test_a_comment_or_a_hash_outside_a_declarations_iri_is_reported():
@@ -1066,7 +1091,7 @@ def shared_path(shapes):
     old = path_of(shapes, TASK_SHAPES.ClaimShape)
     drop_tree(shapes, old)
     shapes.remove((TASK_SHAPES.ClaimShape, SH.path, old))
-    shapes.add((TASK_SHAPES.ClaimShape, SH.path, path_of(shapes, TASK_SHAPES.TestShape)))
+    shapes.add((TASK_SHAPES.ClaimShape, SH.path, path_of(shapes, TASK_SHAPES.TestNameShape)))
 
 
 def one_cell(shapes):
