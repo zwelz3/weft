@@ -29,6 +29,27 @@ base = "https://example.org/weft/fprime-comccsds/test/"
 [key-kind.commit]
 base = "https://github.com/nasa/fprime/commit/"
 
+[branch.main]
+current = true
+
+[tag.fprime-base]
+commit = "d0263f6b3384bee50c075cdbe9bf1fb0f1c78f1f"
+
+[tag.fprime-capture]
+commit = "ddb32e50a9eb3e6d3bdd36fbb1250ba5d5bd2e5c"
+
+[source.dictionary-fbdc473]
+adapter = "dictionary"
+path = "data/fprime-comccsds/at/fbdc473/instance/comccsds-dictionary.csv"
+ref = "fprime-base"
+at = "94234847af70b7c414e083cb8ff85dd139d48e5a"
+
+[source.test-inventory-fbdc473]
+adapter = "test-inventory"
+path = "data/fprime-comccsds/at/fbdc473/trace/tests.csv"
+ref = "fprime-base"
+at = "94234847af70b7c414e083cb8ff85dd139d48e5a"
+
 [source.dictionary-fa2fe56]
 adapter = "dictionary"
 path = "data/fprime-comccsds/at/fa2fe56/instance/comccsds-dictionary.csv"
@@ -40,3 +61,14 @@ adapter = "test-inventory"
 path = "data/fprime-comccsds/at/fbdc473/trace/tests.csv"
 ref = "fprime-capture"
 at = "94234847af70b7c414e083cb8ff85dd139d48e5a"
+
+[source.test-inventory-433db6e]
+adapter = "test-inventory"
+path = "data/fprime-comccsds/trace/tests.csv"
+ref = "main"
+
+[source.test-results-fa2fe56]
+adapter = "test-results"
+path = "data/fprime-comccsds/trace/test-results.xml"
+at = "94234847af70b7c414e083cb8ff85dd139d48e5a"
+tested-commit = "fa2fe5654e386171111cc659cefaa13afd4e9e09"
