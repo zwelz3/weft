@@ -10,6 +10,8 @@ import importlib.util
 import json
 import os
 import sys
+import threading
+import time
 import tomllib
 
 import pytest
@@ -146,114 +148,162 @@ def corpus(library):
     return Project(CORPUS, CORPUS / "weft.toml", ("*.sysml",), library, True)
 
 
+def shape(schema, definitions):
+    """Return a JSON schema in decision 0017's notation: a type name, ``[item]`` for an
+    array, a dict whose optional keys end with ``?`` for an object, ``("enum", values)``,
+    ``("anyOf", alternatives)``, and ``("map", value)`` for an object of arbitrary keys."""
+    if "$ref" in schema:
+        return shape(definitions[schema["$ref"].rsplit("/", 1)[1]], definitions)
+    if "anyOf" in schema:
+        return ("anyOf", [shape(alternative, definitions) for alternative in schema["anyOf"]])
+    if "enum" in schema:
+        return ("enum", schema["enum"])
+    if schema["type"] == "array":
+        return [shape(schema["items"], definitions)]
+    if schema["type"] == "object" and "properties" not in schema:
+        return ("map", shape(schema["additionalProperties"], definitions))
+    if schema["type"] == "object":
+        required = set(schema.get("required", []))
+        return {
+            name if name in required else f"{name}?": shape(field, definitions)
+            for name, field in schema["properties"].items()
+        }
+    return schema["type"]
+
+
+def nullable(type_):
+    return ("anyOf", [type_, "null"])
+
+
+def enum(*values):
+    return ("enum", list(values))
+
+
+POINT = {"line": "integer", "column": "integer"}
+POSITION = {"path": "string", "line": "integer", "column": "integer", "packaged?": "boolean"}
+SPAN = {"path": "string", "start": POINT, "end": POINT, "packaged?": "boolean"}
+SUMMARY = {
+    "qualified_name": nullable("string"),
+    "name": nullable("string"),
+    "short_name": nullable("string"),
+    "metaclass": "string",
+    "site": nullable(POSITION),
+}
+CONTRACT = {
+    "check": (
+        {"paths?": nullable(["string"])},
+        {
+            "passed": "boolean",
+            "findings": [
+                {
+                    "severity": enum("error", "warning"),
+                    "stage": enum("parse", "context", "referential", "semantic"),
+                    "rule": nullable("string"),
+                    "message": "string",
+                    "span": SPAN,
+                }
+            ],
+            "untracked": ["string"],
+        },
+    ),
+    "describe_element": (
+        {"element": "string"},
+        {
+            **SUMMARY,
+            "iri": nullable("string"),
+            "owner": nullable(SUMMARY),
+            "features": [SUMMARY],
+            "typed_by": [SUMMARY],
+            "specializes": [SUMMARY],
+            "referenced_from": [SPAN],
+            "trace_links": [{"property": "string", "target": "string"}],
+        },
+    ),
+    "list_members": ({"element": "string"}, {"element": SUMMARY, "members": [SUMMARY]}),
+    "apply_transformation": (
+        {
+            "operation": enum("rename", "insert_member", "remove", "extract_definition"),
+            "element": "string",
+            "new_name?": nullable("string"),
+            "text?": nullable("string"),
+            "definition_name?": nullable("string"),
+        },
+        {
+            "changed": [{"path": "string", "diff": "string"}],
+            "moved_ids": [{"old": "string", "new": "string"}],
+            "notes": ["string"],
+        },
+    ),
+    "render_view": (
+        {
+            "view": enum("tree", "interconnection", "state", "action", "sequence", "case", "mixed"),
+            "element?": nullable("string"),
+            "horizontal?": "boolean",
+            "show_values?": "boolean",
+            "show_notes?": "boolean",
+            "show_metadata?": "boolean",
+            "show_inherited?": "boolean",
+        },
+        {"plantuml": "string"},
+    ),
+    "validate": (
+        {"ref?": nullable("string")},
+        {
+            "holon": nullable("string"),
+            "commit": nullable("string"),
+            "configured_at": nullable("string"),
+            "passed": "boolean",
+            "conforms": "boolean",
+            "health": enum("intact", "weakened", "compromised"),
+            "results": [
+                {
+                    "severity": enum("Violation", "Warning"),
+                    "shape": nullable("string"),
+                    "focus_node": nullable("string"),
+                    "path": nullable("string"),
+                    "value": nullable("string"),
+                    "message": "string",
+                }
+            ],
+            "infos": ["string"],
+            "focus_node_counts": ("map", "integer"),
+            "untargeted": {"count": "integer", "severity": enum("Violation", "Warning", "Info")},
+            "untracked": ["string"],
+        },
+    ),
+}
+
+
 def test_the_tools_and_their_schemas_are_the_contract(fprime):
     tools = {tool.name: tool for tool in listed(fprime)}
     assert set(tools) == TOOLS
-    inputs = {name: set(tool.input_schema["properties"]) for name, tool in tools.items()}
-    assert inputs == {
-        "check": {"paths"},
-        "describe_element": {"element"},
-        "list_members": {"element"},
-        "apply_transformation": {"operation", "element", "new_name", "text", "definition_name"},
-        "render_view": {
-            "view",
-            "element",
-            "horizontal",
-            "show_values",
-            "show_notes",
-            "show_metadata",
-            "show_inherited",
-        },
-        "validate": {"ref"},
+    schemas = {
+        name: (
+            shape(tool.input_schema, tool.input_schema.get("$defs", {})),
+            shape(tool.output_schema, tool.output_schema.get("$defs", {})),
+        )
+        for name, tool in tools.items()
     }
-    required = {name: set(tool.input_schema.get("required", [])) for name, tool in tools.items()}
-    assert required == {
-        "check": set(),
-        "describe_element": {"element"},
-        "list_members": {"element"},
-        "apply_transformation": {"operation", "element"},
-        "render_view": {"view"},
-        "validate": set(),
+    assert schemas == CONTRACT
+    defaults = {
+        name: field["default"]
+        for name, field in tools["render_view"].input_schema["properties"].items()
+        if name != "view"
     }
-    assert tools["apply_transformation"].input_schema["properties"]["operation"]["enum"] == [
-        "rename",
-        "insert_member",
-        "remove",
-        "extract_definition",
-    ]
-    assert tools["render_view"].input_schema["properties"]["view"]["enum"] == [
-        "tree",
-        "interconnection",
-        "state",
-        "action",
-        "sequence",
-        "case",
-        "mixed",
-    ]
-    summary = {"qualified_name", "name", "short_name", "metaclass", "site"}
-    outputs = {name: set(tool.output_schema["properties"]) for name, tool in tools.items()}
-    assert outputs == {
-        "check": {"passed", "findings", "untracked"},
-        "describe_element": summary
-        | {
-            "iri",
-            "owner",
-            "features",
-            "typed_by",
-            "specializes",
-            "referenced_from",
-            "trace_links",
-        },
-        "list_members": {"element", "members"},
-        "apply_transformation": {"changed", "moved_ids", "notes"},
-        "render_view": {"plantuml"},
-        "validate": {
-            "holon",
-            "commit",
-            "configured_at",
-            "passed",
-            "conforms",
-            "health",
-            "results",
-            "infos",
-            "focus_node_counts",
-            "untargeted",
-            "untracked",
-        },
+    assert defaults == {
+        "element": None,
+        "horizontal": False,
+        "show_values": True,
+        "show_notes": True,
+        "show_metadata": True,
+        "show_inherited": False,
     }
     for name, tool in tools.items():
-        assert set(tool.output_schema["required"]) == outputs[name]
         writes = name == "apply_transformation"
         assert tool.annotations.read_only_hint is not writes
         assert tool.description
     assert tools["apply_transformation"].annotations.destructive_hint is True
     assert tools["apply_transformation"].annotations.idempotent_hint is False
-
-
-def test_the_output_schema_of_validate_is_the_contract(fprime):
-    (tool,) = (tool for tool in listed(fprime) if tool.name == "validate")
-    schema = tool.output_schema
-
-    def referenced(field):
-        return schema["$defs"][field["$ref"].rsplit("/", 1)[-1]]
-
-    properties = schema["properties"]
-    assert properties["health"]["enum"] == ["intact", "weakened", "compromised"]
-    assert properties["focus_node_counts"]["additionalProperties"] == {"type": "integer"}
-    result = referenced(properties["results"]["items"])
-    assert set(result["required"]) == {
-        "severity",
-        "shape",
-        "focus_node",
-        "path",
-        "value",
-        "message",
-    }
-    assert result["properties"]["severity"]["enum"] == ["Violation", "Warning"]
-    untargeted = referenced(properties["untargeted"])
-    assert set(untargeted["required"]) == {"count", "severity"}
-    assert untargeted["properties"]["severity"]["enum"] == ["Violation", "Warning", "Info"]
-    assert set(tool.input_schema["properties"]["ref"]["anyOf"][0].values()) == {"string"}
 
 
 def test_lint_is_not_offered_until_its_binding_exists(fprime):
@@ -296,6 +346,16 @@ def test_check_limits_its_findings_to_the_paths_given(tmp_path, library):
     assert "models/c.sysml" in refusal(project, "check", {"paths": ["models/c.sysml"]})
 
 
+def test_check_fails_on_a_finding_outside_the_paths_given(tmp_path, library):
+    project = small(
+        tmp_path,
+        library,
+        {"a.sysml": b"package A { part a : Nope; }\n", "b.sysml": b"package B;\n"},
+    )
+    checked = output(project, "check", {"paths": ["models/b.sysml"]})
+    assert checked == {"passed": False, "findings": [], "untracked": []}
+
+
 def test_check_counts_columns_in_code_points(tmp_path, library):
     line = "package 'Grüße' { part 'für' : Nope; }"
     project = small(tmp_path, library, {"a.sysml": (line + "\n").encode("utf-8")})
@@ -312,6 +372,36 @@ def test_check_lists_untracked_sources_and_does_not_read_them(tmp_path, library)
     (checkout / "models" / "notes.txt").write_text("not a source\n")
     checked = output(project, "check")
     assert checked == {"passed": True, "findings": [], "untracked": ["models/new.sysml"]}
+
+
+UNPARSABLE = b"package A { part def X \n"
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments"),
+    [
+        ("describe_element", {"element": "A::X"}),
+        ("list_members", {"element": "A"}),
+        ("render_view", {"view": "tree"}),
+        ("apply_transformation", {"operation": "rename", "element": "A::X", "new_name": "Y"}),
+    ],
+)
+def test_a_source_that_does_not_parse_refuses_a_tool_that_needs_a_model(
+    tmp_path, library, tool, arguments
+):
+    project = small(tmp_path, library, {"a.sysml": UNPARSABLE})
+    untouched = contents(project.root)
+    assert "models/a.sysml does not parse" in refusal(project, tool, arguments)
+    assert contents(project.root) == untouched
+
+
+def test_check_reports_a_source_that_does_not_parse_as_a_finding(tmp_path, library):
+    project = small(tmp_path, library, {"a.sysml": UNPARSABLE})
+    checked = output(project, "check")
+    assert checked["passed"] is False
+    assert checked["findings"]
+    assert {finding["stage"] for finding in checked["findings"]} == {"parse"}
+    assert {finding["span"]["path"] for finding in checked["findings"]} == {"models/a.sysml"}
 
 
 def test_describe_element_by_a_qualified_name_and_by_a_short_name(fprime):
@@ -556,11 +646,44 @@ def test_a_remove_keeps_the_line_ends_of_unchanged_lines(tmp_path, library):
 
 def test_a_rename_on_a_last_line_without_a_line_end_leaves_it_without_one(tmp_path, library):
     project = small(tmp_path, library, {"a.sysml": b"package Q {\n}\npackage P { part def A; }"})
-    output(
+    renamed = output(
         project, "apply_transformation", {"operation": "rename", "element": "P::A", "new_name": "B"}
     )
     assert (project.root / "models/a.sysml").read_bytes() == (
         b"package Q {\n}\npackage P { part def B; }"
+    )
+    assert renamed["changed"] == [
+        {
+            "path": "models/a.sysml",
+            "diff": (
+                "--- models/a.sysml\n"
+                "+++ models/a.sysml\n"
+                "@@ -1,3 +1,3 @@\n"
+                " package Q {\n"
+                " }\n"
+                "-package P { part def A; }\n"
+                "\\ No newline at end of file\n"
+                "+package P { part def B; }\n"
+                "\\ No newline at end of file\n"
+            ),
+        }
+    ]
+
+
+def test_the_diff_ends_lines_at_line_ends_only(tmp_path, library):
+    text = "package P {\n\tpart def A; // a\u2028b\x0cc\x85d\n}\n"
+    project = small(tmp_path, library, {"a.sysml": text.encode("utf-8")})
+    renamed = output(
+        project, "apply_transformation", {"operation": "rename", "element": "P::A", "new_name": "B"}
+    )
+    assert renamed["changed"][0]["diff"] == (
+        "--- models/a.sysml\n"
+        "+++ models/a.sysml\n"
+        "@@ -1,3 +1,3 @@\n"
+        " package P {\n"
+        "-\tpart def A; // a\u2028b\x0cc\x85d\n"
+        "+\tpart def B; // a\u2028b\x0cc\x85d\n"
+        " }\n"
     )
 
 
@@ -574,6 +697,20 @@ def test_the_mapping_ends_added_lines_with_lf_in_a_file_without_line_ends():
     assert mapped(b"\xef\xbb\xbfa", "b") == b"\xef\xbb\xbfb"
     assert mapped(b"a\rb\r", "a\nc\n") == b"a\rc\r"
     assert mapped(b"", "") == b""
+
+
+def test_an_edit_that_adds_or_drops_a_unit_is_refused():
+    tree = service.WorkingTree(
+        ROOT, (service.Source("a.sysml", "models/a.sysml", "package A;\n", b"package A;\n"),)
+    )
+    assert service.changed_texts(tree, [(0, "a.sysml", "package B;\n")]) == [
+        (tree.sources[0], "package B;\n")
+    ]
+    assert service.changed_texts(tree, [(0, "a.sysml", "package A;\n")]) == []
+    with pytest.raises(service.ServiceError, match=r"adds the units \['b.sysml'\]"):
+        service.changed_texts(tree, [(0, "a.sysml", "package A;\n"), (1, "b.sysml", "")])
+    with pytest.raises(service.ServiceError, match=r"drops the units \['a.sysml'\]"):
+        service.changed_texts(tree, [])
 
 
 def test_an_insert_member_folds_the_line_ends_of_its_text(tmp_path, library):
@@ -683,6 +820,92 @@ def test_a_source_swapped_for_a_symbolic_link_before_the_write_is_refused(
     ).read_bytes() == b"package Q {\n\tpart b : P::A;\n}\n"
 
 
+PAIR = {
+    "a.sysml": b"package P {\n\tpart def A;\n}\n",
+    "b.sysml": b"package Q {\n\tpart b : P::A;\n}\n",
+}
+
+
+def swap_directory(directory, target):
+    """Move ``directory`` aside and put a symbolic link to ``target`` in its place."""
+    directory.rename(directory.with_name(f"{directory.name}-moved"))
+    symlink(directory, target)
+
+
+@pytest.mark.parametrize("inside", [True, False], ids=["inside", "outside"])
+def test_a_source_directory_swapped_for_a_symbolic_link_before_the_write_is_refused(
+    tmp_path, library, monkeypatch, inside
+):
+    project = small(tmp_path, library, PAIR)
+    other = project.root / "other" if inside else tmp_path / "other"
+    other.mkdir()
+    for name, data in PAIR.items():
+        (other / name).write_bytes(data)
+    if inside:
+        git(project.root, "add", "other")
+    untouched = contents(other)
+    models = project.root / "models"
+    original_mapped = service.mapped
+
+    def swapping(data, edited):
+        if not models.is_symlink():
+            swap_directory(models, other)
+        return original_mapped(data, edited)
+
+    monkeypatch.setattr(service, "mapped", swapping)
+    refused = refusal(
+        project, "apply_transformation", {"operation": "rename", "element": "P::A", "new_name": "B"}
+    )
+    assert "no longer a regular file" in refused
+    assert contents(other) == untouched
+    assert contents(project.root / "models-moved") == PAIR
+
+
+def test_a_source_directory_swapped_after_the_first_check_is_refused_before_the_rename(
+    tmp_path, library, monkeypatch
+):
+    project = small(tmp_path, library, PAIR)
+    other = tmp_path / "other"
+    other.mkdir()
+    for name, data in PAIR.items():
+        (other / name).write_bytes(data)
+    models = project.root / "models"
+    mkstemp = service.tempfile.mkstemp
+
+    def swapping(*arguments, **keywords):
+        if not models.is_symlink():
+            swap_directory(models, other)
+        return mkstemp(*arguments, **keywords)
+
+    monkeypatch.setattr(service.tempfile, "mkstemp", swapping)
+    refused = refusal(
+        project, "apply_transformation", {"operation": "rename", "element": "P::A", "new_name": "B"}
+    )
+    assert "no longer a regular file" in refused
+    assert contents(other) == PAIR
+    assert contents(project.root / "models-moved") == PAIR
+
+
+def test_every_changed_source_is_checked_before_any_is_written(tmp_path, library, monkeypatch):
+    project = small(tmp_path, library, PAIR)
+    first = project.root / "models" / "a.sysml"
+    second = project.root / "models" / "b.sysml"
+    inode = first.stat().st_ino
+    original_mapped = service.mapped
+
+    def editing(data, edited):
+        second.write_bytes(PAIR["b.sysml"] + b"package R;\n")
+        return original_mapped(data, edited)
+
+    monkeypatch.setattr(service, "mapped", editing)
+    refused = refusal(
+        project, "apply_transformation", {"operation": "rename", "element": "P::A", "new_name": "B"}
+    )
+    assert "models/b.sysml changed on disk" in refused
+    assert first.read_bytes() == PAIR["a.sysml"]
+    assert first.stat().st_ino == inode
+
+
 def test_a_source_changed_on_disk_before_the_write_is_refused(tmp_path, library, monkeypatch):
     project = small(tmp_path, library, {"a.sysml": b"package P {\n\tpart def A;\n}\n"})
     source = project.root / "models" / "a.sysml"
@@ -728,12 +951,39 @@ def test_a_failed_rename_restores_the_files_already_written(tmp_path, library, m
 
 
 def test_the_library_cache_is_off_unless_its_directory_is_named(fprime, monkeypatch):
-    monkeypatch.delenv(service.LIBRARY_CACHE_VARIABLE, raising=False)
+    monkeypatch.setenv(service.LIBRARY_CACHE_VARIABLE, "on")
+    monkeypatch.delenv(service.LIBRARY_CACHE_VARIABLE)
     server(fprime)
     assert service.LIBRARY_CACHE_VARIABLE not in os.environ
     monkeypatch.delenv(service.CACHE_DIRECTORY_VARIABLE)
     server(fprime)
     assert os.environ[service.LIBRARY_CACHE_VARIABLE] == "off"
+
+
+def test_the_service_runs_one_call_at_a_time_on_one_thread(fprime, monkeypatch):
+    running: list[bool] = []
+    overlapped: list[bool] = []
+    threads: set[int] = set()
+
+    def checking(project, paths=None):
+        """Record the calls that overlap."""
+        threads.add(threading.get_ident())
+        overlapped.append(bool(running))
+        running.append(True)
+        time.sleep(0.2)
+        running.pop()
+        return {"passed": True, "findings": [], "untracked": []}
+
+    monkeypatch.setattr(service, "check", checking)
+
+    async def calling():
+        async with mcp.Client(server(fprime)) as client, anyio.create_task_group() as group:
+            for _ in range(4):
+                group.start_soon(client.call_tool, "check", {})
+
+    anyio.run(calling)
+    assert overlapped == [False] * 4
+    assert len(threads) == 1
 
 
 def test_every_tool_runs_on_a_model_in_this_repository(fprime, fprime_copy):

@@ -20,7 +20,7 @@ import os
 import re
 import stat
 import tempfile
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from functools import cached_property
@@ -61,6 +61,8 @@ LIBRARY_CACHE_VARIABLE = "SYSMLV2_LIB_CACHE"
 BYTE_ORDER_MARK = b"\xef\xbb\xbf"
 
 LINE = re.compile(rb"([^\r\n]*)(\r\n|\r|\n)")
+
+TEXT_LINE = re.compile(r"[^\n]*\n|[^\n]+\Z")
 
 SPECIALIZATIONS = frozenset(
     {
@@ -734,55 +736,71 @@ def mapped(data: bytes, edited: str) -> bytes:
     return mark + b"".join(content + end for content, end in written)
 
 
-def check_writable(top: Path, source: Source) -> None:
-    """Refuse a source that is not, after resolving symbolic links, a regular file
-    under ``top`` whose bytes are those the call read.
+def unified_diff(path: str, before: str, after: str) -> str:
+    r"""Return the unified diff of two texts of the file at ``path`` whose lines end
+    with LF; a line without one is followed by ``\ No newline at end of file``.
+    """
+    return "".join(
+        line if line.endswith("\n") else f"{line}\n\\ No newline at end of file\n"
+        for line in difflib.unified_diff(
+            TEXT_LINE.findall(before), TEXT_LINE.findall(after), path, path
+        )
+    )
+
+
+def check_writable(top: Path, source: Source) -> Path:
+    """Return the path to write a source at, once it is a regular file at its path
+    under ``top``, reached through no symbolic link, whose bytes are those the
+    call read.
 
     Raises:
         ServiceError: The Weft package ships the source, or it fails a check.
     """
     if source.packaged:
         raise ServiceError(f"the edit changes {source.path}, a source the Weft package ships")
-    target = Path(os.path.realpath(top / source.path))
-    if not target.is_relative_to(top) or not target.is_file():
+    target = top / source.path
+    if Path(os.path.realpath(target)) != target or not target.is_file():
         raise ServiceError(
-            f"{source.path} is no longer a regular file under {top} after resolving symbolic links"
+            f"{source.path} is no longer a regular file under {top}: it, or a directory "
+            "above it, is a symbolic link or not a file"
         )
     if target.read_bytes() != source.data:
         raise ServiceError(f"{source.path} changed on disk after the call read it")
+    return target
 
 
 def write_sources(top: Path, writes: Sequence[tuple[Source, bytes]]) -> None:
     """Write each source's new bytes, all or none.
 
-    Each file is written to a temporary file in its own directory with the
-    file's permissions and renamed over it. A failure before the last rename
+    Every source is checked as :func:`check_writable` states before any file
+    is written, and each again immediately before its rename. Each file is
+    written to a temporary file in its own directory with the file's
+    permissions and renamed over it. A failure before the last rename
     restores the files already renamed.
 
     Raises:
         ServiceError: A source is refused as :func:`check_writable` states;
-            nothing is written.
+            the files already renamed are restored.
         OSError: A file cannot be written; the files already renamed are restored.
     """
-    for source, _ in writes:
-        check_writable(top, source)
+    targets = [check_writable(top, source) for source, _ in writes]
     temporaries: list[Path] = []
     try:
-        for source, data in writes:
-            target = top / source.path
+        for target, (_, data) in zip(targets, writes, strict=True):
             handle, name = tempfile.mkstemp(dir=target.parent, prefix=f".{target.name}.")
             temporaries.append(Path(name))
             with os.fdopen(handle, "wb") as file:
                 file.write(data)
             os.chmod(name, stat.S_IMODE(target.stat().st_mode))
-        renamed: list[Source] = []
+        renamed: list[tuple[Path, Source]] = []
         try:
             for (source, _), temporary in zip(writes, temporaries, strict=True):
-                os.replace(temporary, top / source.path)
-                renamed.append(source)
+                target = check_writable(top, source)
+                os.replace(temporary, target)
+                renamed.append((target, source))
         except BaseException:
-            for source in renamed:
-                (top / source.path).write_bytes(source.data or b"")
+            for target, source in renamed:
+                target.write_bytes(source.data or b"")
             raise
     finally:
         for temporary in temporaries:
@@ -823,6 +841,30 @@ def operation_arguments(
         raise ServiceError(f"{operation} does not take {extra}")
 
 
+def changed_texts(
+    tree: WorkingTree, units: Iterable[tuple[int, str, str]]
+) -> list[tuple[Source, str]]:
+    """Return each source of ``tree`` whose text differs in ``units``, the
+    ``(index, name, text)`` triples of a session after a commit, with its new text.
+
+    Raises:
+        ServiceError: ``units`` adds a unit to the sources of ``tree`` or lacks one.
+    """
+    edited = {name: text for _, name, text in units}
+    added = sorted(set(edited) - set(tree.by_name))
+    dropped = sorted(set(tree.by_name) - set(edited))
+    if added or dropped:
+        raise ServiceError(
+            f"the edit adds the units {added} and drops the units {dropped}; "
+            "the service writes only the sources it read"
+        )
+    return [
+        (source, edited[source.name])
+        for source in tree.sources
+        if edited[source.name] != source.text
+    ]
+
+
 def apply_transformation(
     project: Project,
     operation: Operation,
@@ -843,8 +885,8 @@ def apply_transformation(
 
     Raises:
         ServiceError: The arguments do not fit the operation, the element does
-            not resolve, or a changed source is refused as
-            :func:`check_writable` states.
+            not resolve, the edit adds a source or drops one, or a changed
+            source is refused as :func:`check_writable` states.
         sysmlv2.Error: A source does not parse, or the toolkit refuses the
             transformation.
         weft.refs.RefError: The sources are refused.
@@ -865,28 +907,13 @@ def apply_transformation(
     else:
         batch.extract_definition(target, definition_name)
     report = session.commit(batch)
-    edited = {name: text for _, name, text in session.units()}
-    changes = [
-        (source, edited[source.name])
-        for source in tree.sources
-        if edited.get(source.name, source.text) != source.text
-    ]
+    changes = changed_texts(tree, session.units())
     write_sources(
         tree.top, [(source, mapped(source.data or b"", after)) for source, after in changes]
     )
     return {
         "changed": [
-            {
-                "path": source.path,
-                "diff": "".join(
-                    difflib.unified_diff(
-                        source.text.splitlines(keepends=True),
-                        after.splitlines(keepends=True),
-                        source.path,
-                        source.path,
-                    )
-                ),
-            }
+            {"path": source.path, "diff": unified_diff(source.path, source.text, after)}
             for source, after in changes
         ],
         "moved_ids": [{"old": old, "new": new} for old, new in report.id_map],
@@ -1041,8 +1068,8 @@ def validate(project: Project, ref: str | None = None) -> ValidationOutput:
     return output
 
 
-TOOL_FAILURES = (ValueError, OSError, ToolkitError)
-"""The exceptions a tool reports as a tool error; ``sysmlv2.Error`` is a ``ValueError``."""
+TOOL_FAILURES = (ValueError, OSError, ToolkitError, sysmlv2.Error)
+"""The exceptions a tool reports as a tool error whose text is the exception's message."""
 
 
 def contained(

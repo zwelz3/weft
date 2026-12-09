@@ -504,7 +504,7 @@ This specification states what Weft builds, as requirements with acceptance crit
   - verifiedBy: src/weft/test/test_service.py::test_validate_derives_a_recorded_ref_and_only_that_ref
   - verifiedBy: src/weft/test/test_service.py::test_validate_refuses_a_ref_the_configuration_does_not_record
   - verifiedBy: src/weft/test/test_service.py::test_validate_passes_the_stand_in_models_working_tree_with_warnings
-  - verifiedBy: src/weft/test/test_service.py::test_the_output_schema_of_validate_is_the_contract
+  - verifiedBy: src/weft/test/test_service.py::test_the_tools_and_their_schemas_are_the_contract
   - verifiedBy: src/weft/test/test_service.py::test_the_working_tree_derives_what_a_commit_derives_from_the_same_text
   - verifiedBy: src/weft/test/test_service.py::test_a_version_holon_built_alone_registers_its_interior_and_policy_boundaries
 
@@ -522,8 +522,9 @@ This specification states what Weft builds, as requirements with acceptance crit
   - acceptance: Given a transformation whose target path is outside the checkout, when it is called, then it is refused and no file is written.
   - verifiedBy: src/weft/test/test_service.py::test_a_tracked_symbolic_link_to_a_file_outside_the_checkout_refuses_every_tool
   - verifiedBy: src/weft/test/test_service.py::test_a_source_swapped_for_a_symbolic_link_before_the_write_is_refused
+  - verifiedBy: src/weft/test/test_service.py::test_a_source_directory_swapped_for_a_symbolic_link_before_the_write_is_refused
+  - verifiedBy: src/weft/test/test_service.py::test_a_source_directory_swapped_after_the_first_check_is_refused_before_the_rename
   - verifiedBy: src/weft/test/test_service.py::test_an_edit_of_a_packaged_source_is_refused
-  - verifiedBy: src/weft/test/test_service.py::test_the_library_cache_is_off_unless_its_directory_is_named
 
 ## R10 Command line
 
