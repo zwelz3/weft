@@ -3,6 +3,7 @@
 - Status: accepted
 - Date: 2026-11-26
 - Amended by: [0014](0014-library-package-element-bases.md), which mints an element owned by a library package under the package's base
+- Amended by: [0019](0019-mbse-guide-extension.md), which adds the MBSE guide's namespace as a third namespace Weft mints into
 
 ## Context
 
