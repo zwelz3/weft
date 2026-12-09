@@ -203,9 +203,10 @@ def working_tree_configuration(
             :func:`configuration_path` takes it.
 
     Returns:
-        The mode and object id ``weft.refs.staged_entry`` gives the file
-        against ``HEAD``'s tree, the commit ``HEAD`` names, and whether that
-        mode and object id differ from ``HEAD``'s entry at the file's path.
+        The object id ``weft.refs.staged_entry`` gives the file against
+        ``HEAD``'s tree, the commit ``HEAD`` names, and whether the mode and
+        object id ``weft.refs.staged_entry`` gives differ from ``HEAD``'s
+        entry at the file's path.
 
     Raises:
         weft.refs.RefError: ``configuration_file`` is refused as

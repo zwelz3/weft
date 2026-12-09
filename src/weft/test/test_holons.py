@@ -1553,6 +1553,9 @@ def test_identifying_a_working_tree_configuration_writes_nothing_in_the_reposito
     git(directory, "config", "core.untrackedCache", "true")
     git(directory, "update-index", "--split-index", "--untracked-cache")
     git(directory, "status", "--porcelain")
+    hook = directory / ".git" / "hooks" / "post-index-change"
+    hook.write_text('#!/bin/sh\ntouch "$(git rev-parse --git-dir)/hook-ran"\n', encoding="utf-8")
+    hook.chmod(0o755)
     (directory / CONFIGURATION_FILE).write_bytes(b"a = 2\n")
     before = git_directory_files(directory)
     recorded = working_tree_configuration(directory, CONFIGURATION_FILE)
@@ -1580,7 +1583,10 @@ def test_a_configuration_that_is_a_directory_at_head_differs_from_heads(reposito
     )
 
 
-def test_a_configuration_that_is_a_symbolic_link_at_head_differs_from_heads(repository):
+@pytest.mark.parametrize(("symlinks", "differs"), [("true", True), ("false", False)])
+def test_a_configuration_that_is_a_symbolic_link_at_head_is_compared_as_git_adds_it(
+    repository, symlinks, differs
+):
     from weft.versions import working_tree_configuration
 
     directory, _, _ = repository
@@ -1597,8 +1603,21 @@ def test_a_configuration_that_is_a_symbolic_link_at_head_differs_from_heads(repo
     (directory / CONFIGURATION_FILE).write_bytes(target)
     git(directory, "add", CONFIGURATION_FILE)
     assert git(directory, "hash-object", CONFIGURATION_FILE) == blob
+    git(directory, "config", "core.symlinks", symlinks)
     assert working_tree_configuration(directory, CONFIGURATION_FILE) == (
-        WorkingTreeConfiguration(blob, head, True)
+        WorkingTreeConfiguration(blob, head, differs)
+    )
+
+
+def test_a_configuration_path_is_staged_and_listed_literally(repository):
+    from weft.versions import working_tree_configuration
+
+    directory, _, _ = repository
+    head = commit(directory, "a = 1\n", "A file a pattern matches", "weft1.toml")
+    (directory / "weft[1].toml").write_bytes(b"a = 2\n")
+    git(directory, "add", "--", ":(literal)weft[1].toml")
+    assert working_tree_configuration(directory, "weft[1].toml") == WorkingTreeConfiguration(
+        git(directory, "hash-object", "weft[1].toml"), head, True
     )
 
 

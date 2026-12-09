@@ -19,14 +19,6 @@ REMOTE = "origin"
 RECURSIVE_WILDCARD = "**"
 SYMBOLIC_LINK_MODE = "120000"
 FILE_MODES = frozenset({"100644", "100755"})
-WRITES_ONLY_THE_INDEX_FILE = (
-    "-c",
-    "core.splitIndex=false",
-    "-c",
-    "core.untrackedCache=false",
-    "-c",
-    "core.fsmonitor=false",
-)
 
 
 class RefError(ValueError):
@@ -294,13 +286,30 @@ def entry_at(root: Path, commit: str, path: str) -> tuple[str, str] | None:
     return None
 
 
+def writes_only_the_index_file(hooks: Path) -> tuple[str, ...]:
+    """Return the ``git`` options that keep a command run against a temporary index
+    from writing a shared index, an untracked cache, or a file monitor's state, and
+    that run hooks only from the empty directory ``hooks``.
+    """
+    return (
+        "-c",
+        "core.splitIndex=false",
+        "-c",
+        "core.untrackedCache=false",
+        "-c",
+        "core.fsmonitor=false",
+        "-c",
+        f"core.hooksPath={hooks}",
+    )
+
+
 def staged_entry(top: Path, commit: str | None, path: str) -> tuple[str, str]:
     """Return the mode and object id ``git add`` would give the working tree's file at
     ``path`` in an index read from the tree of ``commit``.
 
-    The index is a temporary file outside the repository, and the file is
-    added with ``git update-index --info-only``, so neither the repository's
-    index nor its object store is written.
+    The index is a temporary file outside the repository, the file is added
+    with ``git update-index --info-only``, and the repository's hooks do not
+    run, so neither the repository's index nor its object store is written.
 
     Args:
         top: The top level of the git working tree.
@@ -316,11 +325,14 @@ def staged_entry(top: Path, commit: str | None, path: str) -> tuple[str, str]:
     """
     with tempfile.TemporaryDirectory() as directory:
         index = Path(directory) / "index"
+        hooks = Path(directory) / "hooks"
+        hooks.mkdir()
+        options = writes_only_the_index_file(hooks)
         if commit is not None:
-            git(top, *WRITES_ONLY_THE_INDEX_FILE, "read-tree", commit, index=index)
+            git(top, *options, "read-tree", commit, index=index)
         git(
             top,
-            *WRITES_ONLY_THE_INDEX_FILE,
+            *options,
             "update-index",
             "--add",
             "--replace",
@@ -331,7 +343,7 @@ def staged_entry(top: Path, commit: str | None, path: str) -> tuple[str, str]:
         )
         listing = git(
             top,
-            *WRITES_ONLY_THE_INDEX_FILE,
+            *options,
             "--literal-pathspecs",
             "ls-files",
             "--stage",
