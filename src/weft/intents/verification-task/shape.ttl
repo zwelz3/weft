@@ -11,7 +11,7 @@
 <https://example.org/weft/intent/verification-task>
     a owl:Ontology ;
     rdfs:label "Verification task for a requirement" ;
-    rdfs:comment "What an agent that writes the tests for a requirement holds: the requirement, its verification method, the component that satisfies it, the dictionary rows that component defines, and the tests tagged with the requirement (docs/SPEC.md R7.3). The tagged tests stand for the existing tests R7.3 names until the maintainer decides how a run reaches the component's tests. A run targets RequirementShape at its focus element, and each property shape states a path from it." ;
+    rdfs:comment "What an agent that writes the tests for a requirement holds: the requirement, its verification method, the component that satisfies it, the dictionary rows that component defines, and the tests tagged with the requirement (docs/SPEC.md R7.3). The tagged tests stand for the existing tests R7.3 names until the second part of zwelz3/weft#40 builds the reading the maintainer chose, in which the existing tests are those of the satisfying component. A run targets RequirementShape at its focus element, and each property shape states a path from it." ;
     vs:term_status "draft" .
 
 task:RequirementShape

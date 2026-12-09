@@ -415,6 +415,7 @@ This specification states what Weft builds, as requirements with acceptance crit
   - acceptance: Given every intent Weft ships, when the intent test runs, then each required property is produced by one of that intent's queries and the satisfy-claim query exists once.
   - verifiedBy: src/weft/test/test_intent.py::test_every_property_an_intent_requires_at_violation_severity_is_one_its_queries_produce
   - verifiedBy: src/weft/test/test_intent.py::test_the_satisfy_claim_query_exists_once_and_every_intent_reads_its_queries_from_one_place
+  - verifiedBy: src/weft/test/test_intent.py::test_a_malformed_intent_definition_is_refused
 
 - R7.5 A test MUST run every intent Weft ships against a model in this repository (AGENTS.md rule 8).
   - priority: MUST
