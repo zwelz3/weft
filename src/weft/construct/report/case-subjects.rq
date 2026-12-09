@@ -1,0 +1,18 @@
+PREFIX sysml: <https://www.omg.org/spec/SysML/20250201/>
+PREFIX tk: <https://example.org/weft/toolkit-vocab#>
+PREFIX proj: <https://example.org/weft/projection-vocab#>
+
+CONSTRUCT {
+  ?case proj:caseSubject ?subject .
+}
+WHERE {
+  VALUES ?caseKind { sysml:VerificationCaseUsage sysml:VerificationCaseDefinition }
+  ?case a ?caseKind ;
+      tk:subjectParameter ?parameter .
+  ?parameter tk:owningType ?case .
+  ?value a sysml:FeatureValue ;
+      tk:featureWithValue ?parameter ;
+      tk:value ?expression .
+  ?expression a sysml:FeatureReferenceExpression ;
+      tk:referent ?subject .
+}

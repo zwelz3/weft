@@ -33,10 +33,10 @@ base = "https://github.com/nasa/fprime/commit/"
 current = true
 
 [tag.fprime-base]
-commit = "e6558631ccd3219be0c07a6c9329a28f96e54393"
+commit = "d0263f6b3384bee50c075cdbe9bf1fb0f1c78f1f"
 
 [tag.fprime-capture]
-commit = "d61d80f4c2f113abdc5c2fd47d27b066746676ae"
+commit = "ddb32e50a9eb3e6d3bdd36fbb1250ba5d5bd2e5c"
 
 [source.dictionary-fbdc473]
 adapter = "dictionary"

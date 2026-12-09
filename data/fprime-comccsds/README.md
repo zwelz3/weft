@@ -34,7 +34,7 @@ The script reads only the checkout. The repository's history must be present, be
 
 ## Extractions at other commits
 
-The demonstration in `docs/outreach/openmbee-2027-proposal.md` (work item 3) pairs the stand-in model's base ref with a dictionary and a test inventory extracted at the parent of F Prime commit `fa2fe56` (pull request 6174), and its captured ref with the dictionary at `fa2fe56` and the test inventory at its parent. `models/fprime-comccsds/weft.toml` records the two refs as the tags `fprime-base` at `e655863` and `fprime-capture` at `d61d80f`, which re-make on `WeftProfile` the commits `659059a` and `59fe8e9` the proposal names. `generate.py` writes these tables under `at/`, in a directory named by the commit's first seven characters, with the relative paths of the tables above.
+The demonstration in `docs/outreach/openmbee-2027-proposal.md` (work item 3) pairs the stand-in model's base ref with a dictionary and a test inventory extracted at the parent of F Prime commit `fa2fe56` (pull request 6174), and its captured ref with the dictionary at `fa2fe56` and the test inventory at its parent. `models/fprime-comccsds/weft.toml` records the two refs as the tags `fprime-base` at `d0263f6` and `fprime-capture` at `ddb32e5`, which re-make on `WeftProfile` the commits `659059a` and `59fe8e9` the proposal names and both hold the verification case of ComQueue's existing tests. `generate.py` writes these tables under `at/`, in a directory named by the commit's first seven characters, with the relative paths of the tables above.
 
 | Table | F Prime commit | fprime-fpp |
 |---|---|---|
@@ -52,7 +52,7 @@ git -C fprime checkout fa2fe5654e386171111cc659cefaa13afd4e9e09
 python generate.py fprime
 ```
 
-At these commits `generate.py` writes only the tables in the table above, and copies no source file. The dictionary at the parent holds 31 ComCcsds rows, the 35 at `433db6e` without the four drop-count telemetry channels `comIngressDropped`, `buffIngressDropped`, `comManagedDropped`, and `buffManagedDropped`. The test inventory at the parent holds 26 tests, the 31 at `433db6e` without the five tagged SVC-COMQUEUE-013, and no test carries a `REQUIREMENT(...)` tag. The dictionary at `fa2fe56` is identical to `instance/comccsds-dictionary.csv`. The test bodies, in `Svc/ComQueue/test/ut/ComQueueTester.cpp`, are not extracted at any commit.
+At these commits `generate.py` writes only the tables in the table above, and copies no source file. The dictionary at the parent holds 31 ComCcsds rows, the 35 at `433db6e` without the four drop-count telemetry channels `comIngressDropped`, `buffIngressDropped`, `comManagedDropped`, and `buffManagedDropped`. The test inventory at the parent holds 26 tests, the 31 at `433db6e` without the five tagged SVC-COMQUEUE-013, and no test carries a `REQUIREMENT(...)` tag. The verification case in `models/fprime-comccsds/comqueue-verification.sysml` names these 26 tests as the existing tests of `ComCcsds::comQueue` at the tags `fprime-base` and `fprime-capture`, and the 31 of `trace/tests.csv` on `main` (decision 0018, choice 5). The dictionary at `fa2fe56` is identical to `instance/comccsds-dictionary.csv`. The test bodies, in `Svc/ComQueue/test/ut/ComQueueTester.cpp`, are not extracted at any commit.
 
 ## Sanitization
 
