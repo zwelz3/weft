@@ -550,6 +550,24 @@ SPECIALIZING = b"package A {\n\tpart def X;\n\tpart def Y { part w; }\n}\n"
             "subsets nosuch",
             [],
         ),
+        (
+            b"package B {\n\tpart def Z { ref part r ::> nosuch; }\n}\n",
+            "B::Z::r",
+            "subsets nosuch",
+            [],
+        ),
+        (
+            b"package B {\n\tconnection def C { end part x crosses nosuch; end part y; }\n}\n",
+            "B::C::x",
+            "subsets nosuch",
+            [],
+        ),
+        (
+            b"package B {\n\tpart def Z { port p : ~A::Undefined; }\n}\n",
+            "B::Z::p",
+            "is typed by A::Undefined",
+            [],
+        ),
     ],
 )
 def test_describe_element_leaves_out_and_notes_a_specialization_target_that_does_not_resolve(
@@ -565,6 +583,37 @@ def test_describe_element_leaves_out_and_notes_a_specialization_target_that_does
     assert [general["qualified_name"] for general in described["specializes"]] == resolved
     typed = [typing["qualified_name"] for typing in described["typed_by"]]
     assert typed == (["A::X"] if element == "B::z" else [])
+
+
+def test_describe_element_lists_a_conjugated_port_typing_as_a_typing(tmp_path, library):
+    project = small(
+        tmp_path,
+        library,
+        {"a.sysml": b"package A {\n\tport def P;\n\tpart def Z { port p : ~A::P; }\n}\n"},
+    )
+    described = checked_output(project, "describe_element", {"element": "A::Z::p"})
+    assert [typing["qualified_name"] for typing in described["typed_by"]] == ["A::P::'~P'"]
+    assert described["specializes"] == []
+    assert described["notes"] == []
+
+
+def test_every_relationship_with_an_unresolved_target_has_its_note():
+    verbs = {
+        "Specialization": "specializes",
+        "Subclassification": "specializes",
+        "Subsetting": "subsets",
+        "ReferenceSubsetting": "subsets",
+        "CrossSubsetting": "subsets",
+        "Redefinition": "redefines",
+        "FeatureTyping": "is typed by",
+        "ConjugatedPortTyping": "is typed by",
+    }
+    targets = [(metaclass, {"spelling": "nosuch"}) for metaclass in verbs]
+    targets.append(("Subsetting", {"metaclass": "PartUsage", "id": "resolved"}))
+    targets.append(("OwningMembership", {"spelling": "nosuch"}))
+    assert service.unresolved_targets(targets) == [
+        f"{verb} nosuch, which does not resolve" for verb in verbs.values()
+    ]
 
 
 def test_describe_element_degrades_on_a_derivation_error(tmp_path, library, monkeypatch):

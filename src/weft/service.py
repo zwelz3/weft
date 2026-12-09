@@ -60,12 +60,15 @@ RELATIONSHIP_VERBS = {
     "CrossSubsetting": "subsets",
     "Redefinition": "redefines",
     "FeatureTyping": "is typed by",
+    "ConjugatedPortTyping": "is typed by",
 }
 """The verb a note uses for a relationship of each metaclass whose target does not resolve."""
 
-SPECIALIZATIONS = frozenset(RELATIONSHIP_VERBS) - {"FeatureTyping"}
-"""The relationship metaclasses whose targets ``specializes`` gives; ``FeatureTyping``
-targets are ``typed_by``."""
+TYPINGS = frozenset({"FeatureTyping", "ConjugatedPortTyping"})
+"""The relationship metaclasses whose targets ``typed_by`` gives."""
+
+SPECIALIZATIONS = frozenset(RELATIONSHIP_VERBS) - TYPINGS
+"""The relationship metaclasses whose targets ``specializes`` gives."""
 
 PACKAGES = frozenset({"Package", "LibraryPackage"})
 
