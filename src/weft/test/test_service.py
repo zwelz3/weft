@@ -1,0 +1,1040 @@
+"""The MCP service's capture tools, driven through the SDK's client in the same process.
+
+Decision 0017 states the tool contract, the write scope, and the tests of the
+line-end mapping and of R9.4 that this module holds. The tools run on the F
+Prime stand-in and the profile corpus, read from this checkout, and on copies
+of them and small models in temporary repositories when a test writes.
+"""
+
+import importlib.util
+import os
+import sys
+import threading
+import time
+import tomllib
+
+import pytest
+
+pytest.importorskip("sysmlv2")
+mcp = pytest.importorskip("mcp")
+
+import anyio  # noqa: E402
+
+from weft import profile, service  # noqa: E402
+from weft.cli import main  # noqa: E402
+from weft.normative import element_iris  # noqa: E402
+from weft.refs import RefError, sources_at  # noqa: E402
+from weft.service import Project, mapped, server  # noqa: E402
+from weft.test._checkout import ROOT, needs_checkout  # noqa: E402
+from weft.test._fprime import FPRIME_CONFIGURATION, FPRIME_PATTERNS, git  # noqa: E402
+from weft.test._model import CORPUS, FPRIME, model_sources  # noqa: E402
+from weft.toolkit import source_name  # noqa: E402
+from weft.versions import untracked_sources, working_tree_sources  # noqa: E402
+
+TOOLS = {"check", "describe_element", "list_members", "apply_transformation", "render_view"}
+REQUIREMENTS = "models/fprime-comccsds/comqueue-requirements.sysml"
+SMALL_CONFIGURATION = b'[project]\nbase = "https://example.org/weft/service-test/"\n'
+
+pytestmark = pytest.mark.filterwarnings("error::pytest.PytestUnraisableExceptionWarning")
+
+
+@pytest.fixture(autouse=True)
+def library_cache(tmp_path_factory, monkeypatch):
+    monkeypatch.setenv(service.CACHE_DIRECTORY_VARIABLE, str(tmp_path_factory.getbasetemp()))
+
+
+def call(project, tool, arguments=None):
+    async def calling():
+        async with mcp.Client(server(project)) as client:
+            return await client.call_tool(tool, arguments or {})
+
+    return anyio.run(calling)
+
+
+def output(project, tool, arguments=None):
+    result = call(project, tool, arguments)
+    assert not result.is_error, result.content
+    return result.structured_content
+
+
+def refusal(project, tool, arguments=None):
+    result = call(project, tool, arguments)
+    assert result.is_error, result.structured_content
+    return result.content[0].text
+
+
+def listed(project):
+    async def listing():
+        async with mcp.Client(server(project)) as client:
+            return (await client.list_tools()).tools
+
+    return anyio.run(listing)
+
+
+def repository(directory, files):
+    """Return a git repository in ``directory`` whose index holds ``files``, a map from
+    ``/``-separated paths to contents."""
+    directory.mkdir(parents=True)
+    git(directory, "init", "-q")
+    git(directory, "config", "core.autocrlf", "false")
+    git(directory, "config", "core.symlinks", "true")
+    for path, data in files.items():
+        (directory / path).parent.mkdir(parents=True, exist_ok=True)
+        (directory / path).write_bytes(data)
+    git(directory, "add", "-A")
+    return directory
+
+
+def small(tmp_path, library, files):
+    """Return a project on ``files`` under ``models/`` in a new repository."""
+    checkout = repository(
+        tmp_path / "checkout",
+        {
+            "weft.toml": SMALL_CONFIGURATION,
+            **{f"models/{name}": data for name, data in files.items()},
+        },
+    )
+    return Project(checkout, checkout / "weft.toml", ("models/*.sysml",), library)
+
+
+def contents(directory):
+    return {
+        path.relative_to(directory).as_posix(): path.read_bytes()
+        for path in sorted(directory.rglob("*"))
+        if ".git" not in path.relative_to(directory).parts and path.is_file()
+    }
+
+
+def symlink(link, target):
+    try:
+        os.symlink(target, link)
+    except OSError as error:
+        pytest.skip(f"symbolic links cannot be created here: {error}")
+
+
+@pytest.fixture
+def fprime(library):
+    if not FPRIME.is_dir():
+        pytest.skip(f"no F Prime model under {ROOT}")
+    return Project(ROOT, ROOT / FPRIME_CONFIGURATION, FPRIME_PATTERNS, library, True)
+
+
+@pytest.fixture
+def fprime_copy(tmp_path, library):
+    """A repository holding a copy of the F Prime model at the paths it has in this checkout."""
+    if not FPRIME.is_dir():
+        pytest.skip(f"no F Prime model under {ROOT}")
+    files = {
+        f"models/fprime-comccsds/{path.name}": path.read_bytes()
+        for path in sorted(FPRIME.glob("*"))
+        if path.suffix in {".sysml", ".toml"}
+    }
+    checkout = repository(tmp_path / "checkout", files)
+    return Project(checkout, checkout / FPRIME_CONFIGURATION, FPRIME_PATTERNS, library, True)
+
+
+@pytest.fixture
+def corpus(library):
+    if not CORPUS.is_dir():
+        pytest.skip(f"no corpus model under {ROOT}")
+    return Project(CORPUS, CORPUS / "weft.toml", ("*.sysml",), library, True)
+
+
+def shape(schema, definitions):
+    """Return a JSON schema in decision 0017's notation: a type name, ``[item]`` for an
+    array, a dict whose optional keys end with ``?`` for an object, ``("enum", values)``,
+    and ``("anyOf", alternatives)``."""
+    if "$ref" in schema:
+        return shape(definitions[schema["$ref"].rsplit("/", 1)[1]], definitions)
+    if "anyOf" in schema:
+        return ("anyOf", [shape(alternative, definitions) for alternative in schema["anyOf"]])
+    if "enum" in schema:
+        return ("enum", schema["enum"])
+    if schema["type"] == "array":
+        return [shape(schema["items"], definitions)]
+    if schema["type"] == "object":
+        required = set(schema.get("required", []))
+        return {
+            name if name in required else f"{name}?": shape(field, definitions)
+            for name, field in schema["properties"].items()
+        }
+    return schema["type"]
+
+
+def nullable(type_):
+    return ("anyOf", [type_, "null"])
+
+
+def enum(*values):
+    return ("enum", list(values))
+
+
+POINT = {"line": "integer", "column": "integer"}
+POSITION = {"path": "string", "line": "integer", "column": "integer", "packaged?": "boolean"}
+SPAN = {"path": "string", "start": POINT, "end": POINT, "packaged?": "boolean"}
+SUMMARY = {
+    "qualified_name": nullable("string"),
+    "name": nullable("string"),
+    "short_name": nullable("string"),
+    "metaclass": "string",
+    "site": nullable(POSITION),
+}
+CONTRACT = {
+    "check": (
+        {"paths?": nullable(["string"])},
+        {
+            "passed": "boolean",
+            "findings": [
+                {
+                    "severity": enum("error", "warning"),
+                    "stage": enum("parse", "context", "referential", "semantic"),
+                    "rule": nullable("string"),
+                    "message": "string",
+                    "span": SPAN,
+                }
+            ],
+            "untracked": ["string"],
+        },
+    ),
+    "describe_element": (
+        {"element": "string"},
+        {
+            **SUMMARY,
+            "iri": nullable("string"),
+            "owner": nullable(SUMMARY),
+            "features": [SUMMARY],
+            "typed_by": [SUMMARY],
+            "specializes": [SUMMARY],
+            "referenced_from": [SPAN],
+            "trace_links": [{"property": "string", "target": "string"}],
+        },
+    ),
+    "list_members": ({"element": "string"}, {"element": SUMMARY, "members": [SUMMARY]}),
+    "apply_transformation": (
+        {
+            "operation": enum("rename", "insert_member", "remove", "extract_definition"),
+            "element": "string",
+            "new_name?": nullable("string"),
+            "text?": nullable("string"),
+            "definition_name?": nullable("string"),
+        },
+        {
+            "changed": [{"path": "string", "diff": "string"}],
+            "moved_ids": [{"old": "string", "new": "string"}],
+            "notes": ["string"],
+        },
+    ),
+    "render_view": (
+        {
+            "view": enum("tree", "interconnection", "state", "action", "sequence", "case", "mixed"),
+            "element?": nullable("string"),
+            "horizontal?": "boolean",
+            "show_values?": "boolean",
+            "show_notes?": "boolean",
+            "show_metadata?": "boolean",
+            "show_inherited?": "boolean",
+        },
+        {"plantuml": "string"},
+    ),
+}
+
+
+def test_the_tools_and_their_schemas_are_the_contract(fprime):
+    tools = {tool.name: tool for tool in listed(fprime)}
+    assert set(tools) == TOOLS
+    schemas = {
+        name: (
+            shape(tool.input_schema, tool.input_schema.get("$defs", {})),
+            shape(tool.output_schema, tool.output_schema.get("$defs", {})),
+        )
+        for name, tool in tools.items()
+    }
+    assert schemas == CONTRACT
+    defaults = {
+        name: field["default"]
+        for name, field in tools["render_view"].input_schema["properties"].items()
+        if name != "view"
+    }
+    assert defaults == {
+        "element": None,
+        "horizontal": False,
+        "show_values": True,
+        "show_notes": True,
+        "show_metadata": True,
+        "show_inherited": False,
+    }
+    for name, tool in tools.items():
+        writes = name == "apply_transformation"
+        assert tool.annotations.read_only_hint is not writes
+        assert tool.description
+    assert tools["apply_transformation"].annotations.destructive_hint is True
+    assert tools["apply_transformation"].annotations.idempotent_hint is False
+
+
+def test_lint_is_not_offered_until_its_binding_exists(fprime):
+    # Provisional (zwelz3/weft#126).
+    assert "lint" not in {tool.name for tool in listed(fprime)}
+
+
+def test_check_finds_nothing_in_the_stand_in_model(fprime):
+    assert output(fprime, "check") == {"passed": True, "findings": [], "untracked": []}
+
+
+def test_check_reports_a_known_error_with_its_span(fprime_copy):
+    path = fprime_copy.root / REQUIREMENTS
+    text = path.read_text(encoding="utf-8")
+    path.write_text(text.replace("subject queue : ComQueue;", "subject queue : NoSuchType;", 1))
+    checked = output(fprime_copy, "check")
+    assert checked["passed"] is False
+    [finding] = checked["findings"]
+    assert finding["severity"] == "warning"
+    assert finding["stage"] == "referential"
+    assert finding["rule"] is None
+    assert "unresolved reference" in finding["message"]
+    # Provisional (zwelz3/weft#125): the span ends where it starts.
+    start = {"line": 13, "column": 19}
+    assert finding["span"] == {"path": REQUIREMENTS, "start": start, "end": start}
+
+
+def test_check_limits_its_findings_to_the_paths_given(tmp_path, library):
+    project = small(
+        tmp_path,
+        library,
+        {
+            "a.sysml": b"package A { part a : Nope; }\n",
+            "b.sysml": b"package B { part b : Nope; }\n",
+        },
+    )
+    checked = output(project, "check", {"paths": ["models/b.sysml"]})
+    assert checked["passed"] is False
+    assert [finding["span"]["path"] for finding in checked["findings"]] == ["models/b.sysml"]
+    assert "models/c.sysml" in refusal(project, "check", {"paths": ["models/c.sysml"]})
+
+
+def test_check_fails_on_a_finding_outside_the_paths_given(tmp_path, library):
+    project = small(
+        tmp_path,
+        library,
+        {"a.sysml": b"package A { part a : Nope; }\n", "b.sysml": b"package B;\n"},
+    )
+    checked = output(project, "check", {"paths": ["models/b.sysml"]})
+    assert checked == {"passed": False, "findings": [], "untracked": []}
+
+
+def test_check_counts_columns_in_code_points(tmp_path, library):
+    line = "package 'Grüße' { part 'für' : Nope; }"
+    project = small(tmp_path, library, {"a.sysml": (line + "\n").encode("utf-8")})
+    [finding] = output(project, "check")["findings"]
+    assert finding["span"]["start"] == {"line": 1, "column": line.index("Nope") + 1}
+
+
+def test_check_lists_untracked_sources_and_does_not_read_them(tmp_path, library):
+    project = small(tmp_path, library, {"a.sysml": b"package A;\n"})
+    checkout = project.root
+    (checkout / "models" / "new.sysml").write_text("package N { part n : Nope; }\n")
+    (checkout / "models" / "ignored.sysml").write_text("package I { part i : Nope; }\n")
+    (checkout / ".gitignore").write_text("models/ignored.sysml\n")
+    (checkout / "models" / "notes.txt").write_text("not a source\n")
+    checked = output(project, "check")
+    assert checked == {"passed": True, "findings": [], "untracked": ["models/new.sysml"]}
+
+
+UNPARSABLE = b"package A { part def X \n"
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments"),
+    [
+        ("describe_element", {"element": "A::X"}),
+        ("list_members", {"element": "A"}),
+        ("render_view", {"view": "tree"}),
+        ("apply_transformation", {"operation": "rename", "element": "A::X", "new_name": "Y"}),
+    ],
+)
+def test_a_source_that_does_not_parse_refuses_a_tool_that_needs_a_model(
+    tmp_path, library, tool, arguments
+):
+    project = small(tmp_path, library, {"a.sysml": UNPARSABLE})
+    untouched = contents(project.root)
+    assert "models/a.sysml does not parse" in refusal(project, tool, arguments)
+    assert contents(project.root) == untouched
+
+
+def test_check_reports_a_source_that_does_not_parse_as_a_finding(tmp_path, library):
+    project = small(tmp_path, library, {"a.sysml": UNPARSABLE})
+    checked = output(project, "check")
+    assert checked["passed"] is False
+    assert checked["findings"]
+    assert {finding["stage"] for finding in checked["findings"]} == {"parse"}
+    assert {finding["span"]["path"] for finding in checked["findings"]} == {"models/a.sysml"}
+
+
+def test_describe_element_by_a_qualified_name_and_by_a_short_name(fprime):
+    described = output(fprime, "describe_element", {"element": "SVC-COMQUEUE-001"})
+    assert described == output(
+        fprime, "describe_element", {"element": "ComQueueRequirements::queueIncomingBuffers"}
+    )
+    assert described["qualified_name"] == "ComQueueRequirements::queueIncomingBuffers"
+    assert described["short_name"] == "SVC-COMQUEUE-001"
+    assert described["metaclass"] == "RequirementUsage"
+    assert described["site"] == {"path": REQUIREMENTS, "line": 11, "column": 35}
+    assert (
+        described["iri"] == "https://example.org/weft/fprime-comccsds/requirement/SVC-COMQUEUE-001"
+    )
+    assert described["owner"]["qualified_name"] == "ComQueueRequirements"
+    assert [feature["name"] for feature in described["features"]] == ["queue"]
+    assert described["referenced_from"] == [
+        {
+            "path": REQUIREMENTS,
+            "start": {"line": 17, "column": 10},
+            "end": {"line": 17, "column": 30},
+        }
+    ]
+    assert described["trace_links"] == []
+    subject = output(
+        fprime, "describe_element", {"element": "ComQueueRequirements::queueIncomingBuffers::queue"}
+    )
+    assert [typing["qualified_name"] for typing in subject["typed_by"]] == ["Svc::ComQueue"]
+
+
+def test_describe_element_gives_specializations_and_library_iris(fprime):
+    described = output(fprime, "describe_element", {"element": "ComCcsds::Topologies::SpacePacket"})
+    assert [general["qualified_name"] for general in described["specializes"]] == [
+        "ComCcsds::Topologies::SpacePacketFraming"
+    ]
+    integer = output(fprime, "describe_element", {"element": "ScalarValues::Integer"})
+    assert integer["iri"].startswith("urn:uuid:")
+    assert integer["site"] is None
+    assert integer["referenced_from"]
+    assert {span["path"] for span in integer["referenced_from"]} == {
+        "models/fprime-comccsds/comccsds.sysml",
+        "models/fprime-comccsds/fprime-dictionary.sysml",
+    }
+
+
+def test_describe_element_names_a_packaged_source_by_its_fixed_name(fprime):
+    described = output(fprime, "describe_element", {"element": "WeftProfile::TraceLinks"})
+    assert described["site"]["path"] == profile.SOURCE_NAME
+    assert described["site"]["packaged"] is True
+
+
+def test_describe_element_gives_trace_links_and_iris_under_a_root_below_the_top_level(
+    corpus, corpus_elements, corpus_configuration
+):
+    described = output(corpus, "describe_element", {"element": "SYS-001"})
+    assert described["iri"] == "https://example.org/weft/profile-corpus/requirement/SYS-001"
+    assert described["site"]["path"] == "models/profile-corpus/requirements.sysml"
+    assert described["trace_links"] == [
+        {
+            "property": "http://open-services.net/ns/rm#implementedBy",
+            "target": "https://github.com/zwelz3/weft/commit/fee09d3824ce3b779af326e49a16b442bea487ba",
+        },
+        {
+            "property": "http://open-services.net/ns/rm#trackedBy",
+            "target": "https://github.com/zwelz3/weft/issues/21",
+        },
+        {
+            "property": "http://open-services.net/ns/rm#validatedBy",
+            "target": "https://example.org/weft/profile-corpus/test/pump%2Ftest_mass%2Epy%3A%3Atest_dry_mass",
+        },
+        {
+            "property": "http://open-services.net/ns/rm#validatedBy",
+            "target": "https://example.org/weft/profile-corpus/test/pump%2Ftest_mass%2Epy%3A%3Atest_wet_mass",
+        },
+        {
+            "property": "https://example.org/weft/profile-vocab#decidedBy",
+            "target": "https://example.org/weft/decision/0008",
+        },
+    ]
+    mass_limit = output(corpus, "describe_element", {"element": "PlantRequirements::MassLimit"})
+    [element] = [
+        element
+        for element in corpus_elements
+        if element.get("qualifiedName") == "PlantRequirements::MassLimit"
+    ]
+    iris = element_iris(corpus_elements, corpus_configuration)
+    assert mass_limit["iri"] == str(iris[element["@id"]])
+    assert "/element/" in mass_limit["iri"]
+
+
+def test_source_names_under_a_root_are_the_derivations(corpus):
+    names = [name for name, _ in working_tree_sources(corpus.root, corpus.patterns)]
+    assert names == [name for name, _ in sources_at(corpus.root, "HEAD", corpus.patterns)]
+    assert names == [source_name(CORPUS, path) for path in model_sources(CORPUS)]
+
+
+def test_working_tree_sources_refuse_recursive_patterns_and_nothing_selected(tmp_path, library):
+    project = small(tmp_path, library, {"a.sysml": b"package A;\n"})
+    with pytest.raises(RefError, match=r"\*\*"):
+        working_tree_sources(project.root, ["models/**/*.sysml"])
+    with pytest.raises(RefError, match="no tracked file"):
+        working_tree_sources(project.root, ["other/*.sysml"])
+    assert untracked_sources(project.root, ["models/*.sysml"]) == []
+
+
+def test_an_element_name_that_matches_no_element_or_two_is_refused(tmp_path, library):
+    project = small(
+        tmp_path,
+        library,
+        {"a.sysml": b"package A {\n\tpart def <'X-1'> One;\n\tpart def <'X-1'> Two;\n}\n"},
+    )
+    refused = refusal(project, "describe_element", {"element": "X-1"})
+    assert "A::One" in refused and "A::Two" in refused
+    assert "X-2" in refusal(project, "list_members", {"element": "X-2"})
+
+
+def test_list_members_gives_every_owned_member_in_source_order(fprime):
+    listed_members = output(fprime, "list_members", {"element": "ComQueueRequirements"})
+    assert listed_members["element"]["metaclass"] == "Package"
+    members = listed_members["members"]
+    assert len(members) == 26
+    assert [member["metaclass"] for member in members] == [
+        "RequirementUsage",
+        "SatisfyRequirementUsage",
+    ] * 13
+    assert members[0]["short_name"] == "SVC-COMQUEUE-001"
+    assert members[1] == {
+        "qualified_name": None,
+        "name": None,
+        "short_name": None,
+        "metaclass": "SatisfyRequirementUsage",
+        "site": None,
+    }
+    definition = output(fprime, "list_members", {"element": "Svc::ComQueue"})
+    assert definition["element"]["metaclass"] == "PartDefinition"
+    assert "neither a package nor a definition" in refusal(
+        fprime, "list_members", {"element": "ComCcsds::comQueue"}
+    )
+
+
+def test_render_view_gives_plantuml(fprime):
+    tree = output(fprime, "render_view", {"view": "tree", "element": "ComCcsds"})["plantuml"]
+    assert tree.startswith("@startuml")
+    assert '"ComCcsds"' in tree
+    interconnection = output(
+        fprime, "render_view", {"view": "interconnection", "element": "ComCcsds"}
+    )["plantuml"]
+    assert interconnection != tree
+    whole = output(fprime, "render_view", {"view": "tree"})["plantuml"]
+    assert len(whole) > len(tree)
+    assert output(fprime, "render_view", {"view": "tree", "element": "SVC-COMQUEUE-001"})[
+        "plantuml"
+    ]
+
+
+def test_a_rename_changes_only_the_element_and_its_references(fprime_copy):
+    path = fprime_copy.root / REQUIREMENTS
+    before = path.read_bytes().splitlines(keepends=True)
+    untouched = contents(fprime_copy.root)
+    transformed = output(
+        fprime_copy,
+        "apply_transformation",
+        {
+            "operation": "rename",
+            "element": "SVC-COMQUEUE-001",
+            "new_name": "queueIncomingData",
+        },
+    )
+    after = path.read_bytes().splitlines(keepends=True)
+    assert [changed["path"] for changed in transformed["changed"]] == [REQUIREMENTS]
+    changed = [number + 1 for number, (old, new) in enumerate(zip(before, after)) if old != new]
+    assert len(after) == len(before)
+    assert changed == [11, 17]
+    for number in changed:
+        assert (
+            before[number - 1].replace(b"queueIncomingBuffers", b"queueIncomingData")
+            == after[number - 1]
+        )
+    assert {
+        name: data for name, data in contents(fprime_copy.root).items() if name != REQUIREMENTS
+    } == {name: data for name, data in untouched.items() if name != REQUIREMENTS}
+    assert (
+        "-\trequirement <'SVC-COMQUEUE-001'> queueIncomingBuffers {"
+        in transformed["changed"][0]["diff"]
+    )
+    assert transformed["moved_ids"]
+    assert output(fprime_copy, "check")["passed"] is True
+
+
+def test_a_rename_keeps_crlf_line_ends(tmp_path, library):
+    project = small(
+        tmp_path, library, {"a.sysml": b"package P {\r\n\tpart def A;\r\n\tpart a : A;\r\n}\r\n"}
+    )
+    output(
+        project,
+        "apply_transformation",
+        {"operation": "rename", "element": "P::A", "new_name": "Alpha"},
+    )
+    assert (project.root / "models/a.sysml").read_bytes() == (
+        b"package P {\r\n\tpart def Alpha;\r\n\tpart a : Alpha;\r\n}\r\n"
+    )
+
+
+def test_a_rename_keeps_a_byte_order_mark(tmp_path, library):
+    project = small(
+        tmp_path,
+        library,
+        {"a.sysml": b"\xef\xbb\xbfpackage P {\n\tpart def A;\n\tpart a : A;\n}\n"},
+    )
+    output(
+        project,
+        "apply_transformation",
+        {"operation": "rename", "element": "P::A", "new_name": "Alpha"},
+    )
+    assert (project.root / "models/a.sysml").read_bytes() == (
+        b"\xef\xbb\xbfpackage P {\n\tpart def Alpha;\n\tpart a : Alpha;\n}\n"
+    )
+
+
+MIXED = b"package P {\r\n\tpart def A;\n\tpart def B;\r\tpart c : A;\r\n}\n"
+
+
+def test_an_insert_member_keeps_the_line_ends_of_unchanged_lines(tmp_path, library):
+    project = small(tmp_path, library, {"a.sysml": MIXED})
+    output(
+        project,
+        "apply_transformation",
+        {"operation": "insert_member", "element": "P", "text": "part def C;"},
+    )
+    assert (project.root / "models/a.sysml").read_bytes() == (
+        b"package P {\r\n\tpart def A;\n\tpart def B;\r\tpart c : A;\r\n\tpart def C;\r\n}\n"
+    )
+
+
+def test_a_remove_keeps_the_line_ends_of_unchanged_lines(tmp_path, library):
+    project = small(tmp_path, library, {"a.sysml": MIXED})
+    output(project, "apply_transformation", {"operation": "remove", "element": "P::B"})
+    assert (project.root / "models/a.sysml").read_bytes() == (
+        b"package P {\r\n\tpart def A;\n\tpart c : A;\r\n}\n"
+    )
+
+
+def test_a_rename_on_a_last_line_without_a_line_end_leaves_it_without_one(tmp_path, library):
+    project = small(tmp_path, library, {"a.sysml": b"package Q {\n}\npackage P { part def A; }"})
+    renamed = output(
+        project, "apply_transformation", {"operation": "rename", "element": "P::A", "new_name": "B"}
+    )
+    assert (project.root / "models/a.sysml").read_bytes() == (
+        b"package Q {\n}\npackage P { part def B; }"
+    )
+    assert renamed["changed"] == [
+        {
+            "path": "models/a.sysml",
+            "diff": (
+                "--- models/a.sysml\n"
+                "+++ models/a.sysml\n"
+                "@@ -1,3 +1,3 @@\n"
+                " package Q {\n"
+                " }\n"
+                "-package P { part def A; }\n"
+                "\\ No newline at end of file\n"
+                "+package P { part def B; }\n"
+                "\\ No newline at end of file\n"
+            ),
+        }
+    ]
+
+
+def test_the_diff_ends_lines_at_line_ends_only(tmp_path, library):
+    text = "package P {\n\tpart def A; // a\u2028b\x0cc\x85d\n}\n"
+    project = small(tmp_path, library, {"a.sysml": text.encode("utf-8")})
+    renamed = output(
+        project, "apply_transformation", {"operation": "rename", "element": "P::A", "new_name": "B"}
+    )
+    assert renamed["changed"][0]["diff"] == (
+        "--- models/a.sysml\n"
+        "+++ models/a.sysml\n"
+        "@@ -1,3 +1,3 @@\n"
+        " package P {\n"
+        "-\tpart def A; // a\u2028b\x0cc\x85d\n"
+        "+\tpart def B; // a\u2028b\x0cc\x85d\n"
+        " }\n"
+    )
+
+
+def test_the_mapping_gives_a_last_line_without_a_line_end_one_when_a_line_follows():
+    assert mapped(b"a\r\nb", "a\nb\nc") == b"a\r\nb\r\nc"
+    assert mapped(b"a\r\nb", "a\nb\nc\n") == b"a\r\nb\r\nc\r\n"
+
+
+def test_the_mapping_ends_added_lines_with_lf_in_a_file_without_line_ends():
+    assert mapped(b"a", "a\nb") == b"a\nb"
+    assert mapped(b"\xef\xbb\xbfa", "b") == b"\xef\xbb\xbfb"
+    assert mapped(b"a\rb\r", "a\nc\n") == b"a\rc\r"
+    assert mapped(b"", "") == b""
+
+
+def test_an_edit_that_adds_or_drops_a_unit_is_refused():
+    tree = service.WorkingTree(
+        ROOT, (service.Source("a.sysml", "models/a.sysml", "package A;\n", b"package A;\n"),)
+    )
+    assert service.changed_texts(tree, [(0, "a.sysml", "package B;\n")]) == [
+        (tree.sources[0], "package B;\n")
+    ]
+    assert service.changed_texts(tree, [(0, "a.sysml", "package A;\n")]) == []
+    with pytest.raises(service.ServiceError, match=r"adds the units \['b.sysml'\]"):
+        service.changed_texts(tree, [(0, "a.sysml", "package A;\n"), (1, "b.sysml", "")])
+    with pytest.raises(service.ServiceError, match=r"drops the units \['a.sysml'\]"):
+        service.changed_texts(tree, [])
+
+
+def test_an_insert_member_folds_the_line_ends_of_its_text(tmp_path, library):
+    project = small(tmp_path, library, {"a.sysml": b"package P {\n\tpart def A;\n}\n"})
+    output(
+        project,
+        "apply_transformation",
+        {"operation": "insert_member", "element": "P", "text": "part def B;\r\npart def C;"},
+    )
+    assert b"\r" not in (project.root / "models/a.sysml").read_bytes()
+
+
+def test_a_transformation_refuses_arguments_that_do_not_fit_its_operation(tmp_path, library):
+    project = small(tmp_path, library, {"a.sysml": b"package P {\n\tpart def A;\n}\n"})
+    untouched = contents(project.root)
+    assert "requires new_name" in refusal(
+        project, "apply_transformation", {"operation": "rename", "element": "P::A"}
+    )
+    assert "requires text" in refusal(
+        project, "apply_transformation", {"operation": "insert_member", "element": "P"}
+    )
+    assert "does not take" in refusal(
+        project,
+        "apply_transformation",
+        {"operation": "remove", "element": "P::A", "new_name": "B"},
+    )
+    assert contents(project.root) == untouched
+
+
+def test_a_refused_transformation_writes_no_file(fprime_copy):
+    untouched = contents(fprime_copy.root)
+    refused = refusal(
+        fprime_copy,
+        "apply_transformation",
+        {"operation": "extract_definition", "element": "ComCcsds::comQueue"},
+    )
+    assert "refused" in refused
+    assert contents(fprime_copy.root) == untouched
+
+
+def test_an_edit_of_a_packaged_source_is_refused(fprime_copy):
+    untouched = contents(fprime_copy.root)
+    refused = refusal(
+        fprime_copy,
+        "apply_transformation",
+        {"operation": "insert_member", "element": "WeftProfile", "text": "attribute def Extra;"},
+    )
+    assert "a source the Weft package ships" in refused
+    assert contents(fprime_copy.root) == untouched
+
+
+def test_a_tracked_symbolic_link_to_a_file_outside_the_checkout_refuses_every_tool(
+    tmp_path, library
+):
+    outside = tmp_path / "outside.sysml"
+    outside.write_bytes(b"package Outside {\n\tpart def A;\n}\n")
+    project = small(tmp_path, library, {"a.sysml": b"package P {\n\tpart def B;\n}\n"})
+    symlink(project.root / "models" / "outside.sysml", outside)
+    git(project.root, "add", "models/outside.sysml")
+    untouched = contents(project.root)
+    for tool, arguments in (
+        ("check", {}),
+        ("describe_element", {"element": "P::B"}),
+        ("list_members", {"element": "P"}),
+        ("render_view", {"view": "tree"}),
+        (
+            "apply_transformation",
+            {"operation": "rename", "element": "Outside::A", "new_name": "Inside"},
+        ),
+    ):
+        assert "index mode 120000" in refusal(project, tool, arguments), tool
+    assert outside.read_bytes() == b"package Outside {\n\tpart def A;\n}\n"
+    assert contents(project.root) == untouched
+
+
+def test_a_source_swapped_for_a_symbolic_link_before_the_write_is_refused(
+    tmp_path, library, monkeypatch
+):
+    outside = tmp_path / "outside.sysml"
+    outside.write_bytes(b"package P {\n\tpart def A;\n}\n")
+    project = small(
+        tmp_path,
+        library,
+        {
+            "a.sysml": b"package P {\n\tpart def A;\n}\n",
+            "b.sysml": b"package Q {\n\tpart b : P::A;\n}\n",
+        },
+    )
+    source = project.root / "models" / "a.sysml"
+    original_mapped = service.mapped
+
+    def swapping(data, edited):
+        if not source.is_symlink():
+            source.unlink()
+            symlink(source, outside)
+        return original_mapped(data, edited)
+
+    monkeypatch.setattr(service, "mapped", swapping)
+    refused = refusal(
+        project, "apply_transformation", {"operation": "rename", "element": "P::A", "new_name": "B"}
+    )
+    assert "no longer a regular file" in refused
+    assert outside.read_bytes() == b"package P {\n\tpart def A;\n}\n"
+    assert source.is_symlink()
+    assert (
+        project.root / "models" / "b.sysml"
+    ).read_bytes() == b"package Q {\n\tpart b : P::A;\n}\n"
+
+
+PAIR = {
+    "a.sysml": b"package P {\n\tpart def A;\n}\n",
+    "b.sysml": b"package Q {\n\tpart b : P::A;\n}\n",
+}
+
+
+def swap_directory(directory, target):
+    """Move ``directory`` aside and put a symbolic link to ``target`` in its place."""
+    directory.rename(directory.with_name(f"{directory.name}-moved"))
+    symlink(directory, target)
+
+
+@pytest.mark.parametrize("inside", [True, False], ids=["inside", "outside"])
+def test_a_source_directory_swapped_for_a_symbolic_link_before_the_write_is_refused(
+    tmp_path, library, monkeypatch, inside
+):
+    project = small(tmp_path, library, PAIR)
+    other = project.root / "other" if inside else tmp_path / "other"
+    other.mkdir()
+    for name, data in PAIR.items():
+        (other / name).write_bytes(data)
+    if inside:
+        git(project.root, "add", "other")
+    untouched = contents(other)
+    models = project.root / "models"
+    original_mapped = service.mapped
+
+    def swapping(data, edited):
+        if not models.is_symlink():
+            swap_directory(models, other)
+        return original_mapped(data, edited)
+
+    monkeypatch.setattr(service, "mapped", swapping)
+    refused = refusal(
+        project, "apply_transformation", {"operation": "rename", "element": "P::A", "new_name": "B"}
+    )
+    assert "no longer a regular file" in refused
+    assert contents(other) == untouched
+    assert contents(project.root / "models-moved") == PAIR
+
+
+def test_a_source_directory_swapped_after_the_first_check_is_refused_before_the_rename(
+    tmp_path, library, monkeypatch
+):
+    project = small(tmp_path, library, PAIR)
+    other = tmp_path / "other"
+    other.mkdir()
+    for name, data in PAIR.items():
+        (other / name).write_bytes(data)
+    models = project.root / "models"
+    mkstemp = service.tempfile.mkstemp
+
+    def swapping(*arguments, **keywords):
+        if not models.is_symlink():
+            swap_directory(models, other)
+        return mkstemp(*arguments, **keywords)
+
+    monkeypatch.setattr(service.tempfile, "mkstemp", swapping)
+    refused = refusal(
+        project, "apply_transformation", {"operation": "rename", "element": "P::A", "new_name": "B"}
+    )
+    assert "no longer a regular file" in refused
+    assert contents(other) == PAIR
+    assert contents(project.root / "models-moved") == PAIR
+
+
+def test_every_changed_source_is_checked_before_any_is_written(tmp_path, library, monkeypatch):
+    project = small(tmp_path, library, PAIR)
+    first = project.root / "models" / "a.sysml"
+    second = project.root / "models" / "b.sysml"
+    inode = first.stat().st_ino
+    original_mapped = service.mapped
+
+    def editing(data, edited):
+        second.write_bytes(PAIR["b.sysml"] + b"package R;\n")
+        return original_mapped(data, edited)
+
+    monkeypatch.setattr(service, "mapped", editing)
+    refused = refusal(
+        project, "apply_transformation", {"operation": "rename", "element": "P::A", "new_name": "B"}
+    )
+    assert "models/b.sysml changed on disk" in refused
+    assert first.read_bytes() == PAIR["a.sysml"]
+    assert first.stat().st_ino == inode
+
+
+def test_a_source_changed_on_disk_before_the_write_is_refused(tmp_path, library, monkeypatch):
+    project = small(tmp_path, library, {"a.sysml": b"package P {\n\tpart def A;\n}\n"})
+    source = project.root / "models" / "a.sysml"
+    original_mapped = service.mapped
+
+    def editing(data, edited):
+        source.write_bytes(b"package P {\n\tpart def A;\n\tpart def Z;\n}\n")
+        return original_mapped(data, edited)
+
+    monkeypatch.setattr(service, "mapped", editing)
+    refused = refusal(
+        project, "apply_transformation", {"operation": "rename", "element": "P::A", "new_name": "B"}
+    )
+    assert "changed on disk" in refused
+    assert source.read_bytes() == b"package P {\n\tpart def A;\n\tpart def Z;\n}\n"
+
+
+def test_a_failed_rename_restores_the_files_already_written(tmp_path, library, monkeypatch):
+    project = small(
+        tmp_path,
+        library,
+        {
+            "a.sysml": b"package P {\n\tpart def A;\n}\n",
+            "b.sysml": b"package Q {\n\tpart b : P::A;\n}\n",
+        },
+    )
+    untouched = contents(project.root)
+    replace = os.replace
+    replaced: list[str] = []
+
+    def failing(source, target):
+        if replaced:
+            raise OSError("the disk is full")
+        replaced.append(target)
+        replace(source, target)
+
+    monkeypatch.setattr(service.os, "replace", failing)
+    assert "the disk is full" in refusal(
+        project, "apply_transformation", {"operation": "rename", "element": "P::A", "new_name": "B"}
+    )
+    assert replaced
+    assert contents(project.root) == untouched
+
+
+def test_the_library_cache_is_off_unless_its_directory_is_named(fprime, monkeypatch):
+    monkeypatch.setenv(service.LIBRARY_CACHE_VARIABLE, "on")
+    monkeypatch.delenv(service.LIBRARY_CACHE_VARIABLE)
+    server(fprime)
+    assert service.LIBRARY_CACHE_VARIABLE not in os.environ
+    monkeypatch.delenv(service.CACHE_DIRECTORY_VARIABLE)
+    server(fprime)
+    assert os.environ[service.LIBRARY_CACHE_VARIABLE] == "off"
+
+
+def test_the_service_runs_one_call_at_a_time_on_one_thread(fprime, monkeypatch):
+    running: list[bool] = []
+    overlapped: list[bool] = []
+    threads: set[int] = set()
+
+    def checking(project, paths=None):
+        """Record the calls that overlap."""
+        threads.add(threading.get_ident())
+        overlapped.append(bool(running))
+        running.append(True)
+        time.sleep(0.2)
+        running.pop()
+        return {"passed": True, "findings": [], "untracked": []}
+
+    monkeypatch.setattr(service, "check", checking)
+
+    async def calling():
+        async with mcp.Client(server(fprime)) as client, anyio.create_task_group() as group:
+            for _ in range(4):
+                group.start_soon(client.call_tool, "check", {})
+
+    anyio.run(calling)
+    assert overlapped == [False] * 4
+    assert len(threads) == 1
+
+
+def test_every_tool_runs_on_a_model_in_this_repository(fprime, fprime_copy):
+    calls = {
+        "check": (fprime, {}),
+        "describe_element": (fprime, {"element": "SVC-COMQUEUE-002"}),
+        "list_members": (fprime, {"element": "Svc::ComQueue"}),
+        "render_view": (fprime, {"view": "interconnection", "element": "ComCcsds"}),
+        "apply_transformation": (
+            fprime_copy,
+            {
+                "operation": "insert_member",
+                "element": "Svc::ComQueue",
+                "text": "item FLUSH_NONE : Command;",
+            },
+        ),
+    }
+    assert set(calls) == {tool.name for tool in listed(fprime)}
+    for tool, (project, arguments) in calls.items():
+        output(project, tool, arguments)
+
+
+@needs_checkout
+def test_weft_mcp_serves_the_tools_over_standard_input_and_output(fprime):
+    parameters = mcp.StdioServerParameters(
+        command=sys.executable,
+        args=[
+            "-m",
+            "weft.cli",
+            "mcp",
+            "--root",
+            str(ROOT),
+            "--configuration",
+            str(ROOT / FPRIME_CONFIGURATION),
+            "--sources",
+            FPRIME_PATTERNS[0],
+            "--library",
+            str(fprime.library),
+            "--profile",
+        ],
+        env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)},
+    )
+
+    async def serving():
+        async with mcp.Client(parameters) as client:
+            names = {tool.name for tool in (await client.list_tools()).tools}
+            checked = await client.call_tool("check", {})
+            return names, checked
+
+    names, checked = anyio.run(serving)
+    assert names == TOOLS
+    assert checked.structured_content["passed"] is True
+
+
+def test_weft_mcp_names_the_extra_when_the_sdk_is_missing(monkeypatch, capsys):
+    find_spec = importlib.util.find_spec
+    monkeypatch.setattr(
+        importlib.util,
+        "find_spec",
+        lambda name, *rest: None if name == "mcp" else find_spec(name, *rest),
+    )
+    status = main(["mcp", "--configuration", "weft.toml", "--sources", "*.sysml"])
+    assert status == 1
+    assert "weft[mcp]" in capsys.readouterr().err
+
+
+@needs_checkout
+def test_the_mcp_extra_is_declared_alike_in_pyproject_and_pixi():
+    pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    pixi = tomllib.loads((ROOT / "pixi.toml").read_text(encoding="utf-8"))
+    extras = pyproject["project"]["optional-dependencies"]
+    assert extras["mcp"] == ["mcp>=2.3,<3"]
+    assert "mcp" in extras["dev"][0]
+    assert pixi["feature"]["deps-mcp"]["pypi-dependencies"] == {"mcp": ">=2.3,<3"}
+    for environment in ("dev", "py311", "py312", "py313"):
+        assert "deps-mcp" in pixi["environments"][environment]["features"]
+    versions = (ROOT / "docs" / "VERSIONS.md").read_text(encoding="utf-8")
+    assert "| [MCP Python SDK]" in versions and "2.3.0 from PyPI" in versions
+
+
+def test_sources_and_untracked_files_are_named_under_the_root(tmp_path):
+    checkout = repository(
+        tmp_path / "checkout", {"models/a.sysml": b"package A;\n", "models/sub/b.sysml": b""}
+    )
+    root = checkout / "models"
+    (checkout / "c.sysml").write_text("package C;\n")
+    (root / "d.sysml").write_text("package D;\n")
+    assert [name for name, _ in working_tree_sources(root, ["*.sysml"])] == ["a.sysml"]
+    assert untracked_sources(root, ["*.sysml"]) == ["models/d.sysml"]

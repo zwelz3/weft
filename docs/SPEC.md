@@ -477,10 +477,16 @@ This specification states what Weft builds, as requirements with acceptance crit
 
 - R9.1 The service MUST offer `check`, `lint`, `describe_element`, `list_members`, `apply_transformation`, and `render_view` over sysml-toolkit, running as a local process over standard input and output.
   - priority: MUST
-  - implementation: not-started
+  - implementation: in-progress
   - constrains: McpService
   - acceptance: Given a file with a known error, when an MCP client in the same process calls `check`, then the finding carries a source span; given the stand-in model, then there is none.
   - acceptance: Given a `rename` through `apply_transformation`, when the files are compared, then only the renamed element's text and its references changed.
+  - verifiedBy: src/weft/test/test_service.py::test_the_tools_and_their_schemas_are_the_contract
+  - verifiedBy: src/weft/test/test_service.py::test_check_finds_nothing_in_the_stand_in_model
+  - verifiedBy: src/weft/test/test_service.py::test_check_reports_a_known_error_with_its_span
+  - verifiedBy: src/weft/test/test_service.py::test_a_rename_changes_only_the_element_and_its_references
+  - verifiedBy: src/weft/test/test_service.py::test_weft_mcp_serves_the_tools_over_standard_input_and_output
+  - verifiedBy: src/weft/test/test_service.py::test_every_tool_runs_on_a_model_in_this_repository
 
 - R9.2 The service MUST offer `validate`, which runs the project's policy shapes over a version holon derived from the working tree or a recorded ref. Its report MUST give each policy node shape, under the node shape's IRI, the number of focus nodes that shape's target selects in the version holon. A property shape, or a member of a node shape's `sh:or` list, MUST NOT be given a count of its own.
   - priority: MUST
@@ -499,9 +505,14 @@ This specification states what Weft builds, as requirements with acceptance crit
 
 - R9.4 The capture tools MUST write only inside the checkout the service was started in, and the service MUST NOT commit, push, or open pull requests.
   - priority: MUST
-  - implementation: not-started
+  - implementation: verified
   - constrains: McpService
   - acceptance: Given a transformation whose target path is outside the checkout, when it is called, then it is refused and no file is written.
+  - verifiedBy: src/weft/test/test_service.py::test_a_tracked_symbolic_link_to_a_file_outside_the_checkout_refuses_every_tool
+  - verifiedBy: src/weft/test/test_service.py::test_a_source_swapped_for_a_symbolic_link_before_the_write_is_refused
+  - verifiedBy: src/weft/test/test_service.py::test_a_source_directory_swapped_for_a_symbolic_link_before_the_write_is_refused
+  - verifiedBy: src/weft/test/test_service.py::test_a_source_directory_swapped_after_the_first_check_is_refused_before_the_rename
+  - verifiedBy: src/weft/test/test_service.py::test_an_edit_of_a_packaged_source_is_refused
 
 ## R10 Command line
 
