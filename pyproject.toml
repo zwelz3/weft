@@ -118,6 +118,7 @@ disallow_untyped_defs = false
 
 [[tool.mypy.overrides]]
 module = [
+  "jsonschema",
   "sysmlv2",
   "sysmlv2.*",
 ]

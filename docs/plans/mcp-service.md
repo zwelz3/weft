@@ -20,7 +20,7 @@ Weft's first workflow has an agent write SysML v2, and decision 0010 makes inten
 | `apply_transformation` | Capture | One of the toolkit's transformations (`rename`, `insert_member`, `remove`, `extract_definition`) and its arguments | The changed files, with untouched text byte-identical |
 | `render_view` | Both | An element and one of the toolkit's views | The PlantUML text of the view |
 | `list_intents` | Serve | None | The intents the model holon offers, with each shape's required properties |
-| `run_intent` | Serve | An intent, a recorded ref, and a focus element | The working holon's content, its membrane validation report, and the run's provenance record (the agent and the commit read); no content when the report has a Violation |
+| `run_intent` | Serve | An intent, a recorded ref, and a focus element | The triples of the working holon that the intent's focus shape reaches from the focus element, the membrane validation report, and the run's provenance record (the agent and the commit read); no content when the report has a Violation, and a denial naming the template when an input is closed |
 
 Decision 0017 gives each tool's input and output schema. The tool names, their input schemas, and their output schemas are a public interface of Weft beside the `weft` command, and decision 0017 calls them the service's API contract, which breaks cheaply before 1.0. Any IRI in an output falls under the graph contract (AGENTS.md rule 3).
 

@@ -16,7 +16,7 @@ from weft.normative import derive, element_iris
 from weft.projection import project
 from weft.sources import read_sources
 from weft.test._checkout import ROOT
-from weft.test._fprime import FPRIME_CONFIGURATION, FPRIME_INTENTS, FPRIME_PATTERNS, clone
+from weft.test._fprime import FPRIME_CONFIGURATION, FPRIME_PATTERNS, clone
 from weft.test._model import (
     BUILT_LIBRARY,
     CORPUS,
@@ -168,7 +168,8 @@ def fprime_clone(tmp_path_factory):
 
 
 @pytest.fixture(scope="session")
-def fprime_holons(library, fprime_clone):
+def fprime_inputs(library, fprime_clone):
+    """The F Prime model's configuration, its derived versions, and its source holons."""
     from weft.versions import derive_versions
 
     configuration = read_configuration(FPRIME / CONFIGURATION_FILE, profile.CONFIGURATION)
@@ -181,8 +182,13 @@ def fprime_holons(library, fprime_clone):
         [profile.source()],
         [profile.CONFIGURATION],
     )
-    sources = read_sources(fprime_clone, configuration, versions)
+    return configuration, versions, read_sources(fprime_clone, configuration, versions)
+
+
+@pytest.fixture(scope="session")
+def fprime_holons(fprime_inputs):
+    configuration, versions, sources = fprime_inputs
     start = time.perf_counter()
-    dataset = build_holons(configuration, versions, sources, FPRIME_INTENTS)
+    dataset = build_holons(configuration, versions, sources)
     built = time.perf_counter() - start
     return configuration, versions, dataset, built

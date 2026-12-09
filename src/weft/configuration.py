@@ -43,9 +43,17 @@ and the source holons the model draws on (decision 0010)::
     at = "0123456789abcdef0123456789abcdef01234567"
     tested-commit = "89abcdef0123456789abcdef0123456789abcdef"
 
+A project's file can also name the intents the model offers, each an intent
+Weft ships, and close an intent's input from a source holon the file names
+(decision 0010, Intents; Guidance, not enforcement)::
+
+    [intent.verification-task]
+    closed = ["tests-v1"]
+
 A library package is keyed by its qualified name, a key kind by the prefix a
 trace key carries in the model (``issue:42``), a recorded ref by its name
-without ``refs/heads/`` or ``refs/tags/``, and a source holon by its name. A
+without ``refs/heads/`` or ``refs/tags/``, a source holon and an intent by
+their names. A
 path or pattern is ``/``-separated and relative to the top level of the git
 repository. Weft has no default base.
 """
@@ -70,6 +78,7 @@ BRANCH_TABLE = "branch"
 TAG_TABLE = "tag"
 REF_TABLES = (BRANCH_TABLE, TAG_TABLE)
 SOURCE_TABLE = "source"
+INTENT_TABLE = "intent"
 KEY_KIND = re.compile(r"[A-Za-z][A-Za-z0-9_-]*")
 BASE_KEY = "base"
 REPOSITORY_KEY = "repository"
@@ -81,6 +90,7 @@ PATH_KEY = "path"
 REF_KEY = "ref"
 AT_KEY = "at"
 TESTED_COMMIT_KEY = "tested-commit"
+CLOSED_KEY = "closed"
 SOURCE_KEYS = frozenset({ADAPTER_KEY, PATH_KEY, REF_KEY, AT_KEY, TESTED_COMMIT_KEY})
 COMMIT = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 FULL_REF_PREFIXES = ("refs/heads/", "refs/tags/")
@@ -129,6 +139,12 @@ def ref_setting(table: str, name: str, key: str) -> str:
 def source_setting(name: str, key: str) -> str:
     """Return the dotted TOML key ``key`` of the source holon ``name``."""
     return f'{SOURCE_TABLE}."{name}".{key}'
+
+
+def intent_setting(name: str, key: str | None = None) -> str:
+    """Return the dotted TOML key of the intent ``name``'s table, or of its key ``key``."""
+    table = f'{INTENT_TABLE}."{name}"'
+    return table if key is None else f"{table}.{key}"
 
 
 def shapes_setting() -> str:
@@ -201,6 +217,16 @@ class ConfiguredSource:
 
 
 @dataclass(frozen=True)
+class ConfiguredIntent:
+    """An intent an ``[intent.<name>]`` table names as one the model offers (decision 0010)."""
+
+    name: str
+    """The name of an intent Weft ships, from which its capability's IRI is minted."""
+    closed: tuple[str, ...] = ()
+    """The names of the source holons whose input to the intent is closed, in name order."""
+
+
+@dataclass(frozen=True)
 class Configuration:
     """One project's configuration: its IRI bases, its repository, and its recorded refs."""
 
@@ -224,6 +250,9 @@ class Configuration:
 
     shapes: tuple[str, ...] = ()
     """The patterns that select the files holding the project's policy shapes."""
+
+    intents: tuple[ConfiguredIntent, ...] = ()
+    """The intents the model offers, in name order."""
 
     def project_base(self) -> str:
         """Return the project's base.
@@ -483,6 +512,14 @@ def is_ref_reference(value: Any) -> bool:
     return is_ref_name(value)
 
 
+def short_ref_name(value: str) -> str:
+    """Return ``value`` without a leading ``refs/heads/`` or ``refs/tags/``."""
+    for prefix in FULL_REF_PREFIXES:
+        if value.startswith(prefix):
+            return value[len(prefix) :]
+    return value
+
+
 def checked_commit(value: Any, setting: str, path: str) -> str:
     """Return ``value`` if it is the full lowercase hash of a commit.
 
@@ -562,6 +599,57 @@ def configured_sources(document: Mapping[str, Any], path: str) -> list[Configure
     return [configured_source(name, entry, path) for name, entry in sorted(entries.items())]
 
 
+def configured_intents(
+    document: Mapping[str, Any], path: str, sources: list[ConfiguredSource]
+) -> list[ConfiguredIntent]:
+    """Return the intents the ``[intent.<name>]`` tables of one file name, in name order.
+
+    Args:
+        document: The file's parsed contents.
+        path: The file's name in error messages.
+        sources: The source holons the same file names.
+
+    Raises:
+        ConfigurationError: ``intent`` is not a table; an entry has an empty
+            name, is not a table, or holds a key other than ``closed``; or
+            ``closed`` is not a list of names of source holons the file names.
+            A name of a ref the file records is refused, because the input
+            that reads a ref's version holon cannot be closed.
+    """
+    entries = document.get(INTENT_TABLE, {})
+    if not isinstance(entries, dict):
+        raise ConfigurationError(f"{path}: {INTENT_TABLE} must be a table")
+    named = {source.name for source in sources}
+    refs = {ref.name for ref in recorded_refs(document, path)}
+    intents = []
+    for name, entry in sorted(entries.items()):
+        if not name:
+            raise ConfigurationError(f"{path}: {intent_setting(name)} has an empty name")
+        if not isinstance(entry, dict):
+            raise ConfigurationError(f"{path}: {intent_setting(name)} must be a table")
+        unknown = sorted(set(entry) - {CLOSED_KEY})
+        if unknown:
+            raise ConfigurationError(f"{path}: {intent_setting(name)} has unknown keys {unknown}")
+        setting = intent_setting(name, CLOSED_KEY)
+        closed = entry.get(CLOSED_KEY, [])
+        if not isinstance(closed, list) or not all(isinstance(item, str) for item in closed):
+            raise ConfigurationError(f"{path}: {setting} must be a list of source holon names")
+        for item in closed:
+            if item in named:
+                continue
+            if short_ref_name(item) in refs:
+                raise ConfigurationError(
+                    f"{path}: {setting} names the recorded ref {item!r}; the input that reads "
+                    "the selected ref's version holon cannot be closed"
+                )
+            raise ConfigurationError(
+                f"{path}: {setting} names {item!r}, which no {SOURCE_TABLE} table of this "
+                "file names"
+            )
+        intents.append(ConfiguredIntent(name, tuple(sorted(set(closed)))))
+    return intents
+
+
 def merge_bases(
     bases: dict[str, str], tables: Any, table: str, setting: Callable[[str], str], path: str
 ) -> None:
@@ -598,8 +686,9 @@ def parse_configuration(*documents: tuple[str, str]) -> Configuration:
             repository, or shape pattern, names a key kind outside
             ``[A-Za-z][A-Za-z0-9_-]*``, records a ref malformed as
             :func:`recorded_refs` states, names a source holon malformed as
-            :func:`configured_source` states, records refs or names source
-            holons without a ``[project]`` table, or records refs of which not
+            :func:`configured_source` states, names an intent malformed as
+            :func:`configured_intents` states, records refs or names source
+            holons or intents without a ``[project]`` table, or records refs of which not
             exactly one is marked current; more than one document sets the
             project's base; or two documents set different bases for one
             library package or one key kind.
@@ -611,6 +700,7 @@ def parse_configuration(*documents: tuple[str, str]) -> Configuration:
     keys: dict[str, str] = {}
     refs: list[RecordedRef] = []
     sources: list[ConfiguredSource] = []
+    intents: list[ConfiguredIntent] = []
     for path, text in documents:
         try:
             document = tomllib.loads(text)
@@ -618,7 +708,14 @@ def parse_configuration(*documents: tuple[str, str]) -> Configuration:
             raise ConfigurationError(f"{path}: {error}") from error
         unknown = sorted(
             set(document)
-            - {PROJECT_TABLE, LIBRARY_TABLE, KEY_KIND_TABLE, SOURCE_TABLE, *REF_TABLES}
+            - {
+                PROJECT_TABLE,
+                LIBRARY_TABLE,
+                KEY_KIND_TABLE,
+                SOURCE_TABLE,
+                INTENT_TABLE,
+                *REF_TABLES,
+            }
         )
         if unknown:
             raise ConfigurationError(f"{path}: unknown tables {unknown}")
@@ -628,12 +725,14 @@ def parse_configuration(*documents: tuple[str, str]) -> Configuration:
             base, repository, shapes = project_table(document[PROJECT_TABLE], path)
         file_refs = recorded_refs(document, path)
         file_sources = configured_sources(document, path)
-        if (file_refs or file_sources) and PROJECT_TABLE not in document:
+        file_intents = configured_intents(document, path, file_sources)
+        if (file_refs or file_sources or file_intents) and PROJECT_TABLE not in document:
             raise ConfigurationError(
-                f"{path}: {BRANCH_TABLE}, {TAG_TABLE}, and {SOURCE_TABLE} tables belong in "
-                f"the file that holds the {PROJECT_TABLE} table"
+                f"{path}: {BRANCH_TABLE}, {TAG_TABLE}, {SOURCE_TABLE}, and {INTENT_TABLE} "
+                f"tables belong in the file that holds the {PROJECT_TABLE} table"
             )
         sources.extend(file_sources)
+        intents.extend(file_intents)
         checked_current(file_refs, path)
         refs.extend(file_refs)
         merge_bases(
@@ -644,7 +743,9 @@ def parse_configuration(*documents: tuple[str, str]) -> Configuration:
         invalid = sorted(kind for kind in kinds if not KEY_KIND.fullmatch(kind))
         if invalid:
             raise ConfigurationError(f"{path}: key kinds {invalid} do not match {KEY_KIND.pattern}")
-    return Configuration(base, libraries, keys, repository, tuple(refs), tuple(sources), shapes)
+    return Configuration(
+        base, libraries, keys, repository, tuple(refs), tuple(sources), shapes, tuple(intents)
+    )
 
 
 def read_configuration(*paths: Path) -> Configuration:
