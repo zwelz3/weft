@@ -248,10 +248,6 @@ This specification states what Weft builds, as requirements with acceptance crit
   - verifiedBy: src/weft/test/test_profile.py::test_a_requirement_no_case_verifies_is_named
   - verifiedBy: src/weft/test/test_profile.py::test_a_requirement_without_a_short_name_is_warned_of
   - verifiedBy: src/weft/test/test_profile.py::test_a_nested_requirement_without_a_short_name_is_part_of_its_owners_statement
-  - verifiedBy: src/weft/test/test_profile.py::test_the_bearer_shape_reports_what_its_reference_formulation_reports_on_each_model
-  - verifiedBy: src/weft/test/test_profile.py::test_the_bearer_shape_reports_what_its_reference_formulation_reports_on_test_models
-  - verifiedBy: src/weft/test/test_profile.py::test_the_bearer_shape_reports_what_its_reference_formulation_reports_on_each_fixture
-  - verifiedBy: src/weft/test/test_profile.py::test_the_most_specific_bearer_binding_of_unrelated_or_cyclic_definitions
 
 ## R5 Adapters
 
@@ -500,6 +496,10 @@ This specification states what Weft builds, as requirements with acceptance crit
   - verifiedBy: src/weft/test/test_service.py::test_validate_applies_the_project_policy_and_counts_no_member_of_an_or_list
   - verifiedBy: src/weft/test/test_service.py::test_validate_gives_the_untargeted_nodes_count_and_severity
   - verifiedBy: src/weft/test/test_service.py::test_validate_refuses_a_shape_whose_targets_cannot_be_evaluated
+  - verifiedBy: src/weft/test/test_service.py::test_validate_refuses_a_policy_shape_pyshacl_cannot_load_and_states_why
+  - verifiedBy: src/weft/test/test_service.py::test_validate_fails_a_ref_whose_policy_gives_a_violation_and_orders_the_results
+  - verifiedBy: src/weft/test/test_service.py::test_validate_gives_the_untargeted_severity_a_ref_declares
+  - verifiedBy: src/weft/test/test_service.py::test_the_working_tree_takes_no_untargeted_severity_declared_for_a_version
   - verifiedBy: src/weft/test/test_service.py::test_validate_names_no_holon_for_the_working_tree_and_lists_untracked_sources
   - verifiedBy: src/weft/test/test_service.py::test_validate_derives_a_recorded_ref_and_only_that_ref
   - verifiedBy: src/weft/test/test_service.py::test_validate_refuses_a_ref_the_configuration_does_not_record
