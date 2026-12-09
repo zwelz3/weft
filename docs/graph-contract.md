@@ -347,12 +347,12 @@ The run's provenance record is the working holon's context graph, as holonic wri
 
 ## Versioning of the contract
 
-The contract carries its own version, and a change to emitted triples increments it regardless of the package version (AGENTS.md rule 3). Version: **0.13.0**. Version 0.2.0 was the first version the package implements. The contract covers the configuration format, the IRI minting rules, the toolkit-JSON-to-RDF mapping, the trace links, the ordered-property representation, the library package export, the projection vocabulary, the adapters, the holons, and the intents. Shape derivation (`spike/shapes/`) is not yet covered.
+The contract carries its own version, and a change to emitted triples increments it regardless of the package version (AGENTS.md rule 3). After 0.12.0, a change that is not additive increments the minor version, and an additive change increments the patch version; decision 0020 defines additive. Each "Changes from" entry states which kind the increment is. Earlier versions incremented the minor version for every change. Version: **0.12.1**. Version 0.2.0 was the first version the package implements. The contract covers the configuration format, the IRI minting rules, the toolkit-JSON-to-RDF mapping, the trace links, the ordered-property representation, the library package export, the projection vocabulary, the adapters, the holons, and the intents. Shape derivation (`spike/shapes/`) is not yet covered.
 
-Changes from 0.12.0:
+Changes from 0.12.0 (additive):
 
 - A version holon's context that records `mdl:configuredFromWorkingTree true` adds `mdl:configurationBlob` and `mdl:configurationDiffersFromHead`, and `mdl:workingTreeHead` when `HEAD` names a commit (Holons). A context that records `mdl:configurationCommit` does not change.
-- No IRI changes, and no existing term's range changes. The increment is additive. Each ref `models/fprime-comccsds/weft.toml` records is derived with its own commit's configuration, so the F Prime holons emit the same triples. The terms are used by the test repositories of `src/weft/test/test_holons.py`, whose commits hold no `weft.toml`.
+- The increment is additive (decision 0020): no IRI and no existing triple changes, no existing term's range changes, and every new triple uses one of the three new terms. For every input `weft.versions.derive_versions` accepts, each triple 0.12.0 emitted is still emitted. Each ref `models/fprime-comccsds/weft.toml` records is derived with its own commit's configuration, so the F Prime holons emit the same triples. The terms are used by the test repositories of `src/weft/test/test_holons.py`, whose commits hold no `weft.toml`.
 - The Python API `weft.holons.Version` adds the field `working_tree`, a `weft.holons.WorkingTreeConfiguration`, which `weft.versions.derive_version` sets when it falls back. `build_holons` refuses a version that gives both or neither of `configured_at` and `working_tree`, so a caller that builds a `Version` with `configured_at=None` and no `working_tree` gets a `ValueError`.
 
 Changes from 0.11.0:
