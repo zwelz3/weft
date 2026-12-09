@@ -499,7 +499,8 @@ This specification states what Weft builds, as requirements with acceptance crit
   - verifiedBy: src/weft/test/test_service.py::test_validate_refuses_a_policy_shape_pyshacl_cannot_load_and_states_why
   - verifiedBy: src/weft/test/test_service.py::test_validate_fails_a_ref_whose_policy_gives_a_violation_and_orders_the_results
   - verifiedBy: src/weft/test/test_service.py::test_validate_gives_the_untargeted_severity_a_ref_declares
-  - verifiedBy: src/weft/test/test_service.py::test_the_working_tree_takes_no_untargeted_severity_declared_for_a_version
+  - verifiedBy: src/weft/test/test_service.py::test_the_working_tree_takes_the_untargeted_severity_of_the_current_ref
+  - verifiedBy: src/weft/test/test_service.py::test_a_severity_declared_for_the_working_trees_holon_precedes_the_current_refs
   - verifiedBy: src/weft/test/test_service.py::test_validate_names_no_holon_for_the_working_tree_and_lists_untracked_sources
   - verifiedBy: src/weft/test/test_service.py::test_validate_derives_a_recorded_ref_and_only_that_ref
   - verifiedBy: src/weft/test/test_service.py::test_validate_refuses_a_ref_the_configuration_does_not_record

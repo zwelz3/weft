@@ -992,6 +992,32 @@ def untargeted_severity(shapes: Graph, holon: str) -> UntargetedSeverity:
     return "Info" if declared is None else SEVERITY_LABELS.get(declared, "Violation")
 
 
+def working_tree_policy(
+    policy: Graph | None, base: str, configuration: Configuration
+) -> Graph | None:
+    """Return the working tree's policy shapes with the untargeted severity they
+    declare for the version holon of the ref ``configuration`` marks current
+    restated for the working tree's holon.
+
+    ``policy`` is returned unchanged when it is ``None``, when it declares a
+    severity for the working tree's holon, when no ref is recorded, or when it
+    declares none for the current ref's holon. A restated graph is a new graph.
+    """
+    if policy is None or not configuration.refs:
+        return policy
+    holon = URIRef(working_tree_holon(base))
+    if (holon, CGA.untargetedTypeSeverity, None) in policy:
+        return policy
+    current = URIRef(version_holon(base, configuration.current_ref()))
+    declared = policy.value(current, CGA.untargetedTypeSeverity)
+    if declared is None:
+        return policy
+    restated = Graph()
+    restated += policy
+    restated.add((holon, CGA.untargetedTypeSeverity, declared))
+    return restated
+
+
 def severity_order(result: ShapeResult) -> tuple[int, str, str, str, str, str]:
     """Return the key that orders results by severity, then by their other fields."""
     return (
@@ -1010,9 +1036,10 @@ def validate(project: Project, ref: str | None = None) -> ValidationOutput:
 
     ``ref`` names a recorded ref by its name or its full name, and only that
     ref is derived. Without it, the working tree's sources are derived with
-    the working tree's configuration and policy shapes. ``passed`` is true when
-    no result and no untargeted node is at Violation; ``conforms`` is
-    pyshacl's verdict, which a Warning result makes false. ``holon``,
+    the working tree's configuration and the policy shapes
+    :func:`working_tree_policy` returns. ``passed`` is true when no result and
+    no untargeted node is at Violation; ``conforms`` is pyshacl's verdict,
+    which a Warning result makes false. ``holon``,
     ``commit``, and ``configured_at`` are ``null`` for the working tree, and
     ``untracked`` is empty for a recorded ref. A result's ``path`` that is a
     blank node is ``null``, and its ``shape`` is the IRI :func:`owning_shape`
@@ -1039,7 +1066,8 @@ def validate(project: Project, ref: str | None = None) -> ValidationOutput:
             project.root, project.patterns, project.library, configuration, packaged
         )
         holon = working_tree_holon(base)
-        label, normative, project_policy = WORKING_TREE, derived.normative, derived.policy
+        label, normative = WORKING_TREE, derived.normative
+        project_policy = working_tree_policy(derived.policy, base, configuration)
         commit = configured_at = None
         untracked = untracked_sources(project.root, project.patterns)
     else:

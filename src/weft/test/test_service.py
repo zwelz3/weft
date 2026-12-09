@@ -1369,11 +1369,66 @@ def test_validate_gives_the_untargeted_severity_a_ref_declares(
     assert validated["health"] == ("compromised" if severity == "Violation" else "weakened")
 
 
-def test_the_working_tree_takes_no_untargeted_severity_declared_for_a_version(tmp_path, library):
-    project = policed(tmp_path, library, untargeted_policy("sh:Violation"))
+CURRENT_MAIN = b"\n[branch.alpha]\n\n[branch.main]\ncurrent = true\n\n[branch.zeta]\n"
+
+
+def working_tree_validated(tmp_path, library, refs, declarations):
+    """Return ``validate`` on the working tree of a project on ``MEASURED`` whose
+    configuration records ``refs`` and whose policy declares each untargeted severity
+    of ``declarations``, a map from a holon's path under the project base to a term."""
+    policy = POLICY.split(b"\n\n")[0] + b"\n@prefix cga: <urn:holonic:ontology:> .\n\n"
+    for holon, severity in declarations.items():
+        policy += f"<{SERVICE_BASE}{holon}> cga:untargetedTypeSeverity {severity} .\n".encode()
+    checkout = repository(
+        tmp_path / "checkout",
+        {
+            "weft.toml": SMALL_CONFIGURATION + b'shapes = ["policy/*.ttl"]\n' + refs,
+            "policy/project.ttl": policy,
+            "models/p.sysml": MEASURED,
+        },
+    )
+    project = Project(checkout, checkout / "weft.toml", ("models/*.sysml",), library)
     validated = output(project, "validate")
-    assert validated["untargeted"]["severity"] == "Info"
-    assert validated["passed"] is True
+    assert (checkout / "policy" / "project.ttl").read_bytes() == policy
+    assert "holon/working-tree" not in json.dumps(validated)
+    return validated
+
+
+def assert_untargeted_agrees(validated, severity):
+    assert validated["untargeted"]["count"] > 0
+    assert validated["untargeted"]["severity"] == severity
+    assert {result["severity"] for result in validated["results"]} == {"Warning"}
+    assert validated["passed"] is (severity != "Violation")
+    assert validated["health"] == ("compromised" if severity == "Violation" else "weakened")
+
+
+@pytest.mark.parametrize(
+    ("refs", "declarations", "severity"),
+    [
+        (CURRENT_MAIN, {"holon/branch/main": "sh:Violation"}, "Violation"),
+        (CURRENT_MAIN, {"holon/branch/main": "sh:Warning"}, "Warning"),
+        (
+            CURRENT_MAIN,
+            {"holon/branch/alpha": "sh:Violation", "holon/branch/zeta": "sh:Violation"},
+            "Info",
+        ),
+        (b"", {"holon/branch/main": "sh:Violation"}, "Info"),
+    ],
+    ids=["current-violation", "current-warning", "not-current", "no-ref"],
+)
+def test_the_working_tree_takes_the_untargeted_severity_of_the_current_ref(
+    tmp_path, library, refs, declarations, severity
+):
+    validated = working_tree_validated(tmp_path, library, refs, declarations)
+    assert_untargeted_agrees(validated, severity)
+
+
+def test_a_severity_declared_for_the_working_trees_holon_precedes_the_current_refs(
+    tmp_path, library
+):
+    declarations = {"holon/branch/main": "sh:Violation", "holon/working-tree": "sh:Warning"}
+    validated = working_tree_validated(tmp_path, library, CURRENT_MAIN, declarations)
+    assert_untargeted_agrees(validated, "Warning")
 
 
 def test_validate_names_no_holon_for_the_working_tree_and_lists_untracked_sources(
