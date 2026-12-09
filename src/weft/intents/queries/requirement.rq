@@ -1,0 +1,30 @@
+PREFIX proj: <https://example.org/weft/projection-vocab#>
+
+CONSTRUCT {
+  ?requirement a proj:Requirement ;
+      proj:shortName ?name ;
+      proj:verificationMethod ?method ;
+      proj:text ?text .
+  ?claim a proj:SatisfyClaim ;
+      proj:requirement ?requirement ;
+      proj:satisfiedBy ?element ;
+      proj:verdict ?verdict .
+  ?element a ?component ;
+      proj:shortName ?elementName ;
+      proj:qualifiedName ?qualifiedName .
+}
+WHERE {
+  ?requirement a proj:Requirement ;
+      proj:shortName ?name .
+  OPTIONAL { ?requirement proj:verificationMethod ?method }
+  OPTIONAL { ?requirement proj:text ?text }
+  OPTIONAL {
+    ?claim a proj:SatisfyClaim ;
+        proj:requirement ?requirement ;
+        proj:satisfiedBy ?element .
+    OPTIONAL { ?claim proj:verdict ?verdict }
+    OPTIONAL { ?element a ?component FILTER (?component = proj:Component) }
+    OPTIONAL { ?element proj:shortName ?elementName }
+    OPTIONAL { ?element proj:qualifiedName ?qualifiedName }
+  }
+}

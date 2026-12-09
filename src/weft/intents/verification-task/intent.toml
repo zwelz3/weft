@@ -1,0 +1,7 @@
+label = "Verification task for a requirement"
+focus = "RequirementShape"
+version = "requirement.rq"
+
+[sources]
+dictionary = "dictionary.rq"
+test-inventory = "test-inventory.rq"

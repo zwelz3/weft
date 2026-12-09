@@ -24,6 +24,9 @@ PROJECTION = Namespace(f"{NAMESPACE}projection-vocab#")
 SHAPES = Namespace(f"{NAMESPACE}shapes#")
 """The draft namespace of the SHACL shapes Weft ships."""
 
+INTENT = f"{NAMESPACE}intent/"
+"""The draft base of the shape graphs of the intents Weft ships, ``{INTENT}{intent name}``."""
+
 OSLC_RM = Namespace("http://open-services.net/ns/rm#")
 """OSLC Requirements Management, whose link properties the trace metadata emits."""
 

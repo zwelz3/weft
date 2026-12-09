@@ -1,7 +1,7 @@
 # 0010. The model holon describes a model and the paths to the data its processes need
 
 - Status: accepted
-- Date: 2026-11-27, revised and accepted 2026-11-30, revised and accepted 2026-12-03 for holonic `4550710`, revised and accepted 2026-12-05 for holonic `e2ca387` and again for holonic `48e4778`, revised and accepted 2026-12-06 for holonic `d82da73`, amended 2026-12-06 with what [zwelz3/weft#101](https://github.com/zwelz3/weft/pull/101) builds, revised and accepted 2026-12-07 for holonic `4bb7e46`, amended 2026-12-08 by decision 0016 and with the maintainer's direction of 2026-12-07 (W2 and W3) as [zwelz3/weft#112](https://github.com/zwelz3/weft/issues/112) and [zwelz3/weft#113](https://github.com/zwelz3/weft/issues/113) state it
+- Date: 2026-11-27, revised and accepted 2026-11-30, revised and accepted 2026-12-03 for holonic `4550710`, revised and accepted 2026-12-05 for holonic `e2ca387` and again for holonic `48e4778`, revised and accepted 2026-12-06 for holonic `d82da73`, amended 2026-12-06 with what [zwelz3/weft#101](https://github.com/zwelz3/weft/pull/101) builds, revised and accepted 2026-12-07 for holonic `4bb7e46`, amended 2026-12-08 by decision 0016 and with the maintainer's direction of 2026-12-07 (W2 and W3) as [zwelz3/weft#112](https://github.com/zwelz3/weft/issues/112) and [zwelz3/weft#113](https://github.com/zwelz3/weft/issues/113) state it, amended 2026-12-08 with the first part of what [zwelz3/weft#40](https://github.com/zwelz3/weft/issues/40) builds
 - Amended by: [0016](0016-report-projection-graph.md), which adds the report graph to each version holon's projection layer
 
 ## Context
@@ -98,7 +98,7 @@ A run of an intent proceeds in four steps.
 
 1. The consumer selects an intent and a ref.
 2. Weft creates a working holon typed `cga:EphemeralHolon` and `cga:AggregateHolon`, and registers a copy of the intent's shape graph as its boundary.
-3. Weft traverses into the working holon the intent's template for the selected ref and its template for each source holon, with `traverse_template` and an agent IRI minted under the project's base, so each traversal has a provenance record that names its template as the plan (behaviors 5 and 14).
+3. Weft traverses into the working holon the intent's template for the selected ref and its template for each source holon that the configurations pair with the selected ref or with no ref, with `traverse_template` and an agent IRI minted under the project's base, so each traversal has a provenance record that names its template as the plan (behaviors 5 and 14).
 4. Weft validates the working holon's membrane, and conformance means the collection is complete for that intent.
 
 The working holon is created for one run and removed after it. A run registers no portal and writes to no source holon's boundary, so concurrent runs against one store do not see each other's state, and removing the working holon leaves the templates (behaviors 14 and 15). The working holon receives one traversal per input and is never refreshed, so the additive traversal and the rollback behaviors (2, 3, 6, 9) do not arise. The shape graph is copied rather than registered by IRI because no other holon registers the intent's shape graph, and `remove_holon` deletes a layer graph that only the removed holon registers (behavior 8).
@@ -161,14 +161,24 @@ Decision 0003 and OQ3 refer to the model holon this record defines. Portals that
 - `weft.sources.read_sources` reads each configured source's file from git and runs its adapter with the paired ref's normative graph and the key-kind bases of the paired ref's configuration. A test report takes the working tree's. `weft.holons.build_holons` refuses sources other than those the configurations name.
 - `models/fprime-comccsds/weft.toml` names the six source holons the F Prime tests named before, with the same pairing. The commit of each of `fprime-base` and `fprime-capture` holds a `weft.toml` that names the two source holons paired with that tag and records no ref, so each tag is derived with its own commit's configuration, and its context records that commit.
 
+The first part of [zwelz3/weft#40](https://github.com/zwelz3/weft/issues/40) builds the intent definitions, the templates, the closing setting, and the runner (R7.1 and R7.4 to R7.8), and an interim reading of R7.3's existing tests as the tests tagged with the requirement. The second part builds R7.2 and the reading the maintainer chose for R7.3 on 2026-12-08, in which the existing tests are those of the component that satisfies the requirement. [docs/graph-contract.md](../graph-contract.md) (Configuration, Holons, Intents) states the IRIs and triples it emits. The following parts are built as stated here:
+
+- An intent Weft ships is a directory of `src/weft/intents/` holding `intent.toml` and `shape.ttl`, and its queries are files of `src/weft/intents/queries/` that intents share. An intent names its source-holon inputs by adapter, and the source holons it names are every source holon the configurations name that one of those adapters writes.
+- The working tree's configuration names the intents the model offers in `[intent.<name>]` tables, and an intent's `closed` key closes the inputs from the source holons it lists.
+- A version holon's template reads its projection graphs and a source holon's template reads its interior.
+- `weft.runner.run_intent` traverses the template of the selected ref and the templates of the source holons paired with that ref or with no ref (step 3). A source holon paired with another ref holds that ref's keys, and is not read.
+- Only a `SealedPortalError` for `cga:isTraversable false` becomes a denial. A template sealed by its type is not a configuration's closing of an input, and the run raises the error.
+- A run's content is the triples of the working holon that the paths of the intent's focus shape reach from the focus element, returned when the report has no Violation. Each property shape of a focus shape states its path from the focus element, and a finding names that path, read from the intent's shape. An intent's shape graph holds exactly the triples a walk from the focus shape reads: the graph's description, the focus node shape, the focus shape's property shapes, each of which constrains its path with `sh:minCount`, `sh:hasValue`, both, or neither, and their paths, with a fixed set of predicates, value forms, and counts for each kind of node ([docs/graph-contract.md](../graph-contract.md), Intents). A target, a nested shape, a logical constraint, or a SPARQL-based constraint reports results that name no path of the focus shape. The reader derives the allowed triples from the walk rather than refusing known constructs, because SHACL lets a shape graph declare new constraint components. The R7.4 test requires each predicate of a Violation-severity property shape's path to be the predicate of a CONSTRUCT template triple of the intent's queries. It requires each `sh:hasValue` IRI of such a shape to be a constant at the far end of a template triple whose predicate is the path's last step, in some query of the intent, so a value the queries bind only through a variable fails the test. That is a necessary condition only: it does not tie the triple's subject to the node the path reaches, and it does not require the path's steps to come from the same query, so a shape that passes it can still be unsatisfiable. The pump fixture's conforming run is the evidence that the shipped shapes are satisfiable, and [zwelz3/weft#139](https://github.com/zwelz3/weft/issues/139) makes the check sound.
+- A run's provenance record is the working holon's context graph, read before `remove_holon` deletes it, with the commits the model holon's interior records for the holons the run read.
+
 The following parts are not built:
 
+- The verification status intent (R7.2), which waits on a test result node of its own ([zwelz3/weft#115](https://github.com/zwelz3/weft/issues/115)).
 - A key kind names no source holon (References to other sources).
 - The model's source patterns, which select its `.sysml` files, stay arguments of `derive_versions`, as [zwelz3/weft#101](https://github.com/zwelz3/weft/pull/101) left them for the command-line work of R10.
-- The model holon's boundary holds no shapes for its description and no portal templates. The templates wait on the intent definitions of [zwelz3/weft#40](https://github.com/zwelz3/weft/issues/40) (R7.6).
+- The model holon's boundary holds no shapes for its description.
 - The model holon has no projection layer and no context layer. Version membership is holonic's `cga:memberOf` in the registry, each version holon's context holds its ref and commit, and no derivation provenance is written.
-- Intents are arguments to `build_holons`, not definitions kept in git (Intents), until zwelz3/weft#40 and OQ17 decide where they live.
-- No configuration setting closes an intent's input (R7.7).
+- A project defines no intent of its own; the intents are those Weft ships (OQ17).
 
 ## Open points
 

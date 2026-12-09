@@ -1,0 +1,13 @@
+PREFIX dict: <https://example.org/weft/dictionary-vocab#>
+
+CONSTRUCT {
+  ?entry a ?class ;
+      dict:name ?name ;
+      dict:definedBy ?element .
+}
+WHERE {
+  VALUES ?class { dict:Command dict:Event dict:TelemetryChannel }
+  ?entry a ?class ;
+      dict:name ?name ;
+      dict:definedBy ?element .
+}
