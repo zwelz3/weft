@@ -347,6 +347,7 @@ This specification states what Weft builds, as requirements with acceptance crit
   - verifiedBy: src/weft/test/test_holons.py::test_every_version_holon_registers_the_one_policy_boundary_graph
   - verifiedBy: src/weft/test/test_holons.py::test_a_ref_is_validated_with_the_project_policy_at_its_commit
   - verifiedBy: src/weft/test/test_holons.py::test_a_version_configured_at_its_commit_names_the_commit_and_its_project_policy
+  - verifiedBy: src/weft/test/test_service.py::test_validate_reports_a_requirement_without_a_verification_method
 
 - R6.4 The project configuration MUST record the commit of each baseline tag, and the derivation MUST fail when a baseline tag resolves to another commit (decision 0010, References to versions).
   - priority: MUST
@@ -490,11 +491,30 @@ This specification states what Weft builds, as requirements with acceptance crit
 
 - R9.2 The service MUST offer `validate`, which runs the project's policy shapes over a version holon derived from the working tree or a recorded ref. Its report MUST give each policy node shape, under the node shape's IRI, the number of focus nodes that shape's target selects in the version holon. A property shape, or a member of a node shape's `sh:or` list, MUST NOT be given a count of its own.
   - priority: MUST
-  - implementation: not-started
+  - implementation: verified
   - constrains: McpService
   - acceptance: Given a model that passes sysml-toolkit's checks and has a requirement with no verification method, when `validate` runs, then it reports that requirement.
   - acceptance: Given a policy shape whose target matches no node in the version holon, when `validate` runs, then the report gives that shape a count of 0.
   - acceptance: Given a version holon whose model has two thread requirements (R4.6), when `validate` runs, then the report gives `RequirementVerificationMethodShape` in `src/weft/shapes/weft-profile.ttl` a count of 2.
+  - verifiedBy: src/weft/test/test_service.py::test_validate_reports_a_requirement_without_a_verification_method
+  - verifiedBy: src/weft/test/test_service.py::test_validate_counts_two_thread_requirements_and_a_shape_that_targets_nothing
+  - verifiedBy: src/weft/test/test_service.py::test_validate_applies_the_project_policy_and_counts_no_member_of_an_or_list
+  - verifiedBy: src/weft/test/test_service.py::test_validate_gives_the_untargeted_nodes_count_and_severity
+  - verifiedBy: src/weft/test/test_service.py::test_validate_refuses_a_shape_whose_targets_cannot_be_evaluated
+  - verifiedBy: src/weft/test/test_service.py::test_validate_refuses_a_policy_shape_pyshacl_cannot_load_and_states_why
+  - verifiedBy: src/weft/test/test_service.py::test_validate_refuses_a_policy_shape_pyshacl_cannot_load_on_a_ref
+  - verifiedBy: src/weft/test/test_service.py::test_validate_names_the_one_shape_whose_property_chain_reaches_a_blank_shape
+  - verifiedBy: src/weft/test/test_service.py::test_validate_fails_a_ref_whose_policy_gives_a_violation_and_orders_the_results
+  - verifiedBy: src/weft/test/test_service.py::test_validate_gives_the_untargeted_severity_a_ref_declares
+  - verifiedBy: src/weft/test/test_service.py::test_the_working_tree_takes_the_untargeted_severity_of_the_current_ref
+  - verifiedBy: src/weft/test/test_service.py::test_a_severity_declared_for_the_working_trees_holon_precedes_the_current_refs
+  - verifiedBy: src/weft/test/test_service.py::test_validate_names_no_holon_for_the_working_tree_and_lists_untracked_sources
+  - verifiedBy: src/weft/test/test_service.py::test_validate_derives_a_recorded_ref_and_only_that_ref
+  - verifiedBy: src/weft/test/test_service.py::test_validate_refuses_a_ref_the_configuration_does_not_record
+  - verifiedBy: src/weft/test/test_service.py::test_validate_passes_the_stand_in_models_working_tree_with_warnings
+  - verifiedBy: src/weft/test/test_service.py::test_the_tools_and_their_schemas_are_the_contract
+  - verifiedBy: src/weft/test/test_service.py::test_the_working_tree_derives_what_a_commit_derives_from_the_same_text
+  - verifiedBy: src/weft/test/test_service.py::test_a_version_holon_built_alone_registers_its_interior_and_policy_boundaries
 
 - R9.3 The service MUST offer `list_intents` and `run_intent`, and `run_intent` MUST read recorded refs only and return no content when the working holon's report has a Violation.
   - priority: MUST

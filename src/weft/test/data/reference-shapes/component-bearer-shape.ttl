@@ -1,0 +1,98 @@
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix sysml: <https://www.omg.org/spec/SysML/20250201/> .
+@prefix tk: <https://example.org/weft/toolkit-vocab#> .
+@prefix vs: <http://www.w3.org/2003/06/sw-vocab-status/ns#> .
+@prefix wsh: <https://example.org/weft/shapes#> .
+
+wsh:ComponentBearerShape
+    a sh:NodeShape ;
+    vs:term_status "draft" ;
+    rdfs:comment "Decision 0005: a Component metadata usage binds bearer to a reference to a BearerKind value or to a list of such references. The usage's own binding replaces a definition's, and a definition's binding replaces the binding of every definition it specializes." ;
+    sh:severity sh:Violation ;
+    sh:target [
+        a sh:SPARQLTarget ;
+        sh:prefixes wsh: ;
+        sh:select """
+            SELECT ?this WHERE {
+                ?this a sysml:MetadataUsage ;
+                    tk:metadataDefinition/(^tk:subclassifier/tk:superclassifier)*/tk:qualifiedName
+                        "WeftProfile::Component" .
+            }
+        """ ;
+    ] ;
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:message "A Component metadata usage gives no bearer value." ;
+        sh:prefixes wsh: ;
+        sh:select """
+            SELECT $this WHERE {
+                FILTER NOT EXISTS {
+                    {
+                        $this tk:ownedFeature ?bearer .
+                        ?bearer tk:name "bearer" ;
+                            ^tk:featureWithValue ?binding .
+                    } UNION {
+                        $this tk:metadataDefinition/(^tk:subclassifier/tk:superclassifier)* ?definition .
+                        ?definition tk:ownedFeature ?bearer .
+                        ?bearer tk:name "bearer" ;
+                            ^tk:featureWithValue ?binding .
+                        FILTER NOT EXISTS {
+                            $this tk:ownedFeature ?usageBearer .
+                            ?usageBearer tk:name "bearer" ;
+                                ^tk:featureWithValue ?usageBinding .
+                        }
+                        FILTER NOT EXISTS {
+                            $this tk:metadataDefinition/(^tk:subclassifier/tk:superclassifier)* ?nearer .
+                            ?nearer (^tk:subclassifier/tk:superclassifier)+ ?definition ;
+                                tk:ownedFeature ?nearerBearer .
+                            ?nearerBearer tk:name "bearer" ;
+                                ^tk:featureWithValue ?nearerBinding .
+                        }
+                    }
+                    ?binding tk:value/(tk:input/^tk:featureWithValue/tk:value)* ?value .
+                    FILTER NOT EXISTS { ?value a sysml:NullExpression }
+                    FILTER NOT EXISTS { ?value a sysml:OperatorExpression ; tk:operator "," }
+                }
+            }
+        """ ;
+    ] ;
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:message "A Component bearer value is not a reference to a BearerKind value." ;
+        sh:prefixes wsh: ;
+        sh:select """
+            SELECT DISTINCT $this WHERE {
+                {
+                    $this tk:ownedFeature ?bearer .
+                    ?bearer tk:name "bearer" ;
+                        ^tk:featureWithValue ?binding .
+                } UNION {
+                    $this tk:metadataDefinition/(^tk:subclassifier/tk:superclassifier)* ?definition .
+                    ?definition tk:ownedFeature ?bearer .
+                    ?bearer tk:name "bearer" ;
+                        ^tk:featureWithValue ?binding .
+                    FILTER NOT EXISTS {
+                        $this tk:ownedFeature ?usageBearer .
+                        ?usageBearer tk:name "bearer" ;
+                            ^tk:featureWithValue ?usageBinding .
+                    }
+                    FILTER NOT EXISTS {
+                        $this tk:metadataDefinition/(^tk:subclassifier/tk:superclassifier)* ?nearer .
+                        ?nearer (^tk:subclassifier/tk:superclassifier)+ ?definition ;
+                            tk:ownedFeature ?nearerBearer .
+                        ?nearerBearer tk:name "bearer" ;
+                            ^tk:featureWithValue ?nearerBinding .
+                    }
+                }
+                ?binding tk:value/(tk:input/^tk:featureWithValue/tk:value)* ?value .
+                FILTER NOT EXISTS { ?value a sysml:NullExpression }
+                FILTER NOT EXISTS { ?value a sysml:OperatorExpression ; tk:operator "," }
+                FILTER NOT EXISTS {
+                    ?value a sysml:FeatureReferenceExpression ;
+                        tk:referent/tk:type/(^tk:subclassifier/tk:superclassifier)*/tk:qualifiedName
+                            "WeftProfile::BearerKind" .
+                }
+            }
+        """ ;
+    ] .

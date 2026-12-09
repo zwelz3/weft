@@ -7,6 +7,7 @@ of them and small models in temporary repositories when a test writes.
 """
 
 import importlib.util
+import json
 import os
 import sys
 import threading
@@ -32,7 +33,14 @@ from weft.test._model import CORPUS, FPRIME, model_sources  # noqa: E402
 from weft.toolkit import source_name  # noqa: E402
 from weft.versions import untracked_sources, working_tree_sources  # noqa: E402
 
-TOOLS = {"check", "describe_element", "list_members", "apply_transformation", "render_view"}
+TOOLS = {
+    "check",
+    "describe_element",
+    "list_members",
+    "apply_transformation",
+    "render_view",
+    "validate",
+}
 REQUIREMENTS = "models/fprime-comccsds/comqueue-requirements.sysml"
 SMALL_CONFIGURATION = b'[project]\nbase = "https://example.org/weft/service-test/"\n'
 
@@ -144,7 +152,7 @@ def corpus(library):
 def shape(schema, definitions):
     """Return a JSON schema in decision 0017's notation: a type name, ``[item]`` for an
     array, a dict whose optional keys end with ``?`` for an object, ``("enum", values)``,
-    and ``("anyOf", alternatives)``."""
+    ``("anyOf", alternatives)``, and ``("map", value)`` for an object of arbitrary keys."""
     if "$ref" in schema:
         return shape(definitions[schema["$ref"].rsplit("/", 1)[1]], definitions)
     if "anyOf" in schema:
@@ -153,6 +161,8 @@ def shape(schema, definitions):
         return ("enum", schema["enum"])
     if schema["type"] == "array":
         return [shape(schema["items"], definitions)]
+    if schema["type"] == "object" and "properties" not in schema:
+        return ("map", shape(schema["additionalProperties"], definitions))
     if schema["type"] == "object":
         required = set(schema.get("required", []))
         return {
@@ -237,6 +247,31 @@ CONTRACT = {
             "show_inherited?": "boolean",
         },
         {"plantuml": "string"},
+    ),
+    "validate": (
+        {"ref?": nullable("string")},
+        {
+            "holon": nullable("string"),
+            "commit": nullable("string"),
+            "configured_at": nullable("string"),
+            "passed": "boolean",
+            "conforms": "boolean",
+            "health": enum("intact", "weakened", "compromised"),
+            "results": [
+                {
+                    "severity": enum("Violation", "Warning"),
+                    "shape": nullable("string"),
+                    "focus_node": nullable("string"),
+                    "path": nullable("string"),
+                    "value": nullable("string"),
+                    "message": "string",
+                }
+            ],
+            "infos": ["string"],
+            "focus_node_counts": ("map", "integer"),
+            "untargeted": {"count": "integer", "severity": enum("Violation", "Warning", "Info")},
+            "untracked": ["string"],
+        },
     ),
 }
 
@@ -1161,6 +1196,7 @@ def test_every_tool_runs_on_a_model_in_this_repository(fprime, fprime_copy):
         "describe_element": (fprime, {"element": "SVC-COMQUEUE-002"}),
         "list_members": (fprime, {"element": "Svc::ComQueue"}),
         "render_view": (fprime, {"view": "interconnection", "element": "ComCcsds"}),
+        "validate": (fprime, {}),
         "apply_transformation": (
             fprime_copy,
             {
@@ -1242,3 +1278,574 @@ def test_sources_and_untracked_files_are_named_under_the_root(tmp_path):
     (root / "d.sysml").write_text("package D;\n")
     assert [name for name, _ in working_tree_sources(root, ["*.sysml"])] == ["a.sysml"]
     assert untracked_sources(root, ["*.sysml"]) == ["models/d.sysml"]
+
+
+SERVICE_BASE = "https://example.org/weft/service-test/"
+PROFILE = "https://example.org/weft/shapes#"
+PROFILE_SHAPES = {
+    f"{PROFILE}{name}"
+    for name in (
+        "ComponentBearerShape",
+        "StereotypedElementShortNameShape",
+        "LinkedRequirementShortNameShape",
+        "RequirementDocumentationShape",
+        "RequirementVerificationMethodShape",
+        "RequirementVerificationCaseShape",
+        "RequirementShortNameShape",
+    )
+}
+METHOD_MESSAGE = "A requirement has no verification method."
+CASE_MESSAGE = "No verification case verifies the requirement."
+MEASURED = b"""package P {
+    private import VerificationCases::*;
+    requirement <'R-1'> measured {
+        doc /* Measured by a test. */
+        @VerificationMethod { kind = VerificationMethodKind::test; }
+    }
+    requirement <'R-2'> unmeasured { doc /* Measured by nothing. */ }
+}
+"""
+REMEASURED = MEASURED.replace(
+    b"requirement <'R-2'> unmeasured { doc /* Measured by nothing. */ }",
+    b"requirement <'R-2'> unmeasured {\n        doc /* Measured by a test. */\n"
+    b"        @VerificationMethod { kind = VerificationMethodKind::test; }\n    }",
+)
+POLICY = b"""@prefix ex: <https://example.org/weft/service-test/policy#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix sysml: <https://www.omg.org/spec/SysML/20250201/> .
+@prefix tk: <https://example.org/weft/toolkit-vocab#> .
+
+ex:AbsentShape a sh:NodeShape ;
+    sh:targetClass sysml:StateUsage ;
+    sh:severity sh:Violation ;
+    sh:property [ sh:path tk:declaredName ; sh:minCount 1 ; sh:severity sh:Violation ] .
+
+ex:ShortNamedShape a sh:NodeShape ;
+    sh:targetClass sysml:RequirementUsage ;
+    sh:severity sh:Info ;
+    sh:property [
+        sh:path tk:declaredShortName ;
+        sh:maxCount 0 ;
+        sh:severity sh:Info ;
+        sh:message "A requirement has a declared short name." ;
+    ] .
+
+ex:EitherShape a sh:NodeShape ;
+    sh:targetClass sysml:RequirementUsage ;
+    sh:severity sh:Violation ;
+    sh:or ( ex:MemberShape [ sh:path tk:declaredShortName ; sh:minCount 1 ] ) .
+
+ex:MemberShape a sh:NodeShape ;
+    sh:targetClass sysml:RequirementUsage ;
+    sh:severity sh:Violation ;
+    sh:property [ sh:path tk:declaredName ; sh:minCount 1 ; sh:severity sh:Violation ] .
+"""
+UNPROJECTED_TARGET = b"""@prefix ex: <https://example.org/weft/service-test/policy#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+
+ex:UnprojectedTargetShape a sh:NodeShape ;
+    sh:target [ a sh:SPARQLTarget ; sh:select "SELECT ?node WHERE { ?node a ?type }" ] ;
+    sh:severity sh:Violation .
+"""
+
+
+def policy_project(tmp_path, library, policy):
+    """Return a project on ``MEASURED`` whose configuration selects ``policy`` as its
+    policy shapes."""
+    checkout = repository(
+        tmp_path / "checkout",
+        {
+            "weft.toml": SMALL_CONFIGURATION + b'shapes = ["policy/*.ttl"]\n',
+            "policy/project.ttl": policy,
+            "models/p.sysml": MEASURED,
+        },
+    )
+    return Project(checkout, checkout / "weft.toml", ("models/*.sysml",), library)
+
+
+def foci(validated, message):
+    return {result["focus_node"] for result in validated["results"] if result["message"] == message}
+
+
+def test_validate_reports_a_requirement_without_a_verification_method(tmp_path, library):
+    project = small(tmp_path, library, {"p.sysml": MEASURED})
+    assert output(project, "check")["passed"] is True
+    validated = output(project, "validate")
+    assert foci(validated, METHOD_MESSAGE) == {f"{SERVICE_BASE}requirement/R-2"}
+    assert foci(validated, CASE_MESSAGE) == {
+        f"{SERVICE_BASE}requirement/{name}" for name in ("R-1", "R-2")
+    }
+    assert {result["severity"] for result in validated["results"]} == {"Warning"}
+    assert (validated["passed"], validated["conforms"], validated["health"]) == (
+        True,
+        False,
+        "weakened",
+    )
+    shapes = {(result["message"], result["shape"]) for result in validated["results"]}
+    assert shapes == {
+        (METHOD_MESSAGE, f"{PROFILE}RequirementVerificationMethodShape"),
+        (CASE_MESSAGE, f"{PROFILE}RequirementVerificationCaseShape"),
+    }
+
+
+def test_validate_counts_two_thread_requirements_and_a_shape_that_targets_nothing(
+    tmp_path, library
+):
+    counts = output(small(tmp_path, library, {"p.sysml": MEASURED}), "validate")[
+        "focus_node_counts"
+    ]
+    assert set(counts) == PROFILE_SHAPES
+    assert counts["https://example.org/weft/shapes#RequirementVerificationMethodShape"] == 2
+    assert counts["https://example.org/weft/shapes#ComponentBearerShape"] == 0
+
+
+def test_validate_applies_the_project_policy_and_counts_no_member_of_an_or_list(tmp_path, library):
+    validated = output(policy_project(tmp_path, library, POLICY), "validate")
+    policy = "https://example.org/weft/service-test/policy#"
+    counts = validated["focus_node_counts"]
+    assert set(counts) == PROFILE_SHAPES | {
+        f"{policy}{name}" for name in ("AbsentShape", "ShortNamedShape", "EitherShape")
+    }
+    assert counts[f"{policy}AbsentShape"] == 0
+    assert counts[f"{policy}EitherShape"] == 2
+    assert sorted(validated["infos"]) == validated["infos"]
+    assert len(validated["infos"]) == 2
+    assert all(
+        info.startswith("Info: A requirement has a declared short name.; focus=")
+        for info in validated["infos"]
+    )
+    assert {result["severity"] for result in validated["results"]} == {"Warning"}
+    assert validated["passed"] is True
+
+
+def test_validate_gives_the_untargeted_nodes_count_and_severity(tmp_path, library):
+    untargeted = output(small(tmp_path, library, {"p.sysml": MEASURED}), "validate")["untargeted"]
+    assert untargeted["count"] > 0
+    assert untargeted["severity"] == "Info"
+
+
+def test_validate_refuses_a_shape_whose_targets_cannot_be_evaluated(tmp_path, library):
+    refused = refusal(policy_project(tmp_path, library, UNPROJECTED_TARGET), "validate")
+    assert "https://example.org/weft/service-test/policy#UnprojectedTargetShape" in refused
+    assert "the shapes cannot be applied" not in refused
+
+
+UNLOADABLE = {
+    "a count that is not an integer": (
+        b"ex:CountShape a sh:NodeShape ; sh:targetClass sysml:RequirementUsage ;\n"
+        b'    sh:property [ sh:path tk:declaredShortName ; sh:minCount "one" ] .\n',
+        "ConstraintLoadError: MinCountConstraintComponent sh:minCount must be a literal",
+    ),
+    "a SPARQL constraint that does not parse": (
+        b"ex:QueryShape a sh:NodeShape ; sh:targetClass sysml:RequirementUsage ;\n"
+        b"    sh:sparql [ a sh:SPARQLConstraint ;\n"
+        b'        sh:select "SELECT $this WHERE { $this ?p }" ] .\n',
+        "ParseException: Expected SelectQuery",
+    ),
+}
+
+
+@pytest.mark.parametrize("case", UNLOADABLE)
+def test_validate_refuses_a_policy_shape_pyshacl_cannot_load_and_states_why(
+    tmp_path, library, case, caplog
+):
+    shape, reason = UNLOADABLE[case]
+    policy = POLICY.split(b"\n\n")[0] + b"\n\n" + shape
+    refused = refusal(policy_project(tmp_path, library, policy), "validate")
+    assert f"the shapes cannot be applied to the working tree: {reason}" in refused
+    assert [
+        record.exc_info is not None
+        for record in caplog.records
+        if record.name == "weft.service" and record.levelname == "WARNING"
+    ] == [True]
+
+
+VIOLATING_POLICY = POLICY.split(b"\n\n")[0] + (
+    b"""
+ex:UnnamedShape a sh:NodeShape ;
+    sh:targetClass sysml:RequirementUsage ;
+    sh:property [
+        sh:path tk:declaredShortName ;
+        sh:maxCount 0 ;
+        sh:message "A requirement has a declared short name." ;
+    ] .
+
+ex:AlternativeShape a sh:NodeShape ;
+    sh:targetClass sysml:RequirementUsage ;
+    sh:property [
+        sh:path [ sh:alternativePath ( tk:declaredShortName tk:declaredName ) ] ;
+        sh:maxCount 0 ;
+        sh:severity sh:Warning ;
+        sh:message "A requirement has a declared name or short name." ;
+    ] .
+"""
+)
+
+
+def policed(tmp_path, library, policy):
+    """Return a project whose branch ``main`` records ``MEASURED`` and ``policy`` as its
+    policy shapes in one commit."""
+    checkout = repository(
+        tmp_path / "checkout",
+        {
+            "weft.toml": SMALL_CONFIGURATION
+            + b'shapes = ["policy/*.ttl"]\n\n[branch.main]\ncurrent = true\n',
+            "policy/project.ttl": policy,
+            "models/p.sysml": MEASURED,
+        },
+    )
+    git(checkout, "symbolic-ref", "HEAD", "refs/heads/main")
+    git(checkout, "commit", "-q", "-m", "Add P and its policy")
+    return Project(checkout, checkout / "weft.toml", ("models/*.sysml",), library)
+
+
+def test_validate_refuses_a_policy_shape_pyshacl_cannot_load_on_a_ref(tmp_path, library):
+    shape, reason = UNLOADABLE["a count that is not an integer"]
+    policy = POLICY.split(b"\n\n")[0] + b"\n\n" + shape
+    refused = refusal(policed(tmp_path, library, policy), "validate", {"ref": "main"})
+    assert f"the shapes cannot be applied to the refs/heads/main: {reason}" in refused
+
+
+OWNERS_POLICY = POLICY.split(b"\n\n")[0] + (
+    b"""
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+
+ex:NestedShape a sh:NodeShape ;
+    sh:targetClass sysml:RequirementUsage ;
+    sh:property [
+        sh:path rdf:type ;
+        sh:property [ sh:path tk:noSuchProperty ; sh:minCount 1 ; sh:message "nested" ] ;
+    ] .
+
+ex:A a sh:NodeShape ; sh:targetClass sysml:StateUsage ; sh:property _:shared .
+ex:Z a sh:NodeShape ; sh:targetClass sysml:RequirementUsage ; sh:property _:shared .
+_:shared sh:path tk:declaredShortName ; sh:maxCount 0 ; sh:message "shared" .
+
+ex:AAA rdfs:seeAlso _:seen .
+ex:Y a sh:NodeShape ; sh:targetClass sysml:RequirementUsage ; sh:property _:seen .
+_:seen sh:path tk:declaredShortName ; sh:maxCount 0 ; sh:message "seen" .
+"""
+)
+
+
+def test_validate_names_the_one_shape_whose_property_chain_reaches_a_blank_shape(tmp_path, library):
+    validated = output(policy_project(tmp_path, library, OWNERS_POLICY), "validate")
+    policy = f"{SERVICE_BASE}policy#"
+    owners = {
+        message: {
+            result["shape"] for result in validated["results"] if result["message"] == message
+        }
+        for message in ("nested", "shared", "seen")
+    }
+    assert owners == {
+        "nested": {f"{policy}NestedShape"},
+        "shared": {None},
+        "seen": {f"{policy}Y"},
+    }
+
+
+def test_validate_fails_a_ref_whose_policy_gives_a_violation_and_orders_the_results(
+    tmp_path, library
+):
+    validated = output(policed(tmp_path, library, VIOLATING_POLICY), "validate", {"ref": "main"})
+    violations = [result for result in validated["results"] if result["severity"] == "Violation"]
+    assert violations == [
+        {
+            "severity": "Violation",
+            "shape": f"{SERVICE_BASE}policy#UnnamedShape",
+            "focus_node": f"{SERVICE_BASE}requirement/{name}",
+            "path": "https://example.org/weft/toolkit-vocab#declaredShortName",
+            "value": None,
+            "message": "A requirement has a declared short name.",
+        }
+        for name in ("R-1", "R-2")
+    ]
+    alternatives = [
+        result
+        for result in validated["results"]
+        if result["shape"] == f"{SERVICE_BASE}policy#AlternativeShape"
+    ]
+    assert [(result["severity"], result["path"]) for result in alternatives] == [
+        ("Warning", None),
+        ("Warning", None),
+    ]
+    assert len(validated["results"]) > len(violations) + len(alternatives)
+    assert validated["results"] == sorted(
+        validated["results"],
+        key=lambda result: (
+            ["Violation", "Warning"].index(result["severity"]),
+            result["shape"],
+            result["focus_node"],
+            result["path"] or "",
+            result["value"] or "",
+            result["message"],
+        ),
+    )
+    assert (validated["passed"], validated["conforms"], validated["health"]) == (
+        False,
+        False,
+        "compromised",
+    )
+    assert validated["untargeted"]["severity"] == "Info"
+
+
+def untargeted_policy(severity):
+    return (
+        POLICY.split(b"\n\n")[0]
+        + (
+            f"""
+@prefix cga: <urn:holonic:ontology:> .
+
+<{SERVICE_BASE}holon/branch/main> cga:untargetedTypeSeverity {severity} .
+"""
+        ).encode()
+    )
+
+
+@pytest.mark.parametrize(
+    ("declared", "severity"),
+    [
+        ("sh:Violation", "Violation"),
+        ("sh:Warning", "Warning"),
+        ("sh:Info", "Info"),
+        ("ex:Severe", "Violation"),
+    ],
+)
+def test_validate_gives_the_untargeted_severity_a_ref_declares(
+    tmp_path, library, declared, severity
+):
+    project = policed(tmp_path, library, untargeted_policy(declared))
+    validated = output(project, "validate", {"ref": "main"})
+    assert validated["untargeted"]["count"] > 0
+    assert validated["untargeted"]["severity"] == severity
+    assert {result["severity"] for result in validated["results"]} == {"Warning"}
+    assert validated["passed"] is (severity != "Violation")
+    assert validated["health"] == ("compromised" if severity == "Violation" else "weakened")
+
+
+CURRENT_MAIN = b"\n[branch.alpha]\n\n[branch.main]\ncurrent = true\n\n[branch.zeta]\n"
+
+
+def working_tree_validated(tmp_path, library, refs, declarations):
+    """Return ``validate`` on the working tree of a project on ``MEASURED`` whose
+    configuration records ``refs`` and whose policy declares each untargeted severity
+    of ``declarations``, a map from a holon's path under the project base to a term."""
+    policy = POLICY.split(b"\n\n")[0] + b"\n@prefix cga: <urn:holonic:ontology:> .\n\n"
+    for holon, severity in declarations.items():
+        policy += f"<{SERVICE_BASE}{holon}> cga:untargetedTypeSeverity {severity} .\n".encode()
+    checkout = repository(
+        tmp_path / "checkout",
+        {
+            "weft.toml": SMALL_CONFIGURATION + b'shapes = ["policy/*.ttl"]\n' + refs,
+            "policy/project.ttl": policy,
+            "models/p.sysml": MEASURED,
+        },
+    )
+    project = Project(checkout, checkout / "weft.toml", ("models/*.sysml",), library)
+    validated = output(project, "validate")
+    assert (checkout / "policy" / "project.ttl").read_bytes() == policy
+    assert "holon/working-tree" not in json.dumps(validated)
+    return validated
+
+
+def assert_untargeted_agrees(validated, severity):
+    assert validated["untargeted"]["count"] > 0
+    assert validated["untargeted"]["severity"] == severity
+    assert {result["severity"] for result in validated["results"]} == {"Warning"}
+    assert validated["passed"] is (severity != "Violation")
+    assert validated["health"] == ("compromised" if severity == "Violation" else "weakened")
+
+
+@pytest.mark.parametrize(
+    ("refs", "declarations", "severity"),
+    [
+        (CURRENT_MAIN, {"holon/branch/main": "sh:Violation"}, "Violation"),
+        (CURRENT_MAIN, {"holon/branch/main": "sh:Warning"}, "Warning"),
+        (
+            CURRENT_MAIN,
+            {"holon/branch/alpha": "sh:Violation", "holon/branch/zeta": "sh:Violation"},
+            "Info",
+        ),
+        (b"", {"holon/branch/main": "sh:Violation"}, "Info"),
+    ],
+    ids=["current-violation", "current-warning", "not-current", "no-ref"],
+)
+def test_the_working_tree_takes_the_untargeted_severity_of_the_current_ref(
+    tmp_path, library, refs, declarations, severity
+):
+    validated = working_tree_validated(tmp_path, library, refs, declarations)
+    assert_untargeted_agrees(validated, severity)
+
+
+def test_a_severity_declared_for_the_working_trees_holon_precedes_the_current_refs(
+    tmp_path, library
+):
+    from rdflib import Graph, URIRef
+    from rdflib.namespace import SH
+
+    from weft.configuration import read_configuration
+    from weft.holons import CGA
+
+    declarations = {"holon/branch/main": "sh:Violation", "holon/working-tree": "sh:Warning"}
+    validated = working_tree_validated(tmp_path, library, CURRENT_MAIN, declarations)
+    assert_untargeted_agrees(validated, "Warning")
+    configuration = read_configuration(tmp_path / "checkout" / "weft.toml")
+    holon = URIRef(f"{SERVICE_BASE}holon/working-tree")
+    policy = Graph()
+    policy.add(
+        (URIRef(f"{SERVICE_BASE}holon/branch/main"), CGA.untargetedTypeSeverity, SH.Violation)
+    )
+    policy.add((holon, CGA.untargetedTypeSeverity, SH.Warning))
+    restated = service.working_tree_policy(policy, SERVICE_BASE, configuration)
+    assert restated is not None
+    assert set(restated.objects(holon, CGA.untargetedTypeSeverity)) == {SH.Warning}
+
+
+def test_validate_names_no_holon_for_the_working_tree_and_lists_untracked_sources(
+    tmp_path, library, monkeypatch
+):
+    project = small(tmp_path, library, {"p.sysml": MEASURED})
+    (project.root / "models" / "new.sysml").write_text("package N { part n : Nope; }\n")
+    built = []
+    original = service.build_version_holon
+
+    def recording(base, holon, *arguments):
+        built.append(holon)
+        return original(base, holon, *arguments)
+
+    monkeypatch.setattr(service, "build_version_holon", recording)
+    validated = output(project, "validate")
+    assert built == [f"{SERVICE_BASE}holon/working-tree"]
+    assert (validated["holon"], validated["commit"], validated["configured_at"]) == (
+        None,
+        None,
+        None,
+    )
+    assert validated["untracked"] == ["models/new.sysml"]
+    assert "holon/working-tree" not in json.dumps(validated)
+
+
+@pytest.fixture
+def recorded(tmp_path, library):
+    """A project whose tag ``v1`` holds ``MEASURED`` and no configuration, and whose
+    branch ``main`` holds ``REMEASURED`` and the configuration that records both."""
+    checkout = repository(tmp_path / "checkout", {"models/p.sysml": MEASURED})
+    git(checkout, "symbolic-ref", "HEAD", "refs/heads/main")
+    git(checkout, "commit", "-q", "-m", "Add R-1 and R-2")
+    first = git(checkout, "rev-parse", "HEAD")
+    git(checkout, "tag", "v1")
+    (checkout / "models" / "p.sysml").write_bytes(REMEASURED)
+    (checkout / "weft.toml").write_bytes(
+        SMALL_CONFIGURATION
+        + f'\n[branch.main]\ncurrent = true\n\n[tag.v1]\ncommit = "{first}"\n'.encode()
+    )
+    git(checkout, "add", "-A")
+    git(checkout, "commit", "-q", "-m", "Give R-2 a method and configure the project")
+    second = git(checkout, "rev-parse", "HEAD")
+    project = Project(checkout, checkout / "weft.toml", ("models/*.sysml",), library)
+    return project, first, second
+
+
+def test_validate_derives_a_recorded_ref_and_only_that_ref(recorded, monkeypatch):
+    from weft import versions
+
+    project, first, second = recorded
+    (project.root / "models" / "new.sysml").write_text("package N;\n")
+    exported = []
+    original = versions.export_texts
+
+    def counting(texts, *arguments):
+        exported.append(texts)
+        return original(texts, *arguments)
+
+    monkeypatch.setattr(versions, "export_texts", counting)
+    tagged = output(project, "validate", {"ref": "v1"})
+    assert len(exported) == 1
+    assert (tagged["holon"], tagged["commit"], tagged["configured_at"]) == (
+        f"{SERVICE_BASE}holon/tag/v1",
+        first,
+        None,
+    )
+    assert foci(tagged, METHOD_MESSAGE) == {f"{SERVICE_BASE}requirement/R-2"}
+    assert tagged["untracked"] == []
+    branch = output(project, "validate", {"ref": "refs/heads/main"})
+    assert (branch["holon"], branch["commit"], branch["configured_at"]) == (
+        f"{SERVICE_BASE}holon/branch/main",
+        second,
+        second,
+    )
+    assert foci(branch, METHOD_MESSAGE) == set()
+
+
+def test_validate_refuses_a_ref_the_configuration_does_not_record(recorded):
+    project, _, _ = recorded
+    refused = refusal(project, "validate", {"ref": "v2"})
+    assert "'v2' is not a recorded ref" in refused
+    assert "refs/tags/v1" in refused
+
+
+def test_validate_passes_the_stand_in_models_working_tree_with_warnings(fprime):
+    validated = output(fprime, "validate")
+    assert validated["holon"] is None
+    assert set(validated["focus_node_counts"]) == PROFILE_SHAPES
+    assert validated["results"]
+    assert {result["severity"] for result in validated["results"]} == {"Warning"}
+    assert (validated["passed"], validated["conforms"], validated["health"]) == (
+        True,
+        False,
+        "weakened",
+    )
+    assert validated["untargeted"]["count"] > 0
+
+
+def test_the_working_tree_derives_what_a_commit_derives_from_the_same_text(tmp_path, library):
+    from rdflib.compare import isomorphic
+
+    from weft.configuration import RecordedRef, read_configuration
+    from weft.versions import derive_version, derive_working_tree
+
+    text = b"\xef\xbb\xbf" + MEASURED.replace(b"\n", b"\r\n")
+    project = small(tmp_path, library, {"p.sysml": text})
+    git(project.root, "commit", "-q", "-m", "Add P")
+    commit = git(project.root, "rev-parse", "HEAD")
+    configuration = read_configuration(project.configuration_file)
+    working = derive_working_tree(project.root, project.patterns, library, configuration)
+    version = derive_version(
+        project.root,
+        RecordedRef("branch", "main", None, True),
+        commit,
+        project.patterns,
+        library,
+        configuration,
+        project.configuration_file,
+    )
+    assert working.policy is None
+    assert isomorphic(working.normative, version.normative)
+
+
+def test_a_version_holon_built_alone_registers_its_interior_and_policy_boundaries():
+    from rdflib import Graph, Literal, URIRef
+    from rdflib.compare import isomorphic
+    from rdflib.namespace import RDFS
+
+    from weft.holons import CGA, build_version_holon
+
+    holon = f"{SERVICE_BASE}holon/working-tree"
+    normative = Graph()
+    normative.add((URIRef(f"{SERVICE_BASE}element/a"), RDFS.label, Literal("a")))
+    policy = Graph()
+    policy.add((URIRef(f"{SERVICE_BASE}policy#Shape"), RDFS.label, Literal("shape")))
+    dataset = build_version_holon(SERVICE_BASE, holon, "working tree", normative, policy)
+    registry = dataset.backend.get_graph(dataset.registry_iri)
+    assert set(registry.objects(URIRef(holon), CGA.hasInterior)) == {URIRef(f"{holon}/interior")}
+    assert set(registry.objects(URIRef(holon), CGA.hasBoundary)) == {
+        URIRef(f"{SERVICE_BASE}holon/boundary/policy"),
+        URIRef(f"{holon}/boundary/policy"),
+    }
+    assert set(dataset.backend.get_graph(f"{holon}/interior")) == set(normative)
+    assert set(dataset.backend.get_graph(f"{holon}/boundary/policy")) == set(policy)
+    assert isomorphic(
+        dataset.backend.get_graph(f"{SERVICE_BASE}holon/boundary/policy"), profile.shapes()
+    )
+    assert set(registry.subjects(CGA.hasInterior, None)) == {URIRef(holon)}

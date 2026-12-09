@@ -12,6 +12,7 @@ import os
 import unicodedata
 from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
+from typing import NamedTuple
 
 from rdflib import Graph
 
@@ -36,6 +37,7 @@ from weft.refs import (
     resolve,
     root_prefix,
     source_names,
+    source_text,
     sources_at,
     top_level,
     utf8,
@@ -367,6 +369,60 @@ def derive_version(
     iris = element_iris(exported.elements, used)
     projection = project(normative, exported.verdicts, iris, used.project_base())
     return Version(ref, commit, normative, projection, used, configured_at, policy)
+
+
+class WorkingTreeDerivation(NamedTuple):
+    """The project's sources as they are in the working tree, derived."""
+
+    normative: Graph
+    """The normative graph."""
+    policy: Graph | None
+    """The project's policy shapes the working tree's configuration selects, or
+    ``None`` when it selects none."""
+
+
+def derive_working_tree(
+    root: Path,
+    patterns: Sequence[str],
+    library: Path,
+    configuration: Configuration,
+    packaged: Iterable[tuple[str, str]] = (),
+) -> WorkingTreeDerivation:
+    """Derive the normative graph of the project's sources as they are in the working tree.
+
+    The sources are those :func:`working_tree_sources` selects, read as
+    ``weft.refs.source_text`` reads a source, so the derivation mints the
+    identifiers :func:`derive_version` mints from the same text at a commit.
+    The policy shapes are those ``configuration`` selects among the files the
+    index tracks, read from the working tree.
+
+    Args:
+        root: The project's root directory, inside a git working tree.
+        patterns: The patterns, relative to ``root``, that select the
+            project's sources.
+        library: The standard library directory.
+        configuration: The project's configuration, read from the working tree.
+        packaged: Library packages the Weft package ships, as for
+            ``weft.toolkit.export``.
+
+    Returns:
+        The normative graph and the project's policy shapes.
+
+    Raises:
+        weft.refs.RefError: The sources are refused as
+            :func:`working_tree_sources` states, a source is not UTF-8, or
+            the policy shapes cannot be read as :func:`working_tree_files`
+            states.
+        weft.toolkit.ToolkitError: The toolkit cannot export the sources.
+        weft.configuration.ConfigurationError: A base the derivation needs is
+            not set, or a policy shapes file is not Turtle.
+        weft.normative.DerivationError: The derivation fails.
+        ValueError: A project source has the name of a packaged source.
+    """
+    texts = [(name, source_text(data, name)) for name, data in working_tree_sources(root, patterns)]
+    policy = policy_at(root, None, configuration)
+    exported = export_texts(texts, library, packaged)
+    return WorkingTreeDerivation(derive(exported.elements, configuration), policy)
 
 
 def derive_versions(
