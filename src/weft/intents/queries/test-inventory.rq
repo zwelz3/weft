@@ -2,11 +2,9 @@ PREFIX tst: <https://example.org/weft/test-vocab#>
 
 CONSTRUCT {
   ?test a tst:Test ;
-      tst:name ?name ;
-      tst:taggedWith ?requirement .
+      tst:name ?name .
 }
 WHERE {
   ?test a tst:Test ;
       tst:name ?name .
-  OPTIONAL { ?test tst:taggedWith ?requirement }
 }
