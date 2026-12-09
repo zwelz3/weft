@@ -50,9 +50,9 @@
 <text x="206" y="209">Adapters: graphs</text><text x="206" y="224">for source holons</text><text x="206" y="237" font-size="11">(R5.1 to R5.3)</text>
 <text x="386" y="209">Version, source, and</text><text x="386" y="224">model holons; portals,</text><text x="386" y="237" font-size="11">membranes (R6.1 to R6.4)</text>
 <text x="206" y="317">PROV-O records:</text><text x="206" y="332">agent, commit read</text>
-<text x="386" y="317">Intent runner and</text><text x="386" y="332">working holons;</text><text x="386" y="345" font-size="11">verification task (R7)</text>
+<text x="386" y="317">Intent runner, working</text><text x="386" y="332">holons; verification</text><text x="386" y="345" font-size="11">task (R7.1, R7.3)</text>
 <text x="26" y="317">Reports: matrix and</text><text x="26" y="332">gap analysis per ref</text><text x="26" y="345" font-size="11">(R8.1, R8.2)</text>
-<text x="576" y="215">weft mcp: capture</text><text x="576" y="230">tools except lint,</text><text x="576" y="243" font-size="11">validate (R9.1, R9.2)</text>
+<text x="576" y="215">weft mcp: capture</text><text x="576" y="230">tools except lint;</text><text x="576" y="243" font-size="11">validate (R9.1, R9.2)</text>
 <text x="576" y="317">Serve tools:</text><text x="576" y="332">list_intents,</text><text x="576" y="345" font-size="11">run_intent (R9.3)</text>
 <text x="576" y="407">Agent (capture</text><text x="576" y="422">or development)</text>
 </g>
