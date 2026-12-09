@@ -93,15 +93,20 @@ commit = "fa2fe5654e386171111cc659cefaa13afd4e9e09"
 pull-request = 6174
 
 # Awaiting the maintainer's approval. Identical in every arm apart from
-# {inputs}, which the runner replaces with the arm's `inputs` text and the
-# documents that follow it. Every arm but D receives the ComQueue unit test
-# source as documents in the prompt, the same way in every arm; arm A also
-# receives the gap report first.
+# {choice}, which the runner replaces with the arm's `choice` sentence (the one
+# below unless the arm sets its own), and {inputs}, which it replaces with the
+# arm's `inputs` text and the documents that follow it. Every arm but D
+# receives the ComQueue unit test source as documents in the prompt, the same
+# way in every arm; arm A also receives the gap report first. Arm D receives
+# no test source, so its choice sentence names the tests without it.
 [prompt]
+choice = """
+Choose only among the ComQueue unit tests that the test source declares with `TEST(Suite, Name)`, and name each test `Suite.Name`.
+"""
 text = """
 Your task concerns `Svc::ComQueue`, a component of NASA's F Prime flight software framework, and its requirements SVC-COMQUEUE-001 to SVC-COMQUEUE-013.
 
-For each of the 13 requirements, list the unit tests that verify it. Choose only among the ComQueue unit tests that the test source declares with `TEST(Suite, Name)`, and name each test `Suite.Name`. List a test for a requirement when the test exercises the behavior the requirement states. A test can verify more than one requirement, and a requirement can have no test.
+For each of the 13 requirements, list the unit tests that verify it. {choice} List a test for a requirement when the test exercises the behavior the requirement states. A test can verify more than one requirement, and a requirement can have no test.
 
 {inputs}
 
@@ -167,6 +172,9 @@ Your inputs are the documents below and the files in your working directory, whi
 [arm.D]
 ready = true
 tools = []
+choice = """
+Choose only among F Prime's ComQueue unit tests, each declared with `TEST(Suite, Name)`, and name each test `Suite.Name`.
+"""
 inputs = """
 You receive no documents, files, or tools. Answer from what you know of F Prime.
 """

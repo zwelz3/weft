@@ -155,8 +155,16 @@ def test_every_arm_but_d_receives_the_test_source_in_its_prompt_the_same_way(mea
         assert prompts[name].index(record.arm(name).inputs) < prompts[name].index(source)
     assert "<document" not in prompts["D"]
     for name, text in prompts.items():
-        before, _, after = record.prompt.partition("{inputs}")
+        template = record.prompt.replace("{choice}", record.arm(name).choice)
+        before, _, after = template.partition("{inputs}")
         assert text.startswith(before) and text.endswith(after), name
+    assert {record.arm(name).choice for name in ("A-gap", "A-service", "B", "C")} == {
+        "Choose only among the ComQueue unit tests that the test source declares with "
+        "`TEST(Suite, Name)`, and name each test `Suite.Name`."
+    }
+    assert "test source" not in prompts["D"]
+    assert "ComQueue unit tests" in record.arm("D").choice
+    assert "`Suite.Name`" in record.arm("D").choice
 
 
 def test_the_leak_check_finds_each_way_a_link_could_reach_an_arm(measurement, tmp_path):
@@ -600,9 +608,10 @@ def test_the_runner_runs_each_arm_in_an_isolated_session(measurement, tmp_path, 
     assert f'<document path="{measurement.TEST_MAIN}">' in b["prompt"]
     assert d["argv"][common + 4 : common + 6] == ["--tools", ""]
     assert "--mcp-config" not in d["argv"] and "<document" not in d["prompt"]
-    for call in (a, b, d):
-        assert call["prompt"].startswith(record.prompt.partition("{inputs}")[0])
-        assert call["prompt"].endswith(record.prompt.partition("{inputs}")[2])
+    for name, call in zip(arms, (a, b, d), strict=True):
+        template = record.prompt.replace("{choice}", record.arm(name).choice)
+        assert call["prompt"].startswith(template.partition("{inputs}")[0])
+        assert call["prompt"].endswith(template.partition("{inputs}")[2])
     mcp = json.loads(mcp_file.read_text())
     assert mcp["mcpServers"]["weft"]["args"][:3] == ["-m", "weft.cli", "mcp"]
     again = measurement.run_arms(inputs, transcripts, record, arms, stub.command, None)
@@ -670,6 +679,98 @@ def test_a_run_ended_by_a_timeout_or_an_exit_status_counts_with_recall_zero(
     assert arm["ended_runs"] == ["run-01", "run-02"]
     assert [(entry["ended"], entry["recall"]) for entry in arm["runs"]] == [(ended, 0), (ended, 0)]
     assert "| B | 2 (2) | 0.000, 0.000, 0.000 |" in measurement.results_table(results)
+
+
+INVALID_KEY = {
+    "type": "result",
+    "subtype": "success",
+    "is_error": True,
+    "num_turns": 1,
+    "duration_ms": 1713,
+    "total_cost_usd": 0,
+    "terminal_reason": "api_error",
+    "api_error_status": 401,
+    "api_error_type": "authentication_error",
+    "result": "Invalid API key \u00b7 Fix external API key",
+    "usage": {"input_tokens": 0, "output_tokens": 0},
+}
+"""The result event Claude Code 2.1.341 gave for a session started with a key the API does not
+accept."""
+
+FAILED_ON_ITS_OWN = {
+    **INVALID_KEY,
+    "api_error_status": 400,
+    "api_error_type": "invalid_request_error",
+    "result": "API Error: 400 prompt is too long",
+}
+
+
+@pytest.mark.parametrize(
+    ("changes", "refused"),
+    [
+        ({}, True),
+        ({"api_error_status": 429, "api_error_type": "rate_limit_error"}, True),
+        ({"api_error_status": 529, "api_error_type": "overloaded_error"}, True),
+        ({"api_error_status": 500, "api_error_type": "api_error"}, True),
+        (
+            {"api_error_status": None, "api_error_type": None, "result": "API Error: 529 busy"},
+            True,
+        ),
+        ({"api_error_status": None, "api_error_type": None, "result": "Invalid API key"}, True),
+        (FAILED_ON_ITS_OWN, False),
+        ({**FAILED_ON_ITS_OWN, "subtype": "error_max_turns", "result": None}, False),
+        ({"is_error": False, "result": "The rate limit of ComQueue is overloaded."}, False),
+    ],
+)
+def test_a_refusal_is_read_from_the_result_event_and_its_error_text(measurement, changes, refused):
+    transcript = measurement.Transcript(result={**INVALID_KEY, **changes})
+    assert (measurement.refusal(transcript) is not None) == refused
+    assert measurement.refusal(measurement.Transcript()) is None
+
+
+def stream_ending_with(result):
+    events = [json.loads(line) for line in hand_made_stream()]
+    return "\n".join(json.dumps(event) for event in [*events[:2], result]) + "\n"
+
+
+def test_an_api_refusal_aborts_the_measurement_and_no_run_is_scored(measurement, tmp_path, stub):
+    record = committed_record(measurement, tmp_path / "record")
+    inputs, transcripts = tmp_path / "inputs", tmp_path / "transcripts"
+    stand_in_inputs(measurement, inputs)
+    measurement.run_arms(inputs, transcripts, record, ["D"], stub.command, None)
+    refused = tmp_path / "refused.jsonl"
+    refused.write_text(stream_ending_with(INVALID_KEY), encoding="utf-8")
+    stub.set(stream=str(refused), exit=1)
+    with pytest.raises(measurement.MeasurementError, match="the API refused B run-01"):
+        measurement.run_arms(inputs, transcripts, record, ["B", "C"], stub.command, None)
+    assert len(stub.calls()) == 3
+    data = json.loads((transcripts / "B" / "run-01" / "run.json").read_text(encoding="utf-8"))
+    assert data["status"] == "refused"
+    assert data["refusal"] == (
+        "status 401, type authentication_error: Invalid API key \u00b7 Fix external API key"
+    )
+    assert sorted(path.name for path in (transcripts / "B").iterdir()) == ["run-01"]
+    with pytest.raises(measurement.MeasurementError, match=r"aborted the measurement; no run"):
+        measurement.score(transcripts, record)
+    stub.set(stream=str(tmp_path / "stream.jsonl"), exit=0)
+    with pytest.raises(measurement.MeasurementError, match=r"\['B/run-01'\], which aborted"):
+        measurement.run_arms(inputs, transcripts, record, ["D"], stub.command, None)
+    assert len(stub.calls()) == 3
+
+
+def test_a_session_that_fails_on_its_own_counts_with_recall_zero(measurement, tmp_path, stub):
+    record = committed_record(measurement, tmp_path / "record")
+    inputs, transcripts = tmp_path / "inputs", tmp_path / "transcripts"
+    stand_in_inputs(measurement, inputs)
+    failed = tmp_path / "failed.jsonl"
+    failed.write_text(stream_ending_with(FAILED_ON_ITS_OWN), encoding="utf-8")
+    stub.set(stream=str(failed), exit=1)
+    done = measurement.run_arms(inputs, transcripts, record, ["B"], stub.command, None)
+    assert [(data["status"], data["refusal"], data["ended"]) for data in done] == [
+        ("done", None, "Claude Code exited with status 1")
+    ] * 2
+    arm = measurement.score(transcripts, record)["arms"]["B"]
+    assert [entry["recall"] for entry in arm["runs"]] == [0, 0]
 
 
 @pytest.mark.parametrize(
