@@ -4,6 +4,7 @@
 - Date: 2026-12-08
 - Amends: [0010](0010-model-holon.md)
 - Implements: W4 of the direction review of 2026-12-07 ([zwelz3/weft#32](https://github.com/zwelz3/weft/issues/32))
+- Amended by: [0018](0018-verification-case-subject-and-tests.md), proposed, which on its acceptance adds `proj:caseSubject` and the restated `oslc_qm:usesTestScript` triples, terms an intent reads rather than the matrix or the gap analysis
 
 ## Context
 

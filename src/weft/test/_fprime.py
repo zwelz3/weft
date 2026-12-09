@@ -5,6 +5,7 @@ commit pair each extraction with a ref, as the demonstration in
 ``docs/outreach/openmbee-2027-proposal.md`` pairs them.
 """
 
+import csv
 import shutil
 import subprocess
 
@@ -14,8 +15,8 @@ from weft.configuration import CONFIGURATION_FILE
 from weft.test._checkout import ROOT
 from weft.test._model import FPRIME
 
-FPRIME_BASE_COMMIT = "e6558631ccd3219be0c07a6c9329a28f96e54393"
-FPRIME_CAPTURE_COMMIT = "d61d80f4c2f113abdc5c2fd47d27b066746676ae"
+FPRIME_BASE_COMMIT = "d0263f6b3384bee50c075cdbe9bf1fb0f1c78f1f"
+FPRIME_CAPTURE_COMMIT = "ddb32e50a9eb3e6d3bdd36fbb1250ba5d5bd2e5c"
 FPRIME_PATTERNS = ("models/fprime-comccsds/*.sysml",)
 FPRIME_CONFIGURATION = "models/fprime-comccsds/weft.toml"
 SVC_COMQUEUE_013 = "https://example.org/weft/fprime-comccsds/requirement/SVC-COMQUEUE-013"
@@ -32,6 +33,14 @@ TAGGED_TESTS = {
     "OffNominal.ConcurrentComAsyncIngressDrop",
     "OffNominal.FifoDropNewestAccounting",
     "OffNominal.FifoDropOldestAccounting",
+}
+VERIFICATION_CASE = "ComQueueVerification::comQueueUnitTests"
+PARENT_INVENTORY = ROOT / "data" / "fprime-comccsds" / "at" / "fbdc473" / "trace" / "tests.csv"
+MAIN_INVENTORY = ROOT / "data" / "fprime-comccsds" / "trace" / "tests.csv"
+PAIRED_INVENTORY = {
+    "fprime-base": PARENT_INVENTORY,
+    "fprime-capture": PARENT_INVENTORY,
+    "main": MAIN_INVENTORY,
 }
 GIT_IDENTITY = (
     "-c",
@@ -52,6 +61,12 @@ def git(directory, *arguments):
         check=True,
     )
     return completed.stdout.decode("utf-8").strip()
+
+
+def inventory_tests(path):
+    """Return the test identifiers of the test inventory table at ``path``."""
+    with path.open(encoding="utf-8", newline="") as file:
+        return {row["test"] for row in csv.DictReader(file)}
 
 
 def clone(directory):

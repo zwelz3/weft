@@ -30,6 +30,9 @@ INTENT = f"{NAMESPACE}intent/"
 OSLC_RM = Namespace("http://open-services.net/ns/rm#")
 """OSLC Requirements Management, whose link properties the trace metadata emits."""
 
+OSLC_QM = Namespace("http://open-services.net/ns/qm#")
+"""OSLC Quality Management, whose ``usesTestScript`` a verification case's test keys emit."""
+
 DICTIONARY = Namespace(f"{NAMESPACE}dictionary-vocab#")
 """The draft namespace of the dictionary adapter's source holon, prefix ``dict:``."""
 
