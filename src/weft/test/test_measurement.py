@@ -91,30 +91,72 @@ def test_a_tag_or_comment_that_is_not_a_line_of_its_own_is_refused(measurement, 
         measurement.strip_text(text)
 
 
-def test_the_inputs_of_arms_b_and_c_hold_no_tag_comment_or_trace_table(measurement, tmp_path):
+def test_the_inputs_of_arms_b_c_and_d_hold_no_tag_comment_or_trace_table(measurement, tmp_path):
     record = measurement.read_record()
-    manifest = measurement.assemble(tmp_path / "inputs", record, ["B", "C"], None)
-    assert set(manifest["arms"]) == {"B", "C"}
-    b = tmp_path / "inputs" / "B" / "workdir"
+    manifest = measurement.assemble(tmp_path / "inputs", record, ["B", "C", "D"], None)
+    assert set(manifest["arms"]) == {"B", "C", "D"}
     c = tmp_path / "inputs" / "C" / "workdir"
     stripped = measurement.stripped_sources()
+    documents = sorted(f"documents/{path}" for path in measurement.TEST_SOURCES)
     assert sorted(manifest["arms"]["B"]["files"]) == sorted(
-        f"workdir/{path}" for path in ("Svc/ComQueue/docs/sdd.md", *measurement.TEST_SOURCES)
+        ["workdir/Svc/ComQueue/docs/sdd.md", *documents]
     )
-    for path, text in stripped.items():
-        assert (b / path).read_bytes() == text.encode("utf-8")
-        assert (c / "source" / path).read_bytes() == text.encode("utf-8")
+    assert sorted(name for name in manifest["arms"]["C"]["files"] if "workdir/" not in name) == (
+        documents
+    )
+    assert manifest["arms"]["D"]["files"] == {}
+    assert not any((tmp_path / "inputs" / "D" / "workdir").iterdir())
+    for arm in ("B", "C"):
+        for path, text in stripped.items():
+            document = tmp_path / "inputs" / arm / "documents" / path
+            assert document.read_bytes() == text.encode("utf-8")
     c_files = {path.relative_to(c).as_posix() for path in c.rglob("*") if path.is_file()}
     assert not any("trace" in name.split("/") for name in c_files)
     assert "README.md" not in c_files
     assert "source/Svc/ComQueue/docs/sdd.md" not in c_files
-    assert {name for name in c_files if name.startswith("source/Svc/ComQueue/test/")} == {
-        f"source/{path}" for path in measurement.TEST_SOURCES
-    }
+    assert not any(name.startswith("source/Svc/ComQueue/test/") for name in c_files)
     assert {"requirements.csv", "generate.py", "instance/comccsds-dictionary.csv"} <= c_files
     assert "source/Svc/Subtopologies/ComCcsds/docs/sdd.md" in c_files
-    for arm in ("B", "C"):
+    for arm in ("B", "C", "D"):
         assert measurement.leaks(tmp_path / "inputs" / arm) == []
+
+
+ARMS_RUN = ("A-gap", "B", "C", "D")
+
+
+def stand_in_inputs(measurement, inputs):
+    """Inputs for arm A with a stand-in gap report and model, and arms B, C, and D as
+    assembled."""
+    record = measurement.read_record()
+    manifest = measurement.assemble(inputs, record, ["B", "C", "D"], None)
+    arm = inputs / "A-gap"
+    (arm / "workdir").mkdir(parents=True)
+    measurement.write_stripped(arm / "documents")
+    (arm / "documents" / "gap-report.md").write_text("# Traceability\n", encoding="utf-8")
+    (arm / "model").mkdir()
+    manifest["arms"]["A-gap"] = {
+        "files": {
+            path.relative_to(arm).as_posix(): measurement.digest(path.read_bytes())
+            for path in measurement.files_under(arm)
+        }
+    }
+    (inputs / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+
+def test_every_arm_but_d_receives_the_test_source_in_its_prompt_the_same_way(measurement, tmp_path):
+    record = measurement.read_record()
+    inputs = tmp_path / "inputs"
+    stand_in_inputs(measurement, inputs)
+    prompts = {name: measurement.prompt(record, record.arm(name), inputs) for name in ARMS_RUN}
+    source = measurement.documents_text(inputs / "B" / "documents")
+    assert source.startswith(f'<document path="{measurement.TEST_MAIN}">')
+    for name in ("A-gap", "B", "C"):
+        assert source in prompts[name], name
+        assert prompts[name].index(record.arm(name).inputs) < prompts[name].index(source)
+    assert "<document" not in prompts["D"]
+    for name, text in prompts.items():
+        before, _, after = record.prompt.partition("{inputs}")
+        assert text.startswith(before) and text.endswith(after), name
 
 
 def test_the_leak_check_finds_each_way_a_link_could_reach_an_arm(measurement, tmp_path):
@@ -330,7 +372,7 @@ def test_a_hand_made_run_scores_its_known_recall(measurement, tmp_path):
         ("OffNominal.NoSuchTest", "pending"),
     ]
     assert results["ground_truth"] == [list(link) for link in sorted(record.links)]
-    assert "| B | 1 | 0.444, 0.444, 0.444 | 2 (0, 1, 1) | 4000 | 3.0 |" in (
+    assert "| B | 1 (0) | 0.444, 0.444, 0.444 | 2 (0, 1, 1) | 4000 | 3.0 |" in (
         measurement.results_table(results)
     )
 
@@ -425,7 +467,6 @@ record = {
     "key": os.environ.get("ANTHROPIC_API_KEY"),
 }
 (log / f"call-{len(calls) + 1:02d}.json").write_text(json.dumps(record))
-time.sleep(settings["sleep"])
 tools = argv[argv.index("--tools") + 1]
 offered = [tool for tool in tools.split(",") if tool]
 servers = []
@@ -436,10 +477,14 @@ if "--mcp-config" in argv:
 for line in Path(settings["stream"]).read_text().splitlines():
     event = json.loads(line)
     if event.get("subtype") == "init":
+        if not settings["init"]:
+            continue
         event["model"] = settings["model"] or argv[argv.index("--model") + 1]
         event["tools"] = sorted(offered)
         event["mcp_servers"] = [{"name": name, "status": "connected"} for name in servers]
-    print(json.dumps(event))
+    print(json.dumps(event), flush=True)
+    if event.get("subtype") == "init":
+        time.sleep(settings["sleep"])
 sys.exit(settings["exit"])
 """
 
@@ -462,6 +507,7 @@ class Stub:
             "version": "2.1.340",
             "sleep": 0,
             "exit": 0,
+            "init": True,
         }
         self.set()
 
@@ -489,7 +535,7 @@ def committed_record(measurement, directory, status="fixed", runs=2, prompt=None
     text = text.replace('status = "draft"', f'status = "{status}"')
     text = text.replace("per-arm = 10", f"per-arm = {runs}")
     if prompt is not None:
-        text = text.replace("Work only from these inputs.", prompt)
+        text = text.replace("No one will answer a question, so do not ask one.", prompt)
     (directory / "parameters.toml").write_text(text, encoding="utf-8")
     identity = ("-c", "user.name=Weft tests", "-c", "user.email=tests@example.org")
     measurement.git("init", "-q", cwd=directory)
@@ -498,39 +544,19 @@ def committed_record(measurement, directory, status="fixed", runs=2, prompt=None
     return measurement.read_record(directory / "parameters.toml")
 
 
-def stand_in_inputs(measurement, inputs):
-    """Inputs for arm A with a stand-in gap report and model, and arm B as assembled."""
-    record = measurement.read_record()
-    manifest = measurement.assemble(inputs, record, ["B"], None)
-    arm = inputs / "A-gap"
-    (arm / "workdir").mkdir(parents=True)
-    measurement.write_stripped(arm / "documents")
-    (arm / "documents" / "gap-report.md").write_text("# Traceability\n", encoding="utf-8")
-    (arm / "model").mkdir()
-    manifest["arms"]["A-gap"] = {
-        "files": {
-            path.relative_to(arm).as_posix(): measurement.digest(path.read_bytes())
-            for path in measurement.files_under(arm)
-        }
-    }
-    (inputs / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
-
-
 def test_the_runner_runs_each_arm_in_an_isolated_session(measurement, tmp_path, stub, monkeypatch):
     for name in ("CLAUDE_CODE_MAX_OUTPUT_TOKENS", "CCR_SESSION_NOTE", "MAX_THINKING_TOKENS"):
         monkeypatch.setenv(name, "1")
     record = committed_record(measurement, tmp_path / "record")
     inputs, transcripts = tmp_path / "inputs", tmp_path / "transcripts"
     stand_in_inputs(measurement, inputs)
-    done = measurement.run_arms(inputs, transcripts, record, ["A-gap", "B"], stub.command, tmp_path)
+    arms = ["A-gap", "B", "D"]
+    done = measurement.run_arms(inputs, transcripts, record, arms, stub.command, tmp_path)
     assert [(data["arm"], data["run"]) for data in done] == [
-        ("A-gap", "run-01"),
-        ("A-gap", "run-02"),
-        ("B", "run-01"),
-        ("B", "run-02"),
+        (arm, run) for arm in arms for run in ("run-01", "run-02")
     ]
     calls = stub.calls()
-    assert len(calls) == 4
+    assert len(calls) == 6
     passed = {name.upper() for name in (*record.environment, *measurement.SESSION_VARIABLES)}
     for call, data in zip(calls, done, strict=True):
         run = transcripts / data["arm"] / data["run"]
@@ -541,7 +567,7 @@ def test_the_runner_runs_each_arm_in_an_isolated_session(measurement, tmp_path, 
         )
         session = Path(call["cwd"])
         assert session.name == "work"
-        assert not {"inputs", "workdir", "A-gap", "B"} & set(session.parts)
+        assert not {"inputs", "workdir", *arms} & set(session.parts)
         assert call["home"] == str(session.parent / "home") and call["home_exists"]
         assert not session.parent.exists()
         assert {name.upper() for name in call["environment"]} <= passed
@@ -561,24 +587,29 @@ def test_the_runner_runs_each_arm_in_an_isolated_session(measurement, tmp_path, 
         for path in run.rglob("*"):
             if path.is_file():
                 assert KEY not in path.read_text(encoding="utf-8")
-    a, b = calls[0], calls[2]
-    assert a["files"] == []
-    assert b["files"] == ["ComQueueTestMain.cpp", "ComQueueTester.cpp", "sdd.md"]
+    a, b, d = calls[0], calls[2], calls[4]
+    assert a["files"] == [] and d["files"] == []
+    assert b["files"] == ["sdd.md"]
     mcp_file = transcripts / "A-gap" / "run-01" / "mcp.json"
     assert a["argv"][common + 4 : common + 8] == ["--tools", "", "--mcp-config", str(mcp_file)]
     assert "--disallowedTools" in a["argv"]
     assert '<document path="gap-report.md">' in a["prompt"]
     assert a["prompt"].index("gap-report.md") < a["prompt"].index(measurement.TEST_MAIN)
     assert b["argv"][common + 4 : common + 6] == ["--tools", "Read,Grep,Glob"]
-    assert "--mcp-config" not in b["argv"] and "<document" not in b["prompt"]
-    for call in (a, b):
+    assert "--mcp-config" not in b["argv"]
+    assert f'<document path="{measurement.TEST_MAIN}">' in b["prompt"]
+    assert d["argv"][common + 4 : common + 6] == ["--tools", ""]
+    assert "--mcp-config" not in d["argv"] and "<document" not in d["prompt"]
+    for call in (a, b, d):
         assert call["prompt"].startswith(record.prompt.partition("{inputs}")[0])
         assert call["prompt"].endswith(record.prompt.partition("{inputs}")[2])
     mcp = json.loads(mcp_file.read_text())
     assert mcp["mcpServers"]["weft"]["args"][:3] == ["-m", "weft.cli", "mcp"]
-    again = measurement.run_arms(inputs, transcripts, record, ["A-gap", "B"], stub.command, None)
+    again = measurement.run_arms(inputs, transcripts, record, arms, stub.command, None)
     assert again == []
-    assert len(stub.calls()) == 4
+    assert len(stub.calls()) == 6
+    results = measurement.score(transcripts, record)
+    assert set(results["arms"]) == set(arms)
     archive = tmp_path / "transcripts.tar.gz"
     assert len(measurement.pack(transcripts, archive)) == 64
     with tarfile.open(archive) as packed:
@@ -590,14 +621,13 @@ def test_the_runner_runs_each_arm_in_an_isolated_session(measurement, tmp_path, 
     ("settings", "message"),
     [
         ({"model": "claude-other"}, "the model is 'claude-other'"),
-        ({"exit": 3}, "Claude Code exited with status 3"),
-        ({"sleep": 30}, "the session exceeded 2 seconds"),
+        ({"init": False}, "the transcript holds no init event"),
     ],
 )
-def test_the_runner_sets_aside_a_run_that_fails_and_stops(
+def test_the_runner_sets_aside_a_run_whose_session_differs_from_the_record_and_stops(
     measurement, tmp_path, stub, settings, message
 ):
-    record = replace(committed_record(measurement, tmp_path / "record"), timeout=2)
+    record = committed_record(measurement, tmp_path / "record")
     inputs, transcripts = tmp_path / "inputs", tmp_path / "transcripts"
     stand_in_inputs(measurement, inputs)
     stub.set(**settings)
@@ -605,7 +635,7 @@ def test_the_runner_sets_aside_a_run_that_fails_and_stops(
         measurement.run_arms(inputs, transcripts, record, ["B"], stub.command, None)
     assert sorted(path.name for path in (transcripts / "B").iterdir()) == ["run-01.failed-1"]
     assert len(stub.calls()) == 1
-    stub.set(model=None, exit=0, sleep=0)
+    stub.set(model=None, init=True)
     measurement.run_arms(inputs, transcripts, record, ["B"], stub.command, None)
     assert measurement.completed(transcripts / "B" / "run-01")
     assert sorted(path.name for path in (transcripts / "B").iterdir()) == [
@@ -613,6 +643,33 @@ def test_the_runner_sets_aside_a_run_that_fails_and_stops(
         "run-01.failed-1",
         "run-02",
     ]
+
+
+@pytest.mark.parametrize(
+    ("settings", "ended"),
+    [
+        ({"exit": 3}, "Claude Code exited with status 3"),
+        ({"sleep": 30}, "the session exceeded 2 seconds"),
+    ],
+)
+def test_a_run_ended_by_a_timeout_or_an_exit_status_counts_with_recall_zero(
+    measurement, tmp_path, stub, settings, ended
+):
+    record = replace(committed_record(measurement, tmp_path / "record"), timeout=2)
+    inputs, transcripts = tmp_path / "inputs", tmp_path / "transcripts"
+    stand_in_inputs(measurement, inputs)
+    stub.set(**settings)
+    done = measurement.run_arms(inputs, transcripts, record, ["B"], stub.command, None)
+    assert [(data["status"], data["ended"], data["answer"]) for data in done] == [
+        ("done", ended, None),
+        ("done", ended, None),
+    ]
+    assert sorted(path.name for path in (transcripts / "B").iterdir()) == ["run-01", "run-02"]
+    results = measurement.score(transcripts, record)
+    arm = results["arms"]["B"]
+    assert arm["ended_runs"] == ["run-01", "run-02"]
+    assert [(entry["ended"], entry["recall"]) for entry in arm["runs"]] == [(ended, 0), (ended, 0)]
+    assert "| B | 2 (2) | 0.000, 0.000, 0.000 |" in measurement.results_table(results)
 
 
 @pytest.mark.parametrize(
@@ -646,7 +703,7 @@ def test_the_runner_refuses_to_start_on_a_broken_control(
     elif change == "version":
         stub.set(version="2.1.999")
     elif change == "inputs":
-        (inputs / "B" / "workdir" / measurement.TEST_MAIN).write_text("", encoding="utf-8")
+        (inputs / "B" / "documents" / measurement.TEST_MAIN).write_text("", encoding="utf-8")
     elif change == "instructions":
         (inputs / "B" / "workdir" / "Svc" / "CLAUDE.md").write_text("", encoding="utf-8")
     with pytest.raises(measurement.MeasurementError, match=message):

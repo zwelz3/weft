@@ -81,7 +81,7 @@ SESSION_VARIABLES = ("HOME", "USERPROFILE", "CLAUDE_CONFIG_DIR", "ANTHROPIC_API_
 CONFIGURING_PREFIXES = ("ANTHROPIC", "CCR", "CLAUDE")
 """Prefixes of variable names the record cannot pass through to a session."""
 TEST_KEY = "test:"
-ARMS = ("A-gap", "A-service", "B", "C")
+ARMS = ("A-gap", "A-service", "B", "C", "D")
 AGENT_INSTRUCTIONS = ("CLAUDE.md", "CLAUDE.local.md", "AGENTS.md")
 GIT_IDENTITY = ("-c", "user.name=measurement", "-c", "user.email=measurement@example.org")
 
@@ -399,17 +399,14 @@ def excluded_from_c(path: str) -> bool:
 
 
 def assemble_b(target: Path, commit: str) -> None:
-    """Write arm B's inputs: F Prime's design document for ComQueue and the stripped source."""
+    """Write arm B's working directory: F Prime's design document for ComQueue."""
     sdd = "Svc/ComQueue/docs/sdd.md"
     (target / sdd).parent.mkdir(parents=True, exist_ok=True)
     (target / sdd).write_bytes(file_at(commit, f"{SOURCE_PREFIX}/{sdd}"))
-    write_stripped(target, commit)
 
 
 def assemble_c(target: Path, commit: str) -> None:
-    """Write arm C's inputs: the dataset without the excluded paths, and the stripped source
-    at its path in the dataset.
-    """
+    """Write arm C's working directory: the dataset without the excluded paths."""
     prefix = "data/fprime-comccsds/"
     for path in tracked_files(commit, prefix):
         relative = path.removeprefix(prefix)
@@ -417,7 +414,6 @@ def assemble_c(target: Path, commit: str) -> None:
             continue
         (target / relative).parent.mkdir(parents=True, exist_ok=True)
         (target / relative).write_bytes(file_at(commit, path))
-    write_stripped(target / "source", commit)
 
 
 def recorded_tags(commit: str) -> dict[str, str]:
@@ -508,7 +504,8 @@ def assemble_model(target: Path, commit: str) -> None:
 
 
 def assemble_a(target: Path, arm: Arm, commit: str, library: Path, gap: bool) -> dict[str, str]:
-    """Write arm A's inputs: the documents its prompt carries and the measurement ref's model.
+    """Write arm A's inputs besides the test source: the gap report when ``gap``, an empty
+    working directory, and the measurement ref's model.
 
     Returns:
         The ref arm A reads and its commit.
@@ -522,10 +519,8 @@ def assemble_a(target: Path, arm: Arm, commit: str, library: Path, gap: bool) ->
     if arm.ref not in tags:
         raise MeasurementError(f"{CONFIGURATION} at {commit} records no tag {arm.ref}")
     (target / WORKDIR).mkdir(parents=True)
-    documents = target / DOCUMENTS
     if gap:
-        write_text(documents / GAP_REPORT, gap_report(commit, arm.ref, library))
-    write_stripped(documents, commit)
+        write_text(target / DOCUMENTS / GAP_REPORT, gap_report(commit, arm.ref, library))
     assemble_model(target / MODEL, tags[arm.ref])
     return {"ref": arm.ref, "commit": tags[arm.ref]}
 
@@ -535,6 +530,9 @@ def assemble(
 ) -> dict[str, Any]:
     """Assemble each arm's inputs under ``inputs`` from the repository's ``HEAD`` and write the
     manifest, which records the commit and the SHA-256 of every input file.
+
+    Every arm but D receives the stripped test source under ``documents``,
+    which its prompt carries; arm D receives an empty working directory only.
 
     Raises:
         MeasurementError: ``inputs`` is inside the repository or not empty, an
@@ -555,10 +553,14 @@ def assemble(
             assemble_b(target / WORKDIR, commit)
         elif name == "C":
             assemble_c(target / WORKDIR, commit)
+        elif name == "D":
+            (target / WORKDIR).mkdir(parents=True)
         else:
             entry.update(
                 assemble_a(target, arm, commit, library_directory(library), name == "A-gap")
             )
+        if name != "D":
+            write_stripped(target / DOCUMENTS, commit)
         found = leaks(target)
         if found:
             raise MeasurementError(f"the inputs of arm {name} leak links: {found}")
@@ -863,6 +865,11 @@ def run_once(
 ) -> dict[str, Any]:
     """Run ``arm`` once into the directory ``run`` and return what ``run.json`` records.
 
+    A run whose session differs from the record has status ``failed``. A
+    session that exceeds the record's timeout or exits with a status other
+    than 0 gives a run with status ``done``, ``ended`` stating why, and no
+    answer.
+
     The session runs in ``work``, a copy of the arm's working directory, beside
     an empty home directory ``home``, both in a new temporary directory that is
     removed after the session, with the environment :func:`session_environment`
@@ -901,21 +908,25 @@ def run_once(
     with (run / STREAM).open(encoding="utf-8", errors="replace") as stream:
         transcript = read_transcript(stream)
     problems = start_problems(transcript, record, arm)
+    ended = None
     if exit_code is None:
-        problems.append(f"the session exceeded {record.timeout} seconds")
+        ended = f"the session exceeded {record.timeout} seconds"
     elif exit_code:
-        problems.append(f"Claude Code exited with status {exit_code}")
+        ended = f"Claude Code exited with status {exit_code}"
     data = {
         "arm": arm.name,
         "run": run.name,
         "status": "done" if not problems else "failed",
         "problems": problems,
+        "ended": ended,
         "started": started,
         "finished": finished,
         "command": argv[len(claude) :],
         **provenance,
         **summary(transcript),
     }
+    if ended is not None:
+        data["answer"] = None
     write_text(run / RUN, json.dumps(data, indent=2) + "\n")
     return data
 
@@ -931,8 +942,8 @@ def run_arms(
     """Run each arm until it has the record's number of completed runs, with the command
     ``claude`` starting Claude Code.
 
-    A run that already completed is kept. A run that did not complete is set
-    aside as ``run-NN.failed-K`` and the runner stops.
+    A run that already completed is kept. A run whose session differs from
+    the record is set aside as ``run-NN.failed-K`` and the runner stops.
 
     Raises:
         MeasurementError: A directory is inside the repository, the API key is
@@ -1013,8 +1024,9 @@ def score_run(data: Mapping[str, Any], record: Record) -> dict[str, Any]:
     Recall counts the ground-truth links the run proposed. A link the run
     proposed for a scored requirement that is not in the ground truth is
     listed for review; a test that the stripped test source at the run's
-    inputs commit does not declare is listed too. A run whose final message
-    holds no answer has recall 0.
+    inputs commit does not declare is listed too. A run without an answer,
+    because its final message holds none or its session ended by a timeout or
+    an exit status (``ended``), has recall 0.
     """
     proposed = data.get("answer") or {}
     links = {
@@ -1028,6 +1040,7 @@ def score_run(data: Mapping[str, Any], record: Record) -> dict[str, Any]:
     return {
         "run": data["run"],
         "answered": data.get("answer") is not None,
+        "ended": data.get("ended"),
         "recall": len(found) / len(record.links),
         "found": [list(link) for link in found],
         "missed": [list(link) for link in sorted(record.links - links)],
@@ -1095,6 +1108,7 @@ def score(transcripts: Path, record: Record, review: Path | None = None) -> dict
         arms[name] = {
             "runs": scored,
             "failed_runs": failed,
+            "ended_runs": [entry["run"] for entry in scored if entry["ended"] is not None],
             "recall": {"mean": mean(recalls), "min": min(recalls), "max": max(recalls)},
             "outside": [
                 {
@@ -1119,15 +1133,17 @@ def score(transcripts: Path, record: Record, review: Path | None = None) -> dict
 def results_table(results: Mapping[str, Any]) -> str:
     """Return the per-arm figures of ``results`` as a Markdown table."""
     rows = [
-        "| Arm | Runs | Recall (mean, min, max) | Links outside the ground truth "
-        "(confirmed, unconfirmed, pending) | Peak context (mean tokens) | Tool calls (mean) |",
+        "| Arm | Runs (ended by a timeout or an exit status) | Recall (mean, min, max) | Links "
+        "outside the ground truth (confirmed, unconfirmed, pending) | Peak context (mean tokens) "
+        "| Tool calls (mean) |",
         "|---|---|---|---|---|---|",
     ]
     for name, arm in results["arms"].items():
         reviews = Counter(entry["review"] for entry in arm["outside"])
         recall = arm["recall"]
         rows.append(
-            f"| {name} | {len(arm['runs'])} | {recall['mean']:.3f}, {recall['min']:.3f}, "
+            f"| {name} | {len(arm['runs'])} ({len(arm['ended_runs'])}) | "
+            f"{recall['mean']:.3f}, {recall['min']:.3f}, "
             f"{recall['max']:.3f} | {len(arm['outside'])} ({reviews['confirmed']}, "
             f"{reviews['unconfirmed']}, {reviews['pending']}) | "
             f"{arm['peak_context_mean']:.0f} | {arm['tool_calls_mean']:.1f} |"
