@@ -125,7 +125,7 @@ requirement <'SYS-001'> pumpMass : MassLimit {
 }
 ```
 
-A verification case carries the tests that conduct it in the same feature. `oslc_qm:usesTestScript` links the case to each test, and the report graph's `proj:caseSubject` links the case to the feature its subject is bound to, so a component's existing tests are the tests of the cases whose subject it is. A test a case uses traces to no requirement.
+A verification case carries the tests that conduct it in the same feature. `oslc_qm:usesTestScript` links the case to each test, and the report graph's `proj:caseSubject` links the case to the feature its subject's value references, whether the value is a binding (`=`), an initial value (`:=`), or a default, so a component's existing tests are the tests of the cases whose subject it is. A test a case uses traces to no requirement.
 
 ```sysml
 verification comQueueUnitTests {

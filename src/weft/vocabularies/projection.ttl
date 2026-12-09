@@ -210,7 +210,7 @@ proj:caseSubject
     a owl:ObjectProperty ;
     rdfs:isDefinedBy proj: ;
     rdfs:label "case subject" ;
-    rdfs:comment "The element a feature reference binds the verification case's subject parameter to, as in subject queue : ComQueue = ComCcsds::comQueue (decision 0018)." ;
+    rdfs:comment "The element that the feature reference in the value of a verification case's own subject parameter names, whether the value is a binding, an initial value, or a default, as in subject queue : ComQueue = ComCcsds::comQueue (decision 0018)." ;
     vs:term_status "draft" .
 
 proj:originalRequirement

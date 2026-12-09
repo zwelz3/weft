@@ -1121,6 +1121,29 @@ def test_a_verification_cases_subject_bound_to_a_feature_is_its_case_subject(lib
     assert (None, PROJECTION.caseSubject, None) not in derived.graph
 
 
+def test_a_case_that_inherits_its_subject_has_no_case_subject_once_the_export_names_it(
+    library, tmp_path
+):
+    exported, _, named = project_source(library, tmp_path, CASE_SUBJECTS)
+    configuration = Configuration(BASE)
+    normative = derive(exported.elements, configuration)
+    by_name = {name: iri for iri, name in named.items()}
+    inherited = normative.value(by_name["BoundDefinition"], TOOLKIT_PROPERTY.subjectParameter)
+    for usage in ("usage", "valued"):
+        normative.set((by_name[usage], TOOLKIT_PROPERTY.subjectParameter, inherited))
+    iris = element_iris(exported.elements, configuration)
+    report_graph = projection.project(normative, exported.verdicts, iris, BASE).report
+    assert {
+        (named[case], named[subject])
+        for case, subject in report_graph.subject_objects(PROJECTION.caseSubject)
+    } == {
+        ("bound", "pump"),
+        ("BoundDefinition", "spare"),
+        ("DefaultDefinition", "spare"),
+        ("initial", "pump"),
+    }
+
+
 @needs_checkout
 def test_comqueues_tests_are_reached_from_the_component_through_its_verification_case(
     fprime_elements, fprime_projection, fprime_configuration
