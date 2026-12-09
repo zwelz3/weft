@@ -30,7 +30,7 @@ import sysmlv2
 from typing_extensions import TypedDict
 
 from weft import __version__, profile
-from weft.configuration import read_configuration
+from weft.configuration import Configuration, ConfigurationError, read_configuration
 from weft.metamodel import load_metamodel
 from weft.normative import DerivationError, derive, element_iris, standard_library_iri
 from weft.refs import root_prefix, source_text, top_level
@@ -149,7 +149,8 @@ class ElementDescription(ElementSummary):
     typed_by: list[ElementSummary]
     specializes: list[ElementSummary]
     referenced_from: list[Span]
-    trace_links: list[TraceLink]
+    trace_links: list[TraceLink] | None
+    notes: list[str]
 
 
 class MembersOutput(TypedDict):
@@ -491,21 +492,33 @@ def check(project: Project, paths: Sequence[str] | None = None) -> CheckOutput:
     }
 
 
+DERIVATION_FAILURES = (ToolkitError, DerivationError, ConfigurationError)
+"""The exceptions :func:`trace_links` raises when the derivation of the working tree fails."""
+
+
+def project_configuration(project: Project) -> Configuration:
+    """Read the project's configuration, with the profile's when the profile is added.
+
+    Raises:
+        weft.configuration.ConfigurationError: The configuration is invalid.
+        OSError: The configuration cannot be read.
+    """
+    libraries = [profile.CONFIGURATION] if project.profile else []
+    return read_configuration(project.configuration_file, *libraries)
+
+
 def trace_links(
-    project: Project, tree: WorkingTree, identifier: str
+    configuration: Configuration, tree: WorkingTree, library: Path, identifier: str
 ) -> tuple[str | None, list[TraceLink]]:
     """Return the IRI the derivation mints for an element and the trace links it emits for it.
 
     Raises:
-        weft.configuration.ConfigurationError: The configuration is invalid,
-            or a base the derivation needs is not set.
-        OSError: The configuration cannot be read.
-        weft.toolkit.ToolkitError: The toolkit cannot export the sources.
+        weft.configuration.ConfigurationError: A base the derivation needs is not set.
+        weft.toolkit.ToolkitError: The toolkit cannot export the sources, for
+            example because a reference does not resolve.
         DerivationError: The derivation fails.
     """
-    libraries = [profile.CONFIGURATION] if project.profile else []
-    configuration = read_configuration(project.configuration_file, *libraries)
-    exported = export_texts(tree.texts(packaged=False), project.library, tree.texts(packaged=True))
+    exported = export_texts(tree.texts(packaged=False), library, tree.texts(packaged=True))
     iri = element_iris(exported.elements, configuration).get(identifier)
     if iri is None:
         return None, []
@@ -533,15 +546,16 @@ def describe_element(project: Project, element: str) -> ElementDescription:
 
     ``element`` is a qualified name, whose segments may be short names, or a
     declared short name. The IRI and the trace links are those the derivation
-    of the working tree gives the element.
+    of the working tree gives the element. When that derivation fails, for
+    example on a reference that does not resolve or a base that is not set,
+    ``iri`` and ``trace_links`` are ``None`` and ``notes`` states the failure;
+    ``notes`` is empty otherwise.
 
     Raises:
         ServiceError: The element does not resolve.
         sysmlv2.Error: A source does not parse.
         weft.refs.RefError: The sources are refused.
         weft.configuration.ConfigurationError: The configuration is invalid.
-        weft.toolkit.ToolkitError: The toolkit cannot export the sources.
-        DerivationError: The derivation fails.
         OSError: A source or the configuration cannot be read.
     """
     tree = read_working_tree(project)
@@ -549,11 +563,21 @@ def describe_element(project: Project, element: str) -> ElementDescription:
     session = model.session
     found = resolve_element(model, element)
     identifier = session.element_id(found)
-    links: list[TraceLink] = []
+    iri: str | None
+    links: list[TraceLink] | None = []
+    notes: list[str] = []
     if session.is_library_element(found):
         iri = library_iri(identifier)
     else:
-        iri, links = trace_links(project, tree, identifier)
+        configuration = project_configuration(project)
+        try:
+            iri, links = trace_links(configuration, tree, project.library, identifier)
+        except DERIVATION_FAILURES as error:
+            iri, links = None, None
+            notes.append(
+                "the derivation of the working tree failed, so iri and trace_links are null: "
+                f"{error}"
+            )
     owner = session.owner(found)
     referenced_from = []
     for reference in session.references(found):
@@ -572,6 +596,7 @@ def describe_element(project: Project, element: str) -> ElementDescription:
         "specializes": specialized(model, found),
         "referenced_from": referenced_from,
         "trace_links": links,
+        "notes": notes,
     }
 
 

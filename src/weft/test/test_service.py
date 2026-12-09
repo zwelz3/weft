@@ -206,7 +206,8 @@ CONTRACT = {
             "typed_by": [SUMMARY],
             "specializes": [SUMMARY],
             "referenced_from": [SPAN],
-            "trace_links": [{"property": "string", "target": "string"}],
+            "trace_links": nullable([{"property": "string", "target": "string"}]),
+            "notes": ["string"],
         },
     ),
     "list_members": ({"element": "string"}, {"element": SUMMARY, "members": [SUMMARY]}),
@@ -391,6 +392,7 @@ def test_describe_element_by_a_qualified_name_and_by_a_short_name(fprime):
         }
     ]
     assert described["trace_links"] == []
+    assert described["notes"] == []
     subject = output(
         fprime, "describe_element", {"element": "ComQueueRequirements::queueIncomingBuffers::queue"}
     )
@@ -446,6 +448,7 @@ def test_describe_element_gives_trace_links_and_iris_under_a_root_below_the_top_
             "target": "https://example.org/weft/decision/0008",
         },
     ]
+    assert described["notes"] == []
     mass_limit = output(corpus, "describe_element", {"element": "PlantRequirements::MassLimit"})
     [element] = [
         element
@@ -455,6 +458,68 @@ def test_describe_element_gives_trace_links_and_iris_under_a_root_below_the_top_
     iris = element_iris(corpus_elements, corpus_configuration)
     assert mass_limit["iri"] == str(iris[element["@id"]])
     assert "/element/" in mass_limit["iri"]
+
+
+DEFINED = b"package A {\n\tpart def X;\n}\n"
+MID_EDIT = b"package B {\n\tpart y : A::NotYetDefined;\n}\n"
+DERIVED = ("iri", "trace_links", "notes")
+
+
+def without_derived(described):
+    return {key: value for key, value in described.items() if key not in DERIVED}
+
+
+def test_describe_element_derives_iris_when_every_reference_resolves(tmp_path, library):
+    project = small(tmp_path, library, {"a.sysml": DEFINED})
+    described = output(project, "describe_element", {"element": "A::X"})
+    assert described["iri"].startswith("https://example.org/weft/service-test/element/")
+    assert described["trace_links"] == []
+    assert described["notes"] == []
+
+
+def test_describe_element_describes_an_element_while_a_reference_does_not_resolve(
+    tmp_path, library
+):
+    whole = output(
+        small(tmp_path / "whole", library, {"a.sysml": DEFINED}),
+        "describe_element",
+        {"element": "A::X"},
+    )
+    project = small(tmp_path / "mid-edit", library, {"a.sysml": DEFINED, "b.sysml": MID_EDIT})
+    for element in ("A::X", "B::y"):
+        described = output(project, "describe_element", {"element": element})
+        assert described["iri"] is None
+        assert described["trace_links"] is None
+        [note] = described["notes"]
+        assert "derivation of the working tree failed" in note
+        assert "models/b.sysml:2" in note
+        assert "NotYetDefined" in note
+    described = output(project, "describe_element", {"element": "A::X"})
+    assert without_derived(described) == without_derived(whole)
+    holding = output(project, "describe_element", {"element": "B::y"})
+    assert holding["qualified_name"] == "B::y"
+    assert holding["metaclass"] == "PartUsage"
+    assert holding["site"] == {"path": "models/b.sysml", "line": 2, "column": 7}
+    assert holding["owner"]["qualified_name"] == "B"
+
+
+def test_describe_element_describes_an_element_without_a_base(tmp_path, library):
+    project = small(tmp_path, library, {"a.sysml": DEFINED})
+    project.configuration_file.write_bytes(b"")
+    described = output(project, "describe_element", {"element": "A::X"})
+    assert described["iri"] is None
+    assert described["trace_links"] is None
+    [note] = described["notes"]
+    assert "derivation of the working tree failed" in note
+    assert "project.base is not set" in note
+    assert described["qualified_name"] == "A::X"
+    assert described["site"] == {"path": "models/a.sysml", "line": 2, "column": 11}
+
+
+def test_describe_element_refuses_an_invalid_configuration(tmp_path, library):
+    project = small(tmp_path, library, {"a.sysml": DEFINED})
+    project.configuration_file.write_bytes(b"[project\n")
+    assert "weft.toml" in refusal(project, "describe_element", {"element": "A::X"})
 
 
 def test_source_names_under_a_root_are_the_derivations(corpus):

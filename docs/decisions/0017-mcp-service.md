@@ -2,7 +2,8 @@
 
 - Status: accepted 2026-12-08, with every numbered choice under Decisions for the maintainer at its default (for [zwelz3/weft#42](https://github.com/zwelz3/weft/issues/42), step 1 of [docs/plans/mcp-service.md](../plans/mcp-service.md))
 - Amends: [0002](0002-sysml-toolkit-for-parsing-and-checking.md), which no longer uses the toolkit's CLI in CI (choice 4)
-- Date: 2026-12-08
+- Date: 2026-12-08, amended 2026-12-09
+- Amended: 2026-12-09 by choice 26, which the maintainer approved on that date: `describe_element` describes an element while the derivation fails, with `iri` and `trace_links` `null` and a note that states why; [zwelz3/weft#133](https://github.com/zwelz3/weft/issues/133) reconsiders it after initial use
 - Implements: the contract of R9.1 to R9.4 of [docs/SPEC.md](../SPEC.md); [zwelz3/weft#42](https://github.com/zwelz3/weft/issues/42), [zwelz3/weft#90](https://github.com/zwelz3/weft/issues/90), and [zwelz3/weft#43](https://github.com/zwelz3/weft/issues/43) build the tools
 
 ## Context
@@ -87,7 +88,7 @@ Three types recur.
 
 An element is named in an input by its qualified name (`ComQueueRequirements::queueIncomingBuffers`, whose segments may be short names) or by its declared short name alone (`SVC-COMQUEUE-001`) (choice 18). The bindings' `resolve` does not accept a bare short name, so Weft looks it up among the declared short names of the project's elements; a name that matches none or more than one is refused, and the refusal lists the matches.
 
-A tool that cannot do what it is asked returns an MCP tool error (`isError: true`) whose text states why: an element that does not resolve, a refused transformation, a write outside the scope below, a source that does not parse when the tool needs a model, or an unreadable configuration. A finding about the model is not an error; it is data in the output.
+A tool that cannot do what it is asked returns an MCP tool error (`isError: true`) whose text states why: an element that does not resolve, a refused transformation, a write outside the scope below, a source that does not parse when the tool needs a model, or an unreadable configuration. A finding about the model is not an error; it is data in the output. A derivation of the working tree that fails is not an error for `describe_element` either (choice 26).
 
 `check`, `lint`, and `validate` each give `untracked` in their output: the files under `--root` that git neither tracks nor ignores and that the source patterns match as `working_tree_sources` matches them, none of which the call read (choice 6).
 
@@ -108,7 +109,7 @@ Runs sysml-toolkit's lint over the project's sources with the standard library, 
 #### `describe_element`
 
 - Input: `{"element": string}`.
-- Output: the element summary of the element, and `{"iri": string | null, "owner": element summary | null, "features": [element summary], "typed_by": [element summary], "specializes": [element summary], "referenced_from": [span], "trace_links": [{"property": string, "target": string}]}`. `iri` is the IRI the derivation mints for the element (decisions [0009](0009-iri-bases.md) and [0014](0014-library-package-element-bases.md)), and `null` for an element the derivation mints none for. `trace_links` gives each trace link the normative graph derived from the working tree emits for the element, as property IRI and target IRI ([docs/graph-contract.md](../graph-contract.md), Trace links).
+- Output: the element summary of the element, and `{"iri": string | null, "owner": element summary | null, "features": [element summary], "typed_by": [element summary], "specializes": [element summary], "referenced_from": [span], "trace_links": [{"property": string, "target": string}] | null, "notes": [string]}`. `iri` is the IRI the derivation mints for the element (decisions [0009](0009-iri-bases.md) and [0014](0014-library-package-element-bases.md)). It is `null` for an element the derivation mints none for, and `null` when the derivation fails. `trace_links` gives each trace link the normative graph derived from the working tree emits for the element, as property IRI and target IRI ([docs/graph-contract.md](../graph-contract.md), Trace links). It is `null` when the derivation fails, and a list, empty or not, otherwise. `notes` is empty when the derivation succeeds. When it fails, `notes` holds one entry that states the derivation failed and gives the toolkit's or the derivation's message, and every other field is given as the toolkit's `Session` describes the element (choice 26). A standard-library element's `iri` comes from the graph contract without the derivation, so its output does not depend on whether the derivation fails.
 
 #### `list_members`
 
@@ -179,7 +180,7 @@ The service does not commit, stage, push, or open a pull request. The agent's ha
 
 ### How the capture tools reach the toolkit
 
-`check`, `describe_element`, `list_members`, `apply_transformation`, and `render_view` call the bindings in process, as the table under Context gives them. `describe_element` reads the IRI and the trace links from Weft's derivation of the working tree (`weft.toolkit.export_texts` and `weft.normative.derive`), which took 2.3 to 2.6 s on the F Prime model, and every other field from a `Session`.
+`check`, `describe_element`, `list_members`, `apply_transformation`, and `render_view` call the bindings in process, as the table under Context gives them. `describe_element` reads the IRI and the trace links from Weft's derivation of the working tree (`weft.toolkit.export_texts` and `weft.normative.derive`), which took 2.3 to 2.6 s on the F Prime model, and every other field from a `Session`, so a derivation that fails leaves every other field available (choice 26).
 
 `check` and `lint` reach the toolkit through two patches to the bindings, each a feature patch with its own test in the bindings' smoke test (decision [0011](0011-toolkit-patches.md); choice 4). The `check` patch makes the bindings' `check` report what the CLI's `check` reports ([zwelz3/weft#125](https://github.com/zwelz3/weft/issues/125)). It adds `span` (byte offsets) and the end line and column to `Finding`. When the library is given, it also builds a `Session` over the same sources and library, as the language server worker does, and reports each import `Session::unused_private_imports` returns as a `referential` warning, `unused private import`, with no rule. The patch changes the bindings crate only, so `check_sources` and its other callers report what they report now; the cost is a second model build per call. The `lint` patch adds `sysmlv2.lint(sources, lib=None, config=None)`, which returns the CLI's lint findings with their spans ([zwelz3/weft#126](https://github.com/zwelz3/weft/issues/126)).
 
@@ -206,7 +207,7 @@ The service makes no network request (AGENTS.md rule 9): it offers no HTTP or SS
 
 ## Decisions for the maintainer
 
-Each choice below states the default this record takes and its alternative. The maintainer confirmed every default on 2026-12-08.
+Each choice below states the default this record takes and its alternative. The maintainer confirmed every default on 2026-12-08. Choice 26 amends the record on 2026-12-09.
 
 1. **Packaging.** Default: the optional extra `weft[mcp]` in the `weft` package. Alternative: a separate package in its own repository, as decision [0015](0015-flexo-mirror-extension.md) places the Flexo mirror, which keeps `mcp` and its 27 dependencies out of `weft`'s extras entirely.
 2. **Entry point.** Default: the subcommand `weft mcp` of the existing `weft` console script. Alternative: a second console script, `weft-mcp`, so that an agent harness's configuration names one executable with no subcommand.
@@ -233,6 +234,7 @@ Each choice below states the default this record takes and its alternative. The 
 23. **Whether a Warning fails `validate`.** Default: `passed` is true when no result and no untargeted node is at Violation, so Warning results are reported and do not fail, as the profile places its thread-requirement completeness shapes at Warning; the F Prime working tree passes with 20 Warning results. Alternative: `passed` is pyshacl's `conforms`, so any Warning fails and the working loop ends only when the model has no result, which the stand-in model does not reach today.
 24. **The IRI of the working tree's in-memory holon.** Default: `{project base}holon/working-tree`, under the project's base, used only inside one call's dataset and in no output (choice 8). Alternative: an IRI under the project's base outside the `holon/` prefix, such as `{project base}service/working-tree`, so that no IRI under the graph contract's holon prefix exists outside the contract, even in memory.
 25. **The cost of `validate`.** About 70 to 83 s per call on the F Prime model, nearly all in the two `sh:sparql` constraints of `ComponentBearerShape`. Default: rewrite those constraints as a change to the profile's shapes (`src/weft/shapes/weft-profile.ttl`), as SPARQL-free shapes or a cheaper query that gives the same verdicts on the corpus, in [zwelz3/weft#90](https://github.com/zwelz3/weft/issues/90) before `validate` ships, because the demonstration's `validate` step runs live and the capture loop validates the working tree, which no cache keyed by commit covers. Alternative A: accept the cost. Alternative B: cache the validation of a recorded ref by its commit, which speeds repeated serve-side calls and leaves the working tree's cost unchanged.
+26. **`describe_element` while the derivation fails.** Added on 2026-12-09, when the maintainer approved it as an amendment to this record. As accepted on 2026-12-08, `describe_element` failed as a whole when the derivation of the working tree failed, so mid-edit, while any source held a reference that did not yet resolve, it described no element ([zwelz3/weft#129](https://github.com/zwelz3/weft/pull/129), choice 14). Default: best-effort. When the derivation fails, `describe_element` returns every field it reads from the toolkit's `Session`, gives `iri` and `trace_links` as `null`, and gives one `notes` entry that states the derivation failed and gives the toolkit's or the derivation's message. The derivation fails when the toolkit cannot export the sources, for example on a reference that does not resolve, when a base the derivation needs is not set, or when `weft.normative.derive` refuses an element. A failure before the derivation stays a tool error: refused or unreadable sources, a source that does not parse, an element that does not resolve, and a configuration file that cannot be read or is invalid. [zwelz3/weft#133](https://github.com/zwelz3/weft/issues/133) reconsiders this choice after initial authoring use. Alternative: fail as a whole, as accepted on 2026-12-08, with a tool error whose text is the derivation's message.
 
 ## Consequences
 
@@ -240,7 +242,7 @@ The tool names and schemas are an API contract that the service's tests assert a
 
 The bindings gain two patches before `check` reports end positions and unused private imports and before `lint` is offered. Each changes no JSON the toolkit emits and is not a graph-contract change.
 
-`describe_element` and `validate` derive the working tree on every call, which took 2.3 to 2.6 s on the F Prime model, and 8.1 to 8.9 s with the library cache off. `validate` adds a membrane validation of 68 to 83 s on that model until choice 25 is acted on.
+`describe_element` and `validate` derive the working tree on every call, which took 2.3 to 2.6 s on the F Prime model, and 8.1 to 8.9 s with the library cache off. A `describe_element` output with `iri` and `trace_links` `null` states only that the derivation failed, and not that the element has no IRI or no trace link. `validate` adds a membrane validation of 68 to 83 s on that model until choice 25 is acted on.
 
 An agent's working loop is: edit text with its own tools or `apply_transformation`, `check` and `lint` until they pass, `validate` until it passes (no result at Violation), and hand the change to a person or harness, which commits it and opens the pull request (decision 0001). Nothing the service does reaches the record without that commit.
 
