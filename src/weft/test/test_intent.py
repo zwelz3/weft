@@ -5,9 +5,10 @@ import shutil
 
 import pytest
 from holonic import SealedPortalError
-from rdflib import RDF, Graph, Literal, Namespace, URIRef
+from rdflib import RDF, RDFS, Graph, Literal, Namespace, URIRef
 from rdflib.plugins.sparql import prepareQuery
 
+from weft import intent
 from weft.configuration import Configuration, ConfiguredIntent, ConfiguredSource, RecordedRef
 from weft.holons import Source, Version, build_holons, model_holon, source_holon, template
 from weft.intent import (
@@ -15,6 +16,7 @@ from weft.intent import (
     QUERIES,
     SH,
     IntentError,
+    comment_lines,
     property_path,
     read_intent,
     shape_graph,
@@ -393,30 +395,42 @@ def test_the_satisfy_claim_query_exists_once_and_every_intent_reads_its_queries_
     assert used <= {path.name for path in QUERIES.glob("*.rq")}
 
 
-LITERALS_AND_IRIS = re.compile(
-    r'"""(?:[^"\\]|\\.|"(?!""))*"""'
-    r"|'''(?:[^'\\]|\\.|'(?!''))*'''"
-    r'|"(?:[^"\\\n]|\\.)*"'
-    r"|'(?:[^'\\\n]|\\.)*'"
-    r'|<[^<>"{}|^`\\\s]*>'
-)
-
-
-def comments(query):
-    """The comments of a SPARQL query: each ``#`` outside a string and an IRI, to the
-    end of its line."""
-    code = LITERALS_AND_IRIS.sub(" ", query)
-    return [line[line.index("#") :] for line in code.splitlines() if "#" in line]
-
-
-def test_the_comment_check_reads_past_iris_and_strings():
-    query = 'PREFIX d: <https://x/v#>\nCONSTRUCT {  # note\n?s d:p "#a", """b#""" }'
-    assert comments(query) == ["# note"]
+def test_a_comment_or_a_hash_outside_a_declarations_iri_is_reported():
+    query = "\n".join(
+        [
+            "PREFIX d: <https://x/v#>",
+            "base <https://x/b#>",
+            "PREFIX e: <https://x/e#> # trailing",
+            "CONSTRUCT {  # note",
+            '?s d:p "#a" }',
+            "WHERE { ?s <p> ?o FILTER(?o<1)#note>",
+            "}",
+        ]
+    )
+    assert comment_lines(query) == [
+        "PREFIX e: <https://x/e#> # trailing",
+        "CONSTRUCT {  # note",
+        '?s d:p "#a" }',
+        "WHERE { ?s <p> ?o FILTER(?o<1)#note>",
+    ]
 
 
 def test_the_queries_emitted_as_template_triples_hold_no_comment():
     for path in QUERIES.glob("*.rq"):
-        assert comments(path.read_text(encoding="utf-8")) == [], path.name
+        assert comment_lines(path.read_text(encoding="utf-8")) == [], path.name
+
+
+def test_a_query_file_with_a_comment_is_refused(tmp_path, monkeypatch):
+    queries = tmp_path / "queries"
+    shutil.copytree(QUERIES, queries)
+    path = queries / "dictionary.rq"
+    path.write_text(
+        path.read_text(encoding="utf-8").replace("CONSTRUCT {", "CONSTRUCT {  # note"),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(intent, "QUERIES", queries)
+    with pytest.raises(IntentError, match=r"dictionary\.rq, which holds a # outside the IRI of a PREFIX"):
+        read_intent(TASK)
 
 
 def test_an_intents_shapes_are_minted_under_its_shape_graph():
@@ -446,9 +460,27 @@ def copied_intent(tmp_path, change=None, shapes=None):
 PREFIXES = (
     "@prefix sh: <http://www.w3.org/ns/shacl#> .\n"
     "@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .\n"
+    "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n"
     "@prefix proj: <https://example.org/weft/projection-vocab#> .\n"
     "@prefix task: <https://example.org/weft/intent/verification-task#> .\n"
 )
+
+
+TASK_SHAPES = "https://example.org/weft/intent/verification-task#"
+REFUSED = "which an intent's shape graph does not allow"
+
+
+def refused(subject, predicate=None):
+    """The message that names a refused triple of ``subject``, and ``predicate`` when
+    given."""
+    pattern = f"holds {re.escape(subject)}"
+    if predicate is not None:
+        pattern += f" {re.escape(predicate)}"
+    return f"{pattern}.*{REFUSED}"
+
+
+FOCUS = f"<{TASK_SHAPES}RequirementShape>"
+BLANK = r"_:\S+"
 
 
 @pytest.mark.parametrize(
@@ -464,50 +496,112 @@ PREFIXES = (
         (
             None,
             PREFIXES + "task:RequirementShape sh:targetClass task:X .\n",
-            r"gives \['https://example.org/weft/intent/verification-task#RequirementShape'\]",
+            refused(FOCUS, f"<{SH.targetClass}>"),
         ),
         (
             None,
             PREFIXES
             + "task:ExtraShape a sh:NodeShape ; sh:targetClass proj:Component ;\n"
             + "    sh:property [ sh:path proj:owner ; sh:minCount 1 ] .\n",
-            r"ExtraShape'\] a target; a run targets only the focus shape",
+            refused(f"<{TASK_SHAPES}ExtraShape>"),
         ),
         (
             None,
-            PREFIXES + "task:ClassShape a sh:NodeShape, rdfs:Class .\n",
-            r"ClassShape'\] a target",
+            PREFIXES + "task:RequirementShape a rdfs:Class .\n",
+            refused(FOCUS, f"<{RDF.type}> <{RDFS.Class}>"),
+        ),
+        (
+            None,
+            PREFIXES + "task:RequirementShape a owl:Class .\n",
+            refused(FOCUS, f"<{RDF.type}> <http://www.w3.org/2002/07/owl#Class>"),
         ),
         (
             None,
             PREFIXES
             + "proj:Component a rdfs:Class ;\n"
             + "    sh:property [ sh:path proj:qualifiedName ; sh:minCount 1 ] .\n",
-            r"projection-vocab#Component'\] a target",
+            refused(f"<{PROJECTION.Component}>"),
         ),
         (
             None,
             PREFIXES
-            + "task:Kind rdfs:subClassOf rdfs:Class .\n"
-            + "proj:Component a sh:NodeShape, task:Kind ;\n"
-            + "    sh:property [ sh:path proj:qualifiedName ; sh:minCount 1 ] .\n",
-            r"projection-vocab#Component'\] a target",
+            + "task:Kind rdfs:subClassOf task:Base . task:Base rdfs:subClassOf rdfs:Class .\n"
+            + "task:RequirementShape a task:Kind .\n",
+            refused(f"<{TASK_SHAPES}Base>"),
         ),
         (
             None,
             PREFIXES + 'task:RequirementShape sh:sparql [ sh:select "SELECT $this {}" ] .\n',
-            "states an sh:sparql constraint",
+            refused(FOCUS, f"<{SH.sparql}>"),
+        ),
+        (
+            None,
+            PREFIXES
+            + "task:RequirementShape sh:property [ sh:path proj:shortName ;\n"
+            + '    sh:sparql [ sh:select "SELECT $this {}" ] ] .\n',
+            f"holds {BLANK} {re.escape(f'<{SH.sparql}>')}",
         ),
         (
             None,
             PREFIXES + "task:RequirementShape sh:property [ sh:path task:p ; sh:node task:X ] .\n",
-            "names a node shape",
+            f"holds {BLANK} {re.escape(f'<{SH.node}>')}",
         ),
         (
             None,
             PREFIXES
             + "task:RequirementShape sh:property [ sh:path [ sh:alternativePath ( task:p ) ] ] .\n",
+            f"holds {BLANK} .*{REFUSED}",
+        ),
+        (
+            None,
+            PREFIXES + 'task:RequirementShape sh:property [ sh:path ( task:p "x" ) ] .\n',
             "not an IRI, an inverse of one, or a list",
+        ),
+        (
+            None,
+            PREFIXES
+            + "task:RequirementShape sh:node task:X .\n"
+            + 'task:X sh:property [ sh:path proj:shortName ; sh:pattern "^Q" ] .\n',
+            refused(FOCUS, f"<{SH.node}>"),
+        ),
+        (
+            None,
+            PREFIXES
+            + "task:RequirementShape sh:or ( [ sh:path proj:shortName ; sh:minCount 2 ]\n"
+            + "    [ sh:path proj:verificationMethod ; sh:minCount 2 ] ) .\n",
+            refused(FOCUS, f"<{SH['or']}>"),
+        ),
+        (
+            None,
+            PREFIXES
+            + "task:RequirementShape sh:not [ sh:path proj:shortName ; sh:minCount 1 ] .\n",
+            refused(FOCUS, f"<{SH['not']}>"),
+        ),
+        (
+            None,
+            PREFIXES
+            + "task:RequiresOwner a sh:ConstraintComponent ;\n"
+            + "    sh:parameter [ sh:path task:requiresOwner ] ;\n"
+            + "    sh:validator [ a sh:SPARQLAskValidator ;\n"
+            + '        sh:ask "ASK { $this proj:owner ?o }" ] .\n'
+            + "task:RequirementShape task:requiresOwner true .\n",
+            refused(FOCUS, f"<{TASK_SHAPES}requiresOwner>"),
+        ),
+        (
+            None,
+            PREFIXES
+            + "task:Owned a sh:ConstraintComponent ;\n"
+            + "    sh:parameter [ sh:path task:owned ] ;\n"
+            + "    sh:propertyValidator [ a sh:SPARQLSelectValidator ;\n"
+            + '        sh:select "SELECT $this WHERE { $this proj:owner ?o }" ] .\n'
+            + "task:RequirementShape sh:property [ sh:path proj:shortName ; task:owned true ] .\n",
+            refused(f"<{TASK_SHAPES}Owned>"),
+        ),
+        (
+            None,
+            PREFIXES
+            + "task:RequirementShape sh:property [ sh:path proj:shortName ; task:owned true ] .\n",
+            f"holds {BLANK} {re.escape(f'<{TASK_SHAPES}owned>')}",
         ),
     ],
 )

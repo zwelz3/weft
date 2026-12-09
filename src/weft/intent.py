@@ -17,13 +17,18 @@ A query is named by its file in ``src/weft/intents/queries/``, which every
 intent reads its queries from. The shape graph's IRI is ``{INTENT}{name}``
 and its shapes are minted under ``{INTENT}{name}#``. Each property shape of the
 focus shape states a path from the focus element: an IRI, an ``sh:inversePath``
-of one, or a list of those. No shape of the graph has a target and none states
-an ``sh:sparql`` constraint, so a run validates only what the focus shape's
-property shapes require of the focus element.
+of one, or a list of those. The shape graph holds only the triples
+:func:`allowed_triples` returns: one node shape, the focus shape, whose
+property shapes constrain their paths with ``sh:minCount`` and ``sh:hasValue``,
+so every result of a run names the path of a property shape of the focus
+shape. A query file holds no ``#`` except in the IRI of a line that holds only a
+``PREFIX`` or ``BASE`` declaration, because its text is emitted as a template's
+``cga:constructQuery``.
 """
 
 from __future__ import annotations
 
+import re
 import tomllib
 from collections.abc import Mapping
 from pathlib import Path
@@ -48,43 +53,20 @@ QUERIES = INTENTS / "queries"
 DEFINITION_FILE = "intent.toml"
 SHAPES_FILE = "shape.ttl"
 DEFINITION_KEYS = frozenset({"label", "focus", "version", "sources"})
-TARGETS = (SH.targetNode, SH.targetClass, SH.targetSubjectsOf, SH.targetObjectsOf, SH.target)
-SHAPE_PARAMETERS = (
-    *TARGETS,
-    SH.property,
-    SH.node,
-    SH.path,
-    SH["class"],
-    SH.datatype,
-    SH.nodeKind,
-    SH.minCount,
-    SH.maxCount,
-    SH.minExclusive,
-    SH.minInclusive,
-    SH.maxExclusive,
-    SH.maxInclusive,
-    SH.minLength,
-    SH.maxLength,
-    SH.pattern,
-    SH.languageIn,
-    SH.uniqueLang,
-    SH.equals,
-    SH.disjoint,
-    SH.lessThan,
-    SH.lessThanOrEquals,
-    SH["not"],
-    SH["and"],
-    SH["or"],
-    SH.xone,
-    SH.qualifiedValueShape,
-    SH.closed,
-    SH.hasValue,
-    SH["in"],
-    SH.sparql,
+VS = Namespace("http://www.w3.org/2003/06/sw-vocab-status/ns#")
+CONSTRAINTS = (SH.minCount, SH.hasValue)
+"""The constraint parameters a property shape of an intent may carry."""
+ANNOTATIONS = (
+    RDFS.label,
+    RDFS.comment,
+    VS.term_status,
+    SH.message,
+    SH.severity,
+    SH.name,
+    SH.description,
 )
-"""The predicates whose subject SHACL reads as a shape."""
-SHAPE_VALUES = (SH.property, SH.node, SH["not"], SH.qualifiedValueShape)
-SHAPE_LISTS = (SH["and"], SH["or"], SH.xone)
+"""The predicates that describe a shape or the shape graph without constraining data."""
+DECLARATION = re.compile(r"\s*(?:PREFIX\s+[^\s<>]*:|BASE)\s*<[^<>\s]*>\s*", re.IGNORECASE)
 
 
 class IntentError(ValueError):
@@ -184,18 +166,12 @@ def property_shapes(shapes: Graph, focus: URIRef) -> list[tuple[Node, PropertyPa
     """Return each property shape of the node shape ``focus`` with its path, in IRI order.
 
     Raises:
-        IntentError: A property shape has a path :func:`property_path` refuses,
-            or names a node shape with ``sh:node``.
+        IntentError: A property shape has a path :func:`property_path` refuses.
     """
-    found = []
-    for member in sorted(shapes.objects(focus, SH.property), key=str):
-        if (member, SH.node, None) in shapes:
-            raise IntentError(
-                f"property shape {member} names a node shape; an intent states each property "
-                "as a path from the focus"
-            )
-        found.append((member, property_path(shapes, member)))
-    return found
+    return [
+        (member, property_path(shapes, member))
+        for member in sorted(shapes.objects(focus, SH.property), key=str)
+    ]
 
 
 def fragment(data: Graph, shapes: Graph, focus_shape: URIRef, node: Node) -> Graph:
@@ -222,66 +198,79 @@ def fragment(data: Graph, shapes: Graph, focus_shape: URIRef, node: Node) -> Gra
     return found
 
 
+def comment_lines(text: str) -> list[str]:
+    """Return the lines of a query that hold a ``#`` outside a ``PREFIX`` or ``BASE`` IRI.
+
+    A line that is one ``PREFIX`` or ``BASE`` declaration, and nothing else,
+    may hold ``#`` in its IRI. Any other ``#``, in a comment, an IRI, or a
+    string, is reported.
+    """
+    return [line for line in text.splitlines() if "#" in line and not DECLARATION.fullmatch(line)]
+
+
 def read_query(file: object, setting: str, directory: Path) -> tuple[str, str]:
     """Return the name and text of the CONSTRUCT query in the file :data:`QUERIES` holds.
 
     Raises:
         IntentError: ``file`` is not the name of a file in :data:`QUERIES`,
-            or the file holds no CONSTRUCT query.
+            the file holds a line :func:`comment_lines` returns, or it holds no
+            CONSTRUCT query.
     """
     if not isinstance(file, str) or "/" in file or not (QUERIES / file).is_file():
         raise IntentError(f"{directory}: {setting} names no file of {QUERIES}: {file!r}")
     text = (QUERIES / file).read_text(encoding="utf-8")
+    stray = comment_lines(text)
+    if stray:
+        raise IntentError(
+            f"{directory}: {setting} names {file}, which holds a # outside the IRI of a "
+            f"PREFIX or BASE line: {stray[0]!r}"
+        )
     if prepareQuery(text).algebra.name != "ConstructQuery":
         raise IntentError(f"{directory}: {setting} names {file}, which is not a CONSTRUCT query")
     return file, text
 
 
-def subclasses(graph: Graph, *classes: URIRef) -> set[Node]:
-    """Return ``classes`` and every class ``graph`` states a subclass of one, transitively."""
-    return {
-        found
-        for kind in classes
-        for found in graph.transitive_subjects(RDFS.subClassOf, kind)
-        if found is not None
-    }
-
-
-def shapes_of(graph: Graph) -> set[Node]:
-    """Return every node of ``graph`` that SHACL reads as a shape.
-
-    A shape is a SHACL instance of ``sh:NodeShape`` or ``sh:PropertyShape``,
-    a subject of a predicate in :data:`SHAPE_PARAMETERS`, a value of a
-    predicate in :data:`SHAPE_VALUES`, or a member of a list a predicate in
-    :data:`SHAPE_LISTS` names.
-    """
-    found: set[Node] = set()
-    for kind in subclasses(graph, SH.NodeShape, SH.PropertyShape):
-        found.update(graph.subjects(RDF.type, kind))
-    for predicate in SHAPE_PARAMETERS:
-        found.update(graph.subjects(predicate, None))
-    for predicate in SHAPE_VALUES:
-        found.update(graph.objects(None, predicate))
-    for predicate in SHAPE_LISTS:
-        for members in graph.objects(None, predicate):
-            found.update(Collection(graph, members))
+def path_triples(shapes: Graph, path: Node) -> set[tuple[Node, Node, Node]]:
+    """Return the triples that state ``path``: its list cells and its inverse paths."""
+    found: set[tuple[Node, Node, Node]] = set()
+    steps = [path]
+    if isinstance(path, BNode) and (path, RDF.first, None) in shapes:
+        steps = list(Collection(shapes, path))
+        cell: Node | None = path
+        while isinstance(cell, BNode):
+            found.update(shapes.triples((cell, None, None)))
+            cell = shapes.value(cell, RDF.rest)
+    for step in steps:
+        if isinstance(step, BNode):
+            found.update(shapes.triples((step, SH.inversePath, None)))
     return found
 
 
-def targeted_shapes(graph: Graph) -> set[Node]:
-    """Return the shapes of ``graph`` that have a target.
+def allowed_triples(shapes: Graph, graph: URIRef, focus: URIRef) -> set[tuple[Node, Node, Node]]:
+    """Return the triples of ``shapes`` that an intent's shape graph may hold.
 
-    A shape has a target when it is the subject of a predicate in
-    :data:`TARGETS`, or when its type makes it a SHACL class: ``rdfs:Class``,
-    ``owl:Class``, or a class ``graph`` states a subclass of either.
+    They are the graph's description (``rdf:type owl:Ontology`` and the
+    annotations of :data:`ANNOTATIONS` on ``graph``), the focus shape's type
+    ``sh:NodeShape``, its ``sh:property`` values, and its annotations, and,
+    for each property shape the focus shape names, its type
+    ``sh:PropertyShape``, its ``sh:path`` with the triples that state the path,
+    its parameters of :data:`CONSTRAINTS`, and its annotations.
     """
-    classes = subclasses(graph, RDFS.Class, OWL.Class)
-    return {
-        shape
-        for shape in shapes_of(graph)
-        if any((shape, target, None) in graph for target in TARGETS)
-        or any((shape, RDF.type, kind) in graph for kind in classes)
+    allowed: set[tuple[Node, Node, Node]] = {
+        (graph, RDF.type, OWL.Ontology),
+        (focus, RDF.type, SH.NodeShape),
     }
+    for predicate in ANNOTATIONS:
+        allowed.update(shapes.triples((graph, predicate, None)))
+        allowed.update(shapes.triples((focus, predicate, None)))
+    for member in shapes.objects(focus, SH.property):
+        allowed.add((focus, SH.property, member))
+        allowed.add((member, RDF.type, SH.PropertyShape))
+        for predicate in (SH.path, *CONSTRAINTS, *ANNOTATIONS):
+            allowed.update(shapes.triples((member, predicate, None)))
+        for path in shapes.objects(member, SH.path):
+            allowed.update(path_triples(shapes, path))
+    return allowed
 
 
 def read_intent(name: str, directory: Path | None = None) -> IntentDefinition:
@@ -293,9 +282,8 @@ def read_intent(name: str, directory: Path | None = None) -> IntentDefinition:
             ``sources``, names a query :func:`read_query` refuses or an adapter
             that is not one of ``weft.configuration.ADAPTERS``, names a
             focus that is not a node shape of the shape graph whose property
-            shapes :func:`property_shapes` accepts, or the shape graph states
-            an ``sh:sparql`` constraint or holds a shape
-            :func:`targeted_shapes` returns.
+            shapes :func:`property_shapes` accepts, or the shape graph holds
+            a triple :func:`allowed_triples` does not return.
         OSError: A file cannot be read.
     """
     directory = INTENTS / name if directory is None else directory
@@ -330,16 +318,16 @@ def read_intent(name: str, directory: Path | None = None) -> IntentDefinition:
         raise IntentError(
             f"{definition_path}: focus names {focus}, which is not a node shape of {SHAPES_FILE}"
         )
-    if (None, SH.sparql, None) in shapes:
+    stray = sorted(
+        " ".join(term.n3() for term in triple)
+        for triple in set(shapes) - allowed_triples(shapes, URIRef(shape_graph(name)), focus)
+    )
+    if stray:
         raise IntentError(
-            f"{definition_path}: {SHAPES_FILE} states an sh:sparql constraint; an intent states "
-            "each requirement as a property shape"
-        )
-    targeted = sorted(str(shape) for shape in targeted_shapes(shapes))
-    if targeted:
-        raise IntentError(
-            f"{definition_path}: {SHAPES_FILE} gives {targeted} a target; a run targets only "
-            "the focus shape, at the focus element"
+            f"{definition_path}: {SHAPES_FILE} holds {stray[0]}, "
+            "which an intent's shape graph does not allow; it holds the graph's description, "
+            "the focus node shape, and property shapes with sh:path, sh:minCount, and "
+            "sh:hasValue"
         )
     property_shapes(shapes, focus)
     return IntentDefinition(name, label, shapes, focus, version_query, source_queries, files)
