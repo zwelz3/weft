@@ -1077,8 +1077,9 @@ def test_sources_and_untracked_files_are_named_under_the_root(tmp_path):
 
 
 SERVICE_BASE = "https://example.org/weft/service-test/"
+PROFILE = "https://example.org/weft/shapes#"
 PROFILE_SHAPES = {
-    f"https://example.org/weft/shapes#{name}"
+    f"{PROFILE}{name}"
     for name in (
         "ComponentBearerShape",
         "StereotypedElementShortNameShape",
@@ -1176,8 +1177,11 @@ def test_validate_reports_a_requirement_without_a_verification_method(tmp_path, 
         False,
         "weakened",
     )
-    shapes = {result["shape"] for result in validated["results"]}
-    assert shapes <= {None, *PROFILE_SHAPES}
+    shapes = {(result["message"], result["shape"]) for result in validated["results"]}
+    assert shapes == {
+        (METHOD_MESSAGE, f"{PROFILE}RequirementVerificationMethodShape"),
+        (CASE_MESSAGE, f"{PROFILE}RequirementVerificationCaseShape"),
+    }
 
 
 def test_validate_counts_two_thread_requirements_and_a_shape_that_targets_nothing(
@@ -1219,6 +1223,157 @@ def test_validate_gives_the_untargeted_nodes_count_and_severity(tmp_path, librar
 def test_validate_refuses_a_shape_whose_targets_cannot_be_evaluated(tmp_path, library):
     refused = refusal(policy_project(tmp_path, library, UNPROJECTED_TARGET), "validate")
     assert "https://example.org/weft/service-test/policy#UnprojectedTargetShape" in refused
+    assert "the shapes cannot be applied" not in refused
+
+
+UNLOADABLE = {
+    "a count that is not an integer": (
+        b"ex:CountShape a sh:NodeShape ; sh:targetClass sysml:RequirementUsage ;\n"
+        b'    sh:property [ sh:path tk:declaredShortName ; sh:minCount "one" ] .\n',
+        "ConstraintLoadError: MinCountConstraintComponent sh:minCount must be a literal",
+    ),
+    "a SPARQL constraint that does not parse": (
+        b"ex:QueryShape a sh:NodeShape ; sh:targetClass sysml:RequirementUsage ;\n"
+        b"    sh:sparql [ a sh:SPARQLConstraint ;\n"
+        b'        sh:select "SELECT $this WHERE { $this ?p }" ] .\n',
+        "ParseException: Expected SelectQuery",
+    ),
+}
+
+
+@pytest.mark.parametrize("case", UNLOADABLE)
+def test_validate_refuses_a_policy_shape_pyshacl_cannot_load_and_states_why(
+    tmp_path, library, case
+):
+    shape, reason = UNLOADABLE[case]
+    policy = POLICY.split(b"\n\n")[0] + b"\n\n" + shape
+    refused = refusal(policy_project(tmp_path, library, policy), "validate")
+    assert f"the shapes cannot be applied to the working tree: {reason}" in refused
+
+
+VIOLATING_POLICY = POLICY.split(b"\n\n")[0] + (
+    b"""
+ex:UnnamedShape a sh:NodeShape ;
+    sh:targetClass sysml:RequirementUsage ;
+    sh:property [
+        sh:path tk:declaredShortName ;
+        sh:maxCount 0 ;
+        sh:message "A requirement has a declared short name." ;
+    ] .
+
+ex:AlternativeShape a sh:NodeShape ;
+    sh:targetClass sysml:RequirementUsage ;
+    sh:property [
+        sh:path [ sh:alternativePath ( tk:declaredShortName tk:declaredName ) ] ;
+        sh:maxCount 0 ;
+        sh:severity sh:Warning ;
+        sh:message "A requirement has a declared name or short name." ;
+    ] .
+"""
+)
+
+
+def policed(tmp_path, library, policy):
+    """Return a project whose branch ``main`` records ``MEASURED`` and ``policy`` as its
+    policy shapes in one commit."""
+    checkout = repository(
+        tmp_path / "checkout",
+        {
+            "weft.toml": SMALL_CONFIGURATION
+            + b'shapes = ["policy/*.ttl"]\n\n[branch.main]\ncurrent = true\n',
+            "policy/project.ttl": policy,
+            "models/p.sysml": MEASURED,
+        },
+    )
+    git(checkout, "symbolic-ref", "HEAD", "refs/heads/main")
+    git(checkout, "commit", "-q", "-m", "Add P and its policy")
+    return Project(checkout, checkout / "weft.toml", ("models/*.sysml",), library)
+
+
+def test_validate_fails_a_ref_whose_policy_gives_a_violation_and_orders_the_results(
+    tmp_path, library
+):
+    validated = output(policed(tmp_path, library, VIOLATING_POLICY), "validate", {"ref": "main"})
+    violations = [result for result in validated["results"] if result["severity"] == "Violation"]
+    assert violations == [
+        {
+            "severity": "Violation",
+            "shape": f"{SERVICE_BASE}policy#UnnamedShape",
+            "focus_node": f"{SERVICE_BASE}requirement/{name}",
+            "path": "https://example.org/weft/toolkit-vocab#declaredShortName",
+            "value": None,
+            "message": "A requirement has a declared short name.",
+        }
+        for name in ("R-1", "R-2")
+    ]
+    alternatives = [
+        result
+        for result in validated["results"]
+        if result["shape"] == f"{SERVICE_BASE}policy#AlternativeShape"
+    ]
+    assert [(result["severity"], result["path"]) for result in alternatives] == [
+        ("Warning", None),
+        ("Warning", None),
+    ]
+    assert len(validated["results"]) > len(violations) + len(alternatives)
+    assert validated["results"] == sorted(
+        validated["results"],
+        key=lambda result: (
+            ["Violation", "Warning"].index(result["severity"]),
+            result["shape"],
+            result["focus_node"],
+            result["path"] or "",
+            result["value"] or "",
+            result["message"],
+        ),
+    )
+    assert (validated["passed"], validated["conforms"], validated["health"]) == (
+        False,
+        False,
+        "compromised",
+    )
+    assert validated["untargeted"]["severity"] == "Info"
+
+
+def untargeted_policy(severity):
+    return (
+        POLICY.split(b"\n\n")[0]
+        + (
+            f"""
+@prefix cga: <urn:holonic:ontology:> .
+
+<{SERVICE_BASE}holon/branch/main> cga:untargetedTypeSeverity {severity} .
+"""
+        ).encode()
+    )
+
+
+@pytest.mark.parametrize(
+    ("declared", "severity"),
+    [
+        ("sh:Violation", "Violation"),
+        ("sh:Warning", "Warning"),
+        ("sh:Info", "Info"),
+        ("ex:Severe", "Violation"),
+    ],
+)
+def test_validate_gives_the_untargeted_severity_a_ref_declares(
+    tmp_path, library, declared, severity
+):
+    project = policed(tmp_path, library, untargeted_policy(declared))
+    validated = output(project, "validate", {"ref": "main"})
+    assert validated["untargeted"]["count"] > 0
+    assert validated["untargeted"]["severity"] == severity
+    assert {result["severity"] for result in validated["results"]} == {"Warning"}
+    assert validated["passed"] is (severity != "Violation")
+    assert validated["health"] == ("compromised" if severity == "Violation" else "weakened")
+
+
+def test_the_working_tree_takes_no_untargeted_severity_declared_for_a_version(tmp_path, library):
+    project = policed(tmp_path, library, untargeted_policy("sh:Violation"))
+    validated = output(project, "validate")
+    assert validated["untargeted"]["severity"] == "Info"
+    assert validated["passed"] is True
 
 
 def test_validate_names_no_holon_for_the_working_tree_and_lists_untracked_sources(

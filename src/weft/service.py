@@ -29,15 +29,15 @@ from typing import TYPE_CHECKING, Any, Literal, NotRequired, TypeVar, cast
 
 import sysmlv2
 from holonic import ShapeTargetError
-from holonic._membrane import untargeted_policy, untargeted_severity_label
-from rdflib import Graph, URIRef
+from rdflib import BNode, Graph, URIRef
 from rdflib.collection import Collection
 from rdflib.namespace import SH
+from rdflib.term import Node
 from typing_extensions import TypedDict
 
 from weft import __version__, profile
 from weft.configuration import Configuration, RecordedRef, is_absolute_iri, read_configuration
-from weft.holons import build_version_holon, version_holon
+from weft.holons import CGA, build_version_holon, version_holon
 from weft.metamodel import load_metamodel
 from weft.normative import DerivationError, derive, element_iris, standard_library_iri
 from weft.refs import resolve, root_prefix, source_text, top_level
@@ -88,6 +88,12 @@ Health = Literal["intact", "weakened", "compromised"]
 UntargetedSeverity = Literal["Violation", "Warning", "Info"]
 
 SEVERITIES = ("Violation", "Warning", "Info")
+
+SEVERITY_LABELS: dict[Node, UntargetedSeverity] = {
+    SH.Violation: "Violation",
+    SH.Warning: "Warning",
+    SH.Info: "Info",
+}
 
 WORKING_TREE = "working tree"
 
@@ -957,6 +963,35 @@ def named(term: str | None) -> str | None:
     return term if term is not None and is_absolute_iri(term) else None
 
 
+def named_first(node: Node) -> tuple[bool, str]:
+    """Return the key that orders IRIs before blank nodes, then by their text."""
+    return isinstance(node, BNode), str(node)
+
+
+def owning_shape(shapes: Graph, shape: str | None) -> str | None:
+    """Return ``shape`` when it is an absolute IRI, and for a blank node's label the
+    IRI of the nearest named node of ``shapes`` that reaches the blank node, through
+    ``sh:property``, ``sh:or``, or any other predicate; ``None`` when there is none.
+    """
+    if shape is None or is_absolute_iri(shape):
+        return shape
+    node: Node | None = BNode(shape)
+    visited: set[Node] = set()
+    while isinstance(node, BNode) and node not in visited:
+        visited.add(node)
+        node = min(shapes.subjects(None, node), key=named_first, default=None)
+    return str(node) if isinstance(node, URIRef) else None
+
+
+def untargeted_severity(shapes: Graph, holon: str) -> UntargetedSeverity:
+    """Return the severity ``shapes`` declare for ``holon``'s untargeted nodes with
+    ``cga:untargetedTypeSeverity``: ``Info`` when they declare none, and
+    ``Violation`` for a term that is not ``sh:Violation``, ``sh:Warning``, or ``sh:Info``.
+    """
+    declared = shapes.value(URIRef(holon), CGA.untargetedTypeSeverity)
+    return "Info" if declared is None else SEVERITY_LABELS.get(declared, "Violation")
+
+
 def severity_order(result: ShapeResult) -> tuple[int, str, str, str, str, str]:
     """Return the key that orders results by severity, then by their other fields."""
     return (
@@ -979,13 +1014,14 @@ def validate(project: Project, ref: str | None = None) -> ValidationOutput:
     no result and no untargeted node is at Violation; ``conforms`` is
     pyshacl's verdict, which a Warning result makes false. ``holon``,
     ``commit``, and ``configured_at`` are ``null`` for the working tree, and
-    ``untracked`` is empty for a recorded ref. A result's ``shape`` or ``path``
-    that is a blank node is ``null``. ``focus_node_counts`` gives no count to a
-    member of an ``sh:or`` list.
+    ``untracked`` is empty for a recorded ref. A result's ``path`` that is a
+    blank node is ``null``, and its ``shape`` is the IRI :func:`owning_shape`
+    gives. ``focus_node_counts`` gives no count to a member of an ``sh:or`` list.
 
     Raises:
-        ServiceError: ``ref`` is not a recorded ref, or a shape's targets
-            cannot be evaluated; the message names the shape.
+        ServiceError: ``ref`` is not a recorded ref; a shape's targets cannot
+            be evaluated, and the message names the shape; or pyshacl cannot
+            apply the shapes, and the message gives its reason.
         weft.refs.RefError: The ref, the sources, the configuration, or the
             policy shapes cannot be read.
         weft.configuration.ConfigurationError: A configuration is invalid, or
@@ -1032,10 +1068,14 @@ def validate(project: Project, ref: str | None = None) -> ValidationOutput:
         result = dataset.validate_membrane(holon)
     except ShapeTargetError as error:
         raise ServiceError(str(error)) from error
+    except Exception as error:
+        raise ServiceError(
+            f"the shapes cannot be applied to the {label}: {type(error).__name__}: {error}"
+        ) from error
     results: list[ShapeResult] = [
         {
             "severity": "Violation" if violation.severity == "Violation" else "Warning",
-            "shape": named(violation.shape_iri),
+            "shape": owning_shape(shapes, violation.shape_iri),
             "focus_node": violation.focus_node,
             "path": named(violation.path),
             "value": violation.value,
@@ -1044,7 +1084,6 @@ def validate(project: Project, ref: str | None = None) -> ValidationOutput:
         for violation in result.shape_violations
     ]
     excluded = or_members(shapes)
-    _, declared = untargeted_policy(shapes, URIRef(holon))
     output: ValidationOutput = {
         "holon": None if ref is None else holon,
         "commit": commit,
@@ -1061,7 +1100,7 @@ def validate(project: Project, ref: str | None = None) -> ValidationOutput:
         },
         "untargeted": {
             "count": len(result.untargeted),
-            "severity": cast(UntargetedSeverity, untargeted_severity_label(declared, "Info")),
+            "severity": untargeted_severity(shapes, holon),
         },
         "untracked": untracked,
     }
