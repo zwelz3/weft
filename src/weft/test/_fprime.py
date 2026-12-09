@@ -36,6 +36,12 @@ TAGGED_TESTS = {
 }
 VERIFICATION_CASE = "ComQueueVerification::comQueueUnitTests"
 PARENT_INVENTORY = ROOT / "data" / "fprime-comccsds" / "at" / "fbdc473" / "trace" / "tests.csv"
+MAIN_INVENTORY = ROOT / "data" / "fprime-comccsds" / "trace" / "tests.csv"
+PAIRED_INVENTORY = {
+    "fprime-base": PARENT_INVENTORY,
+    "fprime-capture": PARENT_INVENTORY,
+    "main": MAIN_INVENTORY,
+}
 GIT_IDENTITY = (
     "-c",
     "user.name=Weft tests",
@@ -57,9 +63,9 @@ def git(directory, *arguments):
     return completed.stdout.decode("utf-8").strip()
 
 
-def parent_tests():
-    """Return the test identifiers of the test inventory at ``fa2fe56``'s parent."""
-    with PARENT_INVENTORY.open(encoding="utf-8", newline="") as file:
+def inventory_tests(path):
+    """Return the test identifiers of the test inventory table at ``path``."""
+    with path.open(encoding="utf-8", newline="") as file:
         return {row["test"] for row in csv.DictReader(file)}
 
 

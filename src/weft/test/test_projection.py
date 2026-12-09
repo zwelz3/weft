@@ -21,7 +21,7 @@ from weft.normative import (
 from weft.profile import CASE_TEST_PROPERTY, LINK_PROPERTIES, TRACE_PROPERTIES
 from weft.projection import ClaimVerdict
 from weft.test._checkout import ROOT, needs_checkout
-from weft.test._fprime import VERIFICATION_CASE, parent_tests
+from weft.test._fprime import MAIN_INVENTORY, VERIFICATION_CASE, inventory_tests
 from weft.test._model import CORPUS, model_sources
 from weft.vocabulary import OSLC_RM, PROJECTION, TOOLKIT_PROPERTY
 
@@ -1135,8 +1135,8 @@ def test_comqueues_tests_are_reached_from_the_component_through_its_verification
     (case,) = {row.case for row in rows}
     assert str(report.value(case, PROJECTION.qualifiedName)) == VERIFICATION_CASE
     base = fprime_configuration.key_base("test")
-    tests = {URIRef(f"{base}{escape_name(name)}") for name in parent_tests()}
-    assert len(tests) == 26
+    tests = {URIRef(f"{base}{escape_name(name)}") for name in inventory_tests(MAIN_INVENTORY)}
+    assert len(tests) == 31
     assert {row.test for row in rows} == tests
     assert (case, PROJECTION.verifies, None) not in report
     assert (None, PROJECTION.verifies, None) not in report
