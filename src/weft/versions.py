@@ -30,9 +30,12 @@ from weft.refs import (
     RefError,
     file_at,
     files_at,
+    git,
     index_modes,
     matches,
     resolve,
+    root_prefix,
+    source_names,
     sources_at,
     top_level,
     utf8,
@@ -224,6 +227,63 @@ def working_tree_files(root: Path, patterns: Sequence[str]) -> list[tuple[str, b
     for path in paths:
         check_tracked_file(top, modes, path)
     return [(path, (top / path).read_bytes()) for path in paths]
+
+
+def working_tree_sources(root: Path, patterns: Sequence[str]) -> list[tuple[str, bytes]]:
+    """Return the project's sources as they are in the working tree.
+
+    The sources are selected and named as ``weft.refs.sources_at`` selects
+    and names them at a commit, from the files the index tracks under
+    ``root`` in place of a commit's tree, so an untracked or ignored file is
+    never selected.
+
+    Args:
+        root: The project's root directory, inside a git working tree.
+        patterns: ``/``-separated patterns, relative to ``root``, that select
+            the project's source files.
+
+    Returns:
+        ``(source name, contents)`` pairs in name order, each named by its
+        path relative to ``root``, with the bytes read from the working tree.
+
+    Raises:
+        weft.refs.RefError: A pattern contains ``**``; ``root`` is not in a
+            git working tree; the path of a selected file is not UTF-8; no
+            pattern selects a file; or a selected file is refused as
+            :func:`check_tracked_file` states.
+    """
+    top = top_level(root).resolve()
+    prefix = root_prefix(root)
+    modes = index_modes(root)
+    names = source_names(modes, prefix, patterns)
+    if not names:
+        raise RefError(
+            f"no tracked file under {root} in the working tree at {top} matches {list(patterns)}"
+        )
+    for name in names:
+        utf8(name.encode("utf-8", "surrogateescape"), f"the path {name!r} in the working tree")
+        check_tracked_file(top, modes, f"{prefix}{name}")
+    return [(name, (top / f"{prefix}{name}").read_bytes()) for name in names]
+
+
+def untracked_sources(root: Path, patterns: Sequence[str]) -> list[str]:
+    """Return the files under ``root`` that git neither tracks nor ignores and
+    that ``patterns`` select as :func:`working_tree_sources` selects them.
+
+    Returns:
+        Each file's ``/``-separated path from the top level, in path order.
+
+    Raises:
+        weft.refs.RefError: A pattern contains ``**``, or ``root`` is not in a
+            git working tree.
+    """
+    prefix = root_prefix(root)
+    listing = git(root, "ls-files", "--others", "--exclude-standard", "-z", "--full-name", ":/")
+    paths = [path.decode("utf-8", "surrogateescape") for path in listing.split(b"\0") if path]
+    return [
+        f"{prefix}{name}".encode("utf-8", "surrogateescape").decode("utf-8", "replace")
+        for name in source_names(paths, prefix, patterns)
+    ]
 
 
 def policy_at(root: Path, commit: str | None, configuration: Configuration) -> Graph | None:
