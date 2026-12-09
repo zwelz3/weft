@@ -1,7 +1,8 @@
 # 0002. sysml-toolkit for parsing, checking, and interchange
 
 - Status: accepted
-- Date: 2026-10-08, pin moved to 0.13.0 on 2026-12-02
+- Date: 2026-10-08, pin moved to 0.13.0 on 2026-12-02, amended 2026-12-08 by decision 0017
+- Amended by: [0017](0017-mcp-service.md), under whose choice 4 Weft uses the toolkit only through its Python bindings
 
 ## Context
 
@@ -15,7 +16,7 @@ The OMG pilot implementation is the reference implementation and runs on Java an
 
 ## Decision
 
-Weft uses sysml-toolkit, pinned to a specific release, through its Python bindings for in-process work and through its CLI in CI.
+Weft uses sysml-toolkit, pinned to a specific release, through its Python bindings, in process and in CI.
 
 The pins are the following.
 

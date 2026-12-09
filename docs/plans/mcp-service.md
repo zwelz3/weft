@@ -1,6 +1,6 @@
 # MCP service for capturing and serving the model
 
-Weft's first workflow has an agent write SysML v2, and decision 0010 makes intents the way a consumer obtains what one process needs from the model. Both need a tool surface an agent can call. The Model Context Protocol (MCP) is an open protocol that agent harnesses support, so one MCP service gives any such agent both directions. This brief states the service's tools, constraints, and acceptance criteria. The capability to serve the model over MCP is the requirement; whether the service ships inside the `weft` package or beside it is decided in the decision record this brief calls for.
+Weft's first workflow has an agent write SysML v2, and decision 0010 makes intents the way a consumer obtains what one process needs from the model. Both need a tool surface an agent can call. The Model Context Protocol (MCP) is an open protocol that agent harnesses support, so one MCP service gives any such agent both directions. This brief states the service's tools, constraints, and acceptance criteria. The capability to serve the model over MCP is the requirement. Decision [0017](../decisions/0017-mcp-service.md), proposed, fixes the tool contract, the transport, the write scope, the packaging, and how each tool reaches sysml-toolkit and holonic, and supersedes this brief where the two differ.
 
 ## Directions
 
@@ -22,7 +22,7 @@ Weft's first workflow has an agent write SysML v2, and decision 0010 makes inten
 | `list_intents` | Serve | None | The intents the model holon offers, with each shape's required properties |
 | `run_intent` | Serve | An intent, a recorded ref, and a focus element | The triples of the working holon that the intent's focus shape reaches from the focus element, the membrane validation report, and the run's provenance record (the agent and the commit read); no content when the report has a Violation, and a denial naming the template when an input is closed |
 
-The tool names, their input schemas, and their output schemas are Weft's first public interface. They fall under the API contract, which breaks cheaply before 1.0. Any IRI in an output falls under the graph contract (AGENTS.md rule 3).
+Decision 0017 gives each tool's input and output schema. The tool names, their input schemas, and their output schemas are a public interface of Weft beside the `weft` command, and decision 0017 calls them the service's API contract, which breaks cheaply before 1.0. Any IRI in an output falls under the graph contract (AGENTS.md rule 3).
 
 ## Constraints
 
@@ -30,18 +30,18 @@ The tool names, their input schemas, and their output schemas are Weft's first p
 - Checks and intent runs make no network request (AGENTS.md rule 9).
 - The capture tools write only inside the checkout the service was started in. The service does not commit, push, or open pull requests; the agent's harness or the person does.
 - `run_intent` reads recorded refs only, so every result names the commit it was derived from (decision 0010).
-- The MCP Python SDK is MIT-licensed; it and every dependency it brings into the package are checked for compatibility with Apache-2.0 before packaging (AGENTS.md rule 13).
+- The MCP Python SDK is MIT-licensed; it and every dependency it brings into the package are checked for compatibility with Apache-2.0 before packaging (AGENTS.md rule 13). Decision 0017 records that check for `mcp` 2.3.0.
 
 ## Order of work
 
 The capture tools other than `validate` depend on sysml-toolkit and the stand-in model ([zwelz3/weft#22](https://github.com/zwelz3/weft/issues/22)) and on no other Weft component, so they can be built and demonstrated before the serve tools. `validate` depends on the derivation, on the version holons ([zwelz3/weft#39](https://github.com/zwelz3/weft/issues/39)), and on the policy shapes in `src/weft/shapes/weft-profile.ttl` (a requirement the thread links to has a declared short name, at Violation severity; every thread requirement has a declared short name, a verification method, and a verification case, each at Warning severity), which the profile brief states and [zwelz3/weft#21](https://github.com/zwelz3/weft/issues/21) delivers. `run_intent` and `list_intents` depend on the derivation, the model holon, and the first intent in [docs/plans/intent-examples.md](intent-examples.md).
 
-1. A decision record that fixes the tool contract, the transport, the write scope, and the packaging.
+1. A decision record that fixes the tool contract, the transport, the write scope, and the packaging: decision [0017](../decisions/0017-mcp-service.md), proposed.
 2. The capture tools other than `validate`.
 3. `validate`, once the derivation, the version holons, and the policy shapes exist.
 4. The serve tools, once the first two intents pass their acceptance criteria.
 
-Whether the toolkit's Python bindings expose the transformation API at the commit decision 0002 pins is unverified, and the decision record states how `apply_transformation` reaches it.
+Decision 0017 records that the toolkit's Python bindings expose the transformation API at the commit decision 0002 pins, that they expose no lint call, and that their `check` findings carry no end position and omit the unused private imports the CLI reports; it states how each tool reaches the toolkit.
 
 ## Acceptance criteria
 

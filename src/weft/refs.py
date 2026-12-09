@@ -7,7 +7,7 @@ makes no network request.
 from __future__ import annotations
 
 import subprocess
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from fnmatch import fnmatchcase
 from pathlib import Path
 
@@ -168,6 +168,45 @@ def index_modes(root: Path) -> dict[str, str]:
     return modes
 
 
+def root_prefix(root: Path) -> str:
+    """Return the path of ``root`` from the top level of its git working tree.
+
+    Returns:
+        The ``/``-separated path with a trailing ``/``, or ``""`` when ``root``
+        is the top level.
+
+    Raises:
+        RefError: ``root`` is not in a git working tree, or its path is not UTF-8.
+    """
+    return utf8(git(root, "rev-parse", "--show-prefix"), f"the path of {root}").strip()
+
+
+def source_names(paths: Iterable[str], prefix: str, patterns: Sequence[str]) -> list[str]:
+    """Return the source names that ``patterns`` select among ``paths``.
+
+    Args:
+        paths: Full paths from the top level of the repository.
+        prefix: The project root's path from the top level, as
+            :func:`root_prefix` returns it.
+        patterns: ``/``-separated patterns relative to the project root,
+            matched as :func:`matches` states.
+
+    Returns:
+        The path of each selected file relative to the project root, in name order.
+
+    Raises:
+        RefError: A pattern contains ``**``.
+    """
+    recursive = [pattern for pattern in patterns if RECURSIVE_WILDCARD in pattern]
+    if recursive:
+        raise RefError(f"the source patterns {recursive} contain {RECURSIVE_WILDCARD}")
+    return sorted(
+        path[len(prefix) :]
+        for path in paths
+        if path.startswith(prefix) and any(matches(path[len(prefix) :], p) for p in patterns)
+    )
+
+
 def sources_at(root: Path, commit: str, patterns: Sequence[str]) -> list[tuple[str, str]]:
     """Return the project's sources as they are at ``commit``.
 
@@ -187,16 +226,9 @@ def sources_at(root: Path, commit: str, patterns: Sequence[str]) -> list[tuple[s
             selected file is not UTF-8; a selected file is a symbolic link;
             or no pattern selects a file.
     """
-    recursive = [pattern for pattern in patterns if RECURSIVE_WILDCARD in pattern]
-    if recursive:
-        raise RefError(f"the source patterns {recursive} contain {RECURSIVE_WILDCARD}")
-    prefix = utf8(git(root, "rev-parse", "--show-prefix"), f"the path of {root}").strip()
+    prefix = root_prefix(root)
     modes = tree_modes(root, commit)
-    names = sorted(
-        path[len(prefix) :]
-        for path in modes
-        if path.startswith(prefix) and any(matches(path[len(prefix) :], p) for p in patterns)
-    )
+    names = source_names(modes, prefix, patterns)
     if not names:
         raise RefError(f"no file at {commit} under {root} matches {list(patterns)}")
     for name in names:
