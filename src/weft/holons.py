@@ -524,3 +524,49 @@ def build_holons(
                 )
         add_layer(dataset, model, "interior", description)
     return dataset
+
+
+def build_version_holon(
+    base: str,
+    holon: str,
+    label: str,
+    normative: Graph,
+    project_policy_shapes: Graph | None = None,
+    policy: Graph | None = None,
+) -> HolonicDataset:
+    """Build one version holon on holonic's in-memory backend, with no model holon
+    and no source holon.
+
+    The holon's interior is ``normative``, stored as ``{holon}/interior``. Its
+    boundaries are the policy boundary graph of ``base``, which holds
+    ``policy``, and, when ``project_policy_shapes`` is given,
+    ``{holon}/boundary/policy``, which holds it, as :func:`build_holons`
+    registers them for each version.
+
+    Args:
+        base: The project's base.
+        holon: The holon's IRI.
+        label: The holon's label.
+        normative: The normative graph.
+        project_policy_shapes: The project's policy shapes, or ``None`` when
+            the configuration selects none.
+        policy: The policy shapes the Weft package ships; the profile's shapes
+            (``weft.profile.shapes()``) by default.
+
+    Returns:
+        A new dataset holding the holon.
+
+    Raises:
+        ValueError: An IRI is invalid.
+    """
+    dataset = HolonicDataset()
+    with dataset.batch():
+        dataset.add_holon(holon, label, holon_type=DATA_HOLON)
+        add_layer(dataset, holon, "interior", normative)
+        dataset.backend.put_graph(
+            policy_boundary(base), profile.shapes() if policy is None else policy
+        )
+        dataset.register_layer(holon, policy_boundary(base), "boundary")
+        if project_policy_shapes is not None:
+            add_layer(dataset, holon, "boundary", project_policy_shapes, project_policy(holon))
+    return dataset
