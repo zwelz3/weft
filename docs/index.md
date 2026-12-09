@@ -34,5 +34,6 @@ plans/*
 
 project/*
 outreach/*
+measurements/*/README
 reviews/*
 ```

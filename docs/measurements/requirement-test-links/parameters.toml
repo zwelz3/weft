@@ -1,0 +1,128 @@
+# Parameter record of the measurement of requirement-to-test link recovery,
+# evidence item 11 of docs/outreach/openmbee-2027-proposal.md (section
+# Measurement), zwelz3/weft#127. README.md beside this file states the procedure.
+#
+# The runner runs only a record whose status is "fixed" and whose file is
+# committed unchanged, and it records the commit in every run, so the commit of
+# this record precedes every result. The maintainer sets the status to "fixed"
+# once the prompt below is approved.
+status = "draft"
+
+[model]
+id = "claude-opus-5-5"
+
+[runtime]
+program = "claude"
+# The Claude Code version the flags below were checked against with
+# `claude --help`. The runner stops when `claude --version` or a session's init
+# event names another version.
+version = "2.1.340"
+# Common to every arm. The runner adds --model, --tools, and the arm's
+# --mcp-config, --allowedTools, and --disallowedTools, and passes the prompt on
+# standard input.
+arguments = [
+  "--print",
+  "--verbose",
+  "--output-format",
+  "stream-json",
+  "--no-session-persistence",
+  "--permission-prompts",
+  "none",
+  "--restricted",
+  "--strict-mcp-config",
+]
+timeout-seconds = 3600
+
+[runs]
+per-arm = 10
+
+# The 9 links of the commits in data/fprime-comccsds/trace/commits.csv that add
+# one requirement row together with tests.
+[ground-truth.SVC-COMQUEUE-011]
+tests = ["Nominal.Flush", "Nominal.FlushAll"]
+commit = "064fe296f2cf304930a178f54334f4669bdf969b"
+pull-request = 4559
+
+[ground-truth.SVC-COMQUEUE-012]
+tests = ["Nominal.DepthZeroQueue", "OffNominal.AllQueuesDisabled"]
+commit = "f70926cff2fa890d3adc90acbde5a16b3c43b5e9"
+pull-request = 5884
+
+[ground-truth.SVC-COMQUEUE-013]
+tests = [
+  "OffNominal.BufferAsyncIngressDrop",
+  "OffNominal.ComPacketAsyncIngressDrop",
+  "OffNominal.ConcurrentComAsyncIngressDrop",
+  "OffNominal.FifoDropNewestAccounting",
+  "OffNominal.FifoDropOldestAccounting",
+]
+commit = "fa2fe5654e386171111cc659cefaa13afd4e9e09"
+pull-request = 6174
+
+# Awaiting the maintainer's approval. Identical in every arm apart from
+# {inputs}, which the runner replaces with the arm's `inputs` text and, in
+# arm A, the documents that follow it.
+[prompt]
+text = """
+Your task concerns `Svc::ComQueue`, a component of NASA's F Prime flight software framework, and its requirements SVC-COMQUEUE-001 to SVC-COMQUEUE-013.
+
+For each of the 13 requirements, list the unit tests that verify it. Choose only among the ComQueue unit tests that the test source declares with `TEST(Suite, Name)`, and name each test `Suite.Name`. List a test for a requirement when the test exercises the behavior the requirement states. A test can verify more than one requirement, and a requirement can have no test.
+
+{inputs}
+
+Work only from these inputs. No one will answer a question, so do not ask one.
+
+End your reply with one JSON object in a fenced code block marked json, with one key for each of the 13 requirements and, as its value, the list of tests you chose for it, for example:
+
+```json
+{"SVC-COMQUEUE-001": ["Suite.Name", "Suite.OtherName"], "SVC-COMQUEUE-002": []}
+```
+"""
+
+# Arm A, "Without serve" level of the fallback ladder: the gap query's output.
+[arm.A-gap]
+ready = true
+ref = "fprime-measurement"
+tools = []
+mcp = true
+allowed-tools = [
+  "mcp__weft__check",
+  "mcp__weft__describe_element",
+  "mcp__weft__list_members",
+  "mcp__weft__render_view",
+  "mcp__weft__validate",
+]
+disallowed-tools = ["mcp__weft__apply_transformation"]
+inputs = """
+Your inputs are the documents below and the tools of the Weft MCP service, which serves a SysML v2 model of ComQueue and the subtopology that holds it. The first document is Weft's traceability report of the model, which lists each requirement with its verification method, the element that satisfies it, and the tests traced to it. The other two are the ComQueue unit test source: `ComQueueTestMain.cpp` declares the tests, and `ComQueueTester.cpp` holds their bodies.
+"""
+
+# Arm A, "Full" level: the service's verification task answer. It runs only once
+# the Full level ships (zwelz3/weft#40, zwelz3/weft#43); its tools and the
+# checkout the service serves are fixed then, before its first run.
+[arm.A-service]
+ready = false
+ref = "fprime-measurement"
+tools = []
+mcp = true
+allowed-tools = ["mcp__weft__list_intents", "mcp__weft__run_intent"]
+disallowed-tools = ["mcp__weft__apply_transformation"]
+inputs = """
+Your inputs are the documents below and the tools of the Weft MCP service, which serves a SysML v2 model of ComQueue and the subtopology that holds it and answers the verification task for a requirement. The documents are the ComQueue unit test source: `ComQueueTestMain.cpp` declares the tests, and `ComQueueTester.cpp` holds their bodies.
+"""
+
+[arm.B]
+ready = true
+tools = ["Read", "Grep", "Glob"]
+allowed-tools = ["Read", "Grep", "Glob"]
+inputs = """
+Your inputs are the files in your working directory, which you read with the file tools: F Prime's design document for ComQueue, `Svc/ComQueue/docs/sdd.md`, which holds its requirements table, and the ComQueue unit test source under `Svc/ComQueue/test/ut/`: `ComQueueTestMain.cpp` declares the tests, and `ComQueueTester.cpp` holds their bodies.
+"""
+
+[arm.C]
+ready = true
+tools = ["Read", "Grep", "Glob"]
+allowed-tools = ["Read", "Grep", "Glob"]
+inputs = """
+Your inputs are the files in your working directory, which you search and read with the file tools: a dataset extracted from F Prime, with the requirements in `requirements.csv`, F Prime source files under `source/`, and tables derived from them. The ComQueue unit test source is under `source/Svc/ComQueue/test/ut/`: `ComQueueTestMain.cpp` declares the tests, and `ComQueueTester.cpp` holds their bodies.
+"""
