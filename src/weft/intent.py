@@ -17,11 +17,10 @@ A query is named by its file in ``src/weft/intents/queries/``, which every
 intent reads its queries from. The shape graph's IRI is ``{INTENT}{name}``
 and its shapes are minted under ``{INTENT}{name}#``. Each property shape of the
 focus shape states a path from the focus element: an IRI, an ``sh:inversePath``
-of one, or a list of those. The shape graph holds only the triples
-:func:`allowed_triples` returns: one node shape, the focus shape, whose
-property shapes constrain their paths with ``sh:minCount`` and ``sh:hasValue``,
-so every result of a run names the path of a property shape of the focus
-shape. A query file holds no ``#`` except in the IRI of a line that holds only a
+of one, or a list of two or more of those. The shape graph holds exactly the
+triples :func:`read_shapes` reads by walking from the focus shape, so every
+result of a run names the path of a property shape of the focus shape. A query
+file holds no ``#`` except in the IRI of a line that holds only a
 ``PREFIX`` or ``BASE`` declaration, because its text is emitted as a template's
 ``cga:constructQuery``.
 """
@@ -30,12 +29,12 @@ from __future__ import annotations
 
 import re
 import tomllib
-from collections.abc import Mapping
+from collections import Counter
+from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 from typing import NamedTuple
 
-from rdflib import OWL, RDF, RDFS, BNode, Graph, Namespace, URIRef
-from rdflib.collection import Collection
+from rdflib import OWL, RDF, RDFS, XSD, BNode, Graph, Literal, Namespace, URIRef
 from rdflib.plugins.sparql import prepareQuery
 from rdflib.term import Node
 
@@ -54,19 +53,7 @@ DEFINITION_FILE = "intent.toml"
 SHAPES_FILE = "shape.ttl"
 DEFINITION_KEYS = frozenset({"label", "focus", "version", "sources"})
 VS = Namespace("http://www.w3.org/2003/06/sw-vocab-status/ns#")
-CONSTRAINTS = (SH.minCount, SH.hasValue)
-"""The constraint parameters a property shape of an intent may carry."""
-ANNOTATIONS = (
-    RDFS.label,
-    RDFS.comment,
-    VS.term_status,
-    SH.message,
-    SH.severity,
-    SH.name,
-    SH.description,
-)
-"""The predicates that describe a shape or the shape graph without constraining data."""
-DECLARATION = re.compile(r"\s*(?:PREFIX\s+[^\s<>]*:|BASE)\s*<[^<>\s]*>\s*", re.IGNORECASE)
+DECLARATION = re.compile(r"\s*(?:PREFIX\s+[^\s<>#]*:|BASE)\s*<[^<>\s]*>\s*", re.IGNORECASE)
 
 
 class IntentError(ValueError):
@@ -113,6 +100,8 @@ class IntentDefinition(NamedTuple):
     """The intent's shape graph."""
     focus: URIRef
     """The node shape a run targets at its focus element."""
+    paths: Mapping[URIRef, PropertyPath]
+    """The path of each property shape of the focus shape, by the property shape."""
     version_query: str
     """The CONSTRUCT query that reads the selected ref's version holon."""
     source_queries: Mapping[str, str]
@@ -131,57 +120,14 @@ def shipped_intents() -> list[str]:
     return sorted(path.parent.name for path in INTENTS.glob(f"*/{DEFINITION_FILE}"))
 
 
-def path_step(shapes: Graph, node: Node | None) -> Step | None:
-    """Return the step ``node`` states, or ``None`` for a node that states no step."""
-    if isinstance(node, URIRef):
-        return Step(node, False)
-    inverse = shapes.value(node, SH.inversePath) if node is not None else None
-    if isinstance(inverse, URIRef) and len(set(shapes.predicate_objects(node))) == 1:
-        return Step(inverse, True)
-    return None
-
-
-def property_path(shapes: Graph, shape: Node) -> PropertyPath:
-    """Return the path of the property shape ``shape``.
-
-    Raises:
-        IntentError: The shape has no path, or a path that is not an IRI, an
-            ``sh:inversePath`` of an IRI, or a list of those.
-    """
-    path = shapes.value(shape, SH.path)
-    step = path_step(shapes, path)
-    if step is not None:
-        return PropertyPath((step,))
-    members = list(Collection(shapes, path)) if isinstance(path, BNode) else []
-    steps = [path_step(shapes, member) for member in members]
-    if steps and all(step is not None for step in steps):
-        return PropertyPath(tuple(step for step in steps if step is not None))
-    raise IntentError(
-        f"property shape {shape} has a path that is not an IRI, an inverse of one, or a list "
-        "of those"
-    )
-
-
-def property_shapes(shapes: Graph, focus: URIRef) -> list[tuple[Node, PropertyPath]]:
-    """Return each property shape of the node shape ``focus`` with its path, in IRI order.
-
-    Raises:
-        IntentError: A property shape has a path :func:`property_path` refuses.
-    """
-    return [
-        (member, property_path(shapes, member))
-        for member in sorted(shapes.objects(focus, SH.property), key=str)
-    ]
-
-
-def fragment(data: Graph, shapes: Graph, focus_shape: URIRef, node: Node) -> Graph:
-    """Return the triples of ``data`` the paths of ``focus_shape``'s property shapes traverse.
+def fragment(data: Graph, paths: Iterable[PropertyPath], node: Node) -> Graph:
+    """Return the triples of ``data`` that ``paths`` traverse from ``node``.
 
     Each path is followed from ``node`` step by step, and each triple a step
     matches from a node the previous step reached is in the fragment.
     """
     found = Graph()
-    for _, path in property_shapes(shapes, focus_shape):
+    for path in paths:
         reached = {node}
         for step in path.steps:
             following = set()
@@ -230,47 +176,198 @@ def read_query(file: object, setting: str, directory: Path) -> tuple[str, str]:
     return file, text
 
 
-def path_triples(shapes: Graph, path: Node) -> set[tuple[Node, Node, Node]]:
-    """Return the triples that state ``path``: its list cells and its inverse paths."""
-    found: set[tuple[Node, Node, Node]] = set()
-    steps = [path]
-    if isinstance(path, BNode) and (path, RDF.first, None) in shapes:
-        steps = list(Collection(shapes, path))
-        cell: Node | None = path
-        while isinstance(cell, BNode):
-            found.update(shapes.triples((cell, None, None)))
-            cell = shapes.value(cell, RDF.rest)
-    for step in steps:
-        if isinstance(step, BNode):
-            found.update(shapes.triples((step, SH.inversePath, None)))
-    return found
+class Rule(NamedTuple):
+    """The values a predicate may take on one kind of node of an intent's shape graph."""
+
+    form: str
+    """The values allowed, as an error names them."""
+    accepts: Callable[[Node], bool]
+    """Whether a value is allowed."""
+    least: int
+    """The fewest values the node holds."""
+    most: int | None
+    """The most values the node holds, or ``None`` for no limit."""
 
 
-def allowed_triples(shapes: Graph, graph: URIRef, focus: URIRef) -> set[tuple[Node, Node, Node]]:
-    """Return the triples of ``shapes`` that an intent's shape graph may hold.
+def is_literal(value: Node) -> bool:
+    """Return whether ``value`` is a literal."""
+    return isinstance(value, Literal)
 
-    They are the graph's description (``rdf:type owl:Ontology`` and the
-    annotations of :data:`ANNOTATIONS` on ``graph``), the focus shape's type
-    ``sh:NodeShape``, its ``sh:property`` values, and its annotations, and,
-    for each property shape the focus shape names, its type
-    ``sh:PropertyShape``, its ``sh:path`` with the triples that state the path,
-    its parameters of :data:`CONSTRAINTS`, and its annotations.
+
+def is_iri(value: Node) -> bool:
+    """Return whether ``value`` is an IRI."""
+    return isinstance(value, URIRef)
+
+
+def is_count(value: Node) -> bool:
+    """Return whether ``value`` is an ``xsd:integer`` literal of a non-negative integer."""
+    return (
+        isinstance(value, Literal)
+        and value.datatype == XSD.integer
+        and type(value.value) is int
+        and value.value >= 0
+    )
+
+
+def one_of(*allowed: URIRef) -> Callable[[Node], bool]:
+    """Return a test of whether a value is one of ``allowed``."""
+    return lambda value: value in allowed
+
+
+DESCRIPTION = {
+    RDFS.label: Rule("a literal", is_literal, 0, None),
+    RDFS.comment: Rule("a literal", is_literal, 0, None),
+    VS.term_status: Rule("a literal", is_literal, 0, None),
+}
+GRAPH_RULES = {RDF.type: Rule("owl:Ontology", one_of(OWL.Ontology), 1, 1), **DESCRIPTION}
+PROPERTY_SHAPE_RULES = {
+    RDF.type: Rule("sh:PropertyShape", one_of(SH.PropertyShape), 1, 1),
+    SH.path: Rule("an IRI or a blank node", lambda value: isinstance(value, (URIRef, BNode)), 1, 1),
+    SH.minCount: Rule("a non-negative xsd:integer", is_count, 0, 1),
+    SH.hasValue: Rule("an IRI", is_iri, 0, None),
+    SH.severity: Rule(
+        "sh:Violation, sh:Warning, or sh:Info", one_of(SH.Violation, SH.Warning, SH.Info), 0, 1
+    ),
+    SH.message: Rule("a literal", is_literal, 0, None),
+    SH.name: Rule("a literal", is_literal, 0, None),
+    SH.description: Rule("a literal", is_literal, 0, None),
+    **DESCRIPTION,
+}
+INVERSE_PATH_RULES = {SH.inversePath: Rule("an IRI", is_iri, 1, 1)}
+LIST_CELL_RULES = {
+    RDF.first: Rule(
+        "an IRI or a blank node", lambda value: isinstance(value, (URIRef, BNode)), 1, 1
+    ),
+    RDF.rest: Rule(
+        "a blank node or rdf:nil", lambda value: isinstance(value, BNode) or value == RDF.nil, 1, 1
+    ),
+}
+
+
+def refusal(triple: tuple[Node, Node, Node], reason: str) -> IntentError:
+    """Return the error that refuses ``triple`` of a shape graph for ``reason``."""
+    stated = " ".join(term.n3() for term in triple)
+    return IntentError(f"holds {stated}, which the intent shape grammar does not allow: {reason}")
+
+
+def check_node(shapes: Graph, node: Node, kind: str, rules: Mapping[URIRef, Rule]) -> None:
+    """Check that every triple of ``shapes`` whose subject is ``node`` satisfies ``rules``.
+
+    Raises:
+        IntentError: A triple's predicate has no rule, its value is not one
+            the rule allows, or the node holds fewer or more values of a
+            predicate than its rule allows.
     """
-    allowed: set[tuple[Node, Node, Node]] = {
-        (graph, RDF.type, OWL.Ontology),
-        (focus, RDF.type, SH.NodeShape),
+    counts: Counter[URIRef] = Counter()
+    for triple in sorted(shapes.triples((node, None, None)), key=lambda t: (t[1].n3(), t[2].n3())):
+        predicate = URIRef(str(triple[1]))
+        rule = rules.get(predicate)
+        if rule is None:
+            raise refusal(triple, f"a {kind} holds no {triple[1].n3()}")
+        if not rule.accepts(triple[2]):
+            raise refusal(triple, f"the value of {triple[1].n3()} on a {kind} is {rule.form}")
+        counts[predicate] += 1
+        if rule.most is not None and counts[predicate] > rule.most:
+            raise refusal(triple, f"a {kind} holds at most {rule.most} {triple[1].n3()}")
+    for predicate, rule in rules.items():
+        if counts[predicate] < rule.least:
+            raise IntentError(f"the {kind} {node.n3()} holds no {predicate.n3()}")
+
+
+def reach(walked: set[Node], node: Node) -> None:
+    """Add ``node`` to ``walked``.
+
+    Raises:
+        IntentError: ``node`` is already in ``walked``.
+    """
+    if node in walked:
+        raise IntentError(f"reaches {node.n3()} twice; each node of the walk is reached once")
+    walked.add(node)
+
+
+def read_step(shapes: Graph, node: Node, walked: set[Node]) -> Step:
+    """Return the path step ``node`` states: an IRI, or a blank node with one ``sh:inversePath``.
+
+    Raises:
+        IntentError: As :func:`check_node` and :func:`reach` state.
+    """
+    if isinstance(node, URIRef):
+        return Step(node, False)
+    reach(walked, node)
+    check_node(shapes, node, "inverse path", INVERSE_PATH_RULES)
+    return Step(URIRef(str(next(shapes.objects(node, SH.inversePath)))), True)
+
+
+def read_path(shapes: Graph, path: Node, walked: set[Node]) -> PropertyPath:
+    """Return the path ``path`` states: a step, or a list of two or more steps.
+
+    Raises:
+        IntentError: As :func:`check_node`, :func:`reach`, and
+            :func:`read_step` state, or the list has one step.
+    """
+    if not isinstance(path, BNode) or (path, RDF.first, None) not in shapes:
+        return PropertyPath((read_step(shapes, path, walked),))
+    steps = []
+    cell: Node = path
+    while cell != RDF.nil:
+        reach(walked, cell)
+        check_node(shapes, cell, "path list cell", LIST_CELL_RULES)
+        steps.append(read_step(shapes, next(shapes.objects(cell, RDF.first)), walked))
+        cell = next(shapes.objects(cell, RDF.rest))
+    if len(steps) < 2:
+        raise IntentError(f"states the path {path.n3()} as a list of one step")
+    return PropertyPath(tuple(steps))
+
+
+def read_shapes(shapes: Graph, graph: URIRef, focus: URIRef) -> dict[URIRef, PropertyPath]:
+    """Return the path of each property shape of ``focus``, in IRI order.
+
+    The walk reads ``graph``, the node shape ``focus``, each IRI under
+    ``{graph}#`` that ``focus`` names with ``sh:property``, each property
+    shape's path, and each list cell and inverse path of a path. Each node
+    holds only the predicates its rules (:data:`GRAPH_RULES`,
+    :data:`PROPERTY_SHAPE_RULES`, :data:`INVERSE_PATH_RULES`,
+    :data:`LIST_CELL_RULES`, and the focus shape's ``rdf:type sh:NodeShape``,
+    ``sh:property``, and :data:`DESCRIPTION`) allow, with the values and
+    counts they allow, and ``shapes`` holds no triple whose subject the walk
+    does not reach.
+
+    Raises:
+        IntentError: A node holds a triple its rules refuse or lacks a
+            triple they require, a node is reached twice, a path list has one
+            step, or a triple's subject is not reached. The error names the
+            triple, or the node and the predicate it lacks.
+    """
+    namespace = f"{graph}#"
+    focus_rules = {
+        RDF.type: Rule("sh:NodeShape", one_of(SH.NodeShape), 1, 1),
+        SH.property: Rule(
+            f"an IRI under {namespace} other than the focus shape",
+            lambda value: (
+                isinstance(value, URIRef) and value.startswith(namespace) and value != focus
+            ),
+            1,
+            None,
+        ),
+        **DESCRIPTION,
     }
-    for predicate in ANNOTATIONS:
-        allowed.update(shapes.triples((graph, predicate, None)))
-        allowed.update(shapes.triples((focus, predicate, None)))
-    for member in shapes.objects(focus, SH.property):
-        allowed.add((focus, SH.property, member))
-        allowed.add((member, RDF.type, SH.PropertyShape))
-        for predicate in (SH.path, *CONSTRAINTS, *ANNOTATIONS):
-            allowed.update(shapes.triples((member, predicate, None)))
-        for path in shapes.objects(member, SH.path):
-            allowed.update(path_triples(shapes, path))
-    return allowed
+    walked: set[Node] = {graph, focus}
+    check_node(shapes, graph, "shape graph", GRAPH_RULES)
+    check_node(shapes, focus, "focus shape", focus_rules)
+    members = sorted(URIRef(str(member)) for member in shapes.objects(focus, SH.property))
+    for member in members:
+        reach(walked, member)
+    paths = {}
+    for member in members:
+        check_node(shapes, member, "property shape", PROPERTY_SHAPE_RULES)
+        paths[member] = read_path(shapes, next(shapes.objects(member, SH.path)), walked)
+    stray = sorted(
+        (triple for triple in shapes if triple[0] not in walked),
+        key=lambda triple: " ".join(term.n3() for term in triple),
+    )
+    if stray:
+        raise refusal(stray[0], "the walk from the focus shape does not reach its subject")
+    return paths
 
 
 def read_intent(name: str, directory: Path | None = None) -> IntentDefinition:
@@ -281,9 +378,8 @@ def read_intent(name: str, directory: Path | None = None) -> IntentDefinition:
             holds a key other than ``label``, ``focus``, ``version``, and
             ``sources``, names a query :func:`read_query` refuses or an adapter
             that is not one of ``weft.configuration.ADAPTERS``, names a
-            focus that is not a node shape of the shape graph whose property
-            shapes :func:`property_shapes` accepts, or the shape graph holds
-            a triple :func:`allowed_triples` does not return.
+            focus that is not a node shape of the shape graph, or the shape
+            graph is one :func:`read_shapes` refuses.
         OSError: A file cannot be read.
     """
     directory = INTENTS / name if directory is None else directory
@@ -318,19 +414,11 @@ def read_intent(name: str, directory: Path | None = None) -> IntentDefinition:
         raise IntentError(
             f"{definition_path}: focus names {focus}, which is not a node shape of {SHAPES_FILE}"
         )
-    stray = sorted(
-        " ".join(term.n3() for term in triple)
-        for triple in set(shapes) - allowed_triples(shapes, URIRef(shape_graph(name)), focus)
-    )
-    if stray:
-        raise IntentError(
-            f"{definition_path}: {SHAPES_FILE} holds {stray[0]}, "
-            "which an intent's shape graph does not allow; it holds the graph's description, "
-            "the focus node shape, and property shapes with sh:path, sh:minCount, and "
-            "sh:hasValue"
-        )
-    property_shapes(shapes, focus)
-    return IntentDefinition(name, label, shapes, focus, version_query, source_queries, files)
+    try:
+        paths = read_shapes(shapes, URIRef(shape_graph(name)), focus)
+    except IntentError as error:
+        raise IntentError(f"{definition_path}: {SHAPES_FILE} {error}") from error
+    return IntentDefinition(name, label, shapes, focus, paths, version_query, source_queries, files)
 
 
 def shipped_definitions() -> dict[str, IntentDefinition]:

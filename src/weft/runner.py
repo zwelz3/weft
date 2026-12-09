@@ -16,7 +16,7 @@ from rdflib import Graph, Namespace, URIRef
 
 from weft.configuration import Configuration, RecordedRef
 from weft.holons import add_layer, agent, capability, model_holon, version_holon
-from weft.intent import SH, IntentDefinition, fragment, property_path
+from weft.intent import SH, IntentDefinition, fragment
 from weft.vocabulary import MODEL
 
 CGA = Namespace("urn:holonic:ontology:")
@@ -125,12 +125,14 @@ def findings(definition: IntentDefinition, report: MembraneResult) -> list[Findi
         if result.severity not in SEVERITIES:
             continue
         shape = URIRef(result.shape_iri) if result.shape_iri else None
-        path = None
-        if shape is not None and (definition.focus, SH.property, shape) in definition.shapes:
-            path = property_path(definition.shapes, shape).sparql()
+        path = definition.paths.get(shape) if shape is not None else None
         found.append(
             Finding(
-                result.severity, result.focus_node or "", path, result.message, result.shape_iri
+                result.severity,
+                result.focus_node or "",
+                path.sparql() if path is not None else None,
+                result.message,
+                result.shape_iri,
             )
         )
     return found
@@ -240,7 +242,7 @@ def run_intent(
             dataset.record_validation(working, report.health, run_agent)
             if report.health != MembraneHealth.COMPROMISED:
                 interior = dataset.backend.get_graph(f"{working}/interior")
-                content = fragment(interior, definition.shapes, definition.focus, URIRef(focus))
+                content = fragment(interior, definition.paths.values(), URIRef(focus))
         record = provenance(dataset, working, model, traversed)
     finally:
         dataset.remove_holon(working)

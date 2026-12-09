@@ -1,11 +1,12 @@
 """The intents Weft ships and the runner that runs them (decision 0010, Intents)."""
 
+import random
 import re
 import shutil
 
 import pytest
 from holonic import SealedPortalError
-from rdflib import RDF, RDFS, Graph, Literal, Namespace, URIRef
+from rdflib import OWL, RDF, RDFS, BNode, Graph, Literal, Namespace, URIRef
 from rdflib.plugins.sparql import prepareQuery
 
 from weft import intent
@@ -15,10 +16,14 @@ from weft.intent import (
     INTENTS,
     QUERIES,
     SH,
+    VS,
     IntentError,
+    PropertyPath,
+    Step,
     comment_lines,
-    property_path,
+    fragment,
     read_intent,
+    read_shapes,
     shape_graph,
     shipped_definitions,
     shipped_intents,
@@ -363,10 +368,9 @@ def constructed(query):
 
 def violation_paths(definition):
     """The path of every property shape of the shape graph at Violation severity."""
-    for shape in set(definition.shapes.subjects(SH.path, None)):
-        severity = definition.shapes.value(shape, SH.severity, default=SH.Violation)
-        if severity == SH.Violation:
-            yield property_path(definition.shapes, shape)
+    for shape, path in definition.paths.items():
+        if definition.shapes.value(shape, SH.severity, default=SH.Violation) == SH.Violation:
+            yield path
 
 
 def test_every_property_an_intent_requires_at_violation_severity_is_one_its_queries_produce():
@@ -401,6 +405,7 @@ def test_a_comment_or_a_hash_outside_a_declarations_iri_is_reported():
             "PREFIX d: <https://x/v#>",
             "base <https://x/b#>",
             "PREFIX e: <https://x/e#> # trailing",
+            "PREFIX #note: <https://ignored>",
             "CONSTRUCT {  # note",
             '?s d:p "#a" }',
             "WHERE { ?s <p> ?o FILTER(?o<1)#note>",
@@ -409,6 +414,7 @@ def test_a_comment_or_a_hash_outside_a_declarations_iri_is_reported():
     )
     assert comment_lines(query) == [
         "PREFIX e: <https://x/e#> # trailing",
+        "PREFIX #note: <https://ignored>",
         "CONSTRUCT {  # note",
         '?s d:p "#a" }',
         "WHERE { ?s <p> ?o FILTER(?o<1)#note>",
@@ -455,12 +461,16 @@ def copied_intent(tmp_path, change=None, shapes=None):
         path.write_text(change(path.read_text(encoding="utf-8")), encoding="utf-8")
     if shapes is not None:
         path = directory / "shape.ttl"
-        path.write_text(path.read_text(encoding="utf-8") + shapes, encoding="utf-8")
+        text = path.read_text(encoding="utf-8")
+        edited = shapes(text) if callable(shapes) else text + shapes
+        assert edited != text
+        path.write_text(edited, encoding="utf-8")
     return directory
 
 
 PREFIXES = (
     "@prefix sh: <http://www.w3.org/ns/shacl#> .\n"
+    "@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .\n"
     "@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .\n"
     "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n"
     "@prefix proj: <https://example.org/weft/projection-vocab#> .\n"
@@ -468,21 +478,49 @@ PREFIXES = (
 )
 
 
-TASK_SHAPES = "https://example.org/weft/intent/verification-task#"
-REFUSED = "which an intent's shape graph does not allow"
-
-
-def refused(subject, predicate=None):
-    """The message that names a refused triple of ``subject``, and ``predicate`` when
-    given."""
-    pattern = f"holds {re.escape(subject)}"
-    if predicate is not None:
-        pattern += f" {re.escape(predicate)}"
-    return f"{pattern}.*{REFUSED}"
-
-
-FOCUS = f"<{TASK_SHAPES}RequirementShape>"
+TASK_GRAPH = URIRef(shape_graph(TASK))
+TASK_SHAPES = Namespace(f"{TASK_GRAPH}#")
+REFUSED = "which the intent shape grammar does not allow"
 BLANK = r"_:\S+"
+FOCUS = TASK_SHAPES.RequirementShape
+EXTRA = TASK_SHAPES.ExtraShape
+TEXT = TASK_SHAPES.RequirementTextShape
+
+
+def refused(*terms):
+    """The message that refuses a triple whose leading terms are ``terms``, each a term or
+    :data:`BLANK`."""
+    stated = " ".join(BLANK if term == BLANK else re.escape(term.n3()) for term in terms)
+    return f"holds {stated}[ ,].*{REFUSED}"
+
+
+def extra_shape(statements):
+    """Shapes that add ``ExtraShape``, a property shape of the focus shape, with
+    ``statements``."""
+    return (
+        PREFIXES
+        + "task:RequirementShape sh:property task:ExtraShape .\n"
+        + f"task:ExtraShape a sh:PropertyShape ; {statements} .\n"
+    )
+
+
+def claim_type_cells(extra):
+    """An edit that states ``ClaimTypeShape``'s path with named list cells, the first
+    holding ``extra``."""
+    return lambda text: text.replace(
+        "sh:path ( [ sh:inversePath proj:requirement ] rdf:type ) .",
+        "sh:path _:c1 .\n"
+        f"_:c1 rdf:first [ sh:inversePath proj:requirement ] ; rdf:rest _:c2{extra} .\n"
+        "_:c2 rdf:first rdf:type ; rdf:rest rdf:nil .",
+    )
+
+
+def replaced(old, new):
+    """An edit that replaces ``old`` with ``new`` in the shape graph's text."""
+    return lambda text: text.replace(old, new)
+
+
+CELL = f"holds {BLANK} .*{REFUSED}: a path list cell holds no"
 
 
 @pytest.mark.parametrize(
@@ -491,6 +529,11 @@ BLANK = r"_:\S+"
         (lambda text: 'kind = "x"\n' + text, None, r"unknown keys \['kind'\]"),
         (lambda text: text.replace('"requirement.rq"', '"absent.rq"'), None, "names no file"),
         (lambda text: text.replace('"requirement.rq"', '"../x.rq"'), None, "names no file"),
+        (
+            lambda text: text.replace('"requirement.rq"', '"../queries/requirement.rq"'),
+            None,
+            "names no file",
+        ),
         (lambda text: text.replace("dictionary =", "issues ="), None, r"sources\.issues is not"),
         (lambda text: text.replace("RequirementShape", "Absent"), None, "not a node shape"),
         (lambda text: text.replace('label = "', 'label = "" #'), None, "label must be"),
@@ -498,86 +541,79 @@ BLANK = r"_:\S+"
         (
             None,
             PREFIXES + "task:RequirementShape sh:targetClass task:X .\n",
-            refused(FOCUS, f"<{SH.targetClass}>"),
+            refused(FOCUS, SH.targetClass),
         ),
         (
             None,
             PREFIXES
-            + "task:ExtraShape a sh:NodeShape ; sh:targetClass proj:Component ;\n"
+            + "task:OtherShape a sh:NodeShape ; sh:targetClass proj:Component ;\n"
             + "    sh:property [ sh:path proj:owner ; sh:minCount 1 ] .\n",
-            refused(f"<{TASK_SHAPES}ExtraShape>"),
+            refused(TASK_SHAPES.OtherShape),
         ),
         (
             None,
             PREFIXES + "task:RequirementShape a rdfs:Class .\n",
-            refused(FOCUS, f"<{RDF.type}> <{RDFS.Class}>"),
+            refused(FOCUS, RDF.type, RDFS.Class),
         ),
         (
             None,
             PREFIXES + "task:RequirementShape a owl:Class .\n",
-            refused(FOCUS, f"<{RDF.type}> <http://www.w3.org/2002/07/owl#Class>"),
+            refused(FOCUS, RDF.type, OWL.Class),
         ),
         (
             None,
             PREFIXES
             + "proj:Component a rdfs:Class ;\n"
             + "    sh:property [ sh:path proj:qualifiedName ; sh:minCount 1 ] .\n",
-            refused(f"<{PROJECTION.Component}>"),
+            refused(PROJECTION.Component),
         ),
         (
             None,
             PREFIXES
             + "task:Kind rdfs:subClassOf task:Base . task:Base rdfs:subClassOf rdfs:Class .\n"
             + "task:RequirementShape a task:Kind .\n",
-            refused(f"<{TASK_SHAPES}Base>"),
+            refused(FOCUS, RDF.type, TASK_SHAPES.Kind),
         ),
         (
             None,
             PREFIXES + 'task:RequirementShape sh:sparql [ sh:select "SELECT $this {}" ] .\n',
-            refused(FOCUS, f"<{SH.sparql}>"),
+            refused(FOCUS, SH.sparql),
         ),
         (
             None,
-            PREFIXES
-            + "task:RequirementShape sh:property [ sh:path proj:shortName ;\n"
-            + '    sh:sparql [ sh:select "SELECT $this {}" ] ] .\n',
-            f"holds {BLANK} {re.escape(f'<{SH.sparql}>')}",
+            extra_shape('sh:path proj:shortName ; sh:sparql [ sh:select "SELECT $this {}" ]'),
+            refused(EXTRA, SH.sparql),
+        ),
+        (None, extra_shape("sh:path proj:shortName ; sh:node task:X"), refused(EXTRA, SH.node)),
+        (
+            None,
+            extra_shape("sh:path [ sh:alternativePath ( proj:a proj:b ) ]"),
+            refused(BLANK, SH.alternativePath),
         ),
         (
             None,
-            PREFIXES + "task:RequirementShape sh:property [ sh:path task:p ; sh:node task:X ] .\n",
-            f"holds {BLANK} {re.escape(f'<{SH.node}>')}",
-        ),
-        (
-            None,
-            PREFIXES
-            + "task:RequirementShape sh:property [ sh:path [ sh:alternativePath ( task:p ) ] ] .\n",
-            f"holds {BLANK} .*{REFUSED}",
-        ),
-        (
-            None,
-            PREFIXES + 'task:RequirementShape sh:property [ sh:path ( task:p "x" ) ] .\n',
-            "not an IRI, an inverse of one, or a list",
+            extra_shape('sh:path ( proj:shortName "x" )'),
+            refused(BLANK, RDF.first, Literal("x")),
         ),
         (
             None,
             PREFIXES
             + "task:RequirementShape sh:node task:X .\n"
             + 'task:X sh:property [ sh:path proj:shortName ; sh:pattern "^Q" ] .\n',
-            refused(FOCUS, f"<{SH.node}>"),
+            refused(FOCUS, SH.node),
         ),
         (
             None,
             PREFIXES
             + "task:RequirementShape sh:or ( [ sh:path proj:shortName ; sh:minCount 2 ]\n"
             + "    [ sh:path proj:verificationMethod ; sh:minCount 2 ] ) .\n",
-            refused(FOCUS, f"<{SH['or']}>"),
+            refused(FOCUS, SH["or"]),
         ),
         (
             None,
             PREFIXES
             + "task:RequirementShape sh:not [ sh:path proj:shortName ; sh:minCount 1 ] .\n",
-            refused(FOCUS, f"<{SH['not']}>"),
+            refused(FOCUS, SH["not"]),
         ),
         (
             None,
@@ -587,29 +623,329 @@ BLANK = r"_:\S+"
             + "    sh:validator [ a sh:SPARQLAskValidator ;\n"
             + '        sh:ask "ASK { $this proj:owner ?o }" ] .\n'
             + "task:RequirementShape task:requiresOwner true .\n",
-            refused(FOCUS, f"<{TASK_SHAPES}requiresOwner>"),
+            refused(FOCUS, TASK_SHAPES.requiresOwner),
         ),
         (
             None,
-            PREFIXES
+            extra_shape("sh:path proj:shortName ; task:owned true")
             + "task:Owned a sh:ConstraintComponent ;\n"
             + "    sh:parameter [ sh:path task:owned ] ;\n"
             + "    sh:propertyValidator [ a sh:SPARQLSelectValidator ;\n"
-            + '        sh:select "SELECT $this WHERE { $this proj:owner ?o }" ] .\n'
-            + "task:RequirementShape sh:property [ sh:path proj:shortName ; task:owned true ] .\n",
-            refused(f"<{TASK_SHAPES}Owned>"),
+            + '        sh:select "SELECT $this WHERE { $this proj:owner ?o }" ] .\n',
+            refused(EXTRA, TASK_SHAPES.owned),
+        ),
+        (
+            None,
+            extra_shape("sh:path proj:shortName ; task:owned true"),
+            refused(EXTRA, TASK_SHAPES.owned),
+        ),
+        (
+            None,
+            claim_type_cells(
+                " ; sh:targetClass proj:Component ; sh:path proj:owner ; sh:minCount 1"
+            ),
+            CELL,
+        ),
+        (
+            None,
+            claim_type_cells(
+                " ; a sh:NodeShape ; sh:targetNode <https://example.org/pump/requirement/P-1> ;"
+                " sh:class proj:Nope"
+            ),
+            CELL,
+        ),
+        (
+            None,
+            claim_type_cells(" ; sh:targetClass proj:Component ; sh:node task:RequirementShape"),
+            CELL,
+        ),
+        (
+            None,
+            claim_type_cells(
+                " ; sh:targetClass proj:Component ; sh:path proj:owner ; sh:maxCount 0 ;"
+                " sh:severity sh:Warning"
+            ),
+            CELL,
+        ),
+        (None, claim_type_cells(" ; rdf:first proj:other"), f"holds {BLANK} .*at most 1"),
+        (
+            None,
+            replaced(
+                "sh:path ( [ sh:inversePath proj:requirement ] rdf:type ) .",
+                "sh:path _:c1 .\n_:c1 rdf:first proj:a ; rdf:rest _:c2 .\n"
+                "_:c2 rdf:first proj:b ; rdf:rest _:c1 .",
+            ),
+            f"reaches {BLANK} twice",
+        ),
+        (None, replaced("sh:path proj:text .", "sh:path ( proj:text ) ."), "as a list of one step"),
+        (
+            None,
+            replaced(
+                "[ sh:inversePath tst:taggedWith ] .",
+                "[ sh:inversePath tst:taggedWith , tst:name ] .",
+            ),
+            f"holds {BLANK} .*at most 1",
+        ),
+        (
+            None,
+            replaced(
+                "[ sh:inversePath tst:taggedWith ] .",
+                "[ sh:inversePath tst:taggedWith ; sh:targetClass proj:Component ] .",
+            ),
+            refused(BLANK, SH.targetClass),
         ),
         (
             None,
             PREFIXES
-            + "task:RequirementShape sh:property [ sh:path proj:shortName ; task:owned true ] .\n",
-            f"holds {BLANK} {re.escape(f'<{TASK_SHAPES}owned>')}",
+            + "task:RequirementShape sh:property [ sh:path proj:owner ; sh:minCount 1 ] .\n",
+            refused(FOCUS, SH.property, BLANK),
+        ),
+        (
+            None,
+            PREFIXES
+            + "task:RequirementShape sh:property proj:Owner .\n"
+            + "proj:Owner a sh:PropertyShape ; sh:path proj:owner .\n",
+            refused(FOCUS, SH.property, PROJECTION.Owner),
+        ),
+        (
+            None,
+            PREFIXES + f"task:RequirementShape sh:property {TASK_GRAPH.n3()} .\n",
+            refused(FOCUS, SH.property, TASK_GRAPH),
+        ),
+        (
+            None,
+            PREFIXES + "task:RequirementShape sh:property task:RequirementShape .\n",
+            refused(FOCUS, SH.property, FOCUS),
+        ),
+        (
+            None,
+            PREFIXES + f"{TASK_GRAPH.n3()} sh:severity sh:Info .\n",
+            refused(TASK_GRAPH, SH.severity),
+        ),
+        (
+            None,
+            PREFIXES + "task:RequirementTextShape sh:severity task:Custom .\n",
+            refused(TEXT, SH.severity, TASK_SHAPES.Custom),
+        ),
+        (
+            None,
+            PREFIXES + 'task:RequirementTextShape sh:severity "Info" .\n',
+            refused(TEXT, SH.severity, Literal("Info")),
+        ),
+        (
+            None,
+            PREFIXES + "task:RequirementTextShape sh:path proj:other .\n",
+            refused(TEXT, SH.path) + ": a property shape holds at most 1",
+        ),
+        (
+            None,
+            PREFIXES + 'task:RequirementTextShape sh:minCount "1" .\n',
+            refused(TEXT, SH.minCount),
+        ),
+        (
+            None,
+            PREFIXES + "task:RequirementTextShape sh:minCount 1.5 .\n",
+            refused(TEXT, SH.minCount),
+        ),
+        (
+            None,
+            PREFIXES + "task:RequirementTextShape sh:minCount -1 .\n",
+            refused(TEXT, SH.minCount),
+        ),
+        (
+            None,
+            PREFIXES + "task:RequirementTextShape sh:minCount 1 , 2 .\n",
+            refused(TEXT, SH.minCount) + ": a property shape holds at most 1",
+        ),
+        (
+            None,
+            PREFIXES + "task:RequirementTypeShape sh:hasValue [] .\n",
+            refused(TASK_SHAPES.RequirementTypeShape, SH.hasValue, BLANK),
+        ),
+        (
+            None,
+            PREFIXES + 'task:RequirementTypeShape sh:hasValue "proj:SatisfyClaim" .\n',
+            refused(TASK_SHAPES.RequirementTypeShape, SH.hasValue, Literal("proj:SatisfyClaim")),
+        ),
+        (
+            None,
+            PREFIXES
+            + "task:RequirementTextShape sh:minCount\n"
+            + '    "1"^^<http://www.w3.org/2001/XMLSchema#long> .\n',
+            refused(TEXT, SH.minCount),
+        ),
+        (None, claim_type_cells(' ; rdf:rest "x"'), refused(BLANK, RDF.rest, Literal("x"))),
+        (
+            None,
+            replaced("    a owl:Ontology ;", "    a sh:NodeShape ;"),
+            refused(TASK_GRAPH, RDF.type, SH.NodeShape),
+        ),
+        (
+            None,
+            replaced(
+                "task:RequirementTextShape\n    a sh:PropertyShape ;",
+                "task:RequirementTextShape\n    a sh:NodeShape ;",
+            ),
+            refused(TEXT, RDF.type, SH.NodeShape),
+        ),
+        (
+            None,
+            extra_shape("sh:path _:shared")
+            + "task:RequirementShape sh:property task:OtherShape .\n"
+            + "task:OtherShape a sh:PropertyShape ; sh:path _:shared .\n"
+            + "_:shared sh:inversePath proj:requirement .\n",
+            f"reaches {BLANK} twice",
+        ),
+        (
+            None,
+            extra_shape('rdfs:label "no path"'),
+            f"property shape {re.escape(EXTRA.n3())} holds no {re.escape(SH.path.n3())}",
         ),
     ],
 )
 def test_a_malformed_intent_definition_is_refused(tmp_path, change, shapes, message):
     with pytest.raises(IntentError, match=message):
         read_intent(TASK, copied_intent(tmp_path, change, shapes))
+
+
+@pytest.mark.parametrize(
+    "shapes",
+    [
+        PREFIXES
+        + "task:RequirementTextShape sh:severity sh:Warning ; sh:minCount 0 ;\n"
+        + '    sh:hasValue proj:x ; sh:name "n" ; sh:description "d" ; rdfs:label "l" .\n',
+        PREFIXES + 'task:RequirementShape rdfs:comment "c" .\n',
+        claim_type_cells(""),
+    ],
+)
+def test_an_intent_shape_graph_the_grammar_derives_is_read(tmp_path, shapes):
+    definition = read_intent(TASK, copied_intent(tmp_path, None, shapes))
+    assert set(definition.paths) == set(read_intent(TASK).paths)
+    assert {path.sparql() for path in definition.paths.values()} == {
+        path.sparql() for path in read_intent(TASK).paths.values()
+    }
+
+
+def test_a_query_file_that_is_not_a_construct_query_is_refused(tmp_path, monkeypatch):
+    queries = tmp_path / "queries"
+    shutil.copytree(QUERIES, queries)
+    (queries / "select.rq").write_text("SELECT ?s WHERE { ?s ?p ?o }\n", encoding="utf-8")
+    monkeypatch.setattr(intent, "QUERIES", queries)
+    change = replaced('"requirement.rq"', '"select.rq"')
+    with pytest.raises(IntentError, match=r"select\.rq, which is not a CONSTRUCT query"):
+        read_intent(TASK, copied_intent(tmp_path, change))
+
+
+DESCRIBES = (RDFS.label, RDFS.comment, VS.term_status)
+SEVERITIES = (SH.Violation, SH.Warning, SH.Info)
+PERTURBATIONS = [
+    (RDFS.label, Literal("x")),
+    (RDFS.comment, Literal("y")),
+    (RDFS.label, PROJECTION.x),
+    (SH.message, Literal("m")),
+    (SH.name, Literal("n")),
+    (SH.description, BNode()),
+    (SH.minCount, Literal(1)),
+    (SH.minCount, Literal(0)),
+    (SH.minCount, Literal("1")),
+    (SH.minCount, Literal(-1)),
+    (SH.minCount, Literal(1.5)),
+    (SH.maxCount, Literal(0)),
+    (SH.severity, SH.Warning),
+    (SH.severity, TASK_SHAPES.Custom),
+    (SH.severity, Literal("Info")),
+    (SH.hasValue, PROJECTION.Requirement),
+    (SH.hasValue, BNode()),
+    (SH.hasValue, Literal("v")),
+    (SH.property, TASK_SHAPES.RequirementTypeShape),
+    (SH.property, TASK_SHAPES.NewShape),
+    (SH.property, BNode()),
+    (SH.path, PROJECTION.owner),
+    (SH.inversePath, PROJECTION.owner),
+    (RDF.first, PROJECTION.owner),
+    (RDF.rest, RDF.nil),
+    (SH.targetClass, PROJECTION.Component),
+    (SH.targetNode, REQUIREMENT),
+    (SH.node, FOCUS),
+    (SH["class"], PROJECTION.Nope),
+    (SH.deactivated, Literal(True)),
+    (SH.sparql, BNode()),
+    (RDF.type, SH.NodeShape),
+    (RDF.type, SH.PropertyShape),
+    (RDF.type, RDFS.Class),
+    (RDF.type, OWL.Ontology),
+    (OWL.imports, PROJECTION.x),
+]
+
+
+def node_kinds(shapes):
+    """Each subject of the shipped shape graph by its kind in the grammar."""
+    kinds: dict[object, str] = {TASK_GRAPH: "graph", FOCUS: "focus"}
+    kinds.update({member: "property" for member in shapes.objects(FOCUS, SH.property)})
+    for subject in shapes.subjects():
+        if isinstance(subject, BNode):
+            kinds[subject] = "cell" if (subject, RDF.first, None) in shapes else "inverse"
+    return kinds
+
+
+def derivable(shapes, kind, node, predicate, value):
+    """Whether adding ``(node, predicate, value)`` to the shipped ``shapes`` leaves a graph
+    the grammar derives, stated apart from the reader."""
+    if (node, predicate, value) in shapes:
+        return True
+    if kind in ("graph", "focus", "property") and predicate in DESCRIBES:
+        return isinstance(value, Literal)
+    if kind != "property":
+        return False
+    if predicate in (SH.message, SH.name, SH.description):
+        return isinstance(value, Literal)
+    if predicate == SH.hasValue:
+        return isinstance(value, URIRef)
+    if predicate == SH.minCount:
+        return (node, predicate, None) not in shapes and value in (Literal(0), Literal(1))
+    if predicate == SH.severity:
+        return (node, predicate, None) not in shapes and value in SEVERITIES
+    return False
+
+
+def test_a_shape_graph_with_one_added_triple_is_read_only_when_the_grammar_derives_it():
+    shipped = read_intent(TASK).shapes
+    kinds = node_kinds(shipped)
+    nodes = sorted(kinds, key=lambda node: node.n3())
+    rng = random.Random(40)
+    covered, outcomes = set(), set()
+    for _ in range(600):
+        node = rng.choice(nodes)
+        predicate, value = rng.choice(PERTURBATIONS)
+        shapes = Graph()
+        for triple in shipped:
+            shapes.add(triple)
+        shapes.add((node, predicate, value))
+        expected = derivable(shipped, kinds[node], node, predicate, value)
+        try:
+            read_shapes(shapes, TASK_GRAPH, FOCUS)
+        except IntentError:
+            read = False
+        else:
+            read = True
+        assert read == expected, (node, predicate, value)
+        covered.add(kinds[node])
+        outcomes.add(read)
+    assert covered == {"graph", "focus", "property", "cell", "inverse"}
+    assert outcomes == {True, False}
+
+
+def test_a_fragment_holds_only_the_triples_its_paths_traverse_from_the_node():
+    a, b, c, d = (URIRef(f"{BASE}{name}") for name in "abcd")
+    p, q = URIRef(f"{BASE}p"), URIRef(f"{BASE}q")
+    data = Graph()
+    for triple in [(a, p, b), (b, q, c), (a, q, d), (d, p, a)]:
+        data.add(triple)
+    assert set(fragment(data, [PropertyPath((Step(p, False), Step(q, False)))], a)) == {
+        (a, p, b),
+        (b, q, c),
+    }
+    assert set(fragment(data, [PropertyPath((Step(p, True),))], a)) == {(d, p, a)}
 
 
 def test_an_intent_weft_does_not_ship_is_refused():

@@ -181,6 +181,7 @@ def review_intent():
         "Review",
         task.shapes,
         task.focus,
+        task.paths,
         EVERY_TRIPLE,
         {"test-results": EVERY_TRIPLE, "test-inventory": EVERY_TRIPLE},
         {},
