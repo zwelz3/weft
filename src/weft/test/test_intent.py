@@ -429,7 +429,9 @@ def test_a_query_file_with_a_comment_is_refused(tmp_path, monkeypatch):
         encoding="utf-8",
     )
     monkeypatch.setattr(intent, "QUERIES", queries)
-    with pytest.raises(IntentError, match=r"dictionary\.rq, which holds a # outside the IRI of a PREFIX"):
+    with pytest.raises(
+        IntentError, match=r"dictionary\.rq, which holds a # outside the IRI of a PREFIX"
+    ):
         read_intent(TASK)
 
 
