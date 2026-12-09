@@ -2,7 +2,7 @@
 
 **Status.** Material removed from the draft technical paper for the OpenMBEE Workshop 2027 (OMBEE27) and kept in the repository on the maintainer's ruling of 2026-12-06. It reports a completed spike, read from its record [3].
 
-**Repository state.** Weft `main` at `d81272c`, read on 2026-12-06 [1]. sysml-toolkit 0.13.0 at commit `c8d256b`, built without patches for the spike [3].
+**Repository state.** Weft `main` at `f0a6188`, read on 2026-12-09 [1]. sysml-toolkit 0.13.0 at commit `c8d256b`, built without patches for the spike [3].
 
 **Citation.** The paper does not cite this appendix.
 
@@ -16,6 +16,6 @@ The result has three limits. It covers the STANDARD edition only. It covers a li
 
 ## Sources
 
-1. Weft. `https://github.com/zwelz3/weft`, `main` at commit `d81272c7d318f7ae46db4accc0a8c324d1cae272`. Apache-2.0.
+1. Weft. `https://github.com/zwelz3/weft`, `main` at commit `f0a618877f0eabcfd915b8a993670c4862b294e1`. Apache-2.0.
 2. Weft open questions. `docs/OPEN-QUESTIONS.md` in [1], OQ11 (graphical editing and tier 2).
 3. The round-trip record for `https://github.com/zwelz3/weft/issues/13`, merged in `https://github.com/zwelz3/weft/pull/69` on 2026-12-05, `docs/reviews/2026-12-04-kotar-round-trip.md` in [1], with the model, the four committed diffs, the identity summary, and the browser driver under `spike/kotar/` in [1].

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 372" width="720" height="372" font-family="Helvetica, Arial, sans-serif" font-size="12" role="img" aria-labelledby="t d">
 <title id="t">The thread for requirement SVC-COMQUEUE-013</title>
-<desc id="d">Requirement SVC-COMQUEUE-013 with verification method test is satisfied by ComCcsds::comQueue in the stand-in model. In the spike's trace graph, commit fa2fe56 changes the requirement and adds five tests, and the requirement is validated by the five tests through their tags. In the spike's dictionary graph, four telemetry rows point at the component. The model has no verification case. The ref fprime-capture pairs the test inventory at fa2fe56's parent, in which no test carries the tag, so weft report lists the requirement as untested.</desc>
+<desc id="d">Requirement SVC-COMQUEUE-013 with verification method test is satisfied by ComCcsds::comQueue in the stand-in model. In the spike's trace graph, commit fa2fe56 changes the requirement and adds five tests, and the requirement is validated by the five tests through their tags. In the spike's dictionary graph, four telemetry rows point at the component. No verification case in the model verifies the requirement. The model's verification case comQueueUnitTests has ComCcsds::comQueue as its subject and names the 26 tests of the inventory fprime-capture pairs, which exclude the five. The ref fprime-capture pairs the test inventory at fa2fe56's parent, in which no test carries the tag, so weft report lists the requirement as untested.</desc>
 <defs>
 <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#333"/></marker>
 </defs>
@@ -24,7 +24,8 @@
 <rect x="498" y="184" width="206" height="72" rx="4" fill="#fff" stroke="#333" stroke-dasharray="9 3 2 3"/>
 <rect x="210" y="280" width="200" height="72" rx="4" fill="#e9f0f9" stroke="#1d3d6b"/>
 <rect x="498" y="276" width="206" height="84" rx="4" fill="#fff" stroke="#333" stroke-dasharray="7 4"/>
-<rect x="16" y="280" width="170" height="56" rx="4" fill="#fff" stroke="#333" stroke-dasharray="1.5 3"/>
+<rect x="16" y="140" width="144" height="56" rx="4" fill="#fff" stroke="#333" stroke-dasharray="1.5 3"/>
+<rect x="16" y="280" width="132" height="76" rx="4" fill="#e9f0f9" stroke="#1d3d6b"/>
 </g>
 <g fill="#1a1a1a">
 <text x="26" y="77" font-weight="bold">Commit fa2fe56</text><text x="26" y="94">F Prime pull request 6174</text>
@@ -35,7 +36,9 @@
 <text x="220" y="301" font-weight="bold">ComCcsds::comQueue</text><text x="220" y="318">: Svc::ComQueue, which</text><text x="220" y="335">declares the 4 channels</text>
 <text x="508" y="297" font-weight="bold">4 telemetry dictionary rows</text>
 <g font-size="11"><text x="508" y="314">comIngressDropped</text><text x="508" y="328">buffIngressDropped</text><text x="508" y="342">comManagedDropped</text><text x="508" y="356">buffManagedDropped</text></g>
-<text x="26" y="301" font-weight="bold">Verification case</text><text x="26" y="318">none in the model</text>
+<text x="26" y="161" font-weight="bold">Verification case</text><text x="26" y="178">verifying it: none</text>
+<text x="26" y="301" font-weight="bold">comQueueUnitTests</text>
+<g font-size="11"><text x="26" y="318">Weft-added case;</text><text x="26" y="333">26 tests at this tag;</text><text x="26" y="348">verifies none</text></g>
 </g>
 <g stroke="#333" stroke-width="1.5" fill="none">
 <path d="M196 72H496" stroke-dasharray="7 4" marker-end="url(#a)"/>
@@ -43,7 +46,8 @@
 <path d="M410 150L496 128" stroke-dasharray="7 4" marker-end="url(#a)"/>
 <path d="M310 202V278" marker-end="url(#a)"/>
 <path d="M498 316H412" stroke-dasharray="7 4" marker-end="url(#a)"/>
-<path d="M210 196L130 278" stroke-dasharray="1.5 3" marker-end="url(#a)"/>
+<path d="M210 168H162" stroke-dasharray="1.5 3" marker-end="url(#a)"/>
+<path d="M148 316H208" marker-end="url(#a)"/>
 <path d="M544 184L462 140" stroke-dasharray="9 3 2 3"/>
 </g>
 <g font-size="11" fill="#444">
@@ -52,6 +56,7 @@
 <text x="420" y="128">validatedBy</text>
 <text x="318" y="246">satisfy</text>
 <text x="420" y="308">component</text>
-<text x="128" y="244">verify</text>
+<text x="168" y="160">verify</text>
+<text x="152" y="308" font-size="10">caseSubject</text>
 </g>
 </svg>

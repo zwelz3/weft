@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 364" width="720" height="364" font-family="Helvetica, Arial, sans-serif" font-size="12" role="img" aria-labelledby="t d">
 <title id="t">Weft architecture, built and planned parts</title>
-<desc id="d">SysML v2 text in git passes through sysml-toolkit to Weft's derivation of the normative graph with trace links and of its projection. Weft's profile shapes validate the normative graph in the test suite and form each version holon's boundary. Weft's adapters read the tests, the test results with the commit they ran at, and the dictionary into graphs. With holonic, Weft builds a version holon per ref, a source holon per adapter graph, and the model holon with portals, and its reports render the matrix and gap analysis of a ref. Planned: working holons for intents; an MCP service with capture and serve tools; PROV-O records of each run naming the agent and the commit read; the capture and development agents that use the service.</desc>
+<desc id="d">SysML v2 text in git passes through sysml-toolkit to Weft's derivation of the normative graph with trace links and of its projection. Weft's profile shapes validate the normative graph in the test suite and form each version holon's boundary. Weft's adapters read the tests, the test results with the commit they ran at, and the dictionary into graphs. With holonic, Weft builds a version holon per ref, a source holon per adapter graph, and the model holon with portals, and its reports render the matrix and gap analysis of a ref. Weft's weft mcp command serves the capture tools other than lint over MCP. Planned: validate, the serve tools, intents, and their working holons; PROV-O records of each run naming the agent and the commit read; the capture and development agents that use the service.</desc>
 <defs>
 <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#333"/></marker>
 </defs>
@@ -19,6 +19,7 @@
 <rect x="16" y="176" width="150" height="70" rx="4" fill="#e9f0f9" stroke="#1d3d6b"/>
 <rect x="196" y="176" width="150" height="70" rx="4" fill="#e9f0f9" stroke="#1d3d6b"/>
 <rect x="376" y="176" width="160" height="70" rx="4" fill="#e9f0f9" stroke="#1d3d6b"/>
+<rect x="566" y="184" width="138" height="66" rx="4" fill="#e9f0f9" stroke="#1d3d6b"/>
 <rect x="16" y="284" width="150" height="66" rx="4" fill="#e9f0f9" stroke="#1d3d6b"/>
 <rect x="196" y="284" width="150" height="66" rx="4" fill="#fff" stroke="#333" stroke-dasharray="5 3"/>
 <rect x="376" y="284" width="160" height="66" rx="4" fill="#fff" stroke="#333" stroke-dasharray="5 3"/>
@@ -32,6 +33,7 @@
 <text x="26" y="191">F PRIME SOURCES</text>
 <text x="206" y="191">WEFT</text>
 <text x="386" y="191">HOLONIC + WEFT</text>
+<text x="576" y="199">WEFT + MCP</text>
 <text x="206" y="299">HOLONIC + WEFT</text>
 <text x="386" y="299">WEFT + MCP</text>
 <text x="576" y="299">AGENT</text>
@@ -46,8 +48,9 @@
 <text x="206" y="209">Adapters: graphs</text><text x="206" y="224">for source holons</text><text x="206" y="237" font-size="11">(R5.1 to R5.3)</text>
 <text x="386" y="209">Version, source, and</text><text x="386" y="224">model holons; portals,</text><text x="386" y="237" font-size="11">membranes (R6.1 to R6.4)</text>
 <text x="206" y="317">PROV-O records:</text><text x="206" y="332">agent, commit read</text>
-<text x="386" y="317">MCP service: capture</text><text x="386" y="332">and serve tools (R9);</text><text x="386" y="345" font-size="11">intents, working holons (R7)</text>
+<text x="386" y="317">validate (R9.2), serve</text><text x="386" y="332">tools (R9.3); intents,</text><text x="386" y="345" font-size="11">working holons (R7)</text>
 <text x="26" y="317">Reports: matrix and</text><text x="26" y="332">gap analysis per ref</text><text x="26" y="345" font-size="11">(R8.1, R8.2)</text>
+<text x="576" y="215">weft mcp: capture</text><text x="576" y="230">tools except lint</text><text x="576" y="243" font-size="11">(R9.1, R9.4)</text>
 <text x="576" y="317">Agent (capture</text><text x="576" y="332">or development)</text>
 </g>
 <g stroke="#333" stroke-width="1.5" fill="none">
@@ -62,6 +65,7 @@
 <path d="M456 246V282" marker-start="url(#a)" marker-end="url(#a)" stroke-dasharray="5 3"/>
 <path d="M396 246L348 290" marker-end="url(#a)" stroke-dasharray="5 3"/>
 <path d="M536 317H564" marker-start="url(#a)" marker-end="url(#a)" stroke-dasharray="5 3"/>
+<path d="M635 252V282" marker-start="url(#a)" marker-end="url(#a)" stroke-dasharray="5 3"/>
 </g>
 <g font-size="10" fill="#555">
 <text x="462" y="158">per ref</text>
