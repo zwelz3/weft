@@ -618,7 +618,7 @@ def trace_links(
     links = sorted(
         {
             (str(predicate), str(target))
-            for predicate in profile.TRACE_PROPERTIES.values()
+            for predicate in profile.LINK_PROPERTIES
             for target in normative.objects(iri, predicate)
         }
     )

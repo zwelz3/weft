@@ -696,6 +696,27 @@ def test_describe_element_refuses_an_invalid_configuration(tmp_path, library):
     assert "weft.toml" in refusal(project, "describe_element", {"element": "A::X"})
 
 
+USES_TEST_SCRIPT = "http://open-services.net/ns/qm#usesTestScript"
+
+
+def test_describe_element_gives_the_test_scripts_of_a_verification_case(corpus):
+    described = output(corpus, "describe_element", {"element": "VER-003"})
+    assert described["trace_links"] == [
+        {
+            "property": USES_TEST_SCRIPT,
+            "target": "https://example.org/weft/profile-corpus/test/skid%2Ftest_transfer%2Epy%3A%3Atest_transfer_rate",
+        }
+    ]
+
+
+def test_describe_element_gives_the_31_test_scripts_of_the_stand_in_case(fprime):
+    described = output(
+        fprime, "describe_element", {"element": "ComQueueVerification::comQueueUnitTests"}
+    )
+    assert len(described["trace_links"]) == 31
+    assert {link["property"] for link in described["trace_links"]} == {USES_TEST_SCRIPT}
+
+
 def test_source_names_under_a_root_are_the_derivations(corpus):
     names = [name for name, _ in working_tree_sources(corpus.root, corpus.patterns)]
     assert names == [name for name, _ in sources_at(corpus.root, "HEAD", corpus.patterns)]
