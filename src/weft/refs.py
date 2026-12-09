@@ -274,6 +274,36 @@ def entry_at(root: Path, commit: str, path: str) -> tuple[str, str] | None:
     return None
 
 
+def differs_from(top: Path, commit: str, path: str) -> bool:
+    """Return whether the working tree's file at ``path`` differs from its entry at ``commit``.
+
+    The comparison is ``git diff``'s, so it applies the filters and the line
+    end rules ``git add`` applies, and a change of the entry's mode or type
+    is a difference.
+
+    Args:
+        top: The top level of the git working tree.
+        commit: The commit to compare with.
+        path: The file's ``/``-separated path from ``top``.
+
+    Raises:
+        RefError: ``git`` is not on the path, or ``git diff`` fails.
+    """
+    arguments = ["diff", "--quiet", "--no-ext-diff", "--no-textconv", commit, "--", path]
+    try:
+        completed = subprocess.run(
+            ["git", "-C", str(top), "--literal-pathspecs", *arguments],
+            capture_output=True,
+            check=False,
+        )
+    except FileNotFoundError as error:
+        raise RefError("git is not on the path") from error
+    if completed.returncode not in (0, 1):
+        stderr = completed.stderr.decode("utf-8", errors="replace").strip()
+        raise RefError(f"git {' '.join(arguments)} failed in {top}: {stderr}")
+    return completed.returncode == 1
+
+
 def file_at(root: Path, commit: str, path: str) -> bytes | None:
     """Return the contents of the file at ``path`` in the tree of ``commit``, or ``None``.
 

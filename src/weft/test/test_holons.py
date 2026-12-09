@@ -927,6 +927,7 @@ def test_a_file_is_read_at_a_commit_by_its_path_from_the_top_level(repository):
     assert file_at(subdirectory, head, "pump.sysml") == SECOND_MODEL.encode("utf-8")
     assert file_at(directory, first, "models/a.sysml") is None
     assert file_at(directory, head, "models/*.sysml") is None
+    assert file_at(directory, head, "models/") is None
     with pytest.raises(RefError, match="models at .* is not a regular file"):
         file_at(directory, head, "models")
     assert files_at(subdirectory, head, ["*.sysml", "models/*"]) == [
@@ -1486,6 +1487,45 @@ def test_a_working_tree_configuration_is_compared_with_heads_as_git_stores_it(li
     hashed = git(directory, "hash-object", CONFIGURATION_FILE)
     assert changed == WorkingTreeConfiguration(hashed, head, True)
     assert changed.blob != blob
+
+
+def test_a_configuration_git_stores_with_crlf_is_unmodified_in_a_converting_checkout(
+    repository, tmp_path
+):
+    from weft.versions import working_tree_configuration
+
+    directory, _, _ = repository
+    git(directory, "config", "core.autocrlf", "false")
+    head = commit(directory, "a = 1\r\nb = 2\r\n", "Store CRLF", CONFIGURATION_FILE)
+    blob = git(directory, "rev-parse", f"HEAD:{CONFIGURATION_FILE}")
+    copy = tmp_path / "converting"
+    shutil.copytree(directory, copy, symlinks=True)
+    git(copy, "config", "core.autocrlf", "true")
+    for checkout in (directory, copy):
+        recorded = working_tree_configuration(checkout, CONFIGURATION_FILE)
+        assert recorded == WorkingTreeConfiguration(blob, head, False), checkout
+
+
+def test_a_configuration_that_is_a_symbolic_link_at_head_differs_from_heads(repository):
+    from weft.versions import working_tree_configuration
+
+    directory, _, _ = repository
+    target = b"weft-other.toml"
+    link = subprocess.run(
+        ["git", "-C", str(directory), "hash-object", "-w", "--stdin"],
+        input=target,
+        capture_output=True,
+        check=True,
+    )
+    blob = link.stdout.decode("ascii").strip()
+    head = commit_entry(directory, "120000", blob, CONFIGURATION_FILE.encode(), "A link")
+    git(directory, "rm", "-q", "--cached", CONFIGURATION_FILE)
+    (directory / CONFIGURATION_FILE).write_bytes(target)
+    git(directory, "add", CONFIGURATION_FILE)
+    assert git(directory, "hash-object", CONFIGURATION_FILE) == blob
+    assert working_tree_configuration(directory, CONFIGURATION_FILE) == (
+        WorkingTreeConfiguration(blob, head, True)
+    )
 
 
 def test_a_working_tree_configuration_with_no_head_commit_records_no_head(repository):

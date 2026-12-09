@@ -315,8 +315,6 @@ This specification states what Weft builds, as requirements with acceptance crit
   - verifiedBy: src/weft/test/test_holons.py::test_each_ref_is_derived_with_the_configuration_at_its_commit
   - verifiedBy: src/weft/test/test_holons.py::test_each_fprime_tag_is_derived_with_the_configuration_its_commit_holds
   - verifiedBy: src/weft/test/test_holons.py::test_a_commit_without_a_configuration_uses_the_working_trees_and_records_it
-  - verifiedBy: src/weft/test/test_holons.py::test_two_checkouts_of_one_commit_and_configuration_record_the_same_triples
-  - verifiedBy: src/weft/test/test_holons.py::test_a_working_tree_configuration_is_compared_with_heads_as_git_stores_it
   - verifiedBy: src/weft/test/test_holons.py::test_a_version_holons_context_names_its_ref_commit_configuration_and_weft
   - verifiedBy: src/weft/test/test_holons.py::test_a_configuration_or_shapes_file_at_a_commit_that_is_invalid_is_named
 
