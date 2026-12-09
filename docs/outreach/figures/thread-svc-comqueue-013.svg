@@ -1,8 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 372" width="720" height="372" font-family="Helvetica, Arial, sans-serif" font-size="12" role="img" aria-labelledby="t d">
 <title id="t">The thread for requirement SVC-COMQUEUE-013</title>
-<desc id="d">Requirement SVC-COMQUEUE-013 with verification method test is satisfied by ComCcsds::comQueue in the stand-in model. In the spike's trace graph, commit fa2fe56 changes the requirement and adds five tests, and the requirement is validated by the five tests through their tags. In the spike's dictionary graph, four telemetry rows point at the component. No verification case in the model verifies the requirement. The model's verification case comQueueUnitTests has ComCcsds::comQueue as its subject and names the 26 tests of the inventory fprime-capture pairs, which exclude the five. The ref fprime-capture pairs the test inventory at fa2fe56's parent, in which no test carries the tag, so weft report lists the requirement as untested.</desc>
+<desc id="d">Requirement SVC-COMQUEUE-013 with verification method test is satisfied by ComCcsds::comQueue in the stand-in model. In the spike's trace graph, commit fa2fe56 changes the requirement and adds five tests, and the requirement is validated by the five tests through their tags. In the spike's dictionary graph, four telemetry rows point at the component. No verification case in the model verifies the requirement. The model's verification case comQueueUnitTests has ComCcsds::comQueue as its subject and names the 26 tests of the inventory fprime-capture pairs, which exclude the five. The report graph's caseSubject, derived from the case's subject, links the case to the component. The ref fprime-capture pairs the test inventory at fa2fe56's parent, in which no test carries the tag, so weft report lists the requirement as untested.</desc>
 <defs>
 <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#333"/></marker>
+<marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#1d3d6b"/></marker>
 </defs>
 <rect width="720" height="372" fill="#fff"/>
 <g stroke="#333" stroke-width="1.5" fill="none">
@@ -10,12 +11,14 @@
 <path d="M190 20h30" stroke-dasharray="7 4"/>
 <path d="M400 20h30" stroke-dasharray="1.5 3"/>
 <path d="M556 20h30" stroke-dasharray="9 3 2 3"/>
+<path d="M16 40h30" stroke="#1d3d6b" stroke-width="2"/>
 </g>
 <g fill="#1a1a1a" font-size="11">
 <text x="52" y="24">Stand-in model</text>
 <text x="226" y="24">Spike trace, dictionary graphs</text>
 <text x="436" y="24">Absent (the gap)</text>
 <text x="592" y="24">fprime-capture</text>
+<text x="52" y="44">Report graph term, derived from the stand-in model</text>
 </g>
 <g stroke-width="1.5">
 <rect x="16" y="56" width="180" height="50" rx="4" fill="#fff" stroke="#333" stroke-dasharray="7 4"/>
@@ -47,7 +50,7 @@
 <path d="M310 202V278" marker-end="url(#a)"/>
 <path d="M498 316H412" stroke-dasharray="7 4" marker-end="url(#a)"/>
 <path d="M210 168H162" stroke-dasharray="1.5 3" marker-end="url(#a)"/>
-<path d="M148 316H208" marker-end="url(#a)"/>
+<path d="M148 316H208" stroke="#1d3d6b" stroke-width="2" marker-end="url(#b)"/>
 <path d="M544 184L462 140" stroke-dasharray="9 3 2 3"/>
 </g>
 <g font-size="11" fill="#444">
@@ -57,6 +60,6 @@
 <text x="318" y="246">satisfy</text>
 <text x="420" y="308">component</text>
 <text x="168" y="160">verify</text>
-<text x="152" y="308" font-size="10">caseSubject</text>
+<text x="152" y="308" font-size="10" fill="#1d3d6b">caseSubject</text>
 </g>
 </svg>
