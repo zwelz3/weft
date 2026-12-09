@@ -1,6 +1,5 @@
 """The intents Weft ships and the runner that runs them (decision 0010, Intents)."""
 
-import random
 import re
 import shutil
 
@@ -366,19 +365,93 @@ def constructed(query):
     return list(prepareQuery(query).algebra.template)
 
 
-def violation_paths(definition):
-    """The path of every property shape of the shape graph at Violation severity."""
+def unproduced(definition):
+    """The terms a Violation-severity property shape of ``definition`` requires that no
+    CONSTRUCT template of its queries states.
+
+    A shape requires each predicate of its path and each ``sh:hasValue`` IRI. A
+    value counts as stated only when a template triple whose predicate is the
+    path's last step holds it at the step's far end.
+    """
+    queries = [definition.version_query, *definition.source_queries.values()]
+    templates = [triple for query in queries for triple in constructed(query)]
+    missing = []
     for shape, path in definition.paths.items():
-        if definition.shapes.value(shape, SH.severity, default=SH.Violation) == SH.Violation:
-            yield path
+        if definition.shapes.value(shape, SH.severity, default=SH.Violation) != SH.Violation:
+            continue
+        stated = {predicate for _, predicate, _ in templates}
+        missing += [step.predicate.n3() for step in path.steps if step.predicate not in stated]
+        last = path.steps[-1]
+        ends = {
+            subject if last.inverse else value
+            for subject, predicate, value in templates
+            if predicate == last.predicate
+        }
+        missing += [
+            value.n3()
+            for value in definition.shapes.objects(shape, SH.hasValue)
+            if value not in ends
+        ]
+    return missing
 
 
 def test_every_property_an_intent_requires_at_violation_severity_is_one_its_queries_produce():
     for definition in shipped_definitions().values():
-        queries = [definition.version_query, *definition.source_queries.values()]
-        produced = {predicate for query in queries for _, predicate, _ in constructed(query)}
-        for path in violation_paths(definition):
-            assert {step.predicate for step in path.steps} <= produced, path.sparql()
+        assert unproduced(definition) == [], definition.name
+
+
+def copied_intent(tmp_path, change=None, shapes=None):
+    directory = tmp_path / TASK
+    shutil.copytree(INTENTS / TASK, directory)
+    if change is not None:
+        path = directory / "intent.toml"
+        path.write_text(change(path.read_text(encoding="utf-8")), encoding="utf-8")
+    if shapes is not None:
+        path = directory / "shape.ttl"
+        text = path.read_text(encoding="utf-8")
+        edited = shapes(text) if callable(shapes) else text + shapes
+        assert edited != text
+        path.write_text(edited, encoding="utf-8")
+    return directory
+
+
+PREFIXES = (
+    "@prefix sh: <http://www.w3.org/ns/shacl#> .\n"
+    "@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .\n"
+    "@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .\n"
+    "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n"
+    "@prefix proj: <https://example.org/weft/projection-vocab#> .\n"
+    "@prefix task: <https://example.org/weft/intent/verification-task#> .\n"
+)
+
+
+@pytest.mark.parametrize(
+    ("shapes", "missing"),
+    [
+        (
+            "task:RequirementTypeShape sh:hasValue proj:Nope .\n",
+            [PROJECTION.Nope.n3()],
+        ),
+        (
+            "task:RequirementShape sh:property task:ExtraShape .\n"
+            "task:ExtraShape a sh:PropertyShape ; sh:path proj:owner ; sh:minCount 1 .\n",
+            [PROJECTION.owner.n3()],
+        ),
+        (
+            "task:RequirementShape sh:property task:ExtraShape .\n"
+            "task:ExtraShape a sh:PropertyShape ; sh:path proj:owner ; sh:minCount 1 ;\n"
+            "    sh:severity sh:Warning .\n",
+            [],
+        ),
+        (
+            "task:RequirementTextShape sh:hasValue proj:Requirement .\n",
+            [PROJECTION.Requirement.n3()],
+        ),
+    ],
+)
+def test_a_required_term_no_query_constructs_is_reported(tmp_path, shapes, missing):
+    definition = read_intent(TASK, copied_intent(tmp_path, None, PREFIXES + shapes))
+    assert unproduced(definition) == missing
 
 
 def test_the_satisfy_claim_query_exists_once_and_every_intent_reads_its_queries_from_one_place():
@@ -451,31 +524,6 @@ def test_an_intents_shapes_are_minted_under_its_shape_graph():
         assert minted
         assert all(subject.startswith(f"{shape_graph(name)}#") for subject in minted)
         assert definition.iri == f"https://example.org/weft/intent/{name}"
-
-
-def copied_intent(tmp_path, change=None, shapes=None):
-    directory = tmp_path / TASK
-    shutil.copytree(INTENTS / TASK, directory)
-    if change is not None:
-        path = directory / "intent.toml"
-        path.write_text(change(path.read_text(encoding="utf-8")), encoding="utf-8")
-    if shapes is not None:
-        path = directory / "shape.ttl"
-        text = path.read_text(encoding="utf-8")
-        edited = shapes(text) if callable(shapes) else text + shapes
-        assert edited != text
-        path.write_text(edited, encoding="utf-8")
-    return directory
-
-
-PREFIXES = (
-    "@prefix sh: <http://www.w3.org/ns/shacl#> .\n"
-    "@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .\n"
-    "@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .\n"
-    "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n"
-    "@prefix proj: <https://example.org/weft/projection-vocab#> .\n"
-    "@prefix task: <https://example.org/weft/intent/verification-task#> .\n"
-)
 
 
 TASK_GRAPH = URIRef(shape_graph(TASK))
@@ -854,6 +902,7 @@ PERTURBATIONS = [
     (SH.severity, SH.Warning),
     (SH.severity, TASK_SHAPES.Custom),
     (SH.severity, Literal("Info")),
+    (SH.severity, SH.Info),
     (SH.hasValue, PROJECTION.Requirement),
     (SH.hasValue, BNode()),
     (SH.hasValue, Literal("v")),
@@ -862,6 +911,7 @@ PERTURBATIONS = [
     (SH.property, BNode()),
     (SH.path, PROJECTION.owner),
     (SH.inversePath, PROJECTION.owner),
+    (SH.inversePath, Literal("p")),
     (RDF.first, PROJECTION.owner),
     (RDF.rest, RDF.nil),
     (SH.targetClass, PROJECTION.Component),
@@ -908,31 +958,119 @@ def derivable(shapes, kind, node, predicate, value):
     return False
 
 
+def refusal_of(shapes):
+    """The error ``read_shapes`` raises for ``shapes``, or ``None`` when it reads them."""
+    try:
+        read_shapes(shapes, TASK_GRAPH, FOCUS)
+    except IntentError as error:
+        return str(error)
+    return None
+
+
+def copied(graph):
+    """A copy of ``graph``."""
+    copy = Graph()
+    for triple in graph:
+        copy.add(triple)
+    return copy
+
+
 def test_a_shape_graph_with_one_added_triple_is_read_only_when_the_grammar_derives_it():
     shipped = read_intent(TASK).shapes
     kinds = node_kinds(shipped)
-    nodes = sorted(kinds, key=lambda node: node.n3())
-    rng = random.Random(40)
-    covered, outcomes = set(), set()
-    for _ in range(600):
-        node = rng.choice(nodes)
-        predicate, value = rng.choice(PERTURBATIONS)
-        shapes = Graph()
-        for triple in shipped:
-            shapes.add(triple)
-        shapes.add((node, predicate, value))
-        expected = derivable(shipped, kinds[node], node, predicate, value)
-        try:
-            read_shapes(shapes, TASK_GRAPH, FOCUS)
-        except IntentError:
-            read = False
-        else:
-            read = True
-        assert read == expected, (node, predicate, value)
-        covered.add(kinds[node])
-        outcomes.add(read)
-    assert covered == {"graph", "focus", "property", "cell", "inverse"}
+    assert set(kinds.values()) == {"graph", "focus", "property", "cell", "inverse"}
+    outcomes = set()
+    for node, kind in kinds.items():
+        for predicate, value in PERTURBATIONS:
+            shapes = copied(shipped)
+            shapes.add((node, predicate, value))
+            read = refusal_of(shapes) is None
+            assert read == derivable(shipped, kind, node, predicate, value), (
+                node,
+                predicate,
+                value,
+            )
+            outcomes.add(read)
     assert outcomes == {True, False}
+
+
+OPTIONAL = {*DESCRIBES, SH.message, SH.name, SH.description, SH.hasValue, SH.minCount, SH.severity}
+
+
+def test_a_shape_graph_with_one_removed_triple_is_read_only_when_the_triple_is_optional():
+    shipped = read_intent(TASK).shapes
+    for triple in shipped:
+        shapes = copied(shipped)
+        shapes.remove(triple)
+        assert (refusal_of(shapes) is None) == (triple[1] in OPTIONAL), triple
+
+
+def path_of(shapes, shape):
+    """The path node of the property shape ``shape``."""
+    return next(shapes.objects(shape, SH.path))
+
+
+def drop_tree(shapes, node):
+    """Remove the triples of ``node`` and of every blank node they reach."""
+    for _, _, value in list(shapes.triples((node, None, None))):
+        shapes.remove((node, None, value))
+        if isinstance(value, BNode):
+            drop_tree(shapes, value)
+
+
+def shared_path(shapes):
+    old = path_of(shapes, TASK_SHAPES.ClaimShape)
+    drop_tree(shapes, old)
+    shapes.remove((TASK_SHAPES.ClaimShape, SH.path, old))
+    shapes.add((TASK_SHAPES.ClaimShape, SH.path, path_of(shapes, TASK_SHAPES.TestShape)))
+
+
+def one_cell(shapes):
+    first = path_of(shapes, TASK_SHAPES.ClaimTypeShape)
+    rest = next(shapes.objects(first, RDF.rest))
+    drop_tree(shapes, rest)
+    shapes.remove((first, RDF.rest, rest))
+    shapes.add((first, RDF.rest, RDF.nil))
+
+
+def foreign_member(shapes):
+    shapes.add((FOCUS, SH.property, PROJECTION.Owner))
+    shapes.add((PROJECTION.Owner, RDF.type, SH.PropertyShape))
+    shapes.add((PROJECTION.Owner, SH.path, PROJECTION.owner))
+
+
+def inverse_of(shapes, value):
+    path = path_of(shapes, TASK_SHAPES.TestShape)
+    shapes.remove((path, SH.inversePath, None))
+    shapes.add((path, SH.inversePath, value))
+
+
+@pytest.mark.parametrize(
+    ("edit", "message"),
+    [
+        (
+            lambda shapes: shapes.add((TASK_SHAPES.Loose, RDFS.label, Literal("x"))),
+            "does not reach",
+        ),
+        (shared_path, "twice"),
+        (one_cell, "list of one step"),
+        (foreign_member, re.escape(f"{FOCUS.n3()} {SH.property.n3()} {PROJECTION.Owner.n3()}")),
+        (
+            lambda shapes: [
+                shapes.add((TEXT, SH.severity, value)) for value in (SH.Info, SH.Warning)
+            ],
+            "holds at most 1",
+        ),
+        (lambda shapes: inverse_of(shapes, Literal("p")), re.escape(f'{SH.inversePath.n3()} "p"')),
+        (lambda shapes: inverse_of(shapes, BNode()), re.escape(SH.inversePath.n3())),
+        (lambda shapes: shapes.remove((TEXT, SH.path, None)), "holds no"),
+    ],
+)
+def test_a_shape_graph_that_breaks_a_structural_rule_is_refused(edit, message):
+    shapes = copied(read_intent(TASK).shapes)
+    edit(shapes)
+    refused = refusal_of(shapes)
+    assert refused is not None and re.search(message, refused), refused
 
 
 def test_a_fragment_holds_only_the_triples_its_paths_traverse_from_the_node():
