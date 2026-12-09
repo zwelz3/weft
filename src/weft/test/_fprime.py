@@ -12,7 +12,6 @@ import subprocess
 import pytest
 
 from weft.configuration import CONFIGURATION_FILE
-from weft.holons import Intent
 from weft.test._checkout import ROOT
 from weft.test._model import FPRIME
 
@@ -20,6 +19,7 @@ FPRIME_BASE_COMMIT = "d0263f6b3384bee50c075cdbe9bf1fb0f1c78f1f"
 FPRIME_CAPTURE_COMMIT = "ddb32e50a9eb3e6d3bdd36fbb1250ba5d5bd2e5c"
 FPRIME_PATTERNS = ("models/fprime-comccsds/*.sysml",)
 FPRIME_CONFIGURATION = "models/fprime-comccsds/weft.toml"
+SVC_COMQUEUE_013 = "https://example.org/weft/fprime-comccsds/requirement/SVC-COMQUEUE-013"
 RESULTS_COMMIT = "fa2fe5654e386171111cc659cefaa13afd4e9e09"
 DROP_COUNT_CHANNELS = {
     "ComCcsds.comQueue.comIngressDropped",
@@ -107,15 +107,3 @@ FPRIME_PAIRING = {
     "test-inventory-fbdc473-fprime-capture": "fprime-capture",
     "test-inventory-433db6e": "main",
 }
-FPRIME_INTENTS = [
-    Intent(
-        "verification-status",
-        "https://example.org/weft/fprime-comccsds/intent/verification-status/shapes",
-        ("test-inventory-433db6e", "test-results-fa2fe56"),
-    ),
-    Intent(
-        "verification-task",
-        "https://example.org/weft/fprime-comccsds/intent/verification-task/shapes",
-        ("dictionary-fa2fe56", "test-inventory-fbdc473-fprime-capture"),
-    ),
-]
