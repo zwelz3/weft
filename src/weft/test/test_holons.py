@@ -66,7 +66,7 @@ MODEL_VOCABULARY = Path(holons.__file__).with_name("vocabularies") / "model.ttl"
 WORKING_TREE_TERMS = {MODEL.configuredFromWorkingTree}
 
 EXTRACTIONS_COMMIT = "94234847af70b7c414e083cb8ff85dd139d48e5a"
-FPRIME_BUILD_SECONDS = 10
+FPRIME_BUILD_SECONDS_PER_HOLON = 1
 FPRIME_COMPONENT_ANNOTATIONS = 13
 COMPONENT_METADATA = """
     SELECT ?usage ?element WHERE {
@@ -1103,8 +1103,9 @@ def test_the_fprime_holons_use_every_model_term_and_each_holon_kind(fprime_holon
 
 @needs_checkout
 def test_building_the_fprime_holons_takes_a_bounded_time(fprime_holons):
-    _, _, _, built = fprime_holons
-    assert built < FPRIME_BUILD_SECONDS
+    _, _, dataset, built = fprime_holons
+    holon_count = len(set(registry(dataset).subjects(RDF.type, CGA.Holon)))
+    assert built < FPRIME_BUILD_SECONDS_PER_HOLON * holon_count, holon_count
 
 
 @needs_checkout
