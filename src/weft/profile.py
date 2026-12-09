@@ -10,7 +10,7 @@ from pathlib import Path
 from rdflib import Graph, URIRef
 
 from weft import __version__
-from weft.vocabulary import OSLC_RM, PROFILE_PROPERTY
+from weft.vocabulary import OSLC_QM, OSLC_RM, PROFILE_PROPERTY
 
 PACKAGE = "WeftProfile"
 """The profile's qualified name."""
@@ -39,7 +39,29 @@ TRACE_PROPERTIES: dict[str, URIRef] = {
     "validatedBy": OSLC_RM.validatedBy,
     "decidedBy": PROFILE_PROPERTY.decidedBy,
 }
-"""The property each trace metadata feature is emitted as, by feature name."""
+"""The property each trace metadata feature is emitted as, by feature name, except
+where :func:`trace_property` names another for the annotated element's metaclass."""
+
+VERIFICATION_CASES = frozenset({"VerificationCaseUsage", "VerificationCaseDefinition"})
+"""The metaclasses whose ``validatedBy`` keys are emitted as :data:`CASE_TEST_PROPERTY`."""
+
+CASE_TEST_PROPERTY = OSLC_QM.usesTestScript
+"""The property a ``validatedBy`` key of a verification case is emitted as (decision 0018)."""
+
+LINK_PROPERTIES = frozenset({*TRACE_PROPERTIES.values(), CASE_TEST_PROPERTY})
+"""Every property the trace metadata is emitted as."""
+
+
+def trace_property(feature: str, metaclass: str) -> URIRef:
+    """Return the property a key of the trace feature named ``feature`` is emitted as from
+    an element of ``metaclass``.
+
+    Raises:
+        KeyError: ``feature`` is not a key of :data:`TRACE_PROPERTIES`.
+    """
+    if feature == "validatedBy" and metaclass in VERIFICATION_CASES:
+        return CASE_TEST_PROPERTY
+    return TRACE_PROPERTIES[feature]
 
 
 def source() -> tuple[str, str]:

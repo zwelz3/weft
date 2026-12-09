@@ -361,7 +361,7 @@ def test_a_test_identifier_links_the_requirement_to_the_tests_iri(library, tmp_p
     assert tests == {URIRef(f"{TEST_BASE}a%2Epy%3A%3A{name}") for name in ("one", "two", "three")}
     keys = {Literal(f"test:a.py::{name}") for name in ("one", "two", "three")}
     assert keys.isdisjoint(graph.objects(requirement, None))
-    for predicate in profile.TRACE_PROPERTIES.values():
+    for predicate in profile.LINK_PROPERTIES:
         assert not any(isinstance(node, Literal) for node in graph.objects(None, predicate))
 
 
@@ -381,7 +381,7 @@ def test_a_nested_list_of_keys_links_every_key(library, tmp_path):
 
 
 def test_the_corpus_emits_every_trace_property_as_an_object_property(corpus_graph):
-    for predicate in profile.TRACE_PROPERTIES.values():
+    for predicate in profile.LINK_PROPERTIES:
         objects = list(corpus_graph.objects(None, predicate))
         assert objects, predicate
         assert all(isinstance(node, URIRef) for node in objects), predicate
@@ -643,7 +643,7 @@ def test_a_key_bound_in_a_specialization_of_trace_links_is_emitted(library, tmp_
     _, graph = derive_text(tmp_path, library, text, project_configuration(issue=TEST_BASE))
     emitted = {
         (subject, predicate, target)
-        for predicate in profile.TRACE_PROPERTIES.values()
+        for predicate in profile.LINK_PROPERTIES
         for subject, target in graph.subject_objects(predicate)
     }
     expected = [
@@ -924,6 +924,36 @@ def test_trace_links_about_several_elements_link_each_of_them(library, tmp_path)
     _, graph = derive_text(tmp_path, library, text, project_configuration(issue=TEST_BASE))
     assert set(graph.subject_objects(OSLC_RM.trackedBy)) == {
         (URIRef(f"{BASE}requirement/{name}"), URIRef(f"{TEST_BASE}3")) for name in ("A-1", "A-2")
+    }
+
+
+def test_a_test_key_on_a_verification_case_links_the_case_by_uses_test_script(library, tmp_path):
+    text = """
+    package Checked {
+        private import WeftProfile::*;
+        requirement <'C-1'> mass;
+        verification def MassCheck {
+            @TraceLinks { validatedBy = "test:definition"; }
+        }
+        verification massChecks {
+            @TraceLinks { validatedBy = ("test:usage", "test:other"); }
+        }
+        metadata TraceLinks about mass, massChecks { validatedBy = "test:shared"; }
+    }
+    """
+    assert check([profile.source(), ("checked.sysml", text)], library) == []
+    elements, graph = derive_text(tmp_path, library, text, project_configuration(test=TEST_BASE))
+    definition = URIRef(element_iri(elements, "Checked::MassCheck"))
+    usage = URIRef(element_iri(elements, "Checked::massChecks"))
+    requirement = URIRef(f"{BASE}requirement/C-1")
+    assert set(graph.subject_objects(profile.CASE_TEST_PROPERTY)) == {
+        (definition, URIRef(f"{TEST_BASE}definition")),
+        (usage, URIRef(f"{TEST_BASE}usage")),
+        (usage, URIRef(f"{TEST_BASE}other")),
+        (usage, URIRef(f"{TEST_BASE}shared")),
+    }
+    assert set(graph.subject_objects(OSLC_RM.validatedBy)) == {
+        (requirement, URIRef(f"{TEST_BASE}shared"))
     }
 
 
