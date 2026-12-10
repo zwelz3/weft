@@ -134,8 +134,8 @@ NAME_ESCAPES = {
     "'": "'",
     "\\": "\\",
 }
-"""The escape sequences of a quoted name in SysML textual notation, by the character after
-the backslash."""
+"""The escape sequences of a quoted name as the pinned toolkit's lexer reads them and its
+``escape_name`` writes them, by the character after the backslash."""
 
 PREFIXES = {
     "proj": PROJECTION,
@@ -1421,20 +1421,41 @@ def client_agent(
     return client
 
 
+def unescaped(segment: str) -> str:
+    """Return a qualified name's segment, unquoted and unescaped when written as ``'...'``.
+
+    Raises:
+        ServiceError: A quoted segment holds an escape :data:`NAME_ESCAPES` does not
+            define.
+    """
+    if not (len(segment) > 1 and segment[0] == segment[-1] == "'"):
+        return segment
+
+    def character(escape: re.Match[str]) -> str:
+        if escape[1] not in NAME_ESCAPES:
+            defined = " ".join(f"\\{key}" for key in NAME_ESCAPES)
+            raise ServiceError(
+                f"the quoted name {segment} holds the escape {escape[0]}, which the SysML "
+                f"toolkit does not accept in a name; the escapes it accepts are {defined}"
+            )
+        return NAME_ESCAPES[escape[1]]
+
+    return re.sub(r"\\(.)", character, segment[1:-1])
+
+
 def name_segments(name: str) -> tuple[str, ...]:
-    """Return the segments of a qualified name, each unquoted and unescaped when written as
-    ``'...'``, or ``name`` alone when it is not a qualified name.
+    """Return the segments of a qualified name, each as :func:`unescaped` returns it, or
+    ``name`` alone when it is not a qualified name.
+
+    Raises:
+        ServiceError: A quoted segment holds an escape :data:`NAME_ESCAPES` does not
+            define.
     """
     written = f"{name}::"
     found = QUALIFIED_NAME_SEGMENT.findall(written)
     if "::".join(found) + "::" != written:
         return (name,)
-    return tuple(
-        re.sub(r"\\(.)", lambda escape: NAME_ESCAPES.get(escape[1], escape[0]), segment[1:-1])
-        if len(segment) > 1 and segment[0] == segment[-1] == "'"
-        else segment
-        for segment in found
-    )
+    return tuple(unescaped(segment) for segment in found)
 
 
 def focus_element(version: Version, focus: str) -> str:
@@ -1448,9 +1469,12 @@ def focus_element(version: Version, focus: str) -> str:
     normative graph.
 
     Raises:
-        ServiceError: ``focus`` names more than one element, or names none
-            and is not the IRI of a subject of the normative graph.
+        ServiceError: ``focus`` holds a quoted segment with an escape
+            :data:`NAME_ESCAPES` does not define, names more than one
+            element, or names none and is not the IRI of a subject of the
+            normative graph.
     """
+    given = name_segments(focus)
     graph = version.normative
     short_names: dict[str, set[str]] = {}
     for element, short_name in graph.subject_objects(TOOLKIT_PROPERTY.declaredShortName):
@@ -1462,7 +1486,6 @@ def focus_element(version: Version, focus: str) -> str:
     by_name: dict[tuple[str, ...], set[str]] = {}
     for named, segments in qualified.items():
         by_name.setdefault(segments, set()).update(short_names.get(named, set()))
-    given = name_segments(focus)
     found = sorted(
         element
         for element in short_names.keys() | qualified.keys()

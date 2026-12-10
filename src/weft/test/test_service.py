@@ -2344,6 +2344,29 @@ def test_a_focus_that_names_no_element_of_the_ref_is_refused(focus):
         service.focus_element(focus_version(*NAMED_REQUIREMENTS), focus)
 
 
+@pytest.mark.parametrize(
+    ("escape", "character"),
+    [("b", "\b"), ("t", "\t"), ("n", "\n"), ("f", "\f"), ("r", "\r"), ('"', '"')],
+)
+def test_a_quoted_segment_reads_each_escape_the_toolkit_writes(escape, character):
+    version = focus_version(
+        ("https://example.org/r1", "qualifiedName", "Requirements::r1"),
+        ("https://example.org/r1", "declaredShortName", f"R{character}1"),
+    )
+    for focus in (f"'R\\{escape}1'", f"Requirements::'R\\{escape}1'"):
+        assert service.focus_element(version, focus) == "https://example.org/r1", focus
+
+
+def test_a_quoted_segment_with_an_escape_the_toolkit_does_not_accept_is_refused():
+    version = focus_version(
+        ("https://example.org/r1", "qualifiedName", "Requirements::'a\\\\qb'"),
+        ("https://example.org/r1", "declaredShortName", "aqb"),
+    )
+    for focus in ("'a\\qb'", "Requirements::'a\\qb'"):
+        with pytest.raises(service.ServiceError, match=re.escape("holds the escape \\q")):
+            service.focus_element(version, focus)
+
+
 def test_a_segment_may_be_the_short_name_of_any_element_its_prefix_names():
     version = focus_version(
         ("https://example.org/p1", "qualifiedName", "Requirements"),
