@@ -110,6 +110,10 @@ REQUIREMENTS_DOCUMENT = "requirements.md"
 REQUIREMENTS_HEADER = "| Requirement "
 REQUIREMENT_COUNT = 13
 COMPOUND_NAME = re.compile(r"(?:[A-Z][a-z0-9]*){2,}")
+COMMIT_HASH = re.compile(r"\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{10,40}\b")
+HASH_ASSIGNMENT = re.compile(r'[A-Z_]+ = "[0-9a-f]{10,40}"')
+C_SCRIPT = "generate.py"
+MEASUREMENT_REF = "fprime-measurement"
 
 C_EXCLUDED = ("README.md", "source/Svc/ComQueue/docs/sdd.md", "source/Svc/ComQueue/test/")
 """Paths of ``data/fprime-comccsds/`` that arm C does not receive, besides every ``trace``
@@ -476,15 +480,37 @@ def assemble_d(target: Path, commit: str) -> None:
     )
 
 
+def without_hashes(script: str, name: str) -> str:
+    """Return ``script`` without its commit hashes: a top-level ``NAME = "<hash>"`` takes
+    ``name`` in place of the hash, and every other line that holds a hash is removed, with
+    the comment lines directly above it when the line is not indented.
+    """
+    kept: list[str] = []
+    for line in script.splitlines(keepends=True):
+        if not COMMIT_HASH.search(line):
+            kept.append(line)
+        elif HASH_ASSIGNMENT.fullmatch(line.rstrip("\r\n")):
+            kept.append(COMMIT_HASH.sub(name, line))
+        elif not line[:1].isspace():
+            while kept and kept[-1].lstrip().startswith("#"):
+                kept.pop()
+    return "".join(kept)
+
+
 def assemble_c(target: Path, commit: str) -> None:
-    """Write arm C's working directory: the dataset without the excluded paths."""
+    """Write arm C's working directory: the dataset without the excluded paths, with
+    :data:`C_SCRIPT` as :func:`without_hashes` writes it, naming :data:`MEASUREMENT_REF`.
+    """
     prefix = "data/fprime-comccsds/"
     for path in tracked_files(commit, prefix):
         relative = path.removeprefix(prefix)
         if excluded_from_c(relative):
             continue
         (target / relative).parent.mkdir(parents=True, exist_ok=True)
-        (target / relative).write_bytes(file_at(commit, path))
+        content = file_at(commit, path)
+        if relative == C_SCRIPT:
+            content = without_hashes(content.decode("utf-8"), MEASUREMENT_REF).encode("utf-8")
+        (target / relative).write_bytes(content)
 
 
 def recorded_tags(commit: str) -> dict[str, str]:
@@ -846,16 +872,16 @@ def start_problems(transcript: Transcript, record: Record, arm: Arm) -> list[str
     return problems
 
 
-def abort_reason(transcript: Transcript, timed_out: bool) -> str | None:
+def abort_reason(transcript: Transcript) -> str | None:
     """Return why a run aborts the measurement; ``None`` when it does not.
 
     A run aborts the measurement when the API refused its session or when its
     session never reached the model. The API refused the session when the
     result event is an error and its ``api_error_status`` is 401, 429, or 500
     or more, its ``api_error_type`` is one of :data:`REFUSAL_TYPES`, or its text
-    matches :data:`REFUSAL_TEXT`. The session never reached the model when it
-    did not exceed the timeout (``timed_out``) and the transcript holds no
-    model response.
+    matches :data:`REFUSAL_TEXT`. The session never reached the model when the
+    transcript holds no model response, whether or not the session exceeded
+    the timeout.
     """
     result = transcript.result or {}
     status = result.get("api_error_status")
@@ -868,7 +894,7 @@ def abort_reason(transcript: Transcript, timed_out: bool) -> str | None:
         or (isinstance(text, str) and REFUSAL_TEXT.search(text) is not None)
     ):
         return f"the API refused the session ({error})"
-    if not timed_out and not transcript.requests:
+    if not transcript.requests:
         if not result:
             return "the session never reached the model (no result event)"
         return f"the session never reached the model ({error})"
@@ -1036,7 +1062,7 @@ def run_once(
     with (run / STREAM).open(encoding="utf-8", errors="replace") as stream:
         transcript = read_transcript(stream)
     problems = start_problems(transcript, record, arm)
-    aborted = abort_reason(transcript, timed_out=exit_code is None)
+    aborted = abort_reason(transcript)
     status = "aborted" if aborted is not None else "failed" if problems else "done"
     ended = None
     if exit_code is None:

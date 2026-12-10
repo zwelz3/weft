@@ -127,6 +127,10 @@ def test_the_inputs_of_arms_b_c_and_d_hold_no_tag_comment_or_trace_table(measure
     assert not any(name.startswith("source/Svc/ComQueue/test/") for name in c_files)
     assert {"requirements.csv", "generate.py", "instance/comccsds-dictionary.csv"} <= c_files
     assert "source/Svc/Subtopologies/ComCcsds/docs/sdd.md" in c_files
+    script = (c / "generate.py").read_text(encoding="utf-8")
+    assert measurement.COMMIT_HASH.search(script) is None
+    assert 'PROVENANCE = "fprime-measurement"\n' in script
+    assert "TRACE_COMMITS = " not in script
     for arm in ("B", "C", "D"):
         assert measurement.leaks(tmp_path / "inputs" / arm) == []
 
@@ -153,6 +157,10 @@ def stand_in_inputs(measurement, inputs):
     (inputs / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
 
 
+MEMORY_PHRASES = ("only from", "what you know", "memory", "your knowledge", "prior knowledge")
+"""Phrases that would tell an arm to use or to avoid what the model knows."""
+
+
 def test_every_arm_but_d_receives_the_test_source_in_its_prompt_the_same_way(measurement, tmp_path):
     record = measurement.read_record()
     inputs = tmp_path / "inputs"
@@ -177,6 +185,10 @@ def test_every_arm_but_d_receives_the_test_source_in_its_prompt_the_same_way(mea
         "`TEST(Suite, Name)`, and name each test `Suite.Name`."
     }
     assert "test source declares" not in prompts["D"]
+    for name, arm in record.arms.items():
+        instructions = record.prompt.replace("{choice}", arm.choice).replace("{inputs}", arm.inputs)
+        for phrase in MEMORY_PHRASES:
+            assert phrase not in instructions.lower(), (name, phrase)
     assert "ComQueue unit tests" in record.arm("D").choice
     assert "`Suite.Name`" in record.arm("D").choice
 
@@ -229,6 +241,25 @@ def test_arm_ds_requirements_table_is_refused_when_it_is_not_the_requirements_al
         measurement.requirements_table(change(sdd), tests)
 
 
+def test_a_script_loses_its_commit_hashes(measurement):
+    script = (
+        '"""Doc."""\n'
+        'PROVENANCE = "433db6e24b6509130ff50ebf7d27920ab60b04e8"\n'
+        "EXTRACTIONS = {\n"
+        '    "fa2fe5654e386171111cc659cefaa13afd4e9e09": ("dictionary",),\n'
+        "}\n"
+        "\n"
+        "# Commits found with git log.\n"
+        "# Kept when the message names an issue.\n"
+        'TRACE_COMMITS = ["f70926cff2", "064fe296f2"]\n'
+        "\n"
+        "REQ_ROW = 1\n"
+    )
+    assert measurement.without_hashes(script, "fprime-measurement") == (
+        '"""Doc."""\nPROVENANCE = "fprime-measurement"\nEXTRACTIONS = {\n}\n\n\nREQ_ROW = 1\n'
+    )
+
+
 def test_the_inputs_refuse_a_directory_in_the_repository(measurement):
     with pytest.raises(measurement.MeasurementError, match="inside the repository"):
         measurement.assemble(ROOT / "build" / "inputs", measurement.read_record(), ["B"], None)
@@ -253,6 +284,8 @@ def test_the_inputs_of_arm_a_hold_the_measurement_refs_model_and_no_traced_test(
     assert not any((arm / "workdir").iterdir())
     report = (arm / "documents" / "gap-report.md").read_text(encoding="utf-8")
     assert report.startswith(f"# Traceability of refs/tags/{MEASUREMENT_REF}\n")
+    for commit in ("fa2fe56", "433db6e", "fbdc473"):
+        assert commit not in report, commit
     for requirement in record.ground_truth:
         (row,) = [line for line in report.splitlines() if line.startswith(f"| {requirement} |")]
         assert row.endswith("| none |")
@@ -648,9 +681,9 @@ for line in Path(settings["stream"]).read_text().splitlines():
         event["model"] = settings["model"] or argv[argv.index("--model") + 1]
         event["tools"] = sorted(offered)
         event["mcp_servers"] = [{"name": name, "status": "connected"} for name in servers]
-    print(json.dumps(event), flush=True)
-    if event.get("subtype") == "init":
+    if event.get("type") == "result":
         time.sleep(settings["sleep"])
+    print(json.dumps(event), flush=True)
 sys.exit(settings["exit"])
 """
 
@@ -896,51 +929,49 @@ NEVER = "the session never reached the model"
 
 
 @pytest.mark.parametrize(
-    ("result", "responded", "timed_out", "reason"),
+    ("result", "responded", "reason"),
     [
-        (INVALID_KEY, False, False, REFUSED),
-        (error_result(401), True, False, REFUSED),
-        (error_result(429), True, False, REFUSED),
-        (error_result(500), True, False, REFUSED),
-        (error_result(529), True, False, REFUSED),
-        (error_result(kind="authentication_error"), True, False, REFUSED),
-        (error_result(kind="rate_limit_error"), True, False, REFUSED),
-        (error_result(kind="api_error"), True, False, REFUSED),
-        (error_result(kind="overloaded_error"), True, False, REFUSED),
-        (error_result(text="Invalid API key"), True, False, REFUSED),
-        (error_result(text="API Error: 401 unauthorized"), True, False, REFUSED),
-        (error_result(text="API Error: 429 too many requests"), True, False, REFUSED),
-        (error_result(text="API Error: 503 unavailable"), True, False, REFUSED),
-        (error_result(text="Rate limit reached"), True, False, REFUSED),
-        (error_result(text="The service is overloaded"), True, False, REFUSED),
-        (error_result(text="API Error: Connection error."), False, False, NEVER),
+        (INVALID_KEY, False, REFUSED),
+        (error_result(401), True, REFUSED),
+        (error_result(429), True, REFUSED),
+        (error_result(500), True, REFUSED),
+        (error_result(529), True, REFUSED),
+        (error_result(kind="authentication_error"), True, REFUSED),
+        (error_result(kind="rate_limit_error"), True, REFUSED),
+        (error_result(kind="api_error"), True, REFUSED),
+        (error_result(kind="overloaded_error"), True, REFUSED),
+        (error_result(text="Invalid API key"), True, REFUSED),
+        (error_result(text="API Error: 401 unauthorized"), True, REFUSED),
+        (error_result(text="API Error: 429 too many requests"), True, REFUSED),
+        (error_result(text="API Error: 503 unavailable"), True, REFUSED),
+        (error_result(text="Rate limit reached"), True, REFUSED),
+        (error_result(text="The service is overloaded"), True, REFUSED),
+        (error_result(text="API Error: Connection error."), False, NEVER),
         (
             error_result(400, "invalid_request_error", "Credit balance is too low"),
             False,
-            False,
             NEVER,
         ),
-        (error_result(403, "permission_error", "API Error: 403 forbidden"), False, False, NEVER),
-        (None, False, False, NEVER),
-        (None, False, True, None),
-        (error_result(), True, False, None),
-        (error_result(403, "permission_error"), True, False, None),
-        (FAILED_ON_ITS_OWN, True, False, None),
-        (error_result(subtype="error_max_turns", text=None), True, False, None),
+        (error_result(403, "permission_error", "API Error: 403 forbidden"), False, NEVER),
+        (None, False, NEVER),
+        (None, True, None),
+        (error_result(), True, None),
+        (error_result(403, "permission_error"), True, None),
+        (FAILED_ON_ITS_OWN, True, None),
+        (error_result(subtype="error_max_turns", text=None), True, None),
         (
             {**final_message("The rate limit of ComQueue is overloaded."), "api_error_status": 529},
             True,
-            False,
             None,
         ),
     ],
 )
 def test_a_run_aborts_when_the_api_refuses_it_or_it_never_reaches_the_model(
-    measurement, result, responded, timed_out, reason
+    measurement, result, responded, reason
 ):
     requests = {"msg_1": {"input_tokens": 10}} if responded else {}
     transcript = measurement.Transcript(result=result, requests=requests)
-    found = measurement.abort_reason(transcript, timed_out)
+    found = measurement.abort_reason(transcript)
     if reason is None:
         assert found is None
     else:
@@ -1038,6 +1069,23 @@ def test_a_session_that_fails_on_its_own_counts_with_recall_zero(measurement, tm
     ] * 2
     arm = measurement.score(transcripts, only(record, "B"))["arms"]["B"]
     assert [entry["recall"] for entry in arm["runs"]] == [0, 0]
+
+
+def test_a_run_that_times_out_before_the_model_responds_aborts(measurement, tmp_path, stub):
+    record = replace(committed_record(measurement, tmp_path / "record"), timeout=2)
+    inputs, transcripts = tmp_path / "inputs", tmp_path / "transcripts"
+    stand_in_inputs(measurement, inputs)
+    silent = tmp_path / "silent.jsonl"
+    silent.write_text(stream_ending_with(INVALID_KEY, responded=False), encoding="utf-8")
+    stub.set(stream=str(silent), sleep=30)
+    with pytest.raises(measurement.MeasurementError, match="B run-01 aborted the measurement"):
+        measurement.run_arms(inputs, transcripts, record, ["B"], stub.command, None)
+    data = json.loads((transcripts / "B" / "run-01" / "run.json").read_text(encoding="utf-8"))
+    assert (data["status"], data["ended"], data["aborted"]) == (
+        "aborted",
+        "the session exceeded 2 seconds",
+        "the session never reached the model (no result event)",
+    )
 
 
 def test_the_runner_sets_aside_a_leftover_run_before_running_it_again(measurement, tmp_path, stub):
