@@ -1160,12 +1160,12 @@ def test_the_fprime_source_holons_are_those_its_configuration_names(fprime_holon
             EXTRACTIONS_COMMIT,
         ),
         "test-inventory-433db6e": ("test-inventory", "data/fprime-comccsds/trace/tests.csv", main),
-        "dictionary-fa2fe56-fprime-measurement": (
+        "dictionary-fprime-measurement": (
             "dictionary",
             f"{at}/fa2fe56/instance/comccsds-dictionary.csv",
             EXTRACTIONS_COMMIT,
         ),
-        "test-inventory-433db6e-fprime-measurement": (
+        "test-inventory-fprime-measurement": (
             "test-inventory",
             "data/fprime-comccsds/stripped/trace/tests.csv",
             FPRIME_MEASUREMENT_COMMIT,

@@ -17,7 +17,7 @@ from weft.test._model import FPRIME
 
 FPRIME_BASE_COMMIT = "d0263f6b3384bee50c075cdbe9bf1fb0f1c78f1f"
 FPRIME_CAPTURE_COMMIT = "ddb32e50a9eb3e6d3bdd36fbb1250ba5d5bd2e5c"
-FPRIME_MEASUREMENT_COMMIT = "2a4506b54c44f0407da5f1cda8cf8c0250dbb92d"
+FPRIME_MEASUREMENT_COMMIT = "687a4990e519ae3f5cb504b4e0738add02ddaf4a"
 FPRIME_PATTERNS = ("models/fprime-comccsds/*.sysml",)
 FPRIME_CONFIGURATION = "models/fprime-comccsds/weft.toml"
 SVC_COMQUEUE_013 = "https://example.org/weft/fprime-comccsds/requirement/SVC-COMQUEUE-013"
@@ -109,7 +109,7 @@ FPRIME_PAIRING = {
     "test-inventory-fbdc473": "fprime-base",
     "dictionary-fa2fe56": "fprime-capture",
     "test-inventory-fbdc473-fprime-capture": "fprime-capture",
-    "dictionary-fa2fe56-fprime-measurement": "fprime-measurement",
-    "test-inventory-433db6e-fprime-measurement": "fprime-measurement",
+    "dictionary-fprime-measurement": "fprime-measurement",
+    "test-inventory-fprime-measurement": "fprime-measurement",
     "test-inventory-433db6e": "main",
 }
