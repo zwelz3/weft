@@ -8,8 +8,10 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import tempfile
 from dataclasses import replace
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -104,8 +106,16 @@ def test_the_inputs_of_arms_b_c_and_d_hold_no_tag_comment_or_trace_table(measure
     assert sorted(name for name in manifest["arms"]["C"]["files"] if "workdir/" not in name) == (
         documents
     )
-    assert manifest["arms"]["D"]["files"] == {}
+    assert sorted(manifest["arms"]["D"]["files"]) == ["documents/requirements.md"]
     assert not any((tmp_path / "inputs" / "D" / "workdir").iterdir())
+    sdd = (SOURCE / "Svc/ComQueue/docs/sdd.md").read_text(encoding="utf-8")
+    table = (tmp_path / "inputs" / "D" / "documents" / "requirements.md").read_text(
+        encoding="utf-8"
+    )
+    lines = table.splitlines(keepends=True)
+    assert len(lines) == 15 and lines[0].startswith("| Requirement ")
+    assert table in sdd
+    assert not any(test in table for test in measurement.declared_tests("HEAD"))
     for arm in ("B", "C"):
         for path, text in stripped.items():
             document = tmp_path / "inputs" / arm / "documents" / path
@@ -153,7 +163,11 @@ def test_every_arm_but_d_receives_the_test_source_in_its_prompt_the_same_way(mea
     for name in ("A-gap", "B", "C"):
         assert source in prompts[name], name
         assert prompts[name].index(record.arm(name).inputs) < prompts[name].index(source)
-    assert "<document" not in prompts["D"]
+    assert source not in prompts["D"]
+    assert prompts["D"].count("<document") == 1
+    table = (inputs / "D" / "documents" / "requirements.md").read_text(encoding="utf-8")
+    assert f'<document path="requirements.md">\n{table.rstrip()}\n</document>' in prompts["D"]
+    assert prompts["D"].index(record.arm("D").inputs) < prompts["D"].index(table)
     for name, text in prompts.items():
         template = record.prompt.replace("{choice}", record.arm(name).choice)
         before, _, after = template.partition("{inputs}")
@@ -162,7 +176,7 @@ def test_every_arm_but_d_receives_the_test_source_in_its_prompt_the_same_way(mea
         "Choose only among the ComQueue unit tests that the test source declares with "
         "`TEST(Suite, Name)`, and name each test `Suite.Name`."
     }
-    assert "test source" not in prompts["D"]
+    assert "test source declares" not in prompts["D"]
     assert "ComQueue unit tests" in record.arm("D").choice
     assert "`Suite.Name`" in record.arm("D").choice
 
@@ -185,6 +199,30 @@ def test_the_leak_check_finds_each_way_a_link_could_reach_an_arm(measurement, tm
         "commits.csv: the header of a trace table",
         "report.md: a test traced by its tag",
     ]
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        (
+            lambda table: table.replace("| SVC-COMQUEUE-007 |", "| SVC-COMQUEUE-070 |"),
+            "does not list",
+        ),
+        (
+            lambda table: table.replace("flush queued items", "flush queued items (Nominal.Flush)"),
+            r"names the tests \['Nominal.Flush'\]",
+        ),
+        (lambda table: table.replace("| Requirement ", "| Identifier "), "has no line starting"),
+    ],
+)
+def test_arm_ds_requirements_table_is_refused_when_it_is_not_the_requirements_alone(
+    measurement, change, message
+):
+    sdd = (SOURCE / "Svc/ComQueue/docs/sdd.md").read_text(encoding="utf-8")
+    tests = measurement.declared_tests("HEAD")
+    assert measurement.requirements_table(sdd, tests) in sdd
+    with pytest.raises(measurement.MeasurementError, match=message):
+        measurement.requirements_table(change(sdd), tests)
 
 
 def test_the_inputs_refuse_a_directory_in_the_repository(measurement):
@@ -335,8 +373,13 @@ def hand_made_run(measurement, directory, name="run-01", record_commit="0" * 40,
     return data
 
 
+def only(record, *names):
+    """``record`` with the arms ``names`` alone."""
+    return replace(record, arms={name: record.arms[name] for name in names})
+
+
 def test_a_hand_made_run_scores_its_known_recall(measurement, tmp_path):
-    record = replace(measurement.read_record(), runs=1)
+    record = only(replace(measurement.read_record(), runs=1), "B")
     hand_made_run(measurement, tmp_path / "B" / "run-01")
     (tmp_path / "B" / "run-02.failed-1").mkdir()
     review = tmp_path / "review.toml"
@@ -407,12 +450,79 @@ def test_a_run_without_an_answer_has_recall_zero(measurement):
     ],
 )
 def test_the_scorer_refuses_runs_the_record_does_not_cover(measurement, tmp_path, second, message):
-    record = replace(measurement.read_record(), runs=2)
+    record = only(replace(measurement.read_record(), runs=2), "B")
     hand_made_run(measurement, tmp_path / "B" / "run-01")
     if second is not None:
         hand_made_run(measurement, tmp_path / "B" / "run-02", "run-02", **second)
     with pytest.raises(measurement.MeasurementError, match=message):
         measurement.score(tmp_path, record)
+
+
+@pytest.mark.parametrize(
+    ("layout", "message"),
+    [
+        ({"A-gap": 1, "B": 1, "C": 1}, "the arm D has 0 completed runs"),
+        ({"A-gap": 1, "B": 1, "C": 0, "D": 1}, "the arm C has 0 completed runs"),
+        ({"A-gap": 1, "B": 1, "C": 1, "D": 1, "A-service": 1}, r"holds \['A-service'\]"),
+    ],
+)
+def test_the_scorer_refuses_a_ready_arm_without_its_runs_and_a_directory_of_another_arm(
+    measurement, tmp_path, layout, message
+):
+    record = replace(measurement.read_record(), runs=1)
+    for name, completed in layout.items():
+        if completed:
+            hand_made_run(measurement, tmp_path / name / "run-01")
+        else:
+            (tmp_path / name / "run-01.failed-1").mkdir(parents=True)
+    with pytest.raises(measurement.MeasurementError, match=message):
+        measurement.score(tmp_path, record)
+
+
+def final_message(text):
+    return {"type": "result", "is_error": False, "result": text}
+
+
+@pytest.mark.parametrize(
+    ("result", "problem"),
+    [
+        (None, "the session gave no final message"),
+        (
+            final_message('```JSON\n{"SVC-COMQUEUE-011": []}\n```'),
+            "the final message holds no fenced code block marked json",
+        ),
+        (
+            final_message('```\n{"SVC-COMQUEUE-011": []}\n```'),
+            "the final message holds no fenced code block marked json",
+        ),
+        (
+            final_message('```json\n{"SVC-COMQUEUE-011": []}\n```\n```json\n{"SVC\n```'),
+            "the last json block is not JSON",
+        ),
+        (
+            final_message('```json\n["SVC-COMQUEUE-011"]\n```'),
+            "the last json block is not an object",
+        ),
+    ],
+)
+def test_an_answer_that_is_not_read_states_why(measurement, result, problem):
+    proposed, unparsed = measurement.answer(result)
+    assert proposed is None
+    (reason,) = unparsed
+    assert reason.startswith(problem)
+
+
+def test_a_repeated_requirement_key_is_listed_and_not_read(measurement):
+    text = (
+        '```json\n{"SVC-COMQUEUE-011": ["Nominal.Flush", "Nominal.FlushAll"],'
+        ' "SVC-COMQUEUE-011": [], "SVC-COMQUEUE-011 ": ["Nominal.Send"]}\n```'
+    )
+    proposed, unparsed = measurement.answer(final_message(text))
+    assert proposed == {"SVC-COMQUEUE-011": ["Nominal.Flush", "Nominal.FlushAll"]}
+    assert unparsed == [
+        "the key 'SVC-COMQUEUE-011' repeats SVC-COMQUEUE-011",
+        "the key 'SVC-COMQUEUE-011 ' repeats SVC-COMQUEUE-011",
+    ]
 
 
 INIT_CHANGES = {
@@ -471,6 +581,8 @@ record = {
     "files": sorted(path.name for path in Path.cwd().rglob("*") if path.is_file()),
     "home": os.environ["HOME"],
     "home_exists": Path(os.environ["HOME"]).is_dir(),
+    "userprofile": os.environ.get("USERPROFILE"),
+    "configuration": os.environ.get("CLAUDE_CONFIG_DIR"),
     "environment": sorted(os.environ),
     "key": os.environ.get("ANTHROPIC_API_KEY"),
 }
@@ -577,6 +689,8 @@ def test_the_runner_runs_each_arm_in_an_isolated_session(measurement, tmp_path, 
         assert session.name == "work"
         assert not {"inputs", "workdir", *arms} & set(session.parts)
         assert call["home"] == str(session.parent / "home") and call["home_exists"]
+        assert call["userprofile"] == call["home"]
+        assert call["configuration"] == str(Path(call["home"]) / ".claude")
         assert not session.parent.exists()
         assert {name.upper() for name in call["environment"]} <= passed
         assert call["key"] == KEY
@@ -607,7 +721,9 @@ def test_the_runner_runs_each_arm_in_an_isolated_session(measurement, tmp_path, 
     assert "--mcp-config" not in b["argv"]
     assert f'<document path="{measurement.TEST_MAIN}">' in b["prompt"]
     assert d["argv"][common + 4 : common + 6] == ["--tools", ""]
-    assert "--mcp-config" not in d["argv"] and "<document" not in d["prompt"]
+    assert "--mcp-config" not in d["argv"]
+    assert '<document path="requirements.md">' in d["prompt"]
+    assert measurement.TEST_MAIN not in d["prompt"]
     for name, call in zip(arms, (a, b, d), strict=True):
         template = record.prompt.replace("{choice}", record.arm(name).choice)
         assert call["prompt"].startswith(template.partition("{inputs}")[0])
@@ -617,7 +733,7 @@ def test_the_runner_runs_each_arm_in_an_isolated_session(measurement, tmp_path, 
     again = measurement.run_arms(inputs, transcripts, record, arms, stub.command, None)
     assert again == []
     assert len(stub.calls()) == 6
-    results = measurement.score(transcripts, record)
+    results = measurement.score(transcripts, only(record, *arms))
     assert set(results["arms"]) == set(arms)
     archive = tmp_path / "transcripts.tar.gz"
     assert len(measurement.pack(transcripts, archive)) == 64
@@ -674,7 +790,7 @@ def test_a_run_ended_by_a_timeout_or_an_exit_status_counts_with_recall_zero(
         ("done", ended, None),
     ]
     assert sorted(path.name for path in (transcripts / "B").iterdir()) == ["run-01", "run-02"]
-    results = measurement.score(transcripts, record)
+    results = measurement.score(transcripts, only(record, "B"))
     arm = results["arms"]["B"]
     assert arm["ended_runs"] == ["run-01", "run-02"]
     assert [(entry["ended"], entry["recall"]) for entry in arm["runs"]] == [(ended, 0), (ended, 0)]
@@ -697,65 +813,170 @@ INVALID_KEY = {
 """The result event Claude Code 2.1.341 gave for a session started with a key the API does not
 accept."""
 
-FAILED_ON_ITS_OWN = {
-    **INVALID_KEY,
-    "api_error_status": 400,
-    "api_error_type": "invalid_request_error",
-    "result": "API Error: 400 prompt is too long",
+INVALID_KEY_MESSAGE: dict[str, Any] = {
+    "type": "assistant",
+    "message": {
+        "id": "5d7521af-b73d-4e6d-ba85-5d0d80f3c4e5",
+        "model": "<synthetic>",
+        "role": "assistant",
+        "content": [{"type": "text", "text": "Invalid API key \u00b7 Fix external API key"}],
+        "usage": {"input_tokens": 0, "output_tokens": 0},
+    },
+    "error": "authentication_failed",
+    "is_api_error_message": True,
+    "api_error_status": 401,
+    "api_error_type": "authentication_error",
 }
+"""The assistant message Claude Code 2.1.341 wrote itself before that result event."""
+
+NEUTRAL = "API Error: something went wrong"
+"""Error text that matches no part of the refusal rule."""
+
+
+def error_result(status=None, kind=None, text=NEUTRAL, **changes):
+    return {
+        **INVALID_KEY,
+        "api_error_status": status,
+        "api_error_type": kind,
+        "result": text,
+        **changes,
+    }
+
+
+FAILED_ON_ITS_OWN = error_result(400, "invalid_request_error", "API Error: 400 prompt is too long")
+
+REFUSED = "the API refused the session"
+NEVER = "the session never reached the model"
 
 
 @pytest.mark.parametrize(
-    ("changes", "refused"),
+    ("result", "responded", "timed_out", "reason"),
     [
-        ({}, True),
-        ({"api_error_status": 429, "api_error_type": "rate_limit_error"}, True),
-        ({"api_error_status": 529, "api_error_type": "overloaded_error"}, True),
-        ({"api_error_status": 500, "api_error_type": "api_error"}, True),
+        (INVALID_KEY, False, False, REFUSED),
+        (error_result(401), True, False, REFUSED),
+        (error_result(429), True, False, REFUSED),
+        (error_result(500), True, False, REFUSED),
+        (error_result(529), True, False, REFUSED),
+        (error_result(kind="authentication_error"), True, False, REFUSED),
+        (error_result(kind="rate_limit_error"), True, False, REFUSED),
+        (error_result(kind="api_error"), True, False, REFUSED),
+        (error_result(kind="overloaded_error"), True, False, REFUSED),
+        (error_result(text="Invalid API key"), True, False, REFUSED),
+        (error_result(text="API Error: 401 unauthorized"), True, False, REFUSED),
+        (error_result(text="API Error: 429 too many requests"), True, False, REFUSED),
+        (error_result(text="API Error: 503 unavailable"), True, False, REFUSED),
+        (error_result(text="Rate limit reached"), True, False, REFUSED),
+        (error_result(text="The service is overloaded"), True, False, REFUSED),
+        (error_result(text="API Error: Connection error."), False, False, NEVER),
         (
-            {"api_error_status": None, "api_error_type": None, "result": "API Error: 529 busy"},
-            True,
+            error_result(400, "invalid_request_error", "Credit balance is too low"),
+            False,
+            False,
+            NEVER,
         ),
-        ({"api_error_status": None, "api_error_type": None, "result": "Invalid API key"}, True),
-        (FAILED_ON_ITS_OWN, False),
-        ({**FAILED_ON_ITS_OWN, "subtype": "error_max_turns", "result": None}, False),
-        ({"is_error": False, "result": "The rate limit of ComQueue is overloaded."}, False),
+        (error_result(403, "permission_error", "API Error: 403 forbidden"), False, False, NEVER),
+        (None, False, False, NEVER),
+        (None, False, True, None),
+        (error_result(), True, False, None),
+        (error_result(403, "permission_error"), True, False, None),
+        (FAILED_ON_ITS_OWN, True, False, None),
+        (error_result(subtype="error_max_turns", text=None), True, False, None),
+        (
+            {**final_message("The rate limit of ComQueue is overloaded."), "api_error_status": 529},
+            True,
+            False,
+            None,
+        ),
     ],
 )
-def test_a_refusal_is_read_from_the_result_event_and_its_error_text(measurement, changes, refused):
-    transcript = measurement.Transcript(result={**INVALID_KEY, **changes})
-    assert (measurement.refusal(transcript) is not None) == refused
-    assert measurement.refusal(measurement.Transcript()) is None
+def test_a_run_aborts_when_the_api_refuses_it_or_it_never_reaches_the_model(
+    measurement, result, responded, timed_out, reason
+):
+    requests = {"msg_1": {"input_tokens": 10}} if responded else {}
+    transcript = measurement.Transcript(result=result, requests=requests)
+    found = measurement.abort_reason(transcript, timed_out)
+    if reason is None:
+        assert found is None
+    else:
+        assert found is not None and found.startswith(reason)
 
 
-def stream_ending_with(result):
+def test_an_assistant_message_claude_code_writes_itself_is_not_a_model_response(measurement):
+    lines = [json.dumps(INVALID_KEY_MESSAGE), json.dumps(INVALID_KEY)]
+    transcript = measurement.read_transcript(lines)
+    assert transcript.requests == {}
+    synthetic = {**INVALID_KEY_MESSAGE, "is_api_error_message": False}
+    assert measurement.read_transcript([json.dumps(synthetic)]).requests == {}
+    flagged = {
+        **INVALID_KEY_MESSAGE,
+        "message": {**INVALID_KEY_MESSAGE["message"], "model": "claude-opus-5-5"},
+    }
+    assert measurement.read_transcript([json.dumps(flagged)]).requests == {}
+    response = {**flagged, "is_api_error_message": False}
+    assert list(measurement.read_transcript([json.dumps(response)]).requests) == [
+        INVALID_KEY_MESSAGE["message"]["id"]
+    ]
+
+
+def stream_ending_with(result, responded):
     events = [json.loads(line) for line in hand_made_stream()]
-    return "\n".join(json.dumps(event) for event in [*events[:2], result]) + "\n"
+    middle = events[2:-1] if responded else [INVALID_KEY_MESSAGE]
+    return "\n".join(json.dumps(event) for event in [*events[:2], *middle, result]) + "\n"
 
 
-def test_an_api_refusal_aborts_the_measurement_and_no_run_is_scored(measurement, tmp_path, stub):
+@pytest.mark.parametrize(
+    ("result", "reason"),
+    [
+        (
+            INVALID_KEY,
+            "the API refused the session (status 401, type authentication_error: "
+            "Invalid API key \u00b7 Fix external API key)",
+        ),
+        (
+            error_result(text="API Error: Connection error."),
+            "the session never reached the model "
+            "(status None, type None: API Error: Connection error.)",
+        ),
+    ],
+)
+def test_an_aborted_run_stops_the_measurement_and_no_run_is_scored(
+    measurement, tmp_path, stub, result, reason
+):
     record = committed_record(measurement, tmp_path / "record")
     inputs, transcripts = tmp_path / "inputs", tmp_path / "transcripts"
     stand_in_inputs(measurement, inputs)
     measurement.run_arms(inputs, transcripts, record, ["D"], stub.command, None)
-    refused = tmp_path / "refused.jsonl"
-    refused.write_text(stream_ending_with(INVALID_KEY), encoding="utf-8")
-    stub.set(stream=str(refused), exit=1)
-    with pytest.raises(measurement.MeasurementError, match="the API refused B run-01"):
+    aborted = tmp_path / "aborted.jsonl"
+    aborted.write_text(stream_ending_with(result, responded=False), encoding="utf-8")
+    stub.set(stream=str(aborted), exit=1)
+    with pytest.raises(measurement.MeasurementError, match="B run-01 aborted the measurement"):
         measurement.run_arms(inputs, transcripts, record, ["B", "C"], stub.command, None)
     assert len(stub.calls()) == 3
     data = json.loads((transcripts / "B" / "run-01" / "run.json").read_text(encoding="utf-8"))
-    assert data["status"] == "refused"
-    assert data["refusal"] == (
-        "status 401, type authentication_error: Invalid API key \u00b7 Fix external API key"
-    )
+    assert (data["status"], data["aborted"]) == ("aborted", reason)
     assert sorted(path.name for path in (transcripts / "B").iterdir()) == ["run-01"]
     with pytest.raises(measurement.MeasurementError, match=r"aborted the measurement; no run"):
-        measurement.score(transcripts, record)
+        measurement.score(transcripts, only(record, "B", "D"))
     stub.set(stream=str(tmp_path / "stream.jsonl"), exit=0)
-    with pytest.raises(measurement.MeasurementError, match=r"\['B/run-01'\], which aborted"):
+    with pytest.raises(measurement.MeasurementError, match=r"\['B/run-01'\] aborted"):
         measurement.run_arms(inputs, transcripts, record, ["D"], stub.command, None)
     assert len(stub.calls()) == 3
+
+
+def test_an_aborted_run_whose_session_also_differs_from_the_record_aborts(
+    measurement, tmp_path, stub
+):
+    record = committed_record(measurement, tmp_path / "record")
+    inputs, transcripts = tmp_path / "inputs", tmp_path / "transcripts"
+    stand_in_inputs(measurement, inputs)
+    aborted = tmp_path / "aborted.jsonl"
+    aborted.write_text(stream_ending_with(INVALID_KEY, responded=False), encoding="utf-8")
+    stub.set(stream=str(aborted), exit=1, model="claude-other")
+    with pytest.raises(measurement.MeasurementError, match="B run-01 aborted the measurement"):
+        measurement.run_arms(inputs, transcripts, record, ["B"], stub.command, None)
+    data = json.loads((transcripts / "B" / "run-01" / "run.json").read_text(encoding="utf-8"))
+    assert data["status"] == "aborted"
+    assert data["problems"] == ["the model is 'claude-other', not 'claude-opus-5-5'"]
 
 
 def test_a_session_that_fails_on_its_own_counts_with_recall_zero(measurement, tmp_path, stub):
@@ -763,14 +984,30 @@ def test_a_session_that_fails_on_its_own_counts_with_recall_zero(measurement, tm
     inputs, transcripts = tmp_path / "inputs", tmp_path / "transcripts"
     stand_in_inputs(measurement, inputs)
     failed = tmp_path / "failed.jsonl"
-    failed.write_text(stream_ending_with(FAILED_ON_ITS_OWN), encoding="utf-8")
+    failed.write_text(stream_ending_with(FAILED_ON_ITS_OWN, responded=True), encoding="utf-8")
     stub.set(stream=str(failed), exit=1)
     done = measurement.run_arms(inputs, transcripts, record, ["B"], stub.command, None)
-    assert [(data["status"], data["refusal"], data["ended"]) for data in done] == [
+    assert [(data["status"], data["aborted"], data["ended"]) for data in done] == [
         ("done", None, "Claude Code exited with status 1")
     ] * 2
-    arm = measurement.score(transcripts, record)["arms"]["B"]
+    arm = measurement.score(transcripts, only(record, "B"))["arms"]["B"]
     assert [entry["recall"] for entry in arm["runs"]] == [0, 0]
+
+
+def test_the_runner_sets_aside_a_leftover_run_before_running_it_again(measurement, tmp_path, stub):
+    record = committed_record(measurement, tmp_path / "record")
+    inputs, transcripts = tmp_path / "inputs", tmp_path / "transcripts"
+    stand_in_inputs(measurement, inputs)
+    (transcripts / "B" / "run-01").mkdir(parents=True)
+    (transcripts / "B" / "run-01" / "stream.jsonl").write_text("", encoding="utf-8")
+    measurement.run_arms(inputs, transcripts, record, ["B"], stub.command, None)
+    assert sorted(path.name for path in (transcripts / "B").iterdir()) == [
+        "run-01",
+        "run-01.failed-1",
+        "run-02",
+    ]
+    assert measurement.completed(transcripts / "B" / "run-01")
+    assert (transcripts / "B" / "run-01.failed-1" / "stream.jsonl").read_text() == ""
 
 
 @pytest.mark.parametrize(
@@ -782,7 +1019,9 @@ def test_a_session_that_fails_on_its_own_counts_with_recall_zero(measurement, tm
         ("version", r"--version gives \['2\.1\.999'"),
         ("inputs", "differs from the manifest"),
         ("instructions", "instruction files would reach the session"),
+        ("temporary", "instruction files would reach the session"),
         ("prompt", "the prompt of arm B leaks links"),
+        ("prompt of D", "the prompt of arm D leaks links"),
     ],
 )
 def test_the_runner_refuses_to_start_on_a_broken_control(
@@ -792,7 +1031,9 @@ def test_the_runner_refuses_to_start_on_a_broken_control(
         measurement,
         tmp_path / "record",
         "draft" if change == "draft" else "fixed",
-        prompt='Read REQUIREMENT("SVC-COMQUEUE-013") first.' if change == "prompt" else None,
+        prompt='Read REQUIREMENT("SVC-COMQUEUE-013") first.'
+        if change.startswith("prompt")
+        else None,
     )
     inputs = tmp_path / "inputs"
     stand_in_inputs(measurement, inputs)
@@ -807,8 +1048,13 @@ def test_the_runner_refuses_to_start_on_a_broken_control(
         (inputs / "B" / "documents" / measurement.TEST_MAIN).write_text("", encoding="utf-8")
     elif change == "instructions":
         (inputs / "B" / "workdir" / "Svc" / "CLAUDE.md").write_text("", encoding="utf-8")
+    elif change == "temporary":
+        (tmp_path / "sessions").mkdir()
+        (tmp_path / "AGENTS.md").write_text("", encoding="utf-8")
+        monkeypatch.setattr(tempfile, "tempdir", str(tmp_path / "sessions"))
     with pytest.raises(measurement.MeasurementError, match=message):
-        measurement.run_arms(inputs, tmp_path / "t", record, ["B"], stub.command, None)
+        arms = ["D"] if change == "prompt of D" else ["B"]
+        measurement.run_arms(inputs, tmp_path / "t", record, arms, stub.command, None)
     assert stub.calls() == []
 
 

@@ -10,9 +10,9 @@ status = "draft"
 
 [model]
 id = "claude-opus-5-5"
-# Awaiting the maintainer's approval with the prompt. The reasoning effort the
-# runner passes with --effort; "medium" is Claude Code 2.1.340's default. The
-# init event does not report it, so the record fixes it.
+# Accepted by the maintainer on 2026-12-09. The reasoning effort the runner
+# passes with --effort; "medium" is Claude Code 2.1.340's default. The init
+# event does not report it, so the record fixes it.
 effort = "medium"
 
 [runtime]
@@ -62,6 +62,7 @@ environment = [
   "COMSPEC",
   "PATHEXT",
 ]
+# Accepted by the maintainer on 2026-12-09.
 timeout-seconds = 3600
 
 # The runner runs this many times per arm, and the scorer refuses an arm with
@@ -98,7 +99,8 @@ pull-request = 6174
 # arm's `inputs` text and the documents that follow it. Every arm but D
 # receives the ComQueue unit test source as documents in the prompt, the same
 # way in every arm; arm A also receives the gap report first. Arm D receives
-# no test source, so its choice sentence names the tests without it.
+# the requirements table instead and no test source, so its choice sentence
+# names the tests without it.
 [prompt]
 choice = """
 Choose only among the ComQueue unit tests that the test source declares with `TEST(Suite, Name)`, and name each test `Suite.Name`.
@@ -134,7 +136,7 @@ allowed-tools = [
 ]
 disallowed-tools = ["mcp__weft__apply_transformation"]
 inputs = """
-Your inputs are the documents below and the tools of the Weft MCP service, which serves a SysML v2 model of ComQueue and the subtopology that holds it. The first document is Weft's traceability report of the model, which lists each requirement with its verification method, the element that satisfies it, and the tests traced to it. The other two are the ComQueue unit test source: `ComQueueTestMain.cpp` declares the tests, and `ComQueueTester.cpp` holds their bodies. Work only from these inputs.
+Your inputs are the documents below and the tools of the Weft MCP service, which serves a SysML v2 model of ComQueue and the subtopology that holds it. The first document is Weft's traceability report of the model, which lists each requirement with its verification method, the element that satisfies it, and any tests traced to it. The other two are the ComQueue unit test source: `ComQueueTestMain.cpp` declares the tests, and `ComQueueTester.cpp` holds their bodies. Work only from these inputs.
 """
 
 # Arm A, "Full" level: the service's verification task answer. It runs only once
@@ -168,7 +170,9 @@ inputs = """
 Your inputs are the documents below and the files in your working directory, which you search and read with the file tools. The working directory holds a dataset extracted from F Prime, with the requirements in `requirements.csv`, F Prime source files under `source/`, and tables derived from them. The documents are the ComQueue unit test source: `ComQueueTestMain.cpp` declares the tests, and `ComQueueTester.cpp` holds their bodies. Work only from these inputs.
 """
 
-# No inputs: the recall the model gives from what it knows of F Prime.
+# The requirements table alone: the recall the model gives from the requirement
+# text and what it knows of F Prime. The runner takes the table from the design
+# document arm B reads, unchanged, and refuses a table that names a test.
 [arm.D]
 ready = true
 tools = []
@@ -176,5 +180,5 @@ choice = """
 Choose only among F Prime's ComQueue unit tests, each declared with `TEST(Suite, Name)`, and name each test `Suite.Name`.
 """
 inputs = """
-You receive no documents, files, or tools. Answer from what you know of F Prime.
+Your input is the document below, `requirements.md`, which holds the requirements table of F Prime's design document for ComQueue, `Svc/ComQueue/docs/sdd.md`, as it stands there. You receive no test source and no other file or tool. Answer from this table and from what you know of F Prime.
 """

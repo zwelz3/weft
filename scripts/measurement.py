@@ -22,8 +22,9 @@ arm's inputs under ``INPUTS`` from the repository's ``HEAD`` and stops when an
 arm's inputs hold a tag, a ``COMMENT`` line, or a trace table. ``run`` runs
 each arm the number of times the record fixes with Claude Code in headless
 mode and writes each run's transcript and proposed links under
-``TRANSCRIPTS``; it reads the API key only from ``ANTHROPIC_API_KEY``, and an API
-refusal of a run aborts the measurement in ``TRANSCRIPTS``.
+``TRANSCRIPTS``; it reads the API key only from ``ANTHROPIC_API_KEY``, and a run
+that the API refuses or that never reaches the model aborts the measurement in
+``TRANSCRIPTS``.
 ``score`` scores the runs against the ground truth and writes the results.
 ``pack`` writes the transcripts into one archive and reads the key from
 ``ANTHROPIC_API_KEY`` to check that no file holds it. ``INPUTS``, ``TRANSCRIPTS``,
@@ -97,11 +98,17 @@ REQUIREMENT_ID = re.compile(r"SVC-COMQUEUE-\d{3}")
 REFUSAL_TYPES = frozenset(
     {"authentication_error", "rate_limit_error", "api_error", "overloaded_error"}
 )
-"""The ``api_error_type`` values of a result event that the runner treats as an API refusal."""
+"""The ``api_error_type`` values of a result event that state an API refusal."""
 REFUSAL_TEXT = re.compile(
     r"Invalid API key|API Error: (?:401|429|5\d\d)\b|rate.limit|overloaded", re.IGNORECASE
 )
-"""The error text of a result event that the runner treats as an API refusal."""
+"""The error text of a result event that states an API refusal."""
+SYNTHETIC_MODEL = "<synthetic>"
+"""The model Claude Code names in an assistant message it writes itself, not the model's."""
+SDD = "Svc/ComQueue/docs/sdd.md"
+REQUIREMENTS_DOCUMENT = "requirements.md"
+REQUIREMENTS_HEADER = "| Requirement "
+REQUIREMENT_COUNT = 13
 
 C_EXCLUDED = ("README.md", "source/Svc/ComQueue/docs/sdd.md", "source/Svc/ComQueue/test/")
 """Paths of ``data/fprime-comccsds/`` that arm C does not receive, besides every ``trace``
@@ -412,9 +419,48 @@ def excluded_from_c(path: str) -> bool:
 
 def assemble_b(target: Path, commit: str) -> None:
     """Write arm B's working directory: F Prime's design document for ComQueue."""
-    sdd = "Svc/ComQueue/docs/sdd.md"
-    (target / sdd).parent.mkdir(parents=True, exist_ok=True)
-    (target / sdd).write_bytes(file_at(commit, f"{SOURCE_PREFIX}/{sdd}"))
+    (target / SDD).parent.mkdir(parents=True, exist_ok=True)
+    (target / SDD).write_bytes(file_at(commit, f"{SOURCE_PREFIX}/{SDD}"))
+
+
+def requirements_table(sdd: str, tests: Iterable[str]) -> str:
+    """Return the requirements table of the design document ``sdd``: its lines from the one
+    that starts with :data:`REQUIREMENTS_HEADER` to the last table line after it, unchanged.
+
+    Raises:
+        MeasurementError: The document has no such table, its rows are not the
+            requirements SVC-COMQUEUE-001 to 013 in order, or it names a test of
+            ``tests``.
+    """
+    lines = sdd.splitlines(keepends=True)
+    start = next(
+        (index for index, line in enumerate(lines) if line.startswith(REQUIREMENTS_HEADER)), None
+    )
+    if start is None:
+        raise MeasurementError(f"{SDD} has no line starting {REQUIREMENTS_HEADER!r}")
+    end = start
+    while end < len(lines) and lines[end].startswith("|"):
+        end += 1
+    table = "".join(lines[start:end])
+    rows = [REQUIREMENT_ID.search(line) for line in lines[start + 2 : end]]
+    expected = [f"SVC-COMQUEUE-{number:03d}" for number in range(1, REQUIREMENT_COUNT + 1)]
+    if [row.group() if row else None for row in rows] != expected:
+        raise MeasurementError(f"the requirements table of {SDD} does not list {expected}")
+    named = sorted(test for test in tests if test in table)
+    if named:
+        raise MeasurementError(f"the requirements table of {SDD} names the tests {named}")
+    return table
+
+
+def assemble_d(target: Path, commit: str) -> None:
+    """Write arm D's inputs: an empty working directory, and the requirements table of the
+    design document as its one document.
+    """
+    (target / WORKDIR).mkdir(parents=True)
+    sdd = file_at(commit, f"{SOURCE_PREFIX}/{SDD}").decode("utf-8")
+    write_text(
+        target / DOCUMENTS / REQUIREMENTS_DOCUMENT, requirements_table(sdd, declared_tests(commit))
+    )
 
 
 def assemble_c(target: Path, commit: str) -> None:
@@ -544,7 +590,8 @@ def assemble(
     manifest, which records the commit and the SHA-256 of every input file.
 
     Every arm but D receives the stripped test source under ``documents``,
-    which its prompt carries; arm D receives an empty working directory only.
+    which its prompt carries; arm D receives an empty working directory and
+    the requirements table of the design document under ``documents``.
 
     Raises:
         MeasurementError: ``inputs`` is inside the repository or not empty, an
@@ -566,7 +613,7 @@ def assemble(
         elif name == "C":
             assemble_c(target / WORKDIR, commit)
         elif name == "D":
-            (target / WORKDIR).mkdir(parents=True)
+            assemble_d(target, commit)
         else:
             entry.update(
                 assemble_a(target, arm, commit, library_directory(library), name == "A-gap")
@@ -664,8 +711,8 @@ def command(record: Record, arm: Arm, claude: Sequence[str], mcp_file: Path | No
 
 def session_environment(record: Record, home: Path) -> dict[str, str]:
     """Return the environment of one session: the variables of ``record.environment`` that the
-    runner's environment sets, ``ANTHROPIC_API_KEY``, and ``home`` as the home and Claude
-    Code configuration directories.
+    runner's environment sets, ``ANTHROPIC_API_KEY``, ``home`` as the home directory, and
+    its ``.claude`` as Claude Code's configuration directory.
     """
     environment = {name: os.environ[name] for name in record.environment if name in os.environ}
     environment["HOME"] = str(home)
@@ -717,7 +764,8 @@ class Transcript:
     init: dict[str, Any] | None = None
     result: dict[str, Any] | None = None
     requests: dict[str, dict[str, int]] = field(default_factory=dict)
-    """The usage of each model request, by message id."""
+    """The usage of each model response, by message id; an assistant message Claude Code wrote
+    itself is not one."""
     tool_calls: dict[str, str] = field(default_factory=dict)
     """The tool each call used, by tool use id."""
     malformed: int = 0
@@ -751,6 +799,8 @@ def read_transcript(lines: Iterable[str]) -> Transcript:
             transcript.result = event
         elif kind == "assistant" and isinstance(event.get("message"), dict):
             message = event["message"]
+            if event.get("is_api_error_message") or message.get("model") == SYNTHETIC_MODEL:
+                continue
             if isinstance(message.get("usage"), dict):
                 transcript.requests[message.get("id", "")] = message["usage"]
             for block in message.get("content") or ():
@@ -783,28 +833,33 @@ def start_problems(transcript: Transcript, record: Record, arm: Arm) -> list[str
     return problems
 
 
-def refusal(transcript: Transcript) -> str | None:
-    """Return how the API refused the session, from its result event; ``None`` when the
-    result event is missing or states no refusal.
+def abort_reason(transcript: Transcript, timed_out: bool) -> str | None:
+    """Return why a run aborts the measurement; ``None`` when it does not.
 
-    A result event states a refusal when it is an error and its ``api_error_status``
-    is 401, 429, or 500 or more, its ``api_error_type`` is one of
-    :data:`REFUSAL_TYPES`, or its text matches :data:`REFUSAL_TEXT`.
+    A run aborts the measurement when the API refused its session or when its
+    session never reached the model. The API refused the session when the
+    result event is an error and its ``api_error_status`` is 401, 429, or 500
+    or more, its ``api_error_type`` is one of :data:`REFUSAL_TYPES`, or its text
+    matches :data:`REFUSAL_TEXT`. The session never reached the model when it
+    did not exceed the timeout (``timed_out``) and the transcript holds no
+    model response.
     """
-    result = transcript.result
-    if result is None or not result.get("is_error"):
-        return None
+    result = transcript.result or {}
     status = result.get("api_error_status")
     kind = result.get("api_error_type")
     text = result.get("result")
-    refused = (
+    error = f"status {status}, type {kind}: {text}"
+    if result.get("is_error") and (
         (isinstance(status, int) and (status in (401, 429) or status >= 500))
         or kind in REFUSAL_TYPES
         or (isinstance(text, str) and REFUSAL_TEXT.search(text) is not None)
-    )
-    if not refused:
-        return None
-    return f"status {status}, type {kind}: {text}"
+    ):
+        return f"the API refused the session ({error})"
+    if not timed_out and not transcript.requests:
+        if not result:
+            return "the session never reached the model (no result event)"
+        return f"the session never reached the model ({error})"
+    return None
 
 
 def test_name(text: str) -> str:
@@ -814,32 +869,38 @@ def test_name(text: str) -> str:
     return text.strip().removeprefix(TEST_KEY).strip()
 
 
-def answer(result: Mapping[str, Any] | None) -> tuple[dict[str, list[str]], list[str]] | None:
+class Pairs(list[tuple[str, Any]]):
+    """The members of a JSON object, in order, repetitions included."""
+
+
+def answer(result: Mapping[str, Any] | None) -> tuple[dict[str, list[str]] | None, list[str]]:
     """Return the proposed tests of each requirement from the last JSON block of the final
-    message, and a description of each entry of the block that is not read; ``None`` when
-    the message holds no such object.
+    message, and a description of each entry of the block that is not read. When no
+    answer is read, the proposed tests are ``None`` and the one description states why.
 
     A key is read when, without surrounding whitespace, it is a requirement
-    identifier and its value is a list; a test is read when it is a string, as
-    :func:`test_name` names it.
+    identifier that no earlier key of the block names, and its value is a
+    list; a test is read when it is a string, as :func:`test_name` names it.
     """
     if result is None or not isinstance(result.get("result"), str):
-        return None
+        return None, ["the session gave no final message"]
     blocks = JSON_BLOCK.findall(result["result"])
     if not blocks:
-        return None
+        return None, ["the final message holds no fenced code block marked json"]
     try:
-        data = json.loads(blocks[-1])
-    except json.JSONDecodeError:
-        return None
-    if not isinstance(data, dict):
-        return None
+        data = json.loads(blocks[-1], object_pairs_hook=Pairs)
+    except json.JSONDecodeError as error:
+        return None, [f"the last json block is not JSON: {error}"]
+    if not isinstance(data, Pairs):
+        return None, ["the last json block is not an object"]
     proposed: dict[str, set[str]] = {}
     unparsed = []
-    for key, tests in data.items():
-        requirement = str(key).strip()
+    for key, tests in data:
+        requirement = key.strip()
         if not REQUIREMENT_ID.fullmatch(requirement):
             unparsed.append(f"the key {key!r}")
+        elif requirement in proposed:
+            unparsed.append(f"the key {key!r} repeats {requirement}")
         elif not isinstance(tests, list):
             unparsed.append(f"{requirement}: {tests!r} is not a list")
         else:
@@ -856,10 +917,10 @@ def summary(transcript: Transcript) -> dict[str, Any]:
     """Return a run's proposed links, context consumed, and tool calls."""
     result = transcript.result or {}
     usage = result.get("usage") or {}
-    parsed = answer(transcript.result)
+    proposed, unparsed = answer(transcript.result)
     return {
-        "answer": None if parsed is None else parsed[0],
-        "unparsed": [] if parsed is None else parsed[1],
+        "answer": proposed,
+        "unparsed": unparsed,
         "result": {
             "subtype": result.get("subtype"),
             "is_error": result.get("is_error"),
@@ -878,12 +939,12 @@ def summary(transcript: Transcript) -> dict[str, Any]:
     }
 
 
-def refused_runs(transcripts: Path) -> list[str]:
-    """Return the runs under ``transcripts`` that the API refused, as ``ARM/run-NN``."""
+def aborted_runs(transcripts: Path) -> list[str]:
+    """Return the runs under ``transcripts`` that aborted the measurement, as ``ARM/run-NN``."""
     return [
         path.parent.relative_to(transcripts).as_posix()
         for path in sorted(transcripts.glob(f"*/run-*/{RUN}"))
-        if json.loads(path.read_text(encoding="utf-8")).get("status") == "refused"
+        if json.loads(path.read_text(encoding="utf-8")).get("status") == "aborted"
     ]
 
 
@@ -912,8 +973,8 @@ def run_once(
 ) -> dict[str, Any]:
     """Run ``arm`` once into the directory ``run`` and return what ``run.json`` records.
 
-    A run whose result event states an API refusal (:func:`refusal`) has
-    status ``refused``. Otherwise, a run whose session differs from the record
+    A run that aborts the measurement (:func:`abort_reason`) has status
+    ``aborted``. Otherwise, a run whose session differs from the record
     has status ``failed``, and a session that exceeds the record's timeout or
     exits with a status other than 0 gives a run with status ``done``,
     ``ended`` stating why, and no answer.
@@ -956,8 +1017,8 @@ def run_once(
     with (run / STREAM).open(encoding="utf-8", errors="replace") as stream:
         transcript = read_transcript(stream)
     problems = start_problems(transcript, record, arm)
-    refused = refusal(transcript)
-    status = "refused" if refused is not None else "failed" if problems else "done"
+    aborted = abort_reason(transcript, timed_out=exit_code is None)
+    status = "aborted" if aborted is not None else "failed" if problems else "done"
     ended = None
     if exit_code is None:
         ended = f"the session exceeded {record.timeout} seconds"
@@ -967,7 +1028,7 @@ def run_once(
         "arm": arm.name,
         "run": run.name,
         "status": status,
-        "refusal": refused,
+        "aborted": aborted,
         "problems": problems,
         "ended": ended,
         "started": started,
@@ -995,23 +1056,22 @@ def run_arms(
 
     A run that already completed is kept. A run whose session differs from
     the record is set aside as ``run-NN.failed-K`` and the runner stops. A run
-    the API refused is kept with status ``refused`` and aborts the measurement:
-    the runner stops, and neither it nor :func:`score` accepts ``transcripts``
-    again.
+    that aborts the measurement is kept with status ``aborted``: the runner
+    stops, and neither it nor :func:`score` accepts ``transcripts`` again.
 
     Raises:
         MeasurementError: A directory is inside the repository, ``transcripts``
-            holds a refused run, the API key is not set, the record is not
+            holds an aborted run, the API key is not set, the record is not
             committed or not fixed, Claude Code is not the recorded version, the
             inputs are not the manifest's, an instruction file would reach a
-            session, a prompt leaks a link, a run fails, or the API refuses a run.
+            session, a prompt leaks a link, a run fails, or a run aborts.
     """
     inputs = outside_repository(inputs, "inputs")
     transcripts = outside_repository(transcripts, "transcripts")
-    if transcripts.is_dir() and refused_runs(transcripts):
+    if transcripts.is_dir() and aborted_runs(transcripts):
         raise MeasurementError(
-            f"the API refused {refused_runs(transcripts)}, which aborted the measurement in "
-            f"{transcripts}; start it again in a new directory"
+            f"{aborted_runs(transcripts)} aborted the measurement in {transcripts}; "
+            "start it again in a new directory"
         )
     if not os.environ.get(KEY_VARIABLE):
         raise MeasurementError(f"set {KEY_VARIABLE}; the runner reads the key from it only")
@@ -1064,10 +1124,10 @@ def run_arms(
             if run.exists():
                 set_aside(run)
             data = run_once(record, arm, inputs, run, claude, library, provenance)
-            if data["status"] == "refused":
+            if data["status"] == "aborted":
                 raise MeasurementError(
-                    f"the API refused {name} {run.name} ({data['refusal']}); the measurement "
-                    f"in {transcripts} is aborted and no run is scored"
+                    f"{name} {run.name} aborted the measurement in {transcripts}: "
+                    f"{data['aborted']}; no run is scored"
                 )
             if data["status"] != "done":
                 set_aside(run)
@@ -1136,30 +1196,36 @@ def read_review(path: Path | None) -> dict[tuple[str, str], str]:
 
 
 def score(transcripts: Path, record: Record, review: Path | None = None) -> dict[str, Any]:
-    """Score every completed run under ``transcripts`` and return the results.
+    """Score the completed runs of every ready arm of ``record`` under ``transcripts`` and
+    return the results.
 
     Raises:
-        MeasurementError: ``transcripts`` holds a run the API refused, an arm
-            has another number of completed runs than the record fixes, or the
-            runs were made under more than one record commit or from more than
-            one inputs commit.
+        MeasurementError: ``transcripts`` holds a run that aborted the
+            measurement or a directory that is not a ready arm's, a ready arm
+            has another number of completed runs than the record fixes (none
+            included), or the runs were made under more than one record commit
+            or from more than one inputs commit.
     """
-    if refused_runs(transcripts):
+    if aborted_runs(transcripts):
         raise MeasurementError(
-            f"the API refused {refused_runs(transcripts)}, which aborted the measurement; "
-            "no run is scored"
+            f"{aborted_runs(transcripts)} aborted the measurement; no run is scored"
         )
+    ready = sorted(name for name, arm in record.arms.items() if arm.ready)
+    other = sorted(
+        path.name for path in transcripts.iterdir() if path.is_dir() and path.name not in ready
+    )
+    if other:
+        raise MeasurementError(f"{transcripts} holds {other}, which are not ready arms {ready}")
     verdicts = read_review(review)
     loaded: dict[str, tuple[list[dict[str, Any]], list[str]]] = {}
-    for arm in sorted(path for path in transcripts.iterdir() if path.is_dir()):
+    for name in ready:
+        arm = transcripts / name
         runs = sorted(path for path in arm.glob("run-*") if completed(path))
-        if not runs:
-            continue
         if len(runs) != record.runs:
             raise MeasurementError(
-                f"the arm {arm.name} has {len(runs)} completed runs; the record fixes {record.runs}"
+                f"the arm {name} has {len(runs)} completed runs; the record fixes {record.runs}"
             )
-        loaded[arm.name] = (
+        loaded[name] = (
             [json.loads((run / RUN).read_text(encoding="utf-8")) for run in runs],
             sorted(path.name for path in arm.glob("run-*.failed-*")),
         )
