@@ -110,16 +110,17 @@ REQUIREMENTS_DOCUMENT = "requirements.md"
 REQUIREMENTS_HEADER = "| Requirement "
 REQUIREMENT_COUNT = 13
 COMPOUND_NAME = re.compile(r"(?:[A-Z][a-z0-9]*){2,}")
-COMMIT_HASH = re.compile(r"\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{10,40}\b")
-HASH_ASSIGNMENT = re.compile(r'[A-Z_]+ = "[0-9a-f]{10,40}"')
-C_SCRIPT = "generate.py"
 SNAPSHOT_NAMES = {"fbdc473": "fprime-base", "fa2fe56": "fprime-capture"}
 """The name an arm's copy gives each ``at/<commit>/`` snapshot of the dataset: fa2fe56 adds
 the SVC-COMQUEUE-013 tests and fbdc473 precedes it, so neither commit reaches an arm."""
 SNAPSHOT_COMMITS = re.compile("|".join(SNAPSHOT_NAMES))
-MEASUREMENT_REF = "fprime-measurement"
 
-C_EXCLUDED = ("README.md", "source/Svc/ComQueue/docs/sdd.md", "source/Svc/ComQueue/test/")
+C_EXCLUDED = (
+    "README.md",
+    "generate.py",
+    "source/Svc/ComQueue/docs/sdd.md",
+    "source/Svc/ComQueue/test/",
+)
 """Paths of ``data/fprime-comccsds/`` that arm C does not receive, besides every ``trace``
 directory; a path ending in ``/`` excludes the directory."""
 
@@ -497,27 +498,9 @@ def renamed_snapshots(text: str) -> str:
     return text
 
 
-def without_hashes(script: str, name: str) -> str:
-    """Return ``script`` without its commit hashes: a top-level ``NAME = "<hash>"`` takes
-    ``name`` in place of the hash, and every other line that holds a hash is removed, with
-    the comment lines directly above it when the line is not indented.
-    """
-    kept: list[str] = []
-    for line in script.splitlines(keepends=True):
-        if not COMMIT_HASH.search(line):
-            kept.append(line)
-        elif HASH_ASSIGNMENT.fullmatch(line.rstrip("\r\n")):
-            kept.append(COMMIT_HASH.sub(name, line))
-        elif not line[:1].isspace():
-            while kept and kept[-1].lstrip().startswith("#"):
-                kept.pop()
-    return "".join(kept)
-
-
 def assemble_c(target: Path, commit: str) -> None:
     """Write arm C's working directory: the dataset without the excluded paths, with its
-    snapshots renamed by :func:`renamed_snapshots` and :data:`C_SCRIPT` as
-    :func:`without_hashes` writes it, naming :data:`MEASUREMENT_REF`.
+    snapshots renamed by :func:`renamed_snapshots`.
     """
     prefix = "data/fprime-comccsds/"
     for path in tracked_files(commit, prefix):
@@ -525,10 +508,7 @@ def assemble_c(target: Path, commit: str) -> None:
             continue
         relative = renamed_snapshots(path.removeprefix(prefix))
         (target / relative).parent.mkdir(parents=True, exist_ok=True)
-        content = file_at(commit, path)
-        if relative == C_SCRIPT:
-            content = without_hashes(content.decode("utf-8"), MEASUREMENT_REF).encode("utf-8")
-        (target / relative).write_bytes(content)
+        (target / relative).write_bytes(file_at(commit, path))
 
 
 def recorded_tags(commit: str) -> dict[str, str]:

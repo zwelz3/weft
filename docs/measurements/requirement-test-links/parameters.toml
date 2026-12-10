@@ -134,22 +134,32 @@ allowed-tools = [
   "mcp__weft__render_view",
   "mcp__weft__validate",
 ]
-disallowed-tools = ["mcp__weft__apply_transformation"]
+disallowed-tools = [
+  "mcp__weft__apply_transformation",
+  "mcp__weft__list_intents",
+  "mcp__weft__run_intent",
+]
 inputs = """
 Your inputs are the documents below and the tools of the Weft MCP service, which serves a SysML v2 model of ComQueue and the subtopology that holds it. The first document is Weft's traceability report of the model, which lists each requirement with its verification method, the element that satisfies it, and any tests traced to it. The other two are the ComQueue unit test source: `ComQueueTestMain.cpp` declares the tests, and `ComQueueTester.cpp` holds their bodies.
 """
 
 # Arm A, "Full" level: the service's verification task answer. It runs only once
-# the Full level ships (zwelz3/weft#40, zwelz3/weft#43); its tools are fixed then,
-# before its first run. The configuration at the ref configures the
-# verification-task intent.
+# the Full level ships (zwelz3/weft#40, zwelz3/weft#43). The configuration at the
+# ref configures the verification-task intent.
 [arm.A-service]
 ready = false
 ref = "fprime-measurement"
 tools = []
 mcp = true
 allowed-tools = ["mcp__weft__list_intents", "mcp__weft__run_intent"]
-disallowed-tools = ["mcp__weft__apply_transformation"]
+disallowed-tools = [
+  "mcp__weft__apply_transformation",
+  "mcp__weft__check",
+  "mcp__weft__describe_element",
+  "mcp__weft__list_members",
+  "mcp__weft__render_view",
+  "mcp__weft__validate",
+]
 inputs = """
 Your inputs are the documents below and the tools of the Weft MCP service, which serves a SysML v2 model of ComQueue and the subtopology that holds it and answers the verification task for a requirement. The documents are the ComQueue unit test source: `ComQueueTestMain.cpp` declares the tests, and `ComQueueTester.cpp` holds their bodies.
 """

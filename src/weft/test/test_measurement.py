@@ -125,17 +125,14 @@ def test_the_inputs_of_arms_b_c_and_d_hold_no_tag_comment_or_trace_table(measure
     assert "README.md" not in c_files
     assert "source/Svc/ComQueue/docs/sdd.md" not in c_files
     assert not any(name.startswith("source/Svc/ComQueue/test/") for name in c_files)
-    assert {"requirements.csv", "generate.py", "instance/comccsds-dictionary.csv"} <= c_files
+    assert "generate.py" not in c_files
+    assert {"requirements.csv", "instance/comccsds-dictionary.csv"} <= c_files
     assert "source/Svc/Subtopologies/ComCcsds/docs/sdd.md" in c_files
     assert {
         "at/fprime-base/instance/comccsds-dictionary.csv",
         "at/fprime-capture/instance/comccsds-dictionary.csv",
     } <= c_files
     assert not any(measurement.SNAPSHOT_COMMITS.search(name) for name in c_files)
-    script = (c / "generate.py").read_text(encoding="utf-8")
-    assert measurement.COMMIT_HASH.search(script) is None
-    assert 'PROVENANCE = "fprime-measurement"\n' in script
-    assert "TRACE_COMMITS = " not in script
     for arm in ("B", "C", "D"):
         assert measurement.leaks(tmp_path / "inputs" / arm) == []
 
@@ -198,6 +195,31 @@ def test_every_arm_but_d_receives_the_test_source_in_its_prompt_the_same_way(mea
     assert "`Suite.Name`" in record.arm("D").choice
 
 
+def test_each_arm_allows_or_withholds_every_tool_the_weft_service_offers(
+    measurement, tmp_path, monkeypatch
+):
+    pytest.importorskip("mcp")
+    import anyio
+
+    from weft import service
+
+    monkeypatch.setenv(service.LIBRARY_CACHE_VARIABLE, "off")
+    served = service.server(service.Project(tmp_path, tmp_path / "weft.toml", (), tmp_path))
+    offered = {f"mcp__weft__{tool.name}" for tool in anyio.run(served.list_tools)}
+    for name, arm in measurement.read_record().arms.items():
+        allowed = {tool for tool in arm.allowed if tool.startswith("mcp__")}
+        withheld = set(arm.disallowed)
+        if arm.mcp:
+            assert allowed | withheld == offered, name
+            assert not allowed & withheld, name
+        else:
+            assert not allowed | withheld, name
+    assert measurement.read_record().arm("A-service").offered == {
+        "mcp__weft__list_intents",
+        "mcp__weft__run_intent",
+    }
+
+
 def test_the_leak_check_finds_each_way_a_link_could_reach_an_arm(measurement, tmp_path):
     (tmp_path / "Svc").mkdir()
     (tmp_path / "Svc" / "TestMain.cpp").write_bytes((SOURCE / measurement.TEST_MAIN).read_bytes())
@@ -258,25 +280,6 @@ def test_arm_ds_requirements_table_is_refused_when_it_is_not_the_requirements_al
     assert measurement.requirements_table(sdd, tests) in sdd
     with pytest.raises(measurement.MeasurementError, match=message):
         measurement.requirements_table(change(sdd), tests)
-
-
-def test_a_script_loses_its_commit_hashes(measurement):
-    script = (
-        '"""Doc."""\n'
-        'PROVENANCE = "433db6e24b6509130ff50ebf7d27920ab60b04e8"\n'
-        "EXTRACTIONS = {\n"
-        '    "fa2fe5654e386171111cc659cefaa13afd4e9e09": ("dictionary",),\n'
-        "}\n"
-        "\n"
-        "# Commits found with git log.\n"
-        "# Kept when the message names an issue.\n"
-        'TRACE_COMMITS = ["f70926cff2", "064fe296f2"]\n'
-        "\n"
-        "REQ_ROW = 1\n"
-    )
-    assert measurement.without_hashes(script, "fprime-measurement") == (
-        '"""Doc."""\nPROVENANCE = "fprime-measurement"\nEXTRACTIONS = {\n}\n\n\nREQ_ROW = 1\n'
-    )
 
 
 def test_the_inputs_refuse_a_directory_in_the_repository(measurement):
