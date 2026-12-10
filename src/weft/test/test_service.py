@@ -2234,6 +2234,7 @@ NAMELESS = [
     {"version": "1.0"},
     {"name": " ", "version": "1.0"},
     {"name": "weft-tests", "version": ""},
+    {"name": "weft-tests", "version": "  "},
     {"name": "weft-tests", "version": 1},
 ]
 
@@ -2253,6 +2254,8 @@ def test_a_client_is_named_by_its_meta_before_its_handshake():
     assert service.client_agent(meta) == ("claude-code", "2.1.0")
     assert service.client_agent({}, handshake) == ("other", "9")
     assert service.client_agent(None, handshake) == ("other", "9")
+    nameless = {service.CLIENT_INFO_KEY: {"name": "claude-code"}}
+    assert service.client_agent(nameless, handshake) == ("other", "9")
 
 
 @pytest.mark.parametrize(
@@ -2294,6 +2297,9 @@ NAMED_REQUIREMENTS = (
     ("https://example.org/p", "declaredShortName", "REQ"),
     ("https://example.org/p", "qualifiedName", "Requirements"),
     ("urn:x::y", "qualifiedName", "Other"),
+    ("https://example.org/r4", "qualifiedName", "Requirements::'~r4'"),
+    ("https://example.org/r5", "qualifiedName", "Requirements::r5"),
+    ("https://example.org/r5", "declaredShortName", "R'5\\"),
 )
 
 
@@ -2307,6 +2313,10 @@ NAMED_REQUIREMENTS = (
         ("'REQ'::'R-1'", "https://example.org/r1"),
         ("Requirements", "https://example.org/p"),
         ("https://example.org/r2", "https://example.org/r2"),
+        ("Requirements::'~r4'", "https://example.org/r4"),
+        ("Requirements::~r4", "https://example.org/r4"),
+        ("Requirements::'R\\'5\\\\'", "https://example.org/r5"),
+        ("'R\\'5\\\\'", "https://example.org/r5"),
     ],
 )
 def test_a_focus_is_a_short_name_a_qualified_name_or_an_iri(focus, element):
@@ -2317,6 +2327,7 @@ def test_a_focus_is_a_short_name_a_qualified_name_or_an_iri(focus, element):
     "focus",
     [
         "R-3",
+        "'R-3\\'",
         "Requirements::r3",
         "REQ::r3",
         "Other::'R-1'",
@@ -2331,6 +2342,18 @@ def test_a_focus_that_names_no_element_of_the_ref_is_refused(focus):
     message = f"{focus!r} is not the declared short name or qualified name of an element of "
     with pytest.raises(service.ServiceError, match=re.escape(message)):
         service.focus_element(focus_version(*NAMED_REQUIREMENTS), focus)
+
+
+def test_a_segment_may_be_the_short_name_of_any_element_its_prefix_names():
+    version = focus_version(
+        ("https://example.org/p1", "qualifiedName", "Requirements"),
+        ("https://example.org/p1", "declaredShortName", "REQ"),
+        ("https://example.org/p2", "qualifiedName", "Requirements"),
+        ("https://example.org/p2", "declaredShortName", "PKG"),
+        ("https://example.org/r1", "qualifiedName", "Requirements::r1"),
+    )
+    for focus in ("REQ::r1", "PKG::r1"):
+        assert service.focus_element(version, focus) == "https://example.org/r1", focus
 
 
 def test_a_focus_that_names_several_elements_is_refused():
@@ -2348,9 +2371,13 @@ def test_a_focus_on_the_fprime_model_resolves_by_qualified_name_or_is_refused(fp
         "SVC-COMQUEUE-013",
         "ComQueueRequirements::reportDropCounts",
         "ComQueueRequirements::'SVC-COMQUEUE-013'",
+        "ComQueueRequirements::SVC-COMQUEUE-013",
         SVC_COMQUEUE_013,
     ):
         assert service.focus_element(version, focus) == SVC_COMQUEUE_013, focus
+    conjugated = service.focus_element(version, "Fw::Com::'~Com'")
+    assert conjugated.startswith("https://example.org/weft/fprime-fw/element/")
+    assert service.focus_element(version, "Fw::Com::~Com") == conjugated
     with pytest.raises(service.ServiceError, match="'ComQueueRequirements::reportDropCountz' is"):
         service.focus_element(version, "ComQueueRequirements::reportDropCountz")
 

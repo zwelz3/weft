@@ -124,6 +124,18 @@ DEFAULT_CLIENT_NAMES = frozenset({"mcp"})
 
 QUALIFIED_NAME_SEGMENT = re.compile(r"((?:'(?:[^'\\]|\\.)*'|[^':])+)::")
 """A segment of a qualified name and the ``::`` after it, a quoted segment kept whole."""
+NAME_ESCAPES = {
+    "b": "\b",
+    "t": "\t",
+    "n": "\n",
+    "f": "\f",
+    "r": "\r",
+    '"': '"',
+    "'": "'",
+    "\\": "\\",
+}
+"""The escape sequences of a quoted name in SysML textual notation, by the character after
+the backslash."""
 
 PREFIXES = {
     "proj": PROJECTION,
@@ -1410,15 +1422,15 @@ def client_agent(
 
 
 def name_segments(name: str) -> tuple[str, ...]:
-    """Return the segments of a qualified name, each unquoted when written as ``'...'``, or
-    ``name`` alone when it is not a qualified name.
+    """Return the segments of a qualified name, each unquoted and unescaped when written as
+    ``'...'``, or ``name`` alone when it is not a qualified name.
     """
     written = f"{name}::"
     found = QUALIFIED_NAME_SEGMENT.findall(written)
     if "::".join(found) + "::" != written:
         return (name,)
     return tuple(
-        re.sub(r"\\(.)", r"\1", segment[1:-1])
+        re.sub(r"\\(.)", lambda escape: NAME_ESCAPES.get(escape[1], escape[0]), segment[1:-1])
         if len(segment) > 1 and segment[0] == segment[-1] == "'"
         else segment
         for segment in found
