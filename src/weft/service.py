@@ -122,6 +122,9 @@ CLIENT_INFO_KEY = "io.modelcontextprotocol/clientInfo"
 DEFAULT_CLIENT_NAMES = frozenset({"mcp"})
 """The client names an MCP SDK sends when its caller gives none (decision 0017, choice 13)."""
 
+QUALIFIED_NAME_SEGMENT = re.compile(r"((?:'(?:[^'\\]|\\.)*'|[^':])+)::")
+"""A segment of a qualified name and the ``::`` after it, a quoted segment kept whole."""
+
 PREFIXES = {
     "proj": PROJECTION,
     "dict": DICTIONARY,
@@ -1365,52 +1368,100 @@ def list_intents(project: Project) -> IntentsOutput:
     }
 
 
-def client_agent(meta: Mapping[str, Any] | None) -> tuple[str, str]:
-    """Return the client name and version a request's ``_meta`` carries.
+def named_client(info: object) -> tuple[str, str] | None:
+    """Return the name and version of a client's ``Implementation`` given as a mapping, or
+    ``None`` when it does not give both as non-blank strings.
+    """
+    if not isinstance(info, Mapping):
+        return None
+    name, version = info.get("name"), info.get("version")
+    if isinstance(name, str) and name.strip() and isinstance(version, str) and version.strip():
+        return name, version
+    return None
+
+
+def client_agent(
+    meta: Mapping[str, Any] | None, handshake: Mapping[str, Any] | None = None
+) -> tuple[str, str]:
+    """Return the client name and version a request names its client by.
+
+    The client is the one the request's ``_meta`` names under
+    :data:`CLIENT_INFO_KEY`, or, when it names none, the one the client named
+    in its ``initialize`` request, ``handshake``.
 
     Raises:
-        ServiceError: ``meta`` carries no client name or no client version
-            under :data:`CLIENT_INFO_KEY`, or the name is one of
-            :data:`DEFAULT_CLIENT_NAMES`.
+        ServiceError: Neither names a client with a name and a version, or
+            the name is one of :data:`DEFAULT_CLIENT_NAMES`.
     """
-    info = (meta or {}).get(CLIENT_INFO_KEY)
-    name = info.get("name") if isinstance(info, Mapping) else None
-    version = info.get("version") if isinstance(info, Mapping) else None
-    if not (
-        isinstance(name, str) and name.strip() and isinstance(version, str) and version.strip()
-    ):
+    client = named_client((meta or {}).get(CLIENT_INFO_KEY)) or named_client(handshake)
+    if client is None:
         raise ServiceError(
-            f"the request's _meta carries no client name and version under {CLIENT_INFO_KEY}; "
-            "configure the MCP client to send its name and version, which the run's provenance "
+            f"the request names no client: its _meta gives no client name and version under "
+            f"{CLIENT_INFO_KEY}, and the client gave none in initialize; configure the MCP "
+            "client's name and version, which the run's provenance names as its agent"
+        )
+    if client[0] in DEFAULT_CLIENT_NAMES:
+        raise ServiceError(
+            f"the request names the client {client[0]!r}, which an MCP SDK sends when its "
+            "caller gives no name; configure the client's name, which the run's provenance "
             "names as its agent"
         )
-    if name in DEFAULT_CLIENT_NAMES:
-        raise ServiceError(
-            f"the request names the client {name!r}, which an MCP SDK sends when its caller "
-            "gives no name; configure the client's name, which the run's provenance names as "
-            "its agent"
-        )
-    return name, version
+    return client
+
+
+def name_segments(name: str) -> tuple[str, ...]:
+    """Return the segments of a qualified name, each unquoted when written as ``'...'``, or
+    ``name`` alone when it is not a qualified name.
+    """
+    written = f"{name}::"
+    found = QUALIFIED_NAME_SEGMENT.findall(written)
+    if "::".join(found) + "::" != written:
+        return (name,)
+    return tuple(
+        re.sub(r"\\(.)", r"\1", segment[1:-1])
+        if len(segment) > 1 and segment[0] == segment[-1] == "'"
+        else segment
+        for segment in found
+    )
 
 
 def focus_element(version: Version, focus: str) -> str:
     """Return the IRI of the element of ``version`` that ``focus`` names.
 
-    ``focus`` is an element's declared short name or qualified name in the
-    ref's normative graph, or, when it is neither, an absolute IRI, which is
-    returned as given.
+    ``focus`` is resolved against the ref's normative graph as an element's
+    declared short name, or as its qualified name, each of whose segments may
+    be the declared short name of the element that segment names. A
+    ``focus`` that holds ``::`` is only a name. Any other ``focus`` that
+    names no element is returned when it is the IRI of a subject of the
+    normative graph.
 
     Raises:
         ServiceError: ``focus`` names more than one element, or names none
-            and is not an absolute IRI.
+            and is not the IRI of a subject of the normative graph.
     """
+    graph = version.normative
+    short_names: dict[str, set[str]] = {}
+    for element, short_name in graph.subject_objects(TOOLKIT_PROPERTY.declaredShortName):
+        short_names.setdefault(str(element), set()).add(str(short_name))
+    qualified = {
+        str(element): name_segments(str(name))
+        for element, name in graph.subject_objects(TOOLKIT_PROPERTY.qualifiedName)
+    }
+    by_name: dict[tuple[str, ...], set[str]] = {}
+    for named, segments in qualified.items():
+        by_name.setdefault(segments, set()).update(short_names.get(named, set()))
+    given = name_segments(focus)
     found = sorted(
-        {
-            str(element)
-            for term in ("declaredShortName", "qualifiedName")
-            for element, name in version.normative.subject_objects(TOOLKIT_PROPERTY[term])
-            if str(name) == focus
-        }
+        element
+        for element in short_names.keys() | qualified.keys()
+        if (len(given) == 1 and given[0] in short_names.get(element, ()))
+        or (
+            len(qualified.get(element, ())) == len(given)
+            and all(
+                segment in {declared} | by_name.get(qualified[element][: index + 1], set())
+                for index, (segment, declared) in enumerate(zip(given, qualified[element]))
+            )
+        )
     )
     if len(found) > 1:
         raise ServiceError(
@@ -1419,11 +1470,11 @@ def focus_element(version: Version, focus: str) -> str:
         )
     if found:
         return found[0]
-    if is_absolute_iri(focus):
+    if "::" not in focus and is_absolute_iri(focus) and (URIRef(focus), None, None) in graph:
         return focus
     raise ServiceError(
         f"{focus!r} is not the declared short name or qualified name of an element of "
-        f"{version.ref.full_name}, nor an absolute IRI"
+        f"{version.ref.full_name}, nor the IRI of one"
     )
 
 
@@ -1472,6 +1523,7 @@ def run_intent(
     ref: str,
     focus: str | None = None,
     meta: Mapping[str, Any] | None = None,
+    handshake: Mapping[str, Any] | None = None,
 ) -> RunOutput:
     """Run an intent the model offers on a recorded ref and a focus element, and return the
     working holon's content, its validation report, and the run's provenance.
@@ -1480,14 +1532,15 @@ def run_intent(
     ref is derived from its commit and every configured source holon is read,
     as ``weft report`` builds the holons; the working tree's sources are not
     read. ``focus`` names the focus element as :func:`focus_element` reads it
-    in the selected ref. The run's agent is minted from the client name and
-    version ``meta``, the request's ``_meta``, carries, as
-    ``{name}/{version}``. ``passed`` is true when the run was not denied and
+    in the selected ref. The run's agent is minted, as ``{name}/{version}``,
+    from the client name and version :func:`client_agent` reads from
+    ``meta``, the request's ``_meta``, and ``handshake``, the client's
+    ``initialize`` request's ``clientInfo``. ``passed`` is true when the run was not denied and
     its report has no Violation, and ``content`` is ``null`` otherwise.
     ``content`` and ``provenance`` are Turtle.
 
     Raises:
-        ServiceError: ``meta`` is refused as :func:`client_agent` states; the
+        ServiceError: The client is refused as :func:`client_agent` states; the
             configuration does not offer ``intent`` or names an intent Weft
             does not ship; ``focus`` is not given; ``ref`` is not a recorded
             ref; or ``focus`` is refused as :func:`focus_element` states.
@@ -1501,7 +1554,7 @@ def run_intent(
             its adapter reads.
         OSError: The configuration cannot be read.
     """
-    client_name, client_version = client_agent(meta)
+    client_name, client_version = client_agent(meta, handshake)
     configuration = project_configuration(project)
     offered = offered_definitions(configuration)
     definition = offered.get(intent)
@@ -1631,8 +1684,11 @@ def server(project: Project) -> MCPServer:
     async def run_intent_tool(
         intent: str, ref: str, context: Context, focus: str | None = None
     ) -> RunOutput:
-        meta = context.request_context.meta
-        return await run(run_intent, intent, ref, focus, None if meta is None else dict(meta))
+        request = context.request_context
+        meta = None if request.meta is None else dict(request.meta)
+        client = request.session.client_params
+        handshake = None if client is None else client.client_info.model_dump()
+        return await run(run_intent, intent, ref, focus, meta, handshake)
 
     # The SDK finds the context parameter by resolving annotations in this module's
     # globals, which do not hold the SDK's names.

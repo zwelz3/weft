@@ -49,6 +49,7 @@ from weft.test._fprime import (
     FPRIME_BASE_COMMIT,
     FPRIME_CAPTURE_COMMIT,
     FPRIME_PAIRING,
+    FPRIME_WITHHELD,
     PAIRED_INVENTORY,
     RESULTS_COMMIT,
     TAGGED_TESTS,
@@ -251,12 +252,14 @@ def test_each_tag_of_the_fprime_model_has_its_own_version_holon_naming_its_commi
         "refs/heads/main": {git(ROOT, "rev-parse", "HEAD")},
         "refs/tags/fprime-base": {FPRIME_BASE_COMMIT},
         "refs/tags/fprime-capture": {FPRIME_CAPTURE_COMMIT},
+        "refs/tags/fprime-withheld": {FPRIME_CAPTURE_COMMIT},
     }
     members = set(registry(dataset).subjects(CGA.memberOf, URIRef(model_holon(base))))
     assert members == {
         URIRef(f"{base}holon/branch/main"),
         URIRef(f"{base}holon/tag/fprime-base"),
         URIRef(f"{base}holon/tag/fprime-capture"),
+        URIRef(f"{base}holon/tag/fprime-withheld"),
     }
 
 
@@ -270,7 +273,12 @@ def test_only_the_capture_holon_holds_svc_comqueue_013(fprime_holons):
         in layer(dataset, version_holon(base, version.ref), CGA.hasInterior)
         for version in versions
     }
-    assert held == {"main": True, "fprime-base": False, "fprime-capture": True}
+    assert held == {
+        "main": True,
+        "fprime-base": False,
+        "fprime-capture": True,
+        "fprime-withheld": True,
+    }
 
 
 @needs_checkout
@@ -291,14 +299,14 @@ def test_each_fprime_ref_holds_the_verification_case_of_comqueues_existing_tests
             for test in report.objects(case, profile.CASE_TEST_PROPERTY)
         }
         assert reached == {("ComCcsds.comQueue", test) for test in tests}, version.ref.name
-        (inventory,) = [
+        for inventory in [
             name
             for name, ref in FPRIME_PAIRING.items()
             if ref == version.ref.name and name.startswith("test-inventory")
-        ]
-        interior = layer(dataset, source_holon(base, inventory), CGA.hasInterior)
-        assert tests <= set(interior.subjects(RDF.type, TEST.Test)), version.ref.name
-    assert sizes == {"main": 31, "fprime-base": 26, "fprime-capture": 26}
+        ]:
+            interior = layer(dataset, source_holon(base, inventory), CGA.hasInterior)
+            assert tests <= set(interior.subjects(RDF.type, TEST.Test)), version.ref.name
+    assert sizes == {"main": 31, "fprime-base": 26, "fprime-capture": 26, "fprime-withheld": 26}
 
 
 @needs_checkout
@@ -1194,17 +1202,21 @@ def test_each_fprime_tag_is_derived_with_the_configuration_its_commit_holds(fpri
         "main": (Literal(head), None),
         "fprime-base": (Literal(FPRIME_BASE_COMMIT), None),
         "fprime-capture": (Literal(FPRIME_CAPTURE_COMMIT), None),
+        "fprime-withheld": (Literal(FPRIME_CAPTURE_COMMIT), None),
     }
     tags = [version for version in versions if version.ref.kind == "tag"]
     assert [version.configured_at for version in tags] == [
         FPRIME_BASE_COMMIT,
         FPRIME_CAPTURE_COMMIT,
+        FPRIME_CAPTURE_COMMIT,
     ]
+    paired_at = {FPRIME_BASE_COMMIT: "fprime-base", FPRIME_CAPTURE_COMMIT: "fprime-capture"}
     for version in tags:
         assert version.configuration.refs == ()
         assert {source.name for source in version.configuration.sources} == {
-            name for name, ref in FPRIME_PAIRING.items() if ref == version.ref.name
+            name for name, ref in FPRIME_PAIRING.items() if ref == paired_at[version.configured_at]
         }
+        assert all(source.ref != FPRIME_WITHHELD for source in version.configuration.sources)
 
 
 OTHER_BASE = "https://example.org/pump-before/"

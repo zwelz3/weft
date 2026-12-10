@@ -10,7 +10,6 @@ import importlib.util
 import json
 import os
 import re
-import subprocess
 import sys
 import threading
 import time
@@ -34,7 +33,7 @@ from weft.test._fprime import (  # noqa: E402
     FPRIME_CAPTURE_COMMIT,
     FPRIME_CONFIGURATION,
     FPRIME_PATTERNS,
-    GIT_IDENTITY,
+    FPRIME_WITHHELD,
     SVC_COMQUEUE_013,
     clone,
     git,
@@ -73,8 +72,8 @@ def call(project, tool, arguments=None, client_info=CLIENT, mode="auto"):
     return anyio.run(calling)
 
 
-def output(project, tool, arguments=None):
-    result = call(project, tool, arguments)
+def output(project, tool, arguments=None, client_info=CLIENT, mode="auto"):
+    result = call(project, tool, arguments, client_info, mode)
     assert not result.is_error, result.content
     return result.structured_content
 
@@ -1277,7 +1276,11 @@ CAPTURED_REQUEST = {
     "ref": "fprime-capture",
     "focus": "SVC-COMQUEUE-013",
 }
-"""The request of the demonstration's steps 6 and 7."""
+"""The request of the demonstration's step 6."""
+WITHHELD_REQUEST = {**CAPTURED_REQUEST, "ref": FPRIME_WITHHELD}
+"""The request of the demonstration's step 7."""
+HANDSHAKE_CLIENT = mcp.types.Implementation(name="claude-code", version="2.1.341")
+"""A client that names itself only in ``initialize``, as Claude Code does in legacy mode."""
 
 
 def test_every_tool_runs_on_a_model_in_this_repository(fprime, fprime_copy, fprime_refs):
@@ -1955,59 +1958,6 @@ def tree_files(directory):
     }
 
 
-def without_source(text, name):
-    """Return the configuration ``text`` without its ``[source.<name>]`` table."""
-    kept = re.sub(rf"\[source\.{re.escape(name)}\]\n(?:[^\[\n][^\n]*\n)*\n?", "", text)
-    assert name in tomllib.loads(text)["source"]
-    assert name not in tomllib.loads(kept)["source"]
-    return kept
-
-
-def plumbing(checkout, *arguments, data=None, index=None):
-    environment = {**os.environ, **({"GIT_INDEX_FILE": str(index)} if index else {})}
-    completed = subprocess.run(
-        ["git", "-C", str(checkout), *GIT_IDENTITY, *arguments],
-        input=data,
-        capture_output=True,
-        check=True,
-        env=environment,
-    )
-    return completed.stdout.decode("utf-8").strip()
-
-
-def withheld_dictionary(directory):
-    """Return a clone of this checkout as :func:`weft.test._fprime.clone` makes it, in which
-    ``fprime-capture`` is a child of its commit whose configuration, and the working tree's,
-    names no dictionary source."""
-    checkout = clone(directory)
-    held = without_source(
-        git(checkout, "show", f"{FPRIME_CAPTURE_COMMIT}:{FPRIME_CONFIGURATION}") + "\n", WITHHELD
-    )
-    index = directory / "index"
-    plumbing(checkout, "read-tree", f"--index-output={index}", FPRIME_CAPTURE_COMMIT)
-    blob = plumbing(checkout, "hash-object", "-w", "--stdin", data=held.encode("utf-8"))
-    plumbing(
-        checkout,
-        "update-index",
-        "--cacheinfo",
-        f"100644,{blob},{FPRIME_CONFIGURATION}",
-        index=index,
-    )
-    tree = plumbing(checkout, "write-tree", index=index)
-    commit = plumbing(
-        checkout, "commit-tree", tree, "-p", FPRIME_CAPTURE_COMMIT, "-m", "Withhold the dictionary"
-    )
-    git(checkout, "tag", "-f", "fprime-capture", commit)
-    path = checkout / FPRIME_CONFIGURATION
-    text = path.read_text(encoding="utf-8")
-    assert text.count(FPRIME_CAPTURE_COMMIT) == 1
-    path.write_text(
-        without_source(text.replace(FPRIME_CAPTURE_COMMIT, commit), WITHHELD), encoding="utf-8"
-    )
-    git(checkout, "add", FPRIME_CONFIGURATION)
-    return checkout, commit
-
-
 @pytest.fixture
 def fprime_refs(fprime_clone, library):
     """The F Prime model in a clone whose tags are the refs its configuration records."""
@@ -2033,16 +1983,16 @@ def captured_run(fprime_clone, library, tmp_path_factory):
 
 
 @pytest.fixture(scope="module")
-def withheld_run(library, tmp_path_factory):
-    """The demonstration's step 7 through the service: the run's output and the commit
-    ``fprime-capture`` resolves to."""
+def withheld_run(fprime_clone, library, tmp_path_factory):
+    """The demonstration's step 7 through the service, from a client on the legacy handshake."""
     monkeypatch = pytest.MonkeyPatch()
     monkeypatch.setenv(service.CACHE_DIRECTORY_VARIABLE, str(tmp_path_factory.getbasetemp()))
-    checkout, commit = withheld_dictionary(tmp_path_factory.mktemp("withheld"))
-    project = Project(checkout, checkout / FPRIME_CONFIGURATION, FPRIME_PATTERNS, library, True)
-    ran = output(project, "run_intent", CAPTURED_REQUEST)
+    project = Project(
+        fprime_clone, fprime_clone / FPRIME_CONFIGURATION, FPRIME_PATTERNS, library, True
+    )
+    ran = output(project, "run_intent", WITHHELD_REQUEST, HANDSHAKE_CLIENT, "legacy")
     monkeypatch.undo()
-    return ran, commit
+    return ran
 
 
 def provenance_of(ran):
@@ -2059,6 +2009,7 @@ def test_list_intents_gives_the_offered_intents_their_required_properties_and_th
         "refs/heads/main",
         "refs/tags/fprime-base",
         "refs/tags/fprime-capture",
+        "refs/tags/fprime-withheld",
     ]
     (task,) = listed_intents["intents"]
     shapes = "https://example.org/weft/intent/verification-task"
@@ -2141,6 +2092,8 @@ def test_a_run_on_a_recorded_ref_returns_the_content_the_shape_reaches(captured_
         [],
         None,
     )
+    assert "@prefix proj: <https://example.org/weft/projection-vocab#> ." in ran["content"]
+    assert "@prefix dict: <https://example.org/weft/dictionary-vocab#> ." in ran["content"]
     content = Graph().parse(data=ran["content"], format="turtle")
     channels = {
         str(content.value(entry, DICTIONARY.name))
@@ -2159,6 +2112,8 @@ def test_a_successful_runs_provenance_names_the_agent_and_the_commit(captured_ru
     agent = "https://example.org/weft/fprime-comccsds/agent/weft-tests%2F1%2E0"
     assert ran["agent"] == {"iri": agent, "name": "weft-tests", "version": "1.0"}
     assert ran["commit"] == FPRIME_CAPTURE_COMMIT
+    assert "@prefix prov: <http://www.w3.org/ns/prov#> ." in ran["provenance"]
+    assert "@prefix mdl: <https://example.org/weft/model-vocab#> ." in ran["provenance"]
     record = provenance_of(ran)
     rows = record.query(
         """SELECT ?activity WHERE {
@@ -2180,13 +2135,11 @@ def test_a_run_writes_no_file_in_the_checkout(captured_run):
     assert before == after
 
 
-def test_a_run_without_the_dictionary_source_names_the_missing_property_and_returns_no_content(
-    withheld_run,
-):
+def test_a_run_on_a_ref_no_dictionary_is_paired_with_names_the_missing_property(withheld_run):
     from rdflib import URIRef
 
-    ran, commit = withheld_run
-    assert ran["commit"] == commit
+    ran = withheld_run
+    assert (ran["ref"], ran["commit"]) == ("refs/tags/fprime-withheld", FPRIME_CAPTURE_COMMIT)
     assert (ran["passed"], ran["health"], ran["content"], ran["denial"]) == (
         False,
         "compromised",
@@ -2210,10 +2163,34 @@ def test_a_run_without_the_dictionary_source_names_the_missing_property_and_retu
         for plan in provenance_of(ran).objects(None, URIRef("http://www.w3.org/ns/prov#hadPlan"))
     }
     template = "https://example.org/weft/fprime-comccsds/holon/model/template/verification-task"
-    assert plans == {
-        f"{template}/tag/fprime-capture",
-        f"{template}/source/test-inventory-fbdc473-fprime-capture",
-    }
+    assert plans == {f"{template}/tag/fprime-withheld"}
+
+
+def test_a_client_on_the_legacy_handshake_is_named_by_its_initialize_request(withheld_run):
+    from rdflib import URIRef
+    from rdflib.namespace import PROV
+
+    agent = "https://example.org/weft/fprime-comccsds/agent/claude-code%2F2%2E1%2E341"
+    assert withheld_run["agent"] == {"iri": agent, "name": "claude-code", "version": "2.1.341"}
+    assert (None, PROV.wasAssociatedWith, URIRef(agent)) in provenance_of(withheld_run)
+
+
+def test_a_run_reports_a_warning_finding_and_returns_the_content(monkeypatch, fprime_refs):
+    from rdflib import URIRef
+    from rdflib.namespace import SH
+
+    from weft import intent
+
+    definitions = intent.shipped_definitions()
+    task = definitions["verification-task"]
+    entry = URIRef(f"{task.iri}#EntryShape")
+    task.shapes.add((entry, SH.severity, SH.Warning))
+    monkeypatch.setattr(service, "shipped_definitions", lambda: definitions)
+    ran = output(fprime_refs, "run_intent", WITHHELD_REQUEST)
+    (finding,) = ran["findings"]
+    assert (finding["severity"], finding["shape"]) == ("Warning", str(entry))
+    assert (ran["passed"], ran["health"], ran["denial"]) == (True, "weakened", None)
+    assert ran["content"] is not None
 
 
 def test_a_run_without_a_focus_is_refused_and_names_the_focus_shape(fprime_refs):
@@ -2234,39 +2211,64 @@ def test_a_run_of_an_intent_the_model_does_not_offer_is_refused(fprime_refs):
     assert refused.endswith("the model offers no intent 'status'; it offers ['verification-task']")
 
 
-def test_a_run_from_a_client_the_sdk_names_by_default_is_refused(fprime_refs):
-    refused = refusal(fprime_refs, "run_intent", CAPTURED_REQUEST, client_info=None)
+@pytest.mark.parametrize("mode", ["auto", "legacy"])
+def test_a_run_from_a_client_the_sdk_names_by_default_is_refused(fprime_refs, mode):
+    refused = refusal(fprime_refs, "run_intent", CAPTURED_REQUEST, None, mode)
     assert "the client 'mcp'" in refused
     assert "configure the client's name" in refused
     assert service.CLIENT_INFO_KEY == mcp.types.CLIENT_INFO_META_KEY
 
 
-def test_a_run_whose_request_carries_no_client_in_its_meta_is_refused(fprime_refs):
-    refused = refusal(fprime_refs, "run_intent", CAPTURED_REQUEST, mode="legacy")
-    assert "_meta carries no client name and version" in refused
+def test_a_run_of_an_intent_the_configuration_does_not_offer_is_refused(tmp_path, library):
+    checkout = repository(tmp_path / "checkout", {"weft.toml": SMALL_CONFIGURATION})
+    project = Project(checkout, checkout / "weft.toml", ("models/*.sysml",), library)
+    refused = refusal(project, "run_intent", CAPTURED_REQUEST)
+    assert refused.endswith("the model offers no intent 'verification-task'; it offers []")
+
+
+NAMELESS = [
+    None,
+    {},
+    "weft-tests",
+    {"name": "weft-tests"},
+    {"version": "1.0"},
+    {"name": " ", "version": "1.0"},
+    {"name": "weft-tests", "version": ""},
+    {"name": "weft-tests", "version": 1},
+]
+
+
+@pytest.mark.parametrize("info", NAMELESS)
+@pytest.mark.parametrize("meta_info", NAMELESS)
+def test_a_request_whose_meta_and_handshake_name_no_client_is_refused(meta_info, info):
+    meta = None if meta_info is None else {service.CLIENT_INFO_KEY: meta_info}
+    with pytest.raises(service.ServiceError, match="configure the MCP client's name and version"):
+        service.client_agent(meta, info)
+
+
+def test_a_client_is_named_by_its_meta_before_its_handshake():
+    meta = {service.CLIENT_INFO_KEY: {"name": "claude-code", "version": "2.1.0", "title": "x"}}
+    handshake = {"name": "other", "version": "9"}
+    assert service.client_agent(meta, handshake) == ("claude-code", "2.1.0")
+    assert service.client_agent(meta) == ("claude-code", "2.1.0")
+    assert service.client_agent({}, handshake) == ("other", "9")
+    assert service.client_agent(None, handshake) == ("other", "9")
 
 
 @pytest.mark.parametrize(
-    "meta",
+    ("meta", "handshake"),
     [
-        None,
-        {},
-        {service.CLIENT_INFO_KEY: "weft-tests"},
-        {service.CLIENT_INFO_KEY: {"name": "weft-tests"}},
-        {service.CLIENT_INFO_KEY: {"version": "1.0"}},
-        {service.CLIENT_INFO_KEY: {"name": " ", "version": "1.0"}},
-        {service.CLIENT_INFO_KEY: {"name": "weft-tests", "version": ""}},
-        {service.CLIENT_INFO_KEY: {"name": "weft-tests", "version": 1}},
+        ({service.CLIENT_INFO_KEY: {"name": "mcp", "version": "0.1.0"}}, None),
+        (None, {"name": "mcp", "version": "0.1.0"}),
+        (
+            {service.CLIENT_INFO_KEY: {"name": "mcp", "version": "0.1.0"}},
+            {"name": "x", "version": "1"},
+        ),
     ],
 )
-def test_a_meta_without_a_client_name_and_version_is_refused(meta):
-    with pytest.raises(service.ServiceError, match="configure the MCP client"):
-        service.client_agent(meta)
-
-
-def test_a_client_name_and_version_are_read_as_reported():
-    meta = {service.CLIENT_INFO_KEY: {"name": "claude-code", "version": "2.1.0", "title": "x"}}
-    assert service.client_agent(meta) == ("claude-code", "2.1.0")
+def test_a_client_named_as_an_sdk_names_one_by_default_is_refused(meta, handshake):
+    with pytest.raises(service.ServiceError, match="the client 'mcp'"):
+        service.client_agent(meta, handshake)
 
 
 def focus_version(*names):
@@ -2285,37 +2287,80 @@ def focus_version(*names):
     return Version(tag, "b" * 40, graph, Projection(Graph(), Graph(), []), configuration, None)
 
 
+NAMED_REQUIREMENTS = (
+    ("https://example.org/r1", "declaredShortName", "R-1"),
+    ("https://example.org/r1", "qualifiedName", "Requirements::r1"),
+    ("https://example.org/r2", "qualifiedName", "Requirements::r2"),
+    ("https://example.org/p", "declaredShortName", "REQ"),
+    ("https://example.org/p", "qualifiedName", "Requirements"),
+    ("urn:x::y", "qualifiedName", "Other"),
+)
+
+
 @pytest.mark.parametrize(
     ("focus", "element"),
     [
         ("R-1", "https://example.org/r1"),
         ("Requirements::r1", "https://example.org/r1"),
-        ("https://example.org/r9", "https://example.org/r9"),
+        ("Requirements::'R-1'", "https://example.org/r1"),
+        ("REQ::r1", "https://example.org/r1"),
+        ("'REQ'::'R-1'", "https://example.org/r1"),
+        ("Requirements", "https://example.org/p"),
+        ("https://example.org/r2", "https://example.org/r2"),
     ],
 )
 def test_a_focus_is_a_short_name_a_qualified_name_or_an_iri(focus, element):
-    version = focus_version(
-        ("https://example.org/r1", "declaredShortName", "R-1"),
-        ("https://example.org/r1", "qualifiedName", "Requirements::r1"),
-        ("https://example.org/r2", "qualifiedName", "Requirements::r2"),
-    )
-    assert service.focus_element(version, focus) == element
+    assert service.focus_element(focus_version(*NAMED_REQUIREMENTS), focus) == element
 
 
 @pytest.mark.parametrize(
-    ("focus", "message"),
+    "focus",
     [
-        ("R-1", "'R-1' names 2 elements of refs/tags/v1"),
-        ("R-3", "'R-3' is not the declared short name or qualified name of an element"),
+        "R-3",
+        "Requirements::r3",
+        "REQ::r3",
+        "Other::'R-1'",
+        "r1::Requirements",
+        "x:R-1",
+        "https://example.org/r9",
+        "urn:x::y",
+        "r1",
     ],
 )
-def test_a_focus_that_names_no_element_or_several_is_refused(focus, message):
+def test_a_focus_that_names_no_element_of_the_ref_is_refused(focus):
+    message = f"{focus!r} is not the declared short name or qualified name of an element of "
+    with pytest.raises(service.ServiceError, match=re.escape(message)):
+        service.focus_element(focus_version(*NAMED_REQUIREMENTS), focus)
+
+
+def test_a_focus_that_names_several_elements_is_refused():
     version = focus_version(
         ("https://example.org/r1", "declaredShortName", "R-1"),
         ("https://example.org/r2", "qualifiedName", "R-1"),
     )
-    with pytest.raises(service.ServiceError, match=re.escape(message)):
-        service.focus_element(version, focus)
+    with pytest.raises(service.ServiceError, match=re.escape("'R-1' names 2 elements of")):
+        service.focus_element(version, "R-1")
+
+
+def test_a_focus_on_the_fprime_model_resolves_by_qualified_name_or_is_refused(fprime_graph):
+    version = focus_version()._replace(normative=fprime_graph)
+    for focus in (
+        "SVC-COMQUEUE-013",
+        "ComQueueRequirements::reportDropCounts",
+        "ComQueueRequirements::'SVC-COMQUEUE-013'",
+        SVC_COMQUEUE_013,
+    ):
+        assert service.focus_element(version, focus) == SVC_COMQUEUE_013, focus
+    with pytest.raises(service.ServiceError, match="'ComQueueRequirements::reportDropCountz' is"):
+        service.focus_element(version, "ComQueueRequirements::reportDropCountz")
+
+
+def test_a_focus_is_resolved_in_the_selected_ref(fprime_refs):
+    refused = refusal(fprime_refs, "run_intent", {**CAPTURED_REQUEST, "ref": "fprime-base"})
+    assert refused.endswith(
+        "'SVC-COMQUEUE-013' is not the declared short name or qualified name of an element of "
+        "refs/tags/fprime-base, nor the IRI of one"
+    )
 
 
 def test_a_run_whose_input_the_configuration_closes_returns_the_denial_and_no_content(
