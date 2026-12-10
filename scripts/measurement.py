@@ -113,6 +113,10 @@ COMPOUND_NAME = re.compile(r"(?:[A-Z][a-z0-9]*){2,}")
 COMMIT_HASH = re.compile(r"\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{10,40}\b")
 HASH_ASSIGNMENT = re.compile(r'[A-Z_]+ = "[0-9a-f]{10,40}"')
 C_SCRIPT = "generate.py"
+SNAPSHOT_NAMES = {"fbdc473": "fprime-base", "fa2fe56": "fprime-capture"}
+"""The name an arm's copy gives each ``at/<commit>/`` snapshot of the dataset: fa2fe56 adds
+the SVC-COMQUEUE-013 tests and fbdc473 precedes it, so neither commit reaches an arm."""
+SNAPSHOT_COMMITS = re.compile("|".join(SNAPSHOT_NAMES))
 MEASUREMENT_REF = "fprime-measurement"
 
 C_EXCLUDED = ("README.md", "source/Svc/ComQueue/docs/sdd.md", "source/Svc/ComQueue/test/")
@@ -377,9 +381,12 @@ def trace_headers() -> set[str]:
 def text_leaks(name: str, text: str, headers: set[str]) -> list[str]:
     """Return how ``text``, named ``name`` in each finding, could carry a requirement-to-test
     link that the measurement withholds: a ``REQUIREMENT(`` or ``COMMENT(`` call, a line
-    of ``headers``, or a test that a traceability report traces by its tag.
+    of ``headers``, a test that a traceability report traces by its tag, or a commit of
+    :data:`SNAPSHOT_NAMES`.
     """
     found = []
+    if SNAPSHOT_COMMITS.search(text):
+        found.append(f"{name}: a commit of the SVC-COMQUEUE-013 tests")
     if STRIPPED_CALL.search(text):
         found.append(f"{name}: a REQUIREMENT or COMMENT call")
     if any(line.strip() in headers for line in text.splitlines()):
@@ -393,8 +400,9 @@ def leaks(directory: Path) -> list[str]:
     """Return how the files under ``directory`` could carry a requirement-to-test link that
     the measurement withholds, one entry per finding; an empty list when none does.
 
-    A finding is a path under a ``trace`` directory, or a file whose text
-    :func:`text_leaks` reports, with the trace tables of the dataset as the headers.
+    A finding is a path under a ``trace`` directory or naming a commit of
+    :data:`SNAPSHOT_NAMES`, or a file whose text :func:`text_leaks` reports, with the
+    trace tables of the dataset as the headers.
     """
     headers = trace_headers()
     found = []
@@ -402,6 +410,8 @@ def leaks(directory: Path) -> list[str]:
         name = path.relative_to(directory).as_posix()
         if "trace" in path.relative_to(directory).parts:
             found.append(f"{name}: a trace table")
+        if SNAPSHOT_COMMITS.search(name):
+            found.append(f"{name}: a path naming a commit of the SVC-COMQUEUE-013 tests")
         found += text_leaks(name, path.read_bytes().decode("utf-8", "replace"), headers)
     return found
 
@@ -480,6 +490,13 @@ def assemble_d(target: Path, commit: str) -> None:
     )
 
 
+def renamed_snapshots(text: str) -> str:
+    """Return ``text`` with each ``at/<commit>/`` of :data:`SNAPSHOT_NAMES` named by its name."""
+    for commit, name in SNAPSHOT_NAMES.items():
+        text = text.replace(f"at/{commit}/", f"at/{name}/")
+    return text
+
+
 def without_hashes(script: str, name: str) -> str:
     """Return ``script`` without its commit hashes: a top-level ``NAME = "<hash>"`` takes
     ``name`` in place of the hash, and every other line that holds a hash is removed, with
@@ -498,14 +515,15 @@ def without_hashes(script: str, name: str) -> str:
 
 
 def assemble_c(target: Path, commit: str) -> None:
-    """Write arm C's working directory: the dataset without the excluded paths, with
-    :data:`C_SCRIPT` as :func:`without_hashes` writes it, naming :data:`MEASUREMENT_REF`.
+    """Write arm C's working directory: the dataset without the excluded paths, with its
+    snapshots renamed by :func:`renamed_snapshots` and :data:`C_SCRIPT` as
+    :func:`without_hashes` writes it, naming :data:`MEASUREMENT_REF`.
     """
     prefix = "data/fprime-comccsds/"
     for path in tracked_files(commit, prefix):
-        relative = path.removeprefix(prefix)
-        if excluded_from_c(relative):
+        if excluded_from_c(path.removeprefix(prefix)):
             continue
+        relative = renamed_snapshots(path.removeprefix(prefix))
         (target / relative).parent.mkdir(parents=True, exist_ok=True)
         content = file_at(commit, path)
         if relative == C_SCRIPT:
@@ -590,12 +608,18 @@ def gap_report(commit: str, ref: str, library: Path) -> str:
 
 def assemble_model(target: Path, commit: str) -> None:
     """Write the model sources and the configuration at ``commit`` into a new git repository at
-    ``target``, tracked in its index, which the Weft MCP service serves.
+    ``target``, tracked in its index, which the Weft MCP service serves. The configuration's
+    snapshot paths are renamed by :func:`renamed_snapshots`.
     """
     for path in tracked_files(commit, MODEL_DIRECTORY):
-        if path.endswith(".sysml") or path == CONFIGURATION:
-            (target / path).parent.mkdir(parents=True, exist_ok=True)
-            (target / path).write_bytes(file_at(commit, path))
+        if path.endswith(".sysml"):
+            content = file_at(commit, path)
+        elif path == CONFIGURATION:
+            content = renamed_snapshots(file_at(commit, path).decode("utf-8")).encode("utf-8")
+        else:
+            continue
+        (target / path).parent.mkdir(parents=True, exist_ok=True)
+        (target / path).write_bytes(content)
     git("init", "-q", cwd=target)
     git("add", "-A", cwd=target)
 

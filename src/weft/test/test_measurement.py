@@ -127,6 +127,11 @@ def test_the_inputs_of_arms_b_c_and_d_hold_no_tag_comment_or_trace_table(measure
     assert not any(name.startswith("source/Svc/ComQueue/test/") for name in c_files)
     assert {"requirements.csv", "generate.py", "instance/comccsds-dictionary.csv"} <= c_files
     assert "source/Svc/Subtopologies/ComCcsds/docs/sdd.md" in c_files
+    assert {
+        "at/fprime-base/instance/comccsds-dictionary.csv",
+        "at/fprime-capture/instance/comccsds-dictionary.csv",
+    } <= c_files
+    assert not any(measurement.SNAPSHOT_COMMITS.search(name) for name in c_files)
     script = (c / "generate.py").read_text(encoding="utf-8")
     assert measurement.COMMIT_HASH.search(script) is None
     assert 'PROVENANCE = "fprime-measurement"\n' in script
@@ -205,12 +210,26 @@ def test_the_leak_check_finds_each_way_a_link_could_reach_an_arm(measurement, tm
         "| SVC-COMQUEUE-013 | OffNominal.BufferAsyncIngressDrop (tag) |\n", encoding="utf-8"
     )
     (tmp_path / "clean.md").write_text("TEST(Nominal, Send) {\n}\n", encoding="utf-8")
+    (tmp_path / "at" / "fbdc473").mkdir()
+    (tmp_path / "at" / "fbdc473" / "table.csv").write_text("name\n", encoding="utf-8")
+    (tmp_path / "notes.md").write_text("Pinned at fa2fe56.\n", encoding="utf-8")
     assert measurement.leaks(tmp_path) == [
         "Svc/TestMain.cpp: a REQUIREMENT or COMMENT call",
+        "at/fbdc473/table.csv: a path naming a commit of the SVC-COMQUEUE-013 tests",
         "at/trace/tests.csv: a trace table",
+        "commits.csv: a commit of the SVC-COMQUEUE-013 tests",
         "commits.csv: the header of a trace table",
+        "notes.md: a commit of the SVC-COMQUEUE-013 tests",
         "report.md: a test traced by its tag",
     ]
+
+
+def test_an_arms_copy_names_each_snapshot_without_its_commit(measurement):
+    text = 'path = "data/fprime-comccsds/at/fa2fe56/instance/x.csv"\nat/fbdc473/y\nfa2fe56 alone\n'
+    assert measurement.renamed_snapshots(text) == (
+        'path = "data/fprime-comccsds/at/fprime-capture/instance/x.csv"\n'
+        "at/fprime-base/y\nfa2fe56 alone\n"
+    )
 
 
 @pytest.mark.parametrize(
@@ -296,6 +315,11 @@ def test_the_inputs_of_arm_a_hold_the_measurement_refs_model_and_no_traced_test(
     )
     stripped = measurement.stripped_sources()[measurement.TEST_MAIN]
     assert re.findall(r'"test:([^"]+)"', case) == measurement.test_names(stripped)
+    configuration = (arm / "model" / measurement.CONFIGURATION).read_text(encoding="utf-8")
+    assert (
+        "data/fprime-comccsds/at/fprime-capture/instance/comccsds-dictionary.csv" in configuration
+    )
+    assert measurement.SNAPSHOT_COMMITS.search(configuration) is None
     served = read_configuration(arm / "model" / measurement.CONFIGURATION)
     assert [intent.name for intent in served.intents] == ["verification-task"]
     for document in (arm / "documents").rglob("*"):
