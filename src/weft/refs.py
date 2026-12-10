@@ -6,7 +6,9 @@ makes no network request.
 
 from __future__ import annotations
 
+import os
 import subprocess
+import tempfile
 from collections.abc import Iterable, Sequence
 from fnmatch import fnmatchcase
 from pathlib import Path
@@ -25,16 +27,26 @@ class RefError(ValueError):
     """
 
 
-def git(root: Path, *arguments: str) -> bytes:
+def git(root: Path, *arguments: str, index: Path | None = None) -> bytes:
     """Return the standard output of ``git -C root <arguments>``.
+
+    Args:
+        root: The directory git runs in.
+        arguments: The arguments after ``git -C root``.
+        index: The index file git reads and writes in place of the
+            repository's, or ``None`` for the repository's.
 
     Raises:
         RefError: ``git`` is not on the path, or exits with a nonzero status;
             the message holds its standard error.
     """
+    environment = None if index is None else {**os.environ, "GIT_INDEX_FILE": str(index)}
     try:
         completed = subprocess.run(
-            ["git", "-C", str(root), *arguments], capture_output=True, check=False
+            ["git", "-C", str(root), *arguments],
+            capture_output=True,
+            check=False,
+            env=environment,
         )
     except FileNotFoundError as error:
         raise RefError("git is not on the path") from error
@@ -250,6 +262,100 @@ def blob(root: Path, commit: str, path: str) -> bytes:
     return git(root, "cat-file", "blob", f"{commit}:{path}")
 
 
+def entry_at(root: Path, commit: str, path: str) -> tuple[str, str] | None:
+    """Return the mode and the object id of the entry at ``path`` in the tree of ``commit``.
+
+    Args:
+        root: A directory inside the git working tree.
+        commit: The commit to read.
+        path: The entry's ``/``-separated path from the top level of the repository.
+
+    Returns:
+        ``(mode, object id)``, or ``None`` when the tree of ``commit`` holds no
+        entry at ``path``.
+
+    Raises:
+        RefError: The commit cannot be read.
+    """
+    listing = git(root, "--literal-pathspecs", "ls-tree", "-z", "--full-tree", commit, "--", path)
+    for entry in filter(None, listing.split(b"\0")):
+        header, name = entry.split(b"\t", 1)
+        if name.decode("utf-8", "surrogateescape") == path:
+            mode, _, object_id = header.decode("ascii").split(" ")
+            return mode, object_id
+    return None
+
+
+def writes_only_the_index_file(hooks: Path) -> tuple[str, ...]:
+    """Return the ``git`` options that keep a command run against a temporary index
+    from writing a shared index, an untracked cache, or a file monitor's state, and
+    that run hooks only from the empty directory ``hooks``.
+    """
+    return (
+        "-c",
+        "core.splitIndex=false",
+        "-c",
+        "core.untrackedCache=false",
+        "-c",
+        "core.fsmonitor=false",
+        "-c",
+        f"core.hooksPath={hooks}",
+    )
+
+
+def staged_entry(top: Path, commit: str | None, path: str) -> tuple[str, str]:
+    """Return the mode and object id ``git add`` would give the working tree's file at
+    ``path`` in an index read from the tree of ``commit``.
+
+    The index is a temporary file outside the repository, the file is added
+    with ``git update-index --info-only``, and the repository's hooks do not
+    run, so neither the repository's index nor its object store is written.
+
+    Args:
+        top: The top level of the git working tree.
+        commit: The commit whose tree the index is read from, or ``None`` for
+            an empty index.
+        path: The file's ``/``-separated path from ``top``.
+
+    Returns:
+        ``(mode, object id)``.
+
+    Raises:
+        RefError: ``git`` cannot read the tree of ``commit`` or add the file.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        index = Path(directory) / "index"
+        hooks = Path(directory) / "hooks"
+        hooks.mkdir()
+        options = writes_only_the_index_file(hooks)
+        if commit is not None:
+            git(top, *options, "read-tree", commit, index=index)
+        git(
+            top,
+            *options,
+            "update-index",
+            "--add",
+            "--replace",
+            "--info-only",
+            "--",
+            path,
+            index=index,
+        )
+        listing = git(
+            top,
+            *options,
+            "--literal-pathspecs",
+            "ls-files",
+            "--stage",
+            "-z",
+            "--",
+            path,
+            index=index,
+        )
+    mode, object_id, _ = listing.split(b"\t", 1)[0].decode("ascii").split(" ")
+    return mode, object_id
+
+
 def file_at(root: Path, commit: str, path: str) -> bytes | None:
     """Return the contents of the file at ``path`` in the tree of ``commit``, or ``None``.
 
@@ -265,16 +371,13 @@ def file_at(root: Path, commit: str, path: str) -> bytes | None:
         RefError: The commit cannot be read, or the entry at ``path`` is a
             symbolic link, a directory, or a submodule.
     """
-    listing = git(root, "--literal-pathspecs", "ls-tree", "-z", "--full-tree", commit, "--", path)
-    for entry in filter(None, listing.split(b"\0")):
-        header, name = entry.split(b"\t", 1)
-        if name.decode("utf-8", "surrogateescape") != path:
-            continue
-        mode = header.split(b" ", 1)[0].decode("ascii")
-        if mode not in FILE_MODES:
-            raise RefError(f"{path} at {commit} is not a regular file (mode {mode})")
-        return blob(root, commit, path)
-    return None
+    entry = entry_at(root, commit, path)
+    if entry is None:
+        return None
+    mode, _ = entry
+    if mode not in FILE_MODES:
+        raise RefError(f"{path} at {commit} is not a regular file (mode {mode})")
+    return blob(root, commit, path)
 
 
 def files_at(root: Path, commit: str, patterns: Sequence[str]) -> list[tuple[str, bytes]]:
