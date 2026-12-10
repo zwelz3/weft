@@ -214,6 +214,13 @@ def test_each_arm_allows_or_withholds_every_tool_the_weft_service_offers(
             assert not allowed & withheld, name
         else:
             assert not allowed | withheld, name
+    assert measurement.read_record().arm("A-gap").offered == {
+        "mcp__weft__check",
+        "mcp__weft__describe_element",
+        "mcp__weft__list_members",
+        "mcp__weft__render_view",
+        "mcp__weft__validate",
+    }
     assert measurement.read_record().arm("A-service").offered == {
         "mcp__weft__list_intents",
         "mcp__weft__run_intent",
