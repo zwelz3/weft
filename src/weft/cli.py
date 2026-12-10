@@ -5,8 +5,8 @@ git checkout, each with the configuration at its commit, builds the holons
 with the source holons the ``[source.<name>]`` tables name, and writes the
 traceability matrix, the component sections, and the gap analysis of one
 ref, and with ``--compare`` what differs from another ref, as Markdown or
-JSON. ``weft mcp`` serves the capture tools and ``validate`` of the MCP
-service on a project's checkout over standard input and output (decision
+JSON. ``weft mcp`` serves the capture tools, ``validate``, and the serve tools of
+the MCP service on a project's checkout over standard input and output (decision
 0017); it needs the extra ``weft[mcp]``. Neither makes a network request.
 """
 
@@ -94,10 +94,10 @@ def parser() -> argparse.ArgumentParser:
     reporting.add_argument("--json", action="store_true", help="write JSON, not Markdown")
     serving = commands.add_parser(
         "mcp",
-        help="serve the MCP service's capture tools and validate over standard input and output",
+        help="serve the MCP service's tools over standard input and output",
         description=(
-            "Serve the MCP service's capture tools and validate on a project's checkout over "
-            "standard input and output. Requires the extra weft[mcp]."
+            "Serve the MCP service's capture tools, validate, and serve tools on a project's "
+            "checkout over standard input and output. Requires the extra weft[mcp]."
         ),
     )
     add_project_options(serving)
@@ -203,8 +203,7 @@ def one_line(message: str) -> str:
 
 
 def run_mcp(arguments: argparse.Namespace) -> str:
-    """Serve the capture tools and ``validate`` until the client closes the connection, and
-    return ``""``.
+    """Serve the MCP service's tools until the client closes the connection, and return ``""``.
 
     Raises:
         CommandError: The MCP Python SDK is not installed, no standard library

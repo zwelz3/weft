@@ -1,12 +1,14 @@
-"""The MCP service's capture tools and ``validate`` over a project's checkout (decision 0017).
+"""The MCP service's capture tools, ``validate``, and serve tools over a project's checkout
+(decision 0017).
 
 Each tool is a function that takes a :class:`Project` and the tool's input
 fields and returns the tool's output, as decision 0017 states their schemas.
-Every call reads the project's sources from the working tree, or ``validate``
-from a recorded ref's commit when it is given one, and keeps no state between
-calls. :func:`server` registers the tools with the MCP Python
-SDK, which the extra ``weft[mcp]`` installs, and ``weft mcp`` serves them over
-standard input and output. The service makes no network request.
+Every call reads the project's sources from the working tree, ``validate``
+from a recorded ref's commit when it is given one, and ``run_intent`` from
+the commits of the recorded refs, and keeps no state between calls.
+:func:`server` registers the tools with the MCP Python SDK, which the extra
+``weft[mcp]`` installs, and ``weft mcp`` serves them over standard input and
+output. The service makes no network request.
 """
 
 from __future__ import annotations
@@ -20,7 +22,7 @@ import os
 import re
 import stat
 import tempfile
-from collections.abc import Callable, Iterable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from functools import cached_property
@@ -31,32 +33,38 @@ import sysmlv2
 from holonic import ShapeTargetError
 from rdflib import BNode, Graph, URIRef
 from rdflib.collection import Collection
-from rdflib.namespace import SH
+from rdflib.namespace import PROV, SH
 from rdflib.term import Node
 from typing_extensions import TypedDict
 
-from weft import __version__, profile
+from weft import __version__, profile, runner
 from weft.configuration import (
     Configuration,
     ConfigurationError,
     RecordedRef,
+    intent_setting,
     is_absolute_iri,
     read_configuration,
 )
-from weft.holons import CGA, build_version_holon, version_holon
+from weft.holons import CGA, Version, build_holons, build_version_holon, version_holon
+from weft.intent import IntentDefinition, shipped_definitions
 from weft.metamodel import load_metamodel
 from weft.normative import DerivationError, derive, element_iris, standard_library_iri
 from weft.refs import resolve, root_prefix, source_text, top_level
+from weft.runner import IntentRun
+from weft.sources import read_sources
 from weft.toolkit import ToolkitError, export_texts
 from weft.versions import (
     derive_version,
+    derive_versions,
     derive_working_tree,
     untracked_sources,
     working_tree_sources,
 )
+from weft.vocabulary import DICTIONARY, MODEL, OSLC_QM, PROJECTION, TEST, TOOLKIT_PROPERTY
 
 if TYPE_CHECKING:
-    from mcp.server.mcpserver import MCPServer
+    from mcp.server.mcpserver import Context, MCPServer
 
 CACHE_DIRECTORY_VARIABLE = "SYSMLV2_CACHE_DIR"
 """The variable that names the directory of the toolkit's library cache."""
@@ -107,6 +115,38 @@ SEVERITY_LABELS: dict[Node, UntargetedSeverity] = {
 }
 
 WORKING_TREE = "working tree"
+
+CLIENT_INFO_KEY = "io.modelcontextprotocol/clientInfo"
+"""The key of a request's ``_meta`` under which an MCP client sends its name and version."""
+
+DEFAULT_CLIENT_NAMES = frozenset({"mcp"})
+"""The client names an MCP SDK sends when its caller gives none (decision 0017, choice 13)."""
+
+QUALIFIED_NAME_SEGMENT = re.compile(r"((?:'(?:[^'\\]|\\.)*'|[^':])+)::")
+"""A segment of a qualified name and the ``::`` after it, a quoted segment kept whole."""
+NAME_ESCAPES = {
+    "b": "\b",
+    "t": "\t",
+    "n": "\n",
+    "f": "\f",
+    "r": "\r",
+    '"': '"',
+    "'": "'",
+    "\\": "\\",
+}
+"""The escape sequences of a quoted name as the pinned toolkit's lexer reads them and its
+``escape_name`` writes them, by the character after the backslash."""
+
+PREFIXES = {
+    "proj": PROJECTION,
+    "dict": DICTIONARY,
+    "tst": TEST,
+    "oslc_qm": OSLC_QM,
+    "mdl": MODEL,
+    "cga": CGA,
+    "prov": PROV,
+}
+"""The prefixes a run's content and provenance are written with."""
 
 Result = TypeVar("Result")
 
@@ -257,6 +297,75 @@ class ValidationOutput(TypedDict):
     focus_node_counts: dict[str, int]
     untargeted: Untargeted
     untracked: list[str]
+
+
+class IntentProperty(TypedDict):
+    """A property shape of an intent's focus shape."""
+
+    shape: str
+    path: str
+    min_count: int | None
+    has_value: list[str]
+    severity: UntargetedSeverity
+    messages: list[str]
+
+
+class IntentSummary(TypedDict):
+    """An intent the model offers."""
+
+    name: str
+    label: str
+    shape_graph: str
+    focus_shape: str
+    properties: list[IntentProperty]
+
+
+class IntentsOutput(TypedDict):
+    """The output of ``list_intents``."""
+
+    refs: list[str]
+    intents: list[IntentSummary]
+
+
+class RunAgent(TypedDict):
+    """The agent a run's provenance names, and the client name and version it is minted from."""
+
+    iri: str
+    name: str
+    version: str
+
+
+class RunFinding(TypedDict):
+    """A result of a run's membrane validation at Violation or Warning severity."""
+
+    severity: Literal["Violation", "Warning"]
+    shape: str | None
+    focus_node: str
+    path: str | None
+    message: str
+
+
+class RunDenial(TypedDict):
+    """The template of a closed input that ended a run, and the holon it reads."""
+
+    template: str
+    source: str
+
+
+class RunOutput(TypedDict):
+    """The output of ``run_intent``."""
+
+    intent: str
+    ref: str
+    commit: str
+    focus: str
+    agent: RunAgent
+    passed: bool
+    health: Health | None
+    findings: list[RunFinding]
+    content: str | None
+    provenance: str
+    denial: RunDenial | None
 
 
 @dataclass(frozen=True)
@@ -1202,6 +1311,321 @@ def validate(project: Project, ref: str | None = None) -> ValidationOutput:
     return output
 
 
+def offered_definitions(configuration: Configuration) -> dict[str, IntentDefinition]:
+    """Return the intents ``configuration`` offers, by name, in the order it names them.
+
+    Raises:
+        ServiceError: An ``[intent.<name>]`` table names no intent Weft ships.
+        weft.intent.IntentError: A shipped intent's definition is malformed.
+    """
+    definitions = shipped_definitions()
+    offered = {}
+    for configured in configuration.intents:
+        definition = definitions.get(configured.name)
+        if definition is None:
+            raise ServiceError(
+                f"{intent_setting(configured.name)} names no intent Weft ships; the intents "
+                f"are {sorted(definitions)}"
+            )
+        offered[configured.name] = definition
+    return offered
+
+
+def intent_properties(definition: IntentDefinition) -> list[IntentProperty]:
+    """Return the property shapes of ``definition``'s focus shape, in IRI order."""
+    shapes = definition.shapes
+    properties: list[IntentProperty] = []
+    for shape, path in definition.paths.items():
+        count = shapes.value(shape, SH.minCount)
+        severity = shapes.value(shape, SH.severity)
+        properties.append(
+            {
+                "shape": str(shape),
+                "path": path.sparql(),
+                "min_count": None if count is None else int(str(count)),
+                "has_value": sorted(str(value) for value in shapes.objects(shape, SH.hasValue)),
+                "severity": "Violation" if severity is None else SEVERITY_LABELS[severity],
+                "messages": sorted(str(message) for message in shapes.objects(shape, SH.message)),
+            }
+        )
+    return properties
+
+
+def list_intents(project: Project) -> IntentsOutput:
+    """List the intents the model offers on the project's recorded refs.
+
+    The intents are those the working tree's configuration names, each with
+    the property shapes of the focus shape a run targets at its focus
+    element. ``refs`` gives the full name of each recorded ref, which
+    ``run_intent`` takes.
+
+    Raises:
+        ServiceError: The configuration names an intent Weft does not ship.
+        weft.configuration.ConfigurationError: The configuration is invalid.
+        OSError: The configuration cannot be read.
+    """
+    configuration = project_configuration(project)
+    return {
+        "refs": [ref.full_name for ref in configuration.refs],
+        "intents": [
+            {
+                "name": definition.name,
+                "label": definition.label,
+                "shape_graph": definition.iri,
+                "focus_shape": str(definition.focus),
+                "properties": intent_properties(definition),
+            }
+            for definition in offered_definitions(configuration).values()
+        ],
+    }
+
+
+def named_client(info: object) -> tuple[str, str] | None:
+    """Return the name and version of a client's ``Implementation`` given as a mapping, or
+    ``None`` when it does not give both as non-blank strings.
+    """
+    if not isinstance(info, Mapping):
+        return None
+    name, version = info.get("name"), info.get("version")
+    if isinstance(name, str) and name.strip() and isinstance(version, str) and version.strip():
+        return name, version
+    return None
+
+
+def client_agent(
+    meta: Mapping[str, Any] | None, handshake: Mapping[str, Any] | None = None
+) -> tuple[str, str]:
+    """Return the client name and version a request names its client by.
+
+    The client is the one the request's ``_meta`` names under
+    :data:`CLIENT_INFO_KEY`, or, when it names none, the one the client named
+    in its ``initialize`` request, ``handshake``.
+
+    Raises:
+        ServiceError: Neither names a client with a name and a version, or
+            the name is one of :data:`DEFAULT_CLIENT_NAMES`.
+    """
+    client = named_client((meta or {}).get(CLIENT_INFO_KEY)) or named_client(handshake)
+    if client is None:
+        raise ServiceError(
+            f"the request names no client: its _meta gives no client name and version under "
+            f"{CLIENT_INFO_KEY}, and the client gave none in initialize; configure the MCP "
+            "client's name and version, which the run's provenance names as its agent"
+        )
+    if client[0] in DEFAULT_CLIENT_NAMES:
+        raise ServiceError(
+            f"the request names the client {client[0]!r}, which an MCP SDK sends when its "
+            "caller gives no name; configure the client's name, which the run's provenance "
+            "names as its agent"
+        )
+    return client
+
+
+def unescaped(segment: str) -> str:
+    """Return a qualified name's segment, unquoted and unescaped when written as ``'...'``.
+
+    Raises:
+        ServiceError: A quoted segment holds an escape :data:`NAME_ESCAPES` does not
+            define.
+    """
+    if not (len(segment) > 1 and segment[0] == segment[-1] == "'"):
+        return segment
+
+    def character(escape: re.Match[str]) -> str:
+        if escape[1] not in NAME_ESCAPES:
+            defined = " ".join(f"\\{key}" for key in NAME_ESCAPES)
+            raise ServiceError(
+                f"the quoted name {segment} holds the escape {escape[0]}, which the SysML "
+                f"toolkit does not accept in a name; the escapes it accepts are {defined}"
+            )
+        return NAME_ESCAPES[escape[1]]
+
+    return re.sub(r"\\(.)", character, segment[1:-1])
+
+
+def name_segments(name: str) -> tuple[str, ...]:
+    """Return the segments of a qualified name, each as :func:`unescaped` returns it, or
+    ``name`` alone when it is not a qualified name.
+
+    Raises:
+        ServiceError: A quoted segment holds an escape :data:`NAME_ESCAPES` does not
+            define.
+    """
+    written = f"{name}::"
+    found = QUALIFIED_NAME_SEGMENT.findall(written)
+    if "::".join(found) + "::" != written:
+        return (name,)
+    return tuple(unescaped(segment) for segment in found)
+
+
+def focus_element(version: Version, focus: str) -> str:
+    """Return the IRI of the element of ``version`` that ``focus`` names.
+
+    ``focus`` is resolved against the ref's normative graph as an element's
+    declared short name, or as its qualified name, each of whose segments may
+    be the declared short name of the element that segment names. A
+    ``focus`` that holds ``::`` is only a name. Any other ``focus`` that
+    names no element is returned when it is the IRI of a subject of the
+    normative graph.
+
+    Raises:
+        ServiceError: ``focus`` holds a quoted segment with an escape
+            :data:`NAME_ESCAPES` does not define, names more than one
+            element, or names none and is not the IRI of a subject of the
+            normative graph.
+    """
+    given = name_segments(focus)
+    graph = version.normative
+    short_names: dict[str, set[str]] = {}
+    for element, short_name in graph.subject_objects(TOOLKIT_PROPERTY.declaredShortName):
+        short_names.setdefault(str(element), set()).add(str(short_name))
+    qualified = {
+        str(element): name_segments(str(name))
+        for element, name in graph.subject_objects(TOOLKIT_PROPERTY.qualifiedName)
+    }
+    by_name: dict[tuple[str, ...], set[str]] = {}
+    for named, segments in qualified.items():
+        by_name.setdefault(segments, set()).update(short_names.get(named, set()))
+    found = sorted(
+        element
+        for element in short_names.keys() | qualified.keys()
+        if (len(given) == 1 and given[0] in short_names.get(element, ()))
+        or (
+            len(qualified.get(element, ())) == len(given)
+            and all(
+                segment in {declared} | by_name.get(qualified[element][: index + 1], set())
+                for index, (segment, declared) in enumerate(zip(given, qualified[element]))
+            )
+        )
+    )
+    if len(found) > 1:
+        raise ServiceError(
+            f"{focus!r} names {len(found)} elements of {version.ref.full_name}: {found}; "
+            "give the element's IRI"
+        )
+    if found:
+        return found[0]
+    if "::" not in focus and is_absolute_iri(focus) and (URIRef(focus), None, None) in graph:
+        return focus
+    raise ServiceError(
+        f"{focus!r} is not the declared short name or qualified name of an element of "
+        f"{version.ref.full_name}, nor the IRI of one"
+    )
+
+
+def turtle(graph: Graph) -> str:
+    """Return ``graph`` as Turtle, with Weft's vocabularies under their prefixes."""
+    bound = Graph()
+    for prefix, namespace in PREFIXES.items():
+        bound.bind(prefix, namespace)
+    bound += graph
+    return bound.serialize(format="turtle")
+
+
+def run_output(run: IntentRun, name: str, version: str) -> RunOutput:
+    """Return ``run`` as ``run_intent``'s output, with the client name and version its agent
+    was minted from.
+    """
+    return {
+        "intent": run.intent,
+        "ref": run.ref.full_name,
+        "commit": run.commit,
+        "focus": run.focus,
+        "agent": {"iri": run.agent, "name": name, "version": version},
+        "passed": run.content is not None,
+        "health": None if run.report is None else cast(Health, run.report.health.value),
+        "findings": [
+            {
+                "severity": "Violation" if finding.severity == "Violation" else "Warning",
+                "shape": finding.shape,
+                "focus_node": finding.focus,
+                "path": finding.path,
+                "message": finding.message,
+            }
+            for finding in run.findings
+        ],
+        "content": None if run.content is None else turtle(run.content),
+        "provenance": turtle(run.provenance),
+        "denial": None
+        if run.denial is None
+        else {"template": run.denial.template, "source": run.denial.source},
+    }
+
+
+def run_intent(
+    project: Project,
+    intent: str,
+    ref: str,
+    focus: str | None = None,
+    meta: Mapping[str, Any] | None = None,
+    handshake: Mapping[str, Any] | None = None,
+) -> RunOutput:
+    """Run an intent the model offers on a recorded ref and a focus element, and return the
+    working holon's content, its validation report, and the run's provenance.
+
+    ``ref`` names a recorded ref by its name or its full name. Every recorded
+    ref is derived from its commit and every configured source holon is read,
+    as ``weft report`` builds the holons; the working tree's sources are not
+    read. ``focus`` names the focus element as :func:`focus_element` reads it
+    in the selected ref. The run's agent is minted, as ``{name}/{version}``,
+    from the client name and version :func:`client_agent` reads from
+    ``meta``, the request's ``_meta``, and ``handshake``, the client's
+    ``initialize`` request's ``clientInfo``. ``passed`` is true when the run was not denied and
+    its report has no Violation, and ``content`` is ``null`` otherwise.
+    ``content`` and ``provenance`` are Turtle.
+
+    Raises:
+        ServiceError: The client is refused as :func:`client_agent` states; the
+            configuration does not offer ``intent`` or names an intent Weft
+            does not ship; ``focus`` is not given; ``ref`` is not a recorded
+            ref; or ``focus`` is refused as :func:`focus_element` states.
+        weft.refs.RefError: A ref, a configuration, a source, or a source
+            holon's file cannot be read.
+        weft.configuration.ConfigurationError: A configuration is invalid, or
+            a base the derivation needs is not set.
+        weft.toolkit.ToolkitError: The toolkit cannot export the sources.
+        DerivationError: The derivation fails.
+        weft.adapters.AdapterError: A source holon's file does not hold what
+            its adapter reads.
+        OSError: The configuration cannot be read.
+    """
+    client_name, client_version = client_agent(meta, handshake)
+    configuration = project_configuration(project)
+    offered = offered_definitions(configuration)
+    definition = offered.get(intent)
+    if definition is None:
+        raise ServiceError(f"the model offers no intent {intent!r}; it offers {sorted(offered)}")
+    if focus is None:
+        raise ServiceError(
+            f"the intent {intent!r} targets its focus shape {definition.focus} at a focus "
+            "element, and no focus was given; give focus, the element's declared short name, "
+            "qualified name, or IRI"
+        )
+    selected = recorded_ref(configuration, ref)
+    libraries = [profile.CONFIGURATION] if project.profile else []
+    versions = derive_versions(
+        project.root,
+        configuration,
+        project.configuration_file,
+        project.patterns,
+        project.library,
+        [profile.source()] if project.profile else [],
+        libraries,
+    )
+    (version,) = [derived for derived in versions if derived.ref == selected]
+    element = focus_element(version, focus)
+    sources = read_sources(project.root, configuration, versions)
+    run = runner.run_intent(
+        build_holons(configuration, versions, sources),
+        configuration,
+        definition,
+        selected.full_name,
+        element,
+        f"{client_name}/{client_version}",
+    )
+    return run_output(run, client_name, client_version)
+
+
 TOOL_FAILURES = (ValueError, OSError, ToolkitError, sysmlv2.Error)
 """The exceptions a tool reports as a tool error whose text is the exception's message."""
 
@@ -1239,7 +1663,8 @@ def description(tool: Callable[..., Any]) -> str:
 
 
 def server(project: Project) -> MCPServer:
-    """Return an MCP server that offers the capture tools and ``validate`` on ``project``.
+    """Return an MCP server that offers the capture tools, ``validate``, ``list_intents``, and
+    ``run_intent`` on ``project``.
 
     The toolkit's library cache is turned off unless ``SYSMLV2_CACHE_DIR`` is
     set. Each call runs on one worker thread, one call at a time. A tool that
@@ -1248,7 +1673,7 @@ def server(project: Project) -> MCPServer:
     Raises:
         ImportError: The MCP Python SDK is not installed (``weft[mcp]``).
     """
-    from mcp.server.mcpserver import MCPServer
+    from mcp.server.mcpserver import Context, MCPServer
     from mcp.server.mcpserver.exceptions import ToolError
     from mcp.types import ToolAnnotations
 
@@ -1288,6 +1713,22 @@ def server(project: Project) -> MCPServer:
     async def validate_tool(ref: str | None = None) -> ValidationOutput:
         return await run(validate, ref)
 
+    async def list_intents_tool() -> IntentsOutput:
+        return await run(list_intents)
+
+    async def run_intent_tool(
+        intent: str, ref: str, context: Context, focus: str | None = None
+    ) -> RunOutput:
+        request = context.request_context
+        meta = None if request.meta is None else dict(request.meta)
+        client = request.session.client_params
+        handshake = None if client is None else client.client_info.model_dump()
+        return await run(run_intent, intent, ref, focus, meta, handshake)
+
+    # The SDK finds the context parameter by resolving annotations in this module's
+    # globals, which do not hold the SDK's names.
+    run_intent_tool.__annotations__["context"] = Context
+
     async def render_view_tool(
         view: View,
         element: str | None = None,
@@ -1313,7 +1754,8 @@ def server(project: Project) -> MCPServer:
         version=__version__,
         instructions=(
             "Weft's capture tools and validate over the SysML v2 sources of one project "
-            "in a git checkout. Paths are relative to the checkout's top level."
+            "in a git checkout, and the intents the model offers on its recorded refs. "
+            "Paths are relative to the checkout's top level."
         ),
     )
     reading = ToolAnnotations(read_only_hint=True)
@@ -1323,6 +1765,8 @@ def server(project: Project) -> MCPServer:
         ("list_members", list_members, list_members_tool),
         ("render_view", render_view, render_view_tool),
         ("validate", validate, validate_tool),
+        ("list_intents", list_intents, list_intents_tool),
+        ("run_intent", run_intent, run_intent_tool),
     ):
         served.add_tool(function, name=name, description=description(tool), annotations=reading)
     # Provisional (zwelz3/weft#126): `lint` is not offered until #126 adds
@@ -1339,8 +1783,8 @@ def server(project: Project) -> MCPServer:
 
 
 def serve(project: Project) -> None:
-    """Serve the capture tools and ``validate`` on ``project`` over standard input and output until
-    the client closes the connection.
+    """Serve the tools of :func:`server` on ``project`` over standard input and output until the
+    client closes the connection.
 
     Raises:
         ImportError: The MCP Python SDK is not installed (``weft[mcp]``).

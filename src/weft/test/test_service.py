@@ -9,6 +9,7 @@ of them and small models in temporary repositories when a test writes.
 import importlib.util
 import json
 import os
+import re
 import sys
 import threading
 import time
@@ -28,7 +29,15 @@ from weft.normative import DerivationError, element_iris  # noqa: E402
 from weft.refs import RefError, sources_at  # noqa: E402
 from weft.service import Project, mapped, server  # noqa: E402
 from weft.test._checkout import ROOT, needs_checkout  # noqa: E402
-from weft.test._fprime import FPRIME_CONFIGURATION, FPRIME_PATTERNS, git  # noqa: E402
+from weft.test._fprime import (  # noqa: E402
+    FPRIME_CAPTURE_COMMIT,
+    FPRIME_CONFIGURATION,
+    FPRIME_PATTERNS,
+    FPRIME_WITHHELD,
+    SVC_COMQUEUE_013,
+    clone,
+    git,
+)
 from weft.test._model import CORPUS, FPRIME, model_sources  # noqa: E402
 from weft.toolkit import source_name  # noqa: E402
 from weft.versions import untracked_sources, working_tree_sources  # noqa: E402
@@ -40,7 +49,10 @@ TOOLS = {
     "apply_transformation",
     "render_view",
     "validate",
+    "list_intents",
+    "run_intent",
 }
+CLIENT = mcp.types.Implementation(name="weft-tests", version="1.0")
 REQUIREMENTS = "models/fprime-comccsds/comqueue-requirements.sysml"
 SMALL_CONFIGURATION = b'[project]\nbase = "https://example.org/weft/service-test/"\n'
 
@@ -52,22 +64,22 @@ def library_cache(tmp_path_factory, monkeypatch):
     monkeypatch.setenv(service.CACHE_DIRECTORY_VARIABLE, str(tmp_path_factory.getbasetemp()))
 
 
-def call(project, tool, arguments=None):
+def call(project, tool, arguments=None, client_info=CLIENT, mode="auto"):
     async def calling():
-        async with mcp.Client(server(project)) as client:
+        async with mcp.Client(server(project), client_info=client_info, mode=mode) as client:
             return await client.call_tool(tool, arguments or {})
 
     return anyio.run(calling)
 
 
-def output(project, tool, arguments=None):
-    result = call(project, tool, arguments)
+def output(project, tool, arguments=None, client_info=CLIENT, mode="auto"):
+    result = call(project, tool, arguments, client_info, mode)
     assert not result.is_error, result.content
     return result.structured_content
 
 
-def refusal(project, tool, arguments=None):
-    result = call(project, tool, arguments)
+def refusal(project, tool, arguments=None, client_info=CLIENT, mode="auto"):
+    result = call(project, tool, arguments, client_info, mode)
     assert result.is_error, result.structured_content
     return result.content[0].text
 
@@ -271,6 +283,54 @@ CONTRACT = {
             "focus_node_counts": ("map", "integer"),
             "untargeted": {"count": "integer", "severity": enum("Violation", "Warning", "Info")},
             "untracked": ["string"],
+        },
+    ),
+    "list_intents": (
+        {},
+        {
+            "refs": ["string"],
+            "intents": [
+                {
+                    "name": "string",
+                    "label": "string",
+                    "shape_graph": "string",
+                    "focus_shape": "string",
+                    "properties": [
+                        {
+                            "shape": "string",
+                            "path": "string",
+                            "min_count": nullable("integer"),
+                            "has_value": ["string"],
+                            "severity": enum("Violation", "Warning", "Info"),
+                            "messages": ["string"],
+                        }
+                    ],
+                }
+            ],
+        },
+    ),
+    "run_intent": (
+        {"intent": "string", "ref": "string", "focus?": nullable("string")},
+        {
+            "intent": "string",
+            "ref": "string",
+            "commit": "string",
+            "focus": "string",
+            "agent": {"iri": "string", "name": "string", "version": "string"},
+            "passed": "boolean",
+            "health": nullable(enum("intact", "weakened", "compromised")),
+            "findings": [
+                {
+                    "severity": enum("Violation", "Warning"),
+                    "shape": nullable("string"),
+                    "focus_node": "string",
+                    "path": nullable("string"),
+                    "message": "string",
+                }
+            ],
+            "content": nullable("string"),
+            "provenance": "string",
+            "denial": nullable({"template": "string", "source": "string"}),
         },
     ),
 }
@@ -1211,8 +1271,22 @@ def test_the_service_runs_one_call_at_a_time_on_one_thread(fprime, monkeypatch):
     assert len(threads) == 1
 
 
-def test_every_tool_runs_on_a_model_in_this_repository(fprime, fprime_copy):
+CAPTURED_REQUEST = {
+    "intent": "verification-task",
+    "ref": "fprime-capture",
+    "focus": "SVC-COMQUEUE-013",
+}
+"""The request of the demonstration's step 6."""
+WITHHELD_REQUEST = {**CAPTURED_REQUEST, "ref": FPRIME_WITHHELD}
+"""The request of the demonstration's step 7."""
+HANDSHAKE_CLIENT = mcp.types.Implementation(name="claude-code", version="2.1.341")
+"""A client that names itself only in ``initialize``, as Claude Code does in legacy mode."""
+
+
+def test_every_tool_runs_on_a_model_in_this_repository(fprime, fprime_copy, fprime_refs):
     calls = {
+        "list_intents": (fprime_refs, {}),
+        "run_intent": (fprime_refs, CAPTURED_REQUEST),
         "check": (fprime, {}),
         "describe_element": (fprime, {"element": "SVC-COMQUEUE-002"}),
         "list_members": (fprime, {"element": "Svc::ComQueue"}),
@@ -1870,3 +1944,500 @@ def test_a_version_holon_built_alone_registers_its_interior_and_policy_boundarie
         dataset.backend.get_graph(f"{SERVICE_BASE}holon/boundary/policy"), profile.shapes()
     )
     assert set(registry.subjects(CGA.hasInterior, None)) == {URIRef(holon)}
+
+
+WITHHELD = "dictionary-fa2fe56"
+
+
+def tree_files(directory):
+    """Every file under ``directory``, ``.git`` included, with its bytes."""
+    return {
+        path.relative_to(directory).as_posix(): path.read_bytes()
+        for path in sorted(directory.rglob("*"))
+        if path.is_file()
+    }
+
+
+@pytest.fixture
+def fprime_refs(fprime_clone, library):
+    """The F Prime model in a clone whose tags are the refs its configuration records."""
+    return Project(
+        fprime_clone, fprime_clone / FPRIME_CONFIGURATION, FPRIME_PATTERNS, library, True
+    )
+
+
+@pytest.fixture(scope="module")
+def captured_run(fprime_clone, library, tmp_path_factory):
+    """The demonstration's step 6 through the service: the run's output and the clone's files
+    before and after it."""
+    monkeypatch = pytest.MonkeyPatch()
+    monkeypatch.setenv(service.CACHE_DIRECTORY_VARIABLE, str(tmp_path_factory.getbasetemp()))
+    project = Project(
+        fprime_clone, fprime_clone / FPRIME_CONFIGURATION, FPRIME_PATTERNS, library, True
+    )
+    before = tree_files(fprime_clone)
+    ran = output(project, "run_intent", CAPTURED_REQUEST)
+    after = tree_files(fprime_clone)
+    monkeypatch.undo()
+    return ran, before, after
+
+
+@pytest.fixture(scope="module")
+def withheld_run(fprime_clone, library, tmp_path_factory):
+    """The demonstration's step 7 through the service, from a client on the legacy handshake."""
+    monkeypatch = pytest.MonkeyPatch()
+    monkeypatch.setenv(service.CACHE_DIRECTORY_VARIABLE, str(tmp_path_factory.getbasetemp()))
+    project = Project(
+        fprime_clone, fprime_clone / FPRIME_CONFIGURATION, FPRIME_PATTERNS, library, True
+    )
+    ran = output(project, "run_intent", WITHHELD_REQUEST, HANDSHAKE_CLIENT, "legacy")
+    monkeypatch.undo()
+    return ran
+
+
+def provenance_of(ran):
+    from rdflib import Graph
+
+    return Graph().parse(data=ran["provenance"], format="turtle")
+
+
+def test_list_intents_gives_the_offered_intents_their_required_properties_and_the_refs(
+    fprime_refs,
+):
+    listed_intents = output(fprime_refs, "list_intents")
+    assert listed_intents["refs"] == [
+        "refs/heads/main",
+        "refs/tags/fprime-base",
+        "refs/tags/fprime-capture",
+        "refs/tags/fprime-withheld",
+    ]
+    (task,) = listed_intents["intents"]
+    shapes = "https://example.org/weft/intent/verification-task"
+    assert (task["name"], task["label"], task["shape_graph"], task["focus_shape"]) == (
+        "verification-task",
+        "Verification task for a requirement",
+        shapes,
+        f"{shapes}#RequirementShape",
+    )
+    properties = {entry["shape"].rsplit("#", 1)[1]: entry for entry in task["properties"]}
+    assert len(properties) == 15
+    shapes_listed = [entry["shape"] for entry in task["properties"]]
+    assert shapes_listed == sorted(shapes_listed)
+    assert properties["EntryShape"] == {
+        "shape": f"{shapes}#EntryShape",
+        "path": (
+            "^<https://example.org/weft/projection-vocab#requirement>"
+            "/<https://example.org/weft/projection-vocab#satisfiedBy>"
+            "/^<https://example.org/weft/dictionary-vocab#definedBy>"
+        ),
+        "min_count": 1,
+        "has_value": [],
+        "severity": "Violation",
+        "messages": ["The satisfying component defines no dictionary entry."],
+    }
+    assert properties["RequirementTypeShape"]["has_value"] == [
+        "https://example.org/weft/projection-vocab#Requirement"
+    ]
+    assert properties["RequirementTextShape"]["min_count"] is None
+    assert properties["RequirementTextShape"]["messages"] == []
+    required = {name for name, entry in properties.items() if entry["min_count"]}
+    assert required == {
+        "RequirementShortNameShape",
+        "RequirementMethodShape",
+        "ClaimShape",
+        "ComponentShape",
+        "EntryShape",
+    }
+
+
+def test_list_intents_gives_a_severity_a_property_shape_declares(monkeypatch, fprime_refs):
+    from rdflib import URIRef
+    from rdflib.namespace import SH
+
+    from weft import intent
+
+    definitions = intent.shipped_definitions()
+    task = definitions["verification-task"]
+    text = URIRef(f"{task.iri}#RequirementTextShape")
+    task.shapes.add((text, SH.severity, SH.Warning))
+    monkeypatch.setattr(service, "shipped_definitions", lambda: definitions)
+    (listed_task,) = output(fprime_refs, "list_intents")["intents"]
+    severities = {entry["shape"]: entry["severity"] for entry in listed_task["properties"]}
+    assert severities[str(text)] == "Warning"
+    assert set(severities.values()) == {"Violation", "Warning"}
+
+
+def test_list_intents_refuses_an_intent_weft_does_not_ship(tmp_path, library):
+    configuration = SMALL_CONFIGURATION + b"\n[intent.no-such-intent]\n"
+    checkout = repository(tmp_path / "checkout", {"weft.toml": configuration})
+    project = Project(checkout, checkout / "weft.toml", ("models/*.sysml",), library)
+    refused = refusal(project, "list_intents")
+    assert 'intent."no-such-intent"' in refused
+    assert "verification-task" in refused
+
+
+def test_a_run_on_a_recorded_ref_returns_the_content_the_shape_reaches(captured_run):
+    from rdflib import Graph, URIRef
+
+    from weft.test._fprime import DROP_COUNT_CHANNELS
+    from weft.vocabulary import DICTIONARY, PROJECTION
+
+    ran, _, _ = captured_run
+    assert ran["intent"] == "verification-task"
+    assert ran["ref"] == "refs/tags/fprime-capture"
+    assert ran["focus"] == SVC_COMQUEUE_013
+    assert (ran["passed"], ran["health"], ran["findings"], ran["denial"]) == (
+        True,
+        "intact",
+        [],
+        None,
+    )
+    assert "@prefix proj: <https://example.org/weft/projection-vocab#> ." in ran["content"]
+    assert "@prefix dict: <https://example.org/weft/dictionary-vocab#> ." in ran["content"]
+    content = Graph().parse(data=ran["content"], format="turtle")
+    channels = {
+        str(content.value(entry, DICTIONARY.name))
+        for entry in content.subjects(DICTIONARY.definedBy, None)
+    }
+    assert DROP_COUNT_CHANNELS <= channels
+    assert (URIRef(SVC_COMQUEUE_013), PROJECTION.verificationMethod, PROJECTION.test) in content
+
+
+def test_a_successful_runs_provenance_names_the_agent_and_the_commit(captured_run):
+    from rdflib import Literal, Namespace, URIRef
+
+    from weft.vocabulary import MODEL
+
+    ran, _, _ = captured_run
+    agent = "https://example.org/weft/fprime-comccsds/agent/weft-tests%2F1%2E0"
+    assert ran["agent"] == {"iri": agent, "name": "weft-tests", "version": "1.0"}
+    assert ran["commit"] == FPRIME_CAPTURE_COMMIT
+    assert "@prefix prov: <http://www.w3.org/ns/prov#> ." in ran["provenance"]
+    assert "@prefix mdl: <https://example.org/weft/model-vocab#> ." in ran["provenance"]
+    record = provenance_of(ran)
+    rows = record.query(
+        """SELECT ?activity WHERE {
+          ?activity a prov:Activity .
+          { ?activity prov:wasAssociatedWith ?agent }
+          UNION { ?activity prov:qualifiedAssociation/prov:agent ?agent }
+        }""",
+        initNs={"prov": Namespace("http://www.w3.org/ns/prov#")},
+        initBindings={"agent": URIRef(agent)},
+    )
+    assert len({row.activity for row in rows}) == 4
+    version = URIRef("https://example.org/weft/fprime-comccsds/holon/tag/fprime-capture")
+    assert record.value(version, MODEL.commit) == Literal(FPRIME_CAPTURE_COMMIT)
+    assert record.value(version, MODEL.refName) == Literal("refs/tags/fprime-capture")
+
+
+def test_a_run_writes_no_file_in_the_checkout(captured_run):
+    _, before, after = captured_run
+    assert before == after
+
+
+def test_a_run_on_a_ref_no_dictionary_is_paired_with_names_the_missing_property(withheld_run):
+    from rdflib import URIRef
+
+    ran = withheld_run
+    assert (ran["ref"], ran["commit"]) == ("refs/tags/fprime-withheld", FPRIME_CAPTURE_COMMIT)
+    assert (ran["passed"], ran["health"], ran["content"], ran["denial"]) == (
+        False,
+        "compromised",
+        None,
+        None,
+    )
+    (violation,) = [finding for finding in ran["findings"] if finding["severity"] == "Violation"]
+    assert violation == {
+        "severity": "Violation",
+        "shape": "https://example.org/weft/intent/verification-task#EntryShape",
+        "focus_node": SVC_COMQUEUE_013,
+        "path": (
+            "^<https://example.org/weft/projection-vocab#requirement>"
+            "/<https://example.org/weft/projection-vocab#satisfiedBy>"
+            "/^<https://example.org/weft/dictionary-vocab#definedBy>"
+        ),
+        "message": "The satisfying component defines no dictionary entry.",
+    }
+    plans = {
+        str(plan)
+        for plan in provenance_of(ran).objects(None, URIRef("http://www.w3.org/ns/prov#hadPlan"))
+    }
+    template = "https://example.org/weft/fprime-comccsds/holon/model/template/verification-task"
+    assert plans == {f"{template}/tag/fprime-withheld"}
+
+
+def test_a_client_on_the_legacy_handshake_is_named_by_its_initialize_request(withheld_run):
+    from rdflib import URIRef
+    from rdflib.namespace import PROV
+
+    agent = "https://example.org/weft/fprime-comccsds/agent/claude-code%2F2%2E1%2E341"
+    assert withheld_run["agent"] == {"iri": agent, "name": "claude-code", "version": "2.1.341"}
+    assert (None, PROV.wasAssociatedWith, URIRef(agent)) in provenance_of(withheld_run)
+
+
+def test_a_run_reports_a_warning_finding_and_returns_the_content(monkeypatch, fprime_refs):
+    from rdflib import URIRef
+    from rdflib.namespace import SH
+
+    from weft import intent
+
+    definitions = intent.shipped_definitions()
+    task = definitions["verification-task"]
+    entry = URIRef(f"{task.iri}#EntryShape")
+    task.shapes.add((entry, SH.severity, SH.Warning))
+    monkeypatch.setattr(service, "shipped_definitions", lambda: definitions)
+    ran = output(fprime_refs, "run_intent", WITHHELD_REQUEST)
+    (finding,) = ran["findings"]
+    assert (finding["severity"], finding["shape"]) == ("Warning", str(entry))
+    assert (ran["passed"], ran["health"], ran["denial"]) == (True, "weakened", None)
+    assert ran["content"] is not None
+
+
+def test_a_run_without_a_focus_is_refused_and_names_the_focus_shape(fprime_refs):
+    request = {key: value for key, value in CAPTURED_REQUEST.items() if key != "focus"}
+    refused = refusal(fprime_refs, "run_intent", request)
+    assert "no focus was given" in refused
+    assert "https://example.org/weft/intent/verification-task#RequirementShape" in refused
+
+
+def test_a_run_on_a_ref_the_configuration_does_not_record_is_refused(fprime_refs):
+    refused = refusal(fprime_refs, "run_intent", {**CAPTURED_REQUEST, "ref": "fprime-other"})
+    assert "'fprime-other' is not a recorded ref" in refused
+    assert "refs/tags/fprime-capture" in refused
+
+
+def test_a_run_of_an_intent_the_model_does_not_offer_is_refused(fprime_refs):
+    refused = refusal(fprime_refs, "run_intent", {**CAPTURED_REQUEST, "intent": "status"})
+    assert refused.endswith("the model offers no intent 'status'; it offers ['verification-task']")
+
+
+@pytest.mark.parametrize("mode", ["auto", "legacy"])
+def test_a_run_from_a_client_the_sdk_names_by_default_is_refused(fprime_refs, mode):
+    refused = refusal(fprime_refs, "run_intent", CAPTURED_REQUEST, None, mode)
+    assert "the client 'mcp'" in refused
+    assert "configure the client's name" in refused
+    assert service.CLIENT_INFO_KEY == mcp.types.CLIENT_INFO_META_KEY
+
+
+def test_a_run_of_an_intent_the_configuration_does_not_offer_is_refused(tmp_path, library):
+    checkout = repository(tmp_path / "checkout", {"weft.toml": SMALL_CONFIGURATION})
+    project = Project(checkout, checkout / "weft.toml", ("models/*.sysml",), library)
+    refused = refusal(project, "run_intent", CAPTURED_REQUEST)
+    assert refused.endswith("the model offers no intent 'verification-task'; it offers []")
+
+
+NAMELESS = [
+    None,
+    {},
+    "weft-tests",
+    {"name": "weft-tests"},
+    {"version": "1.0"},
+    {"name": " ", "version": "1.0"},
+    {"name": "weft-tests", "version": ""},
+    {"name": "weft-tests", "version": "  "},
+    {"name": "weft-tests", "version": 1},
+]
+
+
+@pytest.mark.parametrize("info", NAMELESS)
+@pytest.mark.parametrize("meta_info", NAMELESS)
+def test_a_request_whose_meta_and_handshake_name_no_client_is_refused(meta_info, info):
+    meta = None if meta_info is None else {service.CLIENT_INFO_KEY: meta_info}
+    with pytest.raises(service.ServiceError, match="configure the MCP client's name and version"):
+        service.client_agent(meta, info)
+
+
+def test_a_client_is_named_by_its_meta_before_its_handshake():
+    meta = {service.CLIENT_INFO_KEY: {"name": "claude-code", "version": "2.1.0", "title": "x"}}
+    handshake = {"name": "other", "version": "9"}
+    assert service.client_agent(meta, handshake) == ("claude-code", "2.1.0")
+    assert service.client_agent(meta) == ("claude-code", "2.1.0")
+    assert service.client_agent({}, handshake) == ("other", "9")
+    assert service.client_agent(None, handshake) == ("other", "9")
+    nameless = {service.CLIENT_INFO_KEY: {"name": "claude-code"}}
+    assert service.client_agent(nameless, handshake) == ("other", "9")
+
+
+@pytest.mark.parametrize(
+    ("meta", "handshake"),
+    [
+        ({service.CLIENT_INFO_KEY: {"name": "mcp", "version": "0.1.0"}}, None),
+        (None, {"name": "mcp", "version": "0.1.0"}),
+        (
+            {service.CLIENT_INFO_KEY: {"name": "mcp", "version": "0.1.0"}},
+            {"name": "x", "version": "1"},
+        ),
+    ],
+)
+def test_a_client_named_as_an_sdk_names_one_by_default_is_refused(meta, handshake):
+    with pytest.raises(service.ServiceError, match="the client 'mcp'"):
+        service.client_agent(meta, handshake)
+
+
+def focus_version(*names):
+    from rdflib import Graph, Literal, URIRef
+
+    from weft.configuration import Configuration, RecordedRef
+    from weft.holons import Version
+    from weft.projection import Projection
+    from weft.vocabulary import TOOLKIT_PROPERTY
+
+    graph = Graph()
+    for iri, term, name in names:
+        graph.add((URIRef(iri), TOOLKIT_PROPERTY[term], Literal(name)))
+    tag = RecordedRef("tag", "v1", "b" * 40)
+    configuration = Configuration(SERVICE_BASE, refs=(tag,))
+    return Version(tag, "b" * 40, graph, Projection(Graph(), Graph(), []), configuration, None)
+
+
+NAMED_REQUIREMENTS = (
+    ("https://example.org/r1", "declaredShortName", "R-1"),
+    ("https://example.org/r1", "qualifiedName", "Requirements::r1"),
+    ("https://example.org/r2", "qualifiedName", "Requirements::r2"),
+    ("https://example.org/p", "declaredShortName", "REQ"),
+    ("https://example.org/p", "qualifiedName", "Requirements"),
+    ("urn:x::y", "qualifiedName", "Other"),
+    ("https://example.org/r4", "qualifiedName", "Requirements::'~r4'"),
+    ("https://example.org/r5", "qualifiedName", "Requirements::r5"),
+    ("https://example.org/r5", "declaredShortName", "R'5\\"),
+)
+
+
+@pytest.mark.parametrize(
+    ("focus", "element"),
+    [
+        ("R-1", "https://example.org/r1"),
+        ("Requirements::r1", "https://example.org/r1"),
+        ("Requirements::'R-1'", "https://example.org/r1"),
+        ("REQ::r1", "https://example.org/r1"),
+        ("'REQ'::'R-1'", "https://example.org/r1"),
+        ("Requirements", "https://example.org/p"),
+        ("https://example.org/r2", "https://example.org/r2"),
+        ("Requirements::'~r4'", "https://example.org/r4"),
+        ("Requirements::~r4", "https://example.org/r4"),
+        ("Requirements::'R\\'5\\\\'", "https://example.org/r5"),
+        ("'R\\'5\\\\'", "https://example.org/r5"),
+    ],
+)
+def test_a_focus_is_a_short_name_a_qualified_name_or_an_iri(focus, element):
+    assert service.focus_element(focus_version(*NAMED_REQUIREMENTS), focus) == element
+
+
+@pytest.mark.parametrize(
+    "focus",
+    [
+        "R-3",
+        "'R-3\\'",
+        "Requirements::r3",
+        "REQ::r3",
+        "Other::'R-1'",
+        "r1::Requirements",
+        "x:R-1",
+        "https://example.org/r9",
+        "urn:x::y",
+        "r1",
+    ],
+)
+def test_a_focus_that_names_no_element_of_the_ref_is_refused(focus):
+    message = f"{focus!r} is not the declared short name or qualified name of an element of "
+    with pytest.raises(service.ServiceError, match=re.escape(message)):
+        service.focus_element(focus_version(*NAMED_REQUIREMENTS), focus)
+
+
+@pytest.mark.parametrize(
+    ("escape", "character"),
+    [("b", "\b"), ("t", "\t"), ("n", "\n"), ("f", "\f"), ("r", "\r"), ('"', '"')],
+)
+def test_a_quoted_segment_reads_each_escape_the_toolkit_writes(escape, character):
+    version = focus_version(
+        ("https://example.org/r1", "qualifiedName", "Requirements::r1"),
+        ("https://example.org/r1", "declaredShortName", f"R{character}1"),
+    )
+    for focus in (f"'R\\{escape}1'", f"Requirements::'R\\{escape}1'"):
+        assert service.focus_element(version, focus) == "https://example.org/r1", focus
+
+
+def test_a_quoted_segment_with_an_escape_the_toolkit_does_not_accept_is_refused():
+    version = focus_version(
+        ("https://example.org/r1", "qualifiedName", "Requirements::'a\\\\qb'"),
+        ("https://example.org/r1", "declaredShortName", "aqb"),
+    )
+    for focus in ("'a\\qb'", "Requirements::'a\\qb'"):
+        with pytest.raises(service.ServiceError, match=re.escape("holds the escape \\q")):
+            service.focus_element(version, focus)
+
+
+def test_a_segment_may_be_the_short_name_of_any_element_its_prefix_names():
+    version = focus_version(
+        ("https://example.org/p1", "qualifiedName", "Requirements"),
+        ("https://example.org/p1", "declaredShortName", "REQ"),
+        ("https://example.org/p2", "qualifiedName", "Requirements"),
+        ("https://example.org/p2", "declaredShortName", "PKG"),
+        ("https://example.org/r1", "qualifiedName", "Requirements::r1"),
+    )
+    for focus in ("REQ::r1", "PKG::r1"):
+        assert service.focus_element(version, focus) == "https://example.org/r1", focus
+
+
+def test_a_focus_that_names_several_elements_is_refused():
+    version = focus_version(
+        ("https://example.org/r1", "declaredShortName", "R-1"),
+        ("https://example.org/r2", "qualifiedName", "R-1"),
+    )
+    with pytest.raises(service.ServiceError, match=re.escape("'R-1' names 2 elements of")):
+        service.focus_element(version, "R-1")
+
+
+def test_a_focus_on_the_fprime_model_resolves_by_qualified_name_or_is_refused(fprime_graph):
+    version = focus_version()._replace(normative=fprime_graph)
+    for focus in (
+        "SVC-COMQUEUE-013",
+        "ComQueueRequirements::reportDropCounts",
+        "ComQueueRequirements::'SVC-COMQUEUE-013'",
+        "ComQueueRequirements::SVC-COMQUEUE-013",
+        SVC_COMQUEUE_013,
+    ):
+        assert service.focus_element(version, focus) == SVC_COMQUEUE_013, focus
+    conjugated = service.focus_element(version, "Fw::Com::'~Com'")
+    assert conjugated.startswith("https://example.org/weft/fprime-fw/element/")
+    assert service.focus_element(version, "Fw::Com::~Com") == conjugated
+    with pytest.raises(service.ServiceError, match="'ComQueueRequirements::reportDropCountz' is"):
+        service.focus_element(version, "ComQueueRequirements::reportDropCountz")
+
+
+def test_a_focus_is_resolved_in_the_selected_ref(fprime_refs):
+    refused = refusal(fprime_refs, "run_intent", {**CAPTURED_REQUEST, "ref": "fprime-base"})
+    assert refused.endswith(
+        "'SVC-COMQUEUE-013' is not the declared short name or qualified name of an element of "
+        "refs/tags/fprime-base, nor the IRI of one"
+    )
+
+
+def test_a_run_whose_input_the_configuration_closes_returns_the_denial_and_no_content(
+    tmp_path, library
+):
+    checkout = clone(tmp_path)
+    path = checkout / FPRIME_CONFIGURATION
+    text = path.read_text(encoding="utf-8")
+    assert "[intent.verification-task]\n" in text
+    path.write_text(
+        text.replace(
+            "[intent.verification-task]\n",
+            f'[intent.verification-task]\nclosed = ["{WITHHELD}"]\n',
+        ),
+        encoding="utf-8",
+    )
+    project = Project(checkout, path, FPRIME_PATTERNS, library, True)
+    ran = output(project, "run_intent", CAPTURED_REQUEST)
+    model = "https://example.org/weft/fprime-comccsds/holon/model"
+    assert ran["denial"] == {
+        "template": f"{model}/template/verification-task/source/{WITHHELD}",
+        "source": f"https://example.org/weft/fprime-comccsds/holon/source/{WITHHELD}",
+    }
+    assert (ran["passed"], ran["health"], ran["findings"], ran["content"]) == (
+        False,
+        None,
+        [],
+        None,
+    )
+    assert ran["commit"] == FPRIME_CAPTURE_COMMIT

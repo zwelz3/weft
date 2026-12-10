@@ -544,10 +544,23 @@ This specification states what Weft builds, as requirements with acceptance crit
 
 - R9.3 The service MUST offer `list_intents` and `run_intent`, and `run_intent` MUST read recorded refs only and return no content when the working holon's report has a Violation.
   - priority: MUST
-  - implementation: not-started
+  - implementation: implemented
   - constrains: McpService
   - acceptance: Given the verification status intent with test results removed, when `run_intent` is called, then it returns the Violation and no content.
   - acceptance: Given a successful run, when its provenance is read, then it names the agent and the commit.
+  - verifiedBy: src/weft/test/test_service.py::test_the_tools_and_their_schemas_are_the_contract
+  - verifiedBy: src/weft/test/test_service.py::test_list_intents_gives_the_offered_intents_their_required_properties_and_the_refs
+  - verifiedBy: src/weft/test/test_service.py::test_a_run_on_a_recorded_ref_returns_the_content_the_shape_reaches
+  - verifiedBy: src/weft/test/test_service.py::test_a_successful_runs_provenance_names_the_agent_and_the_commit
+  - verifiedBy: src/weft/test/test_service.py::test_a_run_on_a_ref_no_dictionary_is_paired_with_names_the_missing_property
+  - verifiedBy: src/weft/test/test_service.py::test_a_run_reports_a_warning_finding_and_returns_the_content
+  - verifiedBy: src/weft/test/test_service.py::test_a_run_whose_input_the_configuration_closes_returns_the_denial_and_no_content
+  - verifiedBy: src/weft/test/test_service.py::test_a_run_on_a_ref_the_configuration_does_not_record_is_refused
+  - verifiedBy: src/weft/test/test_service.py::test_a_focus_is_resolved_in_the_selected_ref
+  - verifiedBy: src/weft/test/test_service.py::test_a_run_without_a_focus_is_refused_and_names_the_focus_shape
+  - verifiedBy: src/weft/test/test_service.py::test_a_run_from_a_client_the_sdk_names_by_default_is_refused
+  - verifiedBy: src/weft/test/test_service.py::test_a_client_on_the_legacy_handshake_is_named_by_its_initialize_request
+  - verifiedBy: src/weft/test/test_service.py::test_a_run_writes_no_file_in_the_checkout
 
 - R9.4 The capture tools MUST write only inside the checkout the service was started in, and the service MUST NOT commit, push, or open pull requests.
   - priority: MUST
