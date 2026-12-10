@@ -90,6 +90,33 @@ mdl:configuredFromWorkingTree
     rdfs:range xsd:boolean ;
     vs:term_status "draft" .
 
+mdl:configurationBlob
+    a owl:DatatypeProperty ;
+    rdfs:isDefinedBy mdl: ;
+    rdfs:label "configuration blob" ;
+    rdfs:comment "The object id git add would give the working tree's weft.toml, which configured the derivation of the version holon's ref, in an index read from the tree of the commit HEAD names. Present when mdl:configuredFromWorkingTree is true." ;
+    rdfs:domain cga:Holon ;
+    rdfs:range xsd:string ;
+    vs:term_status "draft" .
+
+mdl:configurationDiffersFromHead
+    a owl:DatatypeProperty ;
+    rdfs:isDefinedBy mdl: ;
+    rdfs:label "configuration differs from HEAD" ;
+    rdfs:comment "False when the tree of the commit HEAD names holds an entry at the working tree's weft.toml path with the version holon's mdl:configurationBlob as its object id and the mode git add would give the file, and true otherwise, including when HEAD names no commit. Present when mdl:configuredFromWorkingTree is true." ;
+    rdfs:domain cga:Holon ;
+    rdfs:range xsd:boolean ;
+    vs:term_status "draft" .
+
+mdl:workingTreeHead
+    a owl:DatatypeProperty ;
+    rdfs:isDefinedBy mdl: ;
+    rdfs:label "working tree HEAD" ;
+    rdfs:comment "The full hash of the commit HEAD named in the working tree whose weft.toml configured the derivation of the version holon's ref. Present when mdl:configuredFromWorkingTree is true and HEAD names a commit." ;
+    rdfs:domain cga:Holon ;
+    rdfs:range xsd:string ;
+    vs:term_status "draft" .
+
 mdl:weftVersion
     a owl:DatatypeProperty ;
     rdfs:isDefinedBy mdl: ;

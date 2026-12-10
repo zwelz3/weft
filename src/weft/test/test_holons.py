@@ -11,6 +11,7 @@ import pytest
 from holonic import SealedPortalError
 from pyshacl import validate
 from rdflib import OWL, RDF, RDFS, Graph, Literal, Namespace, URIRef
+from rdflib.compare import isomorphic
 
 import weft
 from weft import holons, profile
@@ -27,6 +28,7 @@ from weft.configuration import (
 from weft.holons import (
     Source,
     Version,
+    WorkingTreeConfiguration,
     build_holons,
     configured_sources,
     model_holon,
@@ -63,7 +65,13 @@ SYSML = Namespace("https://www.omg.org/spec/SysML/20250201/")
 STRING = URIRef("http://www.w3.org/2001/XMLSchema#string")
 WSH = Namespace("https://example.org/weft/shapes#")
 MODEL_VOCABULARY = Path(holons.__file__).with_name("vocabularies") / "model.ttl"
-WORKING_TREE_TERMS = {MODEL.configuredFromWorkingTree}
+WORKING_TREE_TERMS = {
+    MODEL.configuredFromWorkingTree,
+    MODEL.configurationBlob,
+    MODEL.configurationDiffersFromHead,
+    MODEL.workingTreeHead,
+}
+WORKING_TREE = WorkingTreeConfiguration("f" * 40, "e" * 40, True)
 
 EXTRACTIONS_COMMIT = "94234847af70b7c414e083cb8ff85dd139d48e5a"
 FPRIME_BUILD_SECONDS_PER_HOLON = 1
@@ -144,6 +152,7 @@ def synthetic_version(kind, name, commit_hash, current=False, configuration=None
         Projection(Graph(), Graph(), []),
         Configuration(BASE) if configuration is None else configuration,
         None,
+        working_tree=WORKING_TREE,
     )
 
 
@@ -394,6 +403,9 @@ def test_a_version_holons_context_names_its_ref_commit_configuration_and_weft(sy
             (holon, MODEL.refName, Literal(version.ref.full_name)),
             (holon, MODEL.commit, Literal(version.commit)),
             (holon, MODEL.configuredFromWorkingTree, Literal(True)),
+            (holon, MODEL.configurationBlob, Literal("f" * 40)),
+            (holon, MODEL.configurationDiffersFromHead, Literal(True)),
+            (holon, MODEL.workingTreeHead, Literal("e" * 40)),
             (holon, MODEL.weftVersion, Literal(weft.__version__)),
             (holon, MODEL.profileVersion, Literal(profile.VERSION)),
         }
@@ -403,7 +415,7 @@ def test_a_version_configured_at_its_commit_names_the_commit_and_its_project_pol
     policy = Graph()
     policy.add((WSH.ProjectShape, RDF.type, SH.NodeShape))
     configured_at = synthetic_version("branch", "main", "a")._replace(
-        configured_at="a" * 40, policy=policy
+        configured_at="a" * 40, policy=policy, working_tree=None
     )
     versions = [configured_at, synthetic_version("tag", "v1", "b", current=True)]
     dataset = build_holons(synthetic_configuration(versions), versions, [])
@@ -510,7 +522,9 @@ def test_the_minted_iris_and_labels_are_the_contracts():
     configuration, versions = configured_project(
         [
             synthetic_version("branch", "feature/x", "a", current=True),
-            synthetic_version("tag", "v1", "b")._replace(configured_at="b" * 40, policy=Graph()),
+            synthetic_version("tag", "v1", "b")._replace(
+                configured_at="b" * 40, policy=Graph(), working_tree=None
+            ),
         ],
         [issues],
     )
@@ -921,6 +935,7 @@ def test_a_file_is_read_at_a_commit_by_its_path_from_the_top_level(repository):
     assert file_at(subdirectory, head, "pump.sysml") == SECOND_MODEL.encode("utf-8")
     assert file_at(directory, first, "models/a.sysml") is None
     assert file_at(directory, head, "models/*.sysml") is None
+    assert file_at(directory, head, "models/") is None
     with pytest.raises(RefError, match="models at .* is not a regular file"):
         file_at(directory, head, "models")
     assert files_at(subdirectory, head, ["*.sysml", "models/*"]) == [
@@ -1378,7 +1393,7 @@ def test_a_commit_without_a_configuration_uses_the_working_trees_and_records_it(
 ):
     from weft.versions import derive_versions
 
-    directory, first, _ = repository
+    directory, first, second = repository
     (directory / "policy").mkdir()
     (directory / "policy" / "named.ttl").write_text(NAMED_FLOW.format(base=BASE), "utf-8")
     git(directory, "add", "policy/named.ttl")
@@ -1404,10 +1419,261 @@ def test_a_commit_without_a_configuration_uses_the_working_trees_and_records_it(
         assert context.value(holon, MODEL.configuredFromWorkingTree) == Literal(True)
         assert WORKING_TREE_TERMS <= set(context.predicates())
         assert context.value(holon, MODEL.configurationCommit) is None
+        assert context.value(holon, MODEL.configurationBlob) == Literal(
+            git(directory, "hash-object", CONFIGURATION_FILE)
+        )
+        assert context.value(holon, MODEL.configurationDiffersFromHead) == Literal(True)
+        assert context.value(holon, MODEL.workingTreeHead) == Literal(second)
         report = dataset.validate_membrane(str(holon))
         assert {
             v.focus_node for v in report.shape_violations if v.message == NAMED_FLOW_MESSAGE
         } == {f"{BASE}requirement/P-1"}
+
+
+def holon_graphs(dataset):
+    """Every graph of ``dataset`` but holonic's registry, by name."""
+    return {
+        name: dataset.backend.get_graph(name)
+        for name in dataset.backend.list_named_graphs()
+        if name != dataset.registry_iri
+    }
+
+
+def test_two_checkouts_of_one_commit_and_configuration_record_the_same_triples(
+    library, repository, tmp_path
+):
+    from weft.versions import derive_versions
+
+    directory, first, _ = repository
+    pump_configuration(directory, first)
+    copy = tmp_path / "elsewhere" / "another-name"
+    shutil.copytree(directory, copy, symlinks=True)
+    built = []
+    for checkout in (directory, copy):
+        configuration = read_configuration(checkout / CONFIGURATION_FILE)
+        versions = derive_versions(
+            checkout, configuration, CONFIGURATION_FILE, ["*.sysml"], library
+        )
+        assert [version.configured_at for version in versions] == [None, None]
+        built.append(holon_graphs(build_holons(configuration, versions, [])))
+    here, there = built
+    assert here.keys() == there.keys()
+    for name in here:
+        assert isomorphic(here[name], there[name]), name
+    for version_holon_name in (version_holon(BASE, ref) for ref in configuration.refs):
+        (context,) = (
+            graph
+            for graph in here.values()
+            if (URIRef(version_holon_name), MODEL.configuredFromWorkingTree, None) in graph
+        )
+        assert WORKING_TREE_TERMS <= set(context.predicates())
+        for _, _, value in context:
+            assert str(tmp_path) not in str(value)
+
+
+def test_a_working_tree_configuration_is_compared_with_heads_as_git_stores_it(library, repository):
+    from weft.versions import derive_versions, working_tree_configuration
+
+    directory, first, _ = repository
+    configuration = pump_configuration(directory, first)
+    head = commit_files(
+        directory,
+        {CONFIGURATION_FILE: (directory / CONFIGURATION_FILE).read_text("utf-8")},
+        "Configure main",
+    )
+    blob = git(directory, "rev-parse", f"HEAD:{CONFIGURATION_FILE}")
+    versions = derive_versions(directory, configuration, CONFIGURATION_FILE, ["*.sysml"], library)
+    by_name = {version.ref.name: version for version in versions}
+    assert by_name["main"].configured_at == head and by_name["main"].working_tree is None
+    assert by_name["v1"].configured_at is None
+    assert by_name["v1"].working_tree == WorkingTreeConfiguration(blob, head, False)
+    context = layer(
+        build_holons(configuration, versions, []),
+        version_holon(BASE, by_name["v1"].ref),
+        CGA.hasContext,
+    )
+    holon = URIRef(version_holon(BASE, by_name["v1"].ref))
+    assert context.value(holon, MODEL.configurationDiffersFromHead) == Literal(False)
+    assert context.value(holon, MODEL.configurationBlob) == Literal(blob)
+    assert context.value(holon, MODEL.workingTreeHead) == Literal(head)
+
+    text = (directory / CONFIGURATION_FILE).read_text("utf-8")
+    (directory / CONFIGURATION_FILE).write_bytes(text.replace("\n", "\r\n").encode("utf-8"))
+    git(directory, "config", "core.autocrlf", "true")
+    assert working_tree_configuration(directory, CONFIGURATION_FILE) == WorkingTreeConfiguration(
+        blob, head, False
+    )
+    git(directory, "config", "core.autocrlf", "false")
+    changed = working_tree_configuration(directory, CONFIGURATION_FILE)
+    hashed = git(directory, "hash-object", CONFIGURATION_FILE)
+    assert changed == WorkingTreeConfiguration(hashed, head, True)
+    assert changed.blob != blob
+
+
+def test_a_configuration_git_stores_with_crlf_is_unmodified_in_a_converting_checkout(
+    repository, tmp_path
+):
+    from weft.versions import working_tree_configuration
+
+    directory, _, _ = repository
+    git(directory, "config", "core.autocrlf", "false")
+    head = commit(directory, "a = 1\r\nb = 2\r\n", "Store CRLF", CONFIGURATION_FILE)
+    blob = git(directory, "rev-parse", f"HEAD:{CONFIGURATION_FILE}")
+    copy = tmp_path / "converting"
+    shutil.copytree(directory, copy, symlinks=True)
+    git(copy, "config", "core.autocrlf", "true")
+    for checkout in (directory, copy):
+        recorded = working_tree_configuration(checkout, CONFIGURATION_FILE)
+        assert recorded == WorkingTreeConfiguration(blob, head, False), checkout
+
+
+def git_directory_files(directory):
+    """Each file under ``directory``'s ``.git``, with its contents."""
+    return {path: path.read_bytes() for path in (directory / ".git").rglob("*") if path.is_file()}
+
+
+def test_a_modified_configuration_git_stores_with_crlf_has_one_id_in_both_checkouts(
+    repository, tmp_path
+):
+    from weft.versions import working_tree_configuration
+
+    directory, _, _ = repository
+    git(directory, "config", "core.autocrlf", "false")
+    head = commit(directory, "a = 1\r\nb = 2\r\n", "Store CRLF", CONFIGURATION_FILE)
+    (directory / CONFIGURATION_FILE).write_bytes(b"a = 1\r\nb = 3\r\n")
+    copy = tmp_path / "converting"
+    shutil.copytree(directory, copy, symlinks=True)
+    git(copy, "config", "core.autocrlf", "true")
+    edited = git(directory, "hash-object", CONFIGURATION_FILE)
+    for checkout in (directory, copy):
+        recorded = working_tree_configuration(checkout, CONFIGURATION_FILE)
+        assert recorded == WorkingTreeConfiguration(edited, head, True), checkout
+
+
+@pytest.mark.parametrize("bit", ["--skip-worktree", "--assume-unchanged"])
+def test_an_edit_the_index_hides_is_recorded_as_a_difference(repository, bit):
+    from weft.versions import working_tree_configuration
+
+    directory, _, _ = repository
+    head = commit(directory, f'[project]\nbase = "{BASE}"\n', "Configure", CONFIGURATION_FILE)
+    git(directory, "update-index", bit, CONFIGURATION_FILE)
+    (directory / CONFIGURATION_FILE).write_text('[project]\nbase = "https://example.org/x/"\n')
+    assert git(directory, "status", "--porcelain") == ""
+    edited = git(directory, "hash-object", CONFIGURATION_FILE)
+    assert working_tree_configuration(directory, CONFIGURATION_FILE) == (
+        WorkingTreeConfiguration(edited, head, True)
+    )
+
+
+def test_identifying_a_working_tree_configuration_writes_nothing_in_the_repository(repository):
+    from weft.versions import working_tree_configuration
+
+    directory, _, _ = repository
+    head = commit(directory, "a = 1\n", "Configure", CONFIGURATION_FILE)
+    git(directory, "config", "core.splitIndex", "true")
+    git(directory, "config", "core.untrackedCache", "true")
+    git(directory, "update-index", "--split-index", "--untracked-cache")
+    git(directory, "status", "--porcelain")
+    hook = directory / ".git" / "hooks" / "post-index-change"
+    hook.write_text('#!/bin/sh\ntouch "$(git rev-parse --git-dir)/hook-ran"\n', encoding="utf-8")
+    hook.chmod(0o755)
+    (directory / CONFIGURATION_FILE).write_bytes(b"a = 2\n")
+    before = git_directory_files(directory)
+    recorded = working_tree_configuration(directory, CONFIGURATION_FILE)
+    assert recorded == WorkingTreeConfiguration(
+        git(directory, "hash-object", CONFIGURATION_FILE), head, True
+    )
+    assert git_directory_files(directory) == before
+    missing = subprocess.run(
+        ["git", "-C", str(directory), "cat-file", "-e", recorded.blob], check=False
+    )
+    assert missing.returncode != 0
+
+
+def test_a_configuration_that_is_a_directory_at_head_differs_from_heads(repository):
+    from weft.versions import working_tree_configuration
+
+    directory, _, _ = repository
+    head = commit_files(directory, {f"{CONFIGURATION_FILE}/inner": "a = 1\n"}, "A directory")
+    git(directory, "rm", "-q", "-r", "--cached", CONFIGURATION_FILE)
+    shutil.rmtree(directory / CONFIGURATION_FILE)
+    (directory / CONFIGURATION_FILE).write_bytes(b"a = 1\n")
+    git(directory, "add", CONFIGURATION_FILE)
+    assert working_tree_configuration(directory, CONFIGURATION_FILE) == (
+        WorkingTreeConfiguration(git(directory, "hash-object", CONFIGURATION_FILE), head, True)
+    )
+
+
+@pytest.mark.parametrize(("symlinks", "differs"), [("true", True), ("false", False)])
+def test_a_configuration_that_is_a_symbolic_link_at_head_is_compared_as_git_adds_it(
+    repository, symlinks, differs
+):
+    from weft.versions import working_tree_configuration
+
+    directory, _, _ = repository
+    target = b"weft-other.toml"
+    link = subprocess.run(
+        ["git", "-C", str(directory), "hash-object", "-w", "--stdin"],
+        input=target,
+        capture_output=True,
+        check=True,
+    )
+    blob = link.stdout.decode("ascii").strip()
+    head = commit_entry(directory, "120000", blob, CONFIGURATION_FILE.encode(), "A link")
+    git(directory, "rm", "-q", "--cached", CONFIGURATION_FILE)
+    (directory / CONFIGURATION_FILE).write_bytes(target)
+    git(directory, "add", CONFIGURATION_FILE)
+    assert git(directory, "hash-object", CONFIGURATION_FILE) == blob
+    git(directory, "config", "core.symlinks", symlinks)
+    assert working_tree_configuration(directory, CONFIGURATION_FILE) == (
+        WorkingTreeConfiguration(blob, head, differs)
+    )
+
+
+def test_a_configuration_path_is_staged_and_listed_literally(repository):
+    from weft.versions import working_tree_configuration
+
+    directory, _, _ = repository
+    head = commit(directory, "a = 1\n", "A file a pattern matches", "weft1.toml")
+    (directory / "weft[1].toml").write_bytes(b"a = 2\n")
+    git(directory, "add", "--", ":(literal)weft[1].toml")
+    assert working_tree_configuration(directory, "weft[1].toml") == WorkingTreeConfiguration(
+        git(directory, "hash-object", "weft[1].toml"), head, True
+    )
+
+
+def test_a_working_tree_configuration_with_no_head_commit_records_no_head(repository):
+    from weft.versions import working_tree_configuration
+
+    directory, first, _ = repository
+    pump_configuration(directory, first)
+    git(directory, "checkout", "-q", "--orphan", "unborn")
+    recorded = working_tree_configuration(directory, CONFIGURATION_FILE)
+    hashed = git(directory, "hash-object", CONFIGURATION_FILE)
+    assert recorded == WorkingTreeConfiguration(hashed, None, True)
+    versions = [
+        synthetic_version("branch", "main", "a", current=True)._replace(working_tree=recorded),
+        synthetic_version("tag", "v1", "b"),
+    ]
+    dataset = build_holons(synthetic_configuration(versions), versions, [])
+    holon = URIRef(version_holon(BASE, versions[0].ref))
+    context = layer(dataset, holon, CGA.hasContext)
+    assert context.value(holon, MODEL.configurationDiffersFromHead) == Literal(True)
+    assert (holon, MODEL.workingTreeHead, None) not in context
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [{"working_tree": None}, {"configured_at": "a" * 40}],
+    ids=["neither", "both"],
+)
+def test_a_version_gives_exactly_one_origin_of_its_configuration(changes):
+    versions = [
+        synthetic_version("branch", "main", "a", current=True)._replace(**changes),
+        synthetic_version("tag", "v1", "b"),
+    ]
+    with pytest.raises(ValueError, match=r"\['refs/heads/main'\] do not give exactly one"):
+        build_holons(synthetic_configuration(versions), versions, [])
 
 
 def test_a_configuration_path_the_working_tree_holds_is_read_at_each_commit(library, reconfigured):
@@ -1754,7 +2020,9 @@ def test_the_sources_of_each_ref_come_from_the_configuration_it_is_derived_with(
     own = Configuration(BASE, sources=(configured("tests-v1", "refs/tags/v1"), main_source))
     versions = [
         synthetic_version("branch", "main", "a", current=True),
-        synthetic_version("tag", "v1", "b", configuration=own)._replace(configured_at="b" * 40),
+        synthetic_version("tag", "v1", "b", configuration=own)._replace(
+            configured_at="b" * 40, working_tree=None
+        ),
     ]
     configuration = synthetic_configuration(versions, [main_source, v1_source])
     versions[0] = versions[0]._replace(configuration=configuration)
