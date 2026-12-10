@@ -17,6 +17,7 @@ from weft.test._model import FPRIME
 
 FPRIME_BASE_COMMIT = "d0263f6b3384bee50c075cdbe9bf1fb0f1c78f1f"
 FPRIME_CAPTURE_COMMIT = "ddb32e50a9eb3e6d3bdd36fbb1250ba5d5bd2e5c"
+FPRIME_MEASUREMENT_COMMIT = "687a4990e519ae3f5cb504b4e0738add02ddaf4a"
 FPRIME_WITHHELD = "fprime-withheld"
 """The tag at the capture commit that no source pairs a dictionary or a test inventory with."""
 FPRIME_PATTERNS = ("models/fprime-comccsds/*.sysml",)
@@ -39,10 +40,12 @@ TAGGED_TESTS = {
 VERIFICATION_CASE = "ComQueueVerification::comQueueUnitTests"
 PARENT_INVENTORY = ROOT / "data" / "fprime-comccsds" / "at" / "fbdc473" / "trace" / "tests.csv"
 MAIN_INVENTORY = ROOT / "data" / "fprime-comccsds" / "trace" / "tests.csv"
+STRIPPED_INVENTORY = ROOT / "data" / "fprime-comccsds" / "stripped" / "trace" / "tests.csv"
 PAIRED_INVENTORY = {
     "fprime-base": PARENT_INVENTORY,
     "fprime-capture": PARENT_INVENTORY,
     "fprime-withheld": PARENT_INVENTORY,
+    "fprime-measurement": STRIPPED_INVENTORY,
     "main": MAIN_INVENTORY,
 }
 GIT_IDENTITY = (
@@ -73,15 +76,15 @@ def inventory_tests(path):
 
 
 def clone(directory):
-    """Return a clone of this checkout in ``directory``, with the F Prime model's base and
-    capture commits tagged, the capture commit tagged ``fprime-withheld`` as well, ``main``
-    at the checkout's commit, and the checkout's F Prime configuration as the only file of
-    its working tree and its index."""
+    """Return a clone of this checkout in ``directory``, with the F Prime model's base,
+    capture, and measurement commits tagged, the capture commit tagged ``fprime-withheld`` as
+    well, ``main`` at the checkout's commit, and the checkout's F Prime configuration as the
+    only file of its working tree and its index."""
     if shutil.which("git") is None:
         pytest.skip("git is not on the path")
     if not FPRIME.is_dir():
         pytest.skip(f"no F Prime model under {ROOT}")
-    for found in ("HEAD", FPRIME_BASE_COMMIT, FPRIME_CAPTURE_COMMIT):
+    for found in ("HEAD", FPRIME_BASE_COMMIT, FPRIME_CAPTURE_COMMIT, FPRIME_MEASUREMENT_COMMIT):
         absent = subprocess.run(
             ["git", "-C", str(ROOT), "cat-file", "-e", f"{found}^{{commit}}"],
             capture_output=True,
@@ -98,6 +101,7 @@ def clone(directory):
     git(clone, "tag", "-f", "fprime-base", FPRIME_BASE_COMMIT)
     git(clone, "tag", "-f", "fprime-capture", FPRIME_CAPTURE_COMMIT)
     git(clone, "tag", "-f", FPRIME_WITHHELD, FPRIME_CAPTURE_COMMIT)
+    git(clone, "tag", "-f", "fprime-measurement", FPRIME_MEASUREMENT_COMMIT)
     git(clone, "update-ref", "refs/heads/main", git(ROOT, "rev-parse", "HEAD"))
     (clone / FPRIME_CONFIGURATION).parent.mkdir(parents=True)
     shutil.copyfile(FPRIME / CONFIGURATION_FILE, clone / FPRIME_CONFIGURATION)
@@ -110,5 +114,7 @@ FPRIME_PAIRING = {
     "test-inventory-fbdc473": "fprime-base",
     "dictionary-fa2fe56": "fprime-capture",
     "test-inventory-fbdc473-fprime-capture": "fprime-capture",
+    "dictionary-fprime-measurement": "fprime-measurement",
+    "test-inventory-fprime-measurement": "fprime-measurement",
     "test-inventory-433db6e": "main",
 }

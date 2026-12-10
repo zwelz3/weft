@@ -38,6 +38,9 @@ commit = "d0263f6b3384bee50c075cdbe9bf1fb0f1c78f1f"
 [tag.fprime-capture]
 commit = "ddb32e50a9eb3e6d3bdd36fbb1250ba5d5bd2e5c"
 
+[tag.fprime-measurement]
+commit = "687a4990e519ae3f5cb504b4e0738add02ddaf4a"
+
 [tag.fprime-withheld]
 commit = "ddb32e50a9eb3e6d3bdd36fbb1250ba5d5bd2e5c"
 
@@ -64,6 +67,17 @@ adapter = "test-inventory"
 path = "data/fprime-comccsds/at/fbdc473/trace/tests.csv"
 ref = "fprime-capture"
 at = "94234847af70b7c414e083cb8ff85dd139d48e5a"
+
+[source.dictionary-fprime-measurement]
+adapter = "dictionary"
+path = "data/fprime-comccsds/at/fa2fe56/instance/comccsds-dictionary.csv"
+ref = "fprime-measurement"
+at = "94234847af70b7c414e083cb8ff85dd139d48e5a"
+
+[source.test-inventory-fprime-measurement]
+adapter = "test-inventory"
+path = "data/fprime-comccsds/stripped/trace/tests.csv"
+ref = "fprime-measurement"
 
 [source.test-inventory-433db6e]
 adapter = "test-inventory"

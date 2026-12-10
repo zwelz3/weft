@@ -2009,6 +2009,7 @@ def test_list_intents_gives_the_offered_intents_their_required_properties_and_th
         "refs/heads/main",
         "refs/tags/fprime-base",
         "refs/tags/fprime-capture",
+        "refs/tags/fprime-measurement",
         "refs/tags/fprime-withheld",
     ]
     (task,) = listed_intents["intents"]

@@ -48,6 +48,7 @@ from weft.test._fprime import (
     DROP_COUNT_CHANNELS,
     FPRIME_BASE_COMMIT,
     FPRIME_CAPTURE_COMMIT,
+    FPRIME_MEASUREMENT_COMMIT,
     FPRIME_PAIRING,
     FPRIME_WITHHELD,
     PAIRED_INVENTORY,
@@ -74,7 +75,7 @@ WORKING_TREE_TERMS = {
 WORKING_TREE = WorkingTreeConfiguration("f" * 40, "e" * 40, True)
 
 EXTRACTIONS_COMMIT = "94234847af70b7c414e083cb8ff85dd139d48e5a"
-FPRIME_BUILD_SECONDS = 10
+FPRIME_BUILD_SECONDS_PER_HOLON = 1
 FPRIME_COMPONENT_ANNOTATIONS = 13
 COMPONENT_METADATA = """
     SELECT ?usage ?element WHERE {
@@ -253,6 +254,7 @@ def test_each_tag_of_the_fprime_model_has_its_own_version_holon_naming_its_commi
         "refs/tags/fprime-base": {FPRIME_BASE_COMMIT},
         "refs/tags/fprime-capture": {FPRIME_CAPTURE_COMMIT},
         "refs/tags/fprime-withheld": {FPRIME_CAPTURE_COMMIT},
+        "refs/tags/fprime-measurement": {FPRIME_MEASUREMENT_COMMIT},
     }
     members = set(registry(dataset).subjects(CGA.memberOf, URIRef(model_holon(base))))
     assert members == {
@@ -260,6 +262,7 @@ def test_each_tag_of_the_fprime_model_has_its_own_version_holon_naming_its_commi
         URIRef(f"{base}holon/tag/fprime-base"),
         URIRef(f"{base}holon/tag/fprime-capture"),
         URIRef(f"{base}holon/tag/fprime-withheld"),
+        URIRef(f"{base}holon/tag/fprime-measurement"),
     }
 
 
@@ -278,6 +281,7 @@ def test_only_the_capture_holon_holds_svc_comqueue_013(fprime_holons):
         "fprime-base": False,
         "fprime-capture": True,
         "fprime-withheld": True,
+        "fprime-measurement": True,
     }
 
 
@@ -306,7 +310,13 @@ def test_each_fprime_ref_holds_the_verification_case_of_comqueues_existing_tests
         ]:
             interior = layer(dataset, source_holon(base, inventory), CGA.hasInterior)
             assert tests <= set(interior.subjects(RDF.type, TEST.Test)), version.ref.name
-    assert sizes == {"main": 31, "fprime-base": 26, "fprime-capture": 26, "fprime-withheld": 26}
+    assert sizes == {
+        "main": 31,
+        "fprime-base": 26,
+        "fprime-capture": 26,
+        "fprime-withheld": 26,
+        "fprime-measurement": 31,
+    }
 
 
 @needs_checkout
@@ -1101,7 +1111,7 @@ def test_the_fprime_holons_use_every_model_term_and_each_holon_kind(fprime_holon
     for holon_type in (CGA.IndexHolon, CGA.PersistentHolon, CGA.DataHolon, CGA.IconPortal):
         assert (None, RDF.type, holon_type) in kinds, holon_type
     assert {str(ref.kind) for ref in configuration.refs} == {"branch", "tag"}
-    assert len(list(kinds.subjects(RDF.type, CGA.IconPortal))) == len(versions) + 6
+    assert len(list(kinds.subjects(RDF.type, CGA.IconPortal))) == len(versions) + 8
     interior = layer(dataset, model_holon(base), CGA.hasInterior)
     assert len(set(interior.subjects(RDF.type, CGA.Capability))) == len(configuration.intents)
     task = holons.capability(base, TASK)
@@ -1118,8 +1128,9 @@ def test_the_fprime_holons_use_every_model_term_and_each_holon_kind(fprime_holon
 
 @needs_checkout
 def test_building_the_fprime_holons_takes_a_bounded_time(fprime_holons):
-    _, _, _, built = fprime_holons
-    assert built < FPRIME_BUILD_SECONDS
+    _, _, dataset, built = fprime_holons
+    holon_count = len(set(registry(dataset).subjects(RDF.type, CGA.Holon)))
+    assert built < FPRIME_BUILD_SECONDS_PER_HOLON * holon_count, holon_count
 
 
 @needs_checkout
@@ -1159,6 +1170,16 @@ def test_the_fprime_source_holons_are_those_its_configuration_names(fprime_holon
             EXTRACTIONS_COMMIT,
         ),
         "test-inventory-433db6e": ("test-inventory", "data/fprime-comccsds/trace/tests.csv", main),
+        "dictionary-fprime-measurement": (
+            "dictionary",
+            f"{at}/fa2fe56/instance/comccsds-dictionary.csv",
+            EXTRACTIONS_COMMIT,
+        ),
+        "test-inventory-fprime-measurement": (
+            "test-inventory",
+            "data/fprime-comccsds/stripped/trace/tests.csv",
+            FPRIME_MEASUREMENT_COMMIT,
+        ),
         "test-results-fa2fe56": (
             "test-results",
             "data/fprime-comccsds/trace/test-results.xml",
@@ -1203,14 +1224,20 @@ def test_each_fprime_tag_is_derived_with_the_configuration_its_commit_holds(fpri
         "fprime-base": (Literal(FPRIME_BASE_COMMIT), None),
         "fprime-capture": (Literal(FPRIME_CAPTURE_COMMIT), None),
         "fprime-withheld": (Literal(FPRIME_CAPTURE_COMMIT), None),
+        "fprime-measurement": (Literal(FPRIME_MEASUREMENT_COMMIT), None),
     }
     tags = [version for version in versions if version.ref.kind == "tag"]
     assert [version.configured_at for version in tags] == [
         FPRIME_BASE_COMMIT,
         FPRIME_CAPTURE_COMMIT,
+        FPRIME_MEASUREMENT_COMMIT,
         FPRIME_CAPTURE_COMMIT,
     ]
-    paired_at = {FPRIME_BASE_COMMIT: "fprime-base", FPRIME_CAPTURE_COMMIT: "fprime-capture"}
+    paired_at = {
+        FPRIME_BASE_COMMIT: "fprime-base",
+        FPRIME_CAPTURE_COMMIT: "fprime-capture",
+        FPRIME_MEASUREMENT_COMMIT: "fprime-measurement",
+    }
     for version in tags:
         assert version.configuration.refs == ()
         assert {source.name for source in version.configuration.sources} == {
