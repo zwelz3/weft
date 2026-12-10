@@ -109,6 +109,7 @@ SDD = "Svc/ComQueue/docs/sdd.md"
 REQUIREMENTS_DOCUMENT = "requirements.md"
 REQUIREMENTS_HEADER = "| Requirement "
 REQUIREMENT_COUNT = 13
+COMPOUND_NAME = re.compile(r"(?:[A-Z][a-z0-9]*){2,}")
 
 C_EXCLUDED = ("README.md", "source/Svc/ComQueue/docs/sdd.md", "source/Svc/ComQueue/test/")
 """Paths of ``data/fprime-comccsds/`` that arm C does not receive, besides every ``trace``
@@ -427,6 +428,10 @@ def requirements_table(sdd: str, tests: Iterable[str]) -> str:
     """Return the requirements table of the design document ``sdd``: its lines from the one
     that starts with :data:`REQUIREMENTS_HEADER` to the last table line after it, unchanged.
 
+    A test is named by its ``Suite.Name`` form, or by its ``Name`` alone as a
+    word when ``Name`` joins two or more capitalized words, so that an ordinary
+    word such as ``Flush`` is not taken for a test.
+
     Raises:
         MeasurementError: The document has no such table, its rows are not the
             requirements SVC-COMQUEUE-001 to 013 in order, or it names a test of
@@ -446,7 +451,15 @@ def requirements_table(sdd: str, tests: Iterable[str]) -> str:
     expected = [f"SVC-COMQUEUE-{number:03d}" for number in range(1, REQUIREMENT_COUNT + 1)]
     if [row.group() if row else None for row in rows] != expected:
         raise MeasurementError(f"the requirements table of {SDD} does not list {expected}")
-    named = sorted(test for test in tests if test in table)
+    named = sorted(
+        test
+        for test in tests
+        if test in table
+        or (
+            COMPOUND_NAME.fullmatch(name := test.rpartition(".")[2])
+            and re.search(rf"\b{re.escape(name)}\b", table)
+        )
+    )
     if named:
         raise MeasurementError(f"the requirements table of {SDD} names the tests {named}")
     return table
@@ -894,22 +907,28 @@ def answer(result: Mapping[str, Any] | None) -> tuple[dict[str, list[str]] | Non
     if not isinstance(data, Pairs):
         return None, ["the last json block is not an object"]
     proposed: dict[str, set[str]] = {}
+    keyed: set[str] = set()
     unparsed = []
     for key, tests in data:
         requirement = key.strip()
         if not REQUIREMENT_ID.fullmatch(requirement):
             unparsed.append(f"the key {key!r}")
-        elif requirement in proposed:
+            continue
+        if requirement in keyed:
             unparsed.append(f"the key {key!r} repeats {requirement}")
-        elif not isinstance(tests, list):
-            unparsed.append(f"{requirement}: {tests!r} is not a list")
+            continue
+        keyed.add(requirement)
+        if type(tests) is not list:
+            shown = dict(tests) if isinstance(tests, Pairs) else tests
+            unparsed.append(f"{requirement}: {shown!r} is not a list")
         else:
             named = proposed.setdefault(requirement, set())
             for test in tests:
                 if isinstance(test, str):
                     named.add(test_name(test))
                 else:
-                    unparsed.append(f"{requirement}: {test!r} is not a string")
+                    shown = dict(test) if isinstance(test, Pairs) else test
+                    unparsed.append(f"{requirement}: {shown!r} is not a string")
     return {requirement: sorted(tests) for requirement, tests in proposed.items()}, unparsed
 
 

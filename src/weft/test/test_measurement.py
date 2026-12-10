@@ -212,6 +212,10 @@ def test_the_leak_check_finds_each_way_a_link_could_reach_an_arm(measurement, tm
             lambda table: table.replace("flush queued items", "flush queued items (Nominal.Flush)"),
             r"names the tests \['Nominal.Flush'\]",
         ),
+        (
+            lambda table: table.replace("flush queued items", "flush queued items (FlushAll)"),
+            r"names the tests \['Nominal.FlushAll'\]",
+        ),
         (lambda table: table.replace("| Requirement ", "| Identifier "), "has no line starting"),
     ],
 )
@@ -523,6 +527,48 @@ def test_a_repeated_requirement_key_is_listed_and_not_read(measurement):
         "the key 'SVC-COMQUEUE-011' repeats SVC-COMQUEUE-011",
         "the key 'SVC-COMQUEUE-011 ' repeats SVC-COMQUEUE-011",
     ]
+
+
+@pytest.mark.parametrize(
+    ("block", "unparsed"),
+    [
+        (
+            '{"SVC-COMQUEUE-011": {}, "SVC-COMQUEUE-012": {"SVC-COMQUEUE-013": []}}',
+            [
+                "SVC-COMQUEUE-011: {} is not a list",
+                "SVC-COMQUEUE-012: {'SVC-COMQUEUE-013': []} is not a list",
+            ],
+        ),
+        (
+            '{"SVC-COMQUEUE-011 ": "x", "SVC-COMQUEUE-011": ["Nominal.Flush"]}',
+            [
+                "SVC-COMQUEUE-011: 'x' is not a list",
+                "the key 'SVC-COMQUEUE-011' repeats SVC-COMQUEUE-011",
+            ],
+        ),
+        (
+            '{"SVC-COMQUEUE-011": [{"test": "Nominal.Flush"}]}',
+            ["SVC-COMQUEUE-011: {'test': 'Nominal.Flush'} is not a string"],
+        ),
+    ],
+)
+def test_a_key_whose_value_is_not_a_list_names_its_requirement_and_is_not_read(
+    measurement, block, unparsed
+):
+    proposed, found = measurement.answer(final_message(f"```json\n{block}\n```"))
+    assert not any(proposed.values())
+    assert found == unparsed
+    record = only(measurement.read_record(), "B")
+    data = {
+        "run": "run-01",
+        "inputs_commit": measurement.git("rev-parse", "HEAD").strip(),
+        "answer": proposed,
+        "unparsed": found,
+        "context": {},
+        "tool_calls": {},
+        "result": {},
+    }
+    assert measurement.score_run(data, record)["recall"] == 0
 
 
 INIT_CHANGES = {
