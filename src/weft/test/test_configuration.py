@@ -45,8 +45,8 @@ def test_the_fprime_models_configuration_names_every_base():
         RecordedRef("branch", "main", current=True),
         RecordedRef("tag", "fprime-base", "d0263f6b3384bee50c075cdbe9bf1fb0f1c78f1f"),
         RecordedRef("tag", "fprime-capture", "ddb32e50a9eb3e6d3bdd36fbb1250ba5d5bd2e5c"),
-        RecordedRef("tag", "fprime-withheld", "ddb32e50a9eb3e6d3bdd36fbb1250ba5d5bd2e5c"),
         RecordedRef("tag", "fprime-measurement", "687a4990e519ae3f5cb504b4e0738add02ddaf4a"),
+        RecordedRef("tag", "fprime-withheld", "ddb32e50a9eb3e6d3bdd36fbb1250ba5d5bd2e5c"),
     )
     paired = {source.name: source.ref for source in configuration.sources}
     assert paired == {

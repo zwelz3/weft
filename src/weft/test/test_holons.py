@@ -1230,8 +1230,8 @@ def test_each_fprime_tag_is_derived_with_the_configuration_its_commit_holds(fpri
     assert [version.configured_at for version in tags] == [
         FPRIME_BASE_COMMIT,
         FPRIME_CAPTURE_COMMIT,
-        FPRIME_CAPTURE_COMMIT,
         FPRIME_MEASUREMENT_COMMIT,
+        FPRIME_CAPTURE_COMMIT,
     ]
     paired_at = {
         FPRIME_BASE_COMMIT: "fprime-base",

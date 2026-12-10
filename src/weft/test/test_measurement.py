@@ -708,6 +708,7 @@ for line in Path(settings["stream"]).read_text().splitlines():
     if event.get("type") == "result":
         time.sleep(settings["sleep"])
     print(json.dumps(event), flush=True)
+time.sleep(settings["linger"])
 sys.exit(settings["exit"])
 """
 
@@ -729,6 +730,7 @@ class Stub:
             "model": None,
             "version": "2.1.340",
             "sleep": 0,
+            "linger": 0,
             "exit": 0,
             "init": True,
         }
@@ -898,6 +900,25 @@ def test_a_run_ended_by_a_timeout_or_an_exit_status_counts_with_recall_zero(
     assert arm["ended_runs"] == ["run-01", "run-02"]
     assert [(entry["ended"], entry["recall"]) for entry in arm["runs"]] == [(ended, 0), (ended, 0)]
     assert "| B | 2 (2) | 0.000, 0.000, 0.000 |" in measurement.results_table(results)
+
+
+def test_a_run_that_times_out_after_writing_its_answer_counts_with_recall_zero(
+    measurement, tmp_path, stub
+):
+    record = replace(committed_record(measurement, tmp_path / "record", runs=1), timeout=2)
+    inputs, transcripts = tmp_path / "inputs", tmp_path / "transcripts"
+    stand_in_inputs(measurement, inputs)
+    stub.set(linger=30)
+    (done,) = measurement.run_arms(inputs, transcripts, record, ["B"], stub.command, None)
+    assert (done["status"], done["ended"], done["answer"]) == (
+        "done",
+        "the session exceeded 2 seconds",
+        None,
+    )
+    stream = (transcripts / "B" / "run-01" / "stream.jsonl").read_text(encoding="utf-8")
+    assert measurement.answer(measurement.read_transcript(stream.splitlines()).result)[0]
+    (run,) = measurement.score(transcripts, only(record, "B"))["arms"]["B"]["runs"]
+    assert (run["ended"], run["recall"]) == ("the session exceeded 2 seconds", 0)
 
 
 INVALID_KEY = {
