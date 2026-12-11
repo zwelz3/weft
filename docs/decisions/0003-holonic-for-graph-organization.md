@@ -13,7 +13,7 @@ Weft produces several graphs from each model version (normative graph, projectio
 
 Weft organizes its graphs as holons using holonic.
 
-Weft installs holonic from its releases on PyPI, and [docs/VERSIONS.md](../VERSIONS.md) records the release Weft requires and how that release was reviewed. Release 0.9.0 is the first to carry the fixes and enhancements for which Weft pinned commits of holonic `main` until 2026-12-11, the last of them `4bb7e46`, the merge of [zwelz3/holonic#104](https://github.com/zwelz3/holonic/pull/104).
+Weft installs holonic from its releases on PyPI, and [docs/VERSIONS.md](../VERSIONS.md) records the release Weft requires and how that release was reviewed. Weft requires one exact release, in `pyproject.toml` and in `pixi.toml`, because holonic changes behavior Weft depends on between releases (decision 0010, behaviors 17 and 18), so each release is reviewed before Weft moves to it. A project that installs Weft therefore receives a holonic fix only through a Weft release that requires it. Release 0.9.0 is the first to carry the fixes and enhancements for which Weft pinned commits of holonic `main` until 2026-12-11, the last of them `4bb7e46`, the merge of [zwelz3/holonic#104](https://github.com/zwelz3/holonic/pull/104).
 
 | Holon layer | Content for one model version |
 |---|---|
