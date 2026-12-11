@@ -1,7 +1,7 @@
 # 0003. holonic for graph organization
 
 - Status: accepted
-- Date: 2026-10-08
+- Date: 2026-10-08, revised 2026-12-11 for holonic 0.9.0
 
 ## Context
 
@@ -13,7 +13,7 @@ Weft produces several graphs from each model version (normative graph, projectio
 
 Weft organizes its graphs as holons using holonic.
 
-Until holonic 0.9.0 is released, Weft pins holonic `main` at commit `4bb7e466aa7689faaa77a2462be4f12fb39ec578`, the merge of [zwelz3/holonic#104](https://github.com/zwelz3/holonic/pull/104). It carries the fixes for #30 and #50 from [zwelz3/holonic#54](https://github.com/zwelz3/holonic/pull/54) (merged at `25d1c84`), the change in [zwelz3/holonic#56](https://github.com/zwelz3/holonic/pull/56) that makes `validate_membrane` and `dry_run` agree on `conforms`, and the four enhancements decision 0010 requires, from [zwelz3/holonic#61](https://github.com/zwelz3/holonic/pull/61), [zwelz3/holonic#63](https://github.com/zwelz3/holonic/pull/63) (merged through #64), [zwelz3/holonic#64](https://github.com/zwelz3/holonic/pull/64), and [zwelz3/holonic#62](https://github.com/zwelz3/holonic/pull/62). It also carries the corrections to holon and layer removal from [zwelz3/holonic#76](https://github.com/zwelz3/holonic/pull/76) and [zwelz3/holonic#78](https://github.com/zwelz3/holonic/pull/78), to portal blocking and traversal selection from [zwelz3/holonic#79](https://github.com/zwelz3/holonic/pull/79) and [zwelz3/holonic#81](https://github.com/zwelz3/holonic/pull/81), to portal templates from [zwelz3/holonic#80](https://github.com/zwelz3/holonic/pull/80), and to capability validation and portal discovery from [zwelz3/holonic#82](https://github.com/zwelz3/holonic/pull/82). The pin also carries the refusal of the registry as a portal's graph from [zwelz3/holonic#91](https://github.com/zwelz3/holonic/pull/91), the corrections to holon removal from [zwelz3/holonic#90](https://github.com/zwelz3/holonic/pull/90) and [zwelz3/holonic#96](https://github.com/zwelz3/holonic/pull/96), the refusal of the registry as a portal template's graph and the fail-closed reading of `cga:isTraversable` from [zwelz3/holonic#97](https://github.com/zwelz3/holonic/pull/97), and membrane validation that applies SPARQL-based targets and counts each shape's focus nodes from [zwelz3/holonic#100](https://github.com/zwelz3/holonic/pull/100). It also carries `register_layer` from #104, which registers a graph the store already holds as a layer of a holon without writing to the graph. Commit `d8d1758`, at which holonic was first reviewed, precedes all of these merges. Weft moves to the 0.9.0 release from PyPI once it is published, and the pin is removed from this record then.
+Weft installs holonic from its releases on PyPI, and [docs/VERSIONS.md](../VERSIONS.md) records the release Weft requires and how that release was reviewed. Weft requires one exact release, in `pyproject.toml` and in `pixi.toml`, because holonic changes behavior Weft depends on between releases (decision 0010, behaviors 17 and 18), so each release is reviewed before Weft moves to it. A project that installs Weft therefore receives a holonic fix only through a Weft release that requires it. Release 0.9.0 is the first to carry the fixes and enhancements for which Weft pinned commits of holonic `main` until 2026-12-11, the last of them `4bb7e46`, the merge of [zwelz3/holonic#104](https://github.com/zwelz3/holonic/pull/104).
 
 | Holon layer | Content for one model version |
 |---|---|
@@ -41,7 +41,7 @@ holonic requires enhancements before this design works end to end. Both projects
 - a query helper that requires a version scope ([#52](https://github.com/zwelz3/holonic/issues/52));
 - a backend that reads model versions from Flexo MMS ([#53](https://github.com/zwelz3/holonic/issues/53)).
 
-Decision 0010 adds four more, [#57](https://github.com/zwelz3/holonic/issues/57) to [#60](https://github.com/zwelz3/holonic/issues/60), all merged at the pinned commit.
+Decision 0010 adds four more, [#57](https://github.com/zwelz3/holonic/issues/57) to [#60](https://github.com/zwelz3/holonic/issues/60), all carried by release 0.9.0.
 
 ## Alternatives considered
 
