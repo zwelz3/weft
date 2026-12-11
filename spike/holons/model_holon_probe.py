@@ -17,6 +17,8 @@ from holonic import HolonicDataset, SealedPortalError
 E = "urn:probe:"
 CGA = "urn:holonic:ontology:"
 SUBCLASS_OF = "<http://www.w3.org/2000/01/rdf-schema#subClassOf>"
+REGISTRY = "urn:holarchy:registry"
+ONTOLOGY = "urn:holonic:ontology:cga"
 AGENT = f"{E}weft"
 ALL = "CONSTRUCT { ?s ?p ?o } WHERE { ?s ?p ?o }"
 SHAPES = f"""
@@ -251,6 +253,13 @@ def main():
                                             f"<{E}Closed> {SUBCLASS_OF} <{CGA}SealedPortal> ."},
         "chain across two graphs": {f"{E}vocab": f"<{E}Withheld> {SUBCLASS_OF} <{E}Closed> .",
                                     f"{E}vocab2": f"<{E}Closed> {SUBCLASS_OF} <{CGA}SealedPortal> ."},
+        "chain in the registry": {REGISTRY: f"<{E}Withheld> {SUBCLASS_OF} <{E}Closed> . "
+                                            f"<{E}Closed> {SUBCLASS_OF} <{CGA}SealedPortal> ."},
+        "chain in the ontology graph": {ONTOLOGY: f"<{E}Withheld> {SUBCLASS_OF} <{E}Closed> . "
+                                                  f"<{E}Closed> {SUBCLASS_OF} <{CGA}SealedPortal> ."},
+        "chain across the registry and the ontology graph": {
+            REGISTRY: f"<{E}Withheld> {SUBCLASS_OF} <{E}Closed> .",
+            ONTOLOGY: f"<{E}Closed> {SUBCLASS_OF} <{CGA}SealedPortal> ."},
     }
     for name, axioms in chains.items():
         ds, model = setup([("v1", 10)])

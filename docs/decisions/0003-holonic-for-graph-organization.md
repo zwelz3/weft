@@ -41,7 +41,7 @@ holonic requires enhancements before this design works end to end. Both projects
 - a query helper that requires a version scope ([#52](https://github.com/zwelz3/holonic/issues/52));
 - a backend that reads model versions from Flexo MMS ([#53](https://github.com/zwelz3/holonic/issues/53)).
 
-Decision 0010 adds four more, [#57](https://github.com/zwelz3/holonic/issues/57) to [#60](https://github.com/zwelz3/holonic/issues/60), all merged at the pinned commit.
+Decision 0010 adds four more, [#57](https://github.com/zwelz3/holonic/issues/57) to [#60](https://github.com/zwelz3/holonic/issues/60), all carried by release 0.9.0.
 
 ## Alternatives considered
 

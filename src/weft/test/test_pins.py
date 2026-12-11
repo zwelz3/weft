@@ -4,8 +4,9 @@ Decision 0002 pins sysml-toolkit and the standard library, and docs/VERSIONS.md
 records both. ``toolkit/pins.toml`` is the file CI and
 ``scripts/build_toolkit.py`` read the toolkit pins from. The packaged metaclass
 table records the toolkit commit it was generated at. Weft installs holonic
-from a PyPI release (decision 0003): docs/VERSIONS.md records the release, and
-``pyproject.toml`` and ``pixi.toml`` require it. Each pin is compared with the
+from a PyPI release (decision 0003): docs/VERSIONS.md records the release,
+``pyproject.toml`` and ``pixi.toml`` require it with the same rdflib range, and
+decision 0010's probe states it in its install line. Each pin is compared with the
 other artifacts, so a change to one without the others fails here. The check
 reads only the checkout (AGENTS.md rule 9).
 """
@@ -44,11 +45,17 @@ def versions_row_hashes(project):
 
 
 def holonic_release():
+    """The release the Version cell of docs/VERSIONS.md's holonic row names, checked
+    against the requirement and the wheel the same cell states."""
     for row in read("docs/VERSIONS.md").splitlines():
         if row.startswith("| [holonic]"):
-            match = re.match(r" (\d+\.\d+\.\d+) from PyPI ", row.split("|")[2])
+            version = row.split("|")[2]
+            match = re.match(r" (\d+\.\d+\.\d+) from PyPI ", version)
             assert match, "docs/VERSIONS.md names no holonic release"
-            return match.group(1)
+            release = match.group(1)
+            assert re.findall(r"`holonic==([^`]+)`", version) == [release]
+            assert re.findall(r"`holonic-([^-`]+)-py3-none-any\.whl`", version) == [release]
+            return release
     raise AssertionError("docs/VERSIONS.md has no row for holonic")
 
 
@@ -91,3 +98,11 @@ def test_holonic_release_agrees():
     assert exact_version(holonic[0].removeprefix("holonic")) == release
     pixi = tomllib.loads(read("pixi.toml"))
     assert exact_version(pixi["pypi-dependencies"]["holonic"]) == release
+    probe = re.findall(r'pip install "holonic(==[^"]+)"', read("spike/holons/model_holon_probe.py"))
+    assert [exact_version(specifier) for specifier in probe] == [release]
+
+
+def test_the_rdflib_range_agrees():
+    dependencies = tomllib.loads(read("pyproject.toml"))["project"]["dependencies"]
+    rdflib = [d.removeprefix("rdflib") for d in dependencies if d.startswith("rdflib")]
+    assert rdflib == [tomllib.loads(read("pixi.toml"))["dependencies"]["rdflib"]]

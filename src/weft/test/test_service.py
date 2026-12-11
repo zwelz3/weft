@@ -1719,6 +1719,18 @@ def test_validate_gives_the_untargeted_severity_a_ref_declares(
     assert validated["health"] == ("compromised" if severity == "Violation" else "weakened")
 
 
+def test_validate_refuses_a_ref_whose_policy_declares_two_untargeted_severities(tmp_path, library):
+    policy = (
+        untargeted_policy("sh:Info")
+        + (
+            f"<{SERVICE_BASE}holon/branch/main> cga:untargetedTypeSeverity sh:Violation .\n"
+        ).encode()
+    )
+    refused = refusal(policed(tmp_path, library, policy), "validate", {"ref": "main"})
+    assert "the shapes cannot be applied to the refs/heads/main: ValueError: " in refused
+    assert "declares 2 values of cga:untargetedTypeSeverity" in refused
+
+
 CURRENT_MAIN = b"\n[branch.alpha]\n\n[branch.main]\ncurrent = true\n\n[branch.zeta]\n"
 
 
