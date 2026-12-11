@@ -29,7 +29,6 @@ This specification states what Weft builds, as requirements with acceptance crit
   - constrains: Repository
   - acceptance: Given a checkout, when the pin tests run, then they fail if any pin in one artifact differs from the same pin in another.
   - verifiedBy: src/weft/test/test_pins.py::test_toolkit_and_library_pins_agree
-  - verifiedBy: src/weft/test/test_pins.py::test_holonic_pin_agrees
   - verifiedBy: src/weft/test/test_pins.py::test_ci_and_the_build_script_read_the_pin_file
 
 - R1.2 One script MUST build the sysml-toolkit bindings from the pinned commit with the patch series in `toolkit/patches/` applied in name order, and CI and local builds MUST both use it (decision 0011).

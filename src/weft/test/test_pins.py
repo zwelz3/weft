@@ -1,13 +1,13 @@
-"""The pinned commits agree wherever they are stated.
+"""The pinned commits and the required holonic release agree wherever they are stated.
 
-Decision 0002 pins sysml-toolkit and the standard library, decision 0003 pins
-holonic, and docs/VERSIONS.md records all three. ``toolkit/pins.toml`` is the
-file CI and ``scripts/build_toolkit.py`` read the toolkit pins from, and
-``pyproject.toml`` and ``pixi.toml`` install holonic at its pin. The packaged
-metaclass table records the toolkit commit it was generated at. Each pin is
-read from its decision and compared with the other artifacts, so a change to
-one without the others fails here. The check reads only the checkout
-(AGENTS.md rule 9).
+Decision 0002 pins sysml-toolkit and the standard library, and docs/VERSIONS.md
+records both. ``toolkit/pins.toml`` is the file CI and
+``scripts/build_toolkit.py`` read the toolkit pins from. The packaged metaclass
+table records the toolkit commit it was generated at. Weft installs holonic
+from a PyPI release (decision 0003): docs/VERSIONS.md records the release, and
+``pyproject.toml`` and ``pixi.toml`` require it. Each pin is compared with the
+other artifacts, so a change to one without the others fails here. The check
+reads only the checkout (AGENTS.md rule 9).
 """
 
 import re
@@ -43,11 +43,13 @@ def versions_row_hashes(project):
     raise AssertionError(f"docs/VERSIONS.md has no row for {project}")
 
 
-def holonic_pin():
-    text = read("docs/decisions/0003-holonic-for-graph-organization.md")
-    match = re.search(r"pins holonic `main` at commit `([0-9a-f]{40})`", text)
-    assert match, "decision 0003 states no holonic pin"
-    return match.group(1)
+def holonic_release():
+    for row in read("docs/VERSIONS.md").splitlines():
+        if row.startswith("| [holonic]"):
+            match = re.match(r" (\d+\.\d+\.\d+) from PyPI ", row.split("|")[2])
+            assert match, "docs/VERSIONS.md names no holonic release"
+            return match.group(1)
+    raise AssertionError("docs/VERSIONS.md has no row for holonic")
 
 
 def test_toolkit_and_library_pins_agree():
@@ -71,16 +73,21 @@ def test_ci_and_the_build_script_read_the_pin_file():
     assert '"toolkit" / "pins.toml"' in read("scripts/build_toolkit.py")
 
 
-def test_holonic_pin_agrees():
-    pin = holonic_pin()
-    versions = [
-        row for row in read("docs/VERSIONS.md").splitlines() if row.startswith("| [holonic]")
-    ]
-    assert versions and f"pinned at `{pin}`" in versions[0]
+def exact_version(specifier):
+    """The release an exact ``==`` specifier names, with trailing zero components dropped."""
+    match = re.fullmatch(r"==(\d+(?:\.\d+)*)", specifier)
+    assert match, f"{specifier!r} names no exact release"
+    parts = [int(part) for part in match.group(1).split(".")]
+    while parts and parts[-1] == 0:
+        parts.pop()
+    return parts
+
+
+def test_holonic_release_agrees():
+    release = exact_version(f"=={holonic_release()}")
     dependencies = tomllib.loads(read("pyproject.toml"))["project"]["dependencies"]
-    assert f"holonic @ git+https://github.com/zwelz3/holonic@{pin}" in dependencies
+    holonic = [d for d in dependencies if d.startswith("holonic")]
+    assert len(holonic) == 1
+    assert exact_version(holonic[0].removeprefix("holonic")) == release
     pixi = tomllib.loads(read("pixi.toml"))
-    assert pixi["pypi-dependencies"]["holonic"] == {
-        "git": "https://github.com/zwelz3/holonic",
-        "rev": pin,
-    }
+    assert exact_version(pixi["pypi-dependencies"]["holonic"]) == release

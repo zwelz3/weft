@@ -1,8 +1,8 @@
 """Probe the holonic behaviors decision 0010 depends on.
 
-Run with holonic installed from the commit decision 0003 pins:
+Run with the holonic release Weft requires (docs/VERSIONS.md):
 
-    pip install "git+https://github.com/zwelz3/holonic@4bb7e466aa7689faaa77a2462be4f12fb39ec578"
+    pip install "holonic==0.9.0"
     python spike/holons/model_holon_probe.py
 
 Uses the in-memory rdflib backend. Prints one labeled result per behavior;
