@@ -63,7 +63,7 @@ Invariants for any session on this repository. Read the project status issue, [z
 - holonic validates the union of a holon's interior graphs, so two model versions cannot share a holon (OQ3).
 - Claude Code reads `AGENTS.md` when no `CLAUDE.md` exists in the working directory or above it (v2.1.277 or later). Adding a `CLAUDE.md` to this repository stops that unless the new file imports `@AGENTS.md`.
 - Git operations against GitHub use SSH (`git@github.com:<owner>/<repo>.git`) first, including a push to a contributor's fork. An HTTPS remote has no credentials in an agent session, so a push to it waits on a login prompt that never completes.
-- A commit made in a jcode session is authored and committed as the person directing the session (the `user.name` and `user.email` of the git configuration) and carries no attribution to Claude: no Claude author or committer, no `Co-Authored-By` trailer, and no `Claude-Session` trailer. Amending such a commit keeps its message otherwise intact.
+- A commit made in a jcode session is authored and committed as the person directing the session (the `user.name` and `user.email` of the git configuration) and carries no attribution to Claude: no Claude author or committer, no `Co-Authored-By` trailer, and no `Claude-Session` trailer. A pull request opened for such a commit names no Claude in its title or description. Amending such a commit keeps its message otherwise intact.
 
 ## Style
 
