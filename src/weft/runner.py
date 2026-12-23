@@ -466,6 +466,7 @@ def run_each_in_checkout(
         :func:`focus_element` refuses the focus.
 
     Raises:
+        TypeError: ``foci`` is a string.
         RunError: The configuration does not offer ``intent``, ``foci`` holds
             ``None``, or ``ref`` is refused as :func:`selected_ref` states.
         Exception: Every other error is raised as :func:`run_in_checkout`
@@ -473,6 +474,8 @@ def run_each_in_checkout(
     """
     from weft.versions import derive_refs
 
+    if isinstance(foci, str):
+        raise TypeError(f"foci is the string {foci!r}; give a sequence of focus elements")
     file = (root / CONFIGURATION_FILE if configuration is None else configuration).absolute()
     settled, _ = read_project(file, selection)
     core = intent in shipped_intents() and settled.intents_directory is not None
@@ -502,7 +505,9 @@ def run_each_in_checkout(
         try:
             elements.append(focus_element(version, focus))
         except RunError as refused:
-            elements.append(refused)
+            # The traceback holds this frame, and with it every derived graph, for as
+            # long as the caller keeps the entry.
+            elements.append(refused.with_traceback(None))
     refusals: list[IntentRun | RunError] = [
         element for element in elements if isinstance(element, RunError)
     ]

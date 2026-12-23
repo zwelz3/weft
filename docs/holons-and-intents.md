@@ -800,7 +800,7 @@ assert run.content is not None, run.findings
 
 `weft.runner.run_each_in_checkout` takes a list of focus elements and makes one run on each, over one derivation of the model.
 
-Both read the model at a recorded ref and the definition from the working tree. A project that keeps a small model for this test therefore commits the model and records its ref.
+The command and both functions read the model at a recorded ref and the definition from the working tree. A project that keeps a small model for this test therefore commits the model and records its ref.
 
 Two runs test a definition better than one. An element known to have every required fact shows that the shape can be satisfied, which the term check does not. An element that lacks one shows that the message names the right gap.
 

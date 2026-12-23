@@ -1409,7 +1409,10 @@ def test_the_call_for_several_foci_builds_no_holon_when_it_refuses_each(pump, li
     refused = run_each_in_checkout(pump, REVIEW, "main", ["P-2", "P-3"], library=library)
     assert [str(error).split(" ", 1)[0] for error in refused] == ["'P-2'", "'P-3'"]
     assert all(isinstance(error, RunError) for error in refused)
+    assert all(error.__traceback__ is None for error in refused)
     assert calls == {"derive_refs": 1}
+    with pytest.raises(TypeError, match="foci is the string 'P-1'"):
+        run_each_in_checkout(pump, REVIEW, "main", "P-1", library=library)
     for arguments, message in (
         ((REVIEW, "main", ["P-1", None]), "no focus was given"),
         ((REVIEW, "other", ["P-1"]), "'other' is not a recorded ref"),
