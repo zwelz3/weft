@@ -1,0 +1,20 @@
+PREFIX proj: <https://example.org/weft/projection-vocab#>
+
+CONSTRUCT {
+  ?element proj:shortName ?shortName ;
+      proj:qualifiedName ?qualifiedName ;
+      proj:definition ?definition .
+  ?dependency proj:traceClient ?client ;
+      proj:traceSupplier ?supplier .
+}
+WHERE {
+  {
+    ?element proj:shortName ?shortName ;
+        proj:qualifiedName ?qualifiedName .
+    OPTIONAL { ?element proj:definition ?definition }
+  } UNION {
+    ?dependency proj:traceKind/proj:qualifiedName "PlantRequirements::Prerequisite" ;
+        proj:traceClient ?client ;
+        proj:traceSupplier ?supplier .
+  }
+}

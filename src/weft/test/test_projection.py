@@ -464,6 +464,39 @@ package Traced {
     dependency pump to alpha;
 }
 """
+KINDS = """
+package Kinds {
+    private import WeftProfile::*;
+    package Other { metadata def Trace { :>> annotatedElement : SysML::Dependency; } }
+    metadata def <blocks> Blocks :> Trace;
+    metadata def Cites :> Trace;
+    metadata def CitesInDetail :> Cites;
+    item <'I-1'> alpha;
+    item <'I-2'> beta;
+    #trace dependency alpha to beta;
+    #blocks dependency alpha to beta;
+    dependency alpha to beta { @Cites; }
+    #CitesInDetail dependency <'D-1'> detail from alpha to beta;
+    #blocks dependency alpha to beta { @Cites; }
+    #Other::Trace dependency alpha to beta;
+}
+"""
+UNLINKED = """
+package Unlinked {
+    private import ScalarValues::*;
+    item def <'GAP'> Gap;
+    item def Register;
+    item <'G-1'> listed : Gap;
+    item <'G-2'> twice : Gap, Register;
+    item <'G-3'> untyped;
+    action <'A-1'> fill;
+    state <'S-1'> { item <'G-4'> nested : Register; }
+    attribute <'V-1'> level : Real;
+    item unnamed : Gap;
+    part shown : Box;
+    part def Box;
+}
+"""
 COMPONENTS = """
 package StandInProfile { metadata def Component; }
 package Stereotyped {
@@ -613,6 +646,17 @@ def trace_dependencies(graph, name):
     }
 
 
+def trace_kinds(graph):
+    """Return, for each trace dependency, the qualified names of its kinds."""
+    return sorted(
+        sorted(
+            str(graph.value(kind, PROJECTION.qualifiedName))
+            for kind in graph.objects(dependency, PROJECTION.traceKind)
+        )
+        for dependency in graph.subjects(RDF.type, PROJECTION.TraceDependency)
+    )
+
+
 def report_rows(graph, named):
     def name(node):
         return named.get(node) or str(node).removeprefix(str(PROJECTION))
@@ -662,6 +706,10 @@ def project_source(library, tmp_path, text, packaged=(), configuration=None):
         derive(exported.elements, configuration), exported.verdicts, iris, BASE
     )
     return exported, derived, names(exported.elements, configuration)
+
+
+def with_the_profile():
+    return Configuration(BASE, read_configuration(profile.CONFIGURATION).library_bases)
 
 
 @pytest.fixture(scope="module")
@@ -1320,7 +1368,7 @@ def test_a_dependency_the_profiles_trace_kind_annotates_is_a_trace_dependency_wi
         tmp_path,
         TRACES,
         [profile.source()],
-        Configuration(BASE, read_configuration(profile.CONFIGURATION).library_bases),
+        with_the_profile(),
     )
     assert sum(element["@type"] == "Dependency" for element in exported.elements) == 4
     report = derived.report
@@ -1340,6 +1388,152 @@ def test_a_dependency_the_profiles_trace_kind_annotates_is_a_trace_dependency_wi
         ("A-1", "A-1"),
     }
     assert not set(derived.graph.subjects(RDF.type, PROJECTION.TraceDependency))
+
+
+def test_each_trace_dependency_states_the_definitions_that_annotate_it_in_either_form(
+    library, tmp_path
+):
+    exported, derived, _ = project_source(
+        library, tmp_path, KINDS, [profile.source()], with_the_profile()
+    )
+    report = derived.report
+    assert trace_kinds(report) == [
+        ["Kinds::Blocks"],
+        ["Kinds::Blocks", "Kinds::Cites"],
+        ["Kinds::Cites"],
+        ["Kinds::CitesInDetail"],
+        ["WeftProfile::Trace"],
+    ]
+    assert set(report.subjects(PROJECTION.traceKind)) == set(
+        report.subjects(RDF.type, PROJECTION.TraceDependency)
+    )
+    iris = element_iris(exported.elements, with_the_profile())
+    definitions = {
+        iris[element["@id"]]: (element.get("declaredShortName"), element["declaredName"])
+        for element in exported.elements
+        if element["@type"] == "MetadataDefinition"
+    }
+    (named,) = report.subjects(PROJECTION.shortName, Literal("D-1"))
+    assert (named, RDF.type, PROJECTION.TraceDependency) in report
+    assert report.value(named, PROJECTION.qualifiedName) == Literal("Kinds::detail")
+    kinds = set(report.objects(None, PROJECTION.traceKind))
+    assert {definitions[kind] for kind in kinds} == {
+        ("blocks", "Blocks"),
+        (None, "Cites"),
+        (None, "CitesInDetail"),
+        ("trace", "Trace"),
+    }
+    for kind in kinds:
+        short_name, declared_name = definitions[kind]
+        assert report.value(kind, PROJECTION.declaredName) == Literal(declared_name)
+        assert set(report.objects(kind, PROJECTION.shortName)) == (
+            {Literal(short_name)} if short_name else set()
+        )
+        owner = profile.PACKAGE if short_name == "trace" else "Kinds"
+        base = vocabulary.PROFILE_BASE if owner == profile.PACKAGE else BASE
+        assert str(kind).startswith(f"{base}element/")
+
+
+def test_an_element_that_nothing_links_to_has_its_names_and_its_definitions(library, tmp_path):
+    exported, derived, _ = project_source(library, tmp_path, UNLINKED)
+    report = derived.report
+    iris = element_iris(exported.elements, Configuration(BASE))
+    qualified = {
+        iris[element["@id"]]: element.get("qualifiedName") for element in exported.elements
+    }
+    real = standard_library_iri(
+        next(
+            element["definition"][0]["@id"]
+            for element in exported.elements
+            if element.get("declaredShortName") == "V-1"
+        )
+    )
+    rows = {
+        str(short_name): (
+            str(report.value(element, PROJECTION.qualifiedName)),
+            str(report.value(element, PROJECTION.declaredName)),
+            {qualified.get(node, node) for node in report.objects(element, PROJECTION.definition)},
+        )
+        for element, short_name in report.subject_objects(PROJECTION.shortName)
+    }
+    assert rows == {
+        "GAP": ("Unlinked::Gap", "Gap", set()),
+        "G-1": ("Unlinked::listed", "listed", {"Unlinked::Gap"}),
+        "G-2": ("Unlinked::twice", "twice", {"Unlinked::Gap", "Unlinked::Register"}),
+        "G-3": ("Unlinked::untyped", "untyped", set()),
+        "G-4": ("Unlinked::'S-1'::nested", "nested", {"Unlinked::Register"}),
+        "A-1": ("Unlinked::fill", "fill", set()),
+        "S-1": ("Unlinked::'S-1'", "None", set()),
+        "V-1": ("Unlinked::level", "level", {real}),
+    }
+    assert str(real).startswith("urn:uuid:")
+    assert {qualified[node] for node in set(report.subjects())} == {
+        *(name for name, _, _ in rows.values()),
+        "Unlinked::shown",
+    }
+
+
+def test_the_report_graph_names_no_element_of_the_standard_library(
+    corpus_elements, corpus_projection, corpus_configuration
+):
+    report = corpus_projection.report
+    own = {str(iri) for iri in element_iris(corpus_elements, corpus_configuration).values()}
+    assert "[kg]" in (CORPUS / "requirements.sysml").read_text(encoding="utf-8")
+    assert (None, PROJECTION.shortName, Literal("kg")) not in report
+    assert {str(node) for node in report.subjects()} <= own
+
+
+def test_the_report_graph_names_and_types_each_element_with_a_declared_short_name(
+    projected_model,
+):
+    elements, derived, configuration = projected_model
+    iris = element_iris(elements, configuration)
+    short = [element for element in elements if element.get("declaredShortName")]
+    assert {element["@type"] for element in short} > {"RequirementUsage", "PartUsage"}
+    for element in short:
+        node = iris[element["@id"]]
+        for source, target in LABELS.items():
+            name = element.get(str(source).removeprefix(str(TOOLKIT_PROPERTY)))
+            assert set(derived.report.objects(node, target)) == ({Literal(name)} if name else set())
+        assert set(derived.report.objects(node, PROJECTION.definition)) == {
+            iri_of(iris, definition) for definition in identifiers(element.get("definition"))
+        }
+
+
+def test_the_corpus_annotates_trace_dependencies_of_one_pair_with_two_kinds_in_both_forms(
+    corpus_elements, corpus_projection
+):
+    report = corpus_projection.report
+    assert trace_kinds(report) == [
+        ["PlantRequirements::Prerequisite"],
+        ["PlantRequirements::Prerequisite"],
+        ["WeftProfile::Trace"],
+    ]
+    assert trace_dependencies(
+        report, lambda node: str(report.value(node, PROJECTION.shortName))
+    ) == {(("SYS-005",), ("SYS-003",))}
+    source = (CORPUS / "requirements.sysml").read_text(encoding="utf-8")
+    assert "#Prerequisite dependency" in source
+    assert "{ @Prerequisite; }" in source
+    unlinked = {
+        element["@type"]
+        for element in corpus_elements
+        if element.get("declaredShortName") == "OPN-001"
+    }
+    assert unlinked == {"ItemUsage"}
+
+
+@needs_checkout
+def test_the_contract_states_the_size_of_each_models_report_graph(
+    model_projection, fprime_projection, corpus_projection
+):
+    text = (ROOT / "docs" / "graph-contract.md").read_text(encoding="utf-8")
+    (stated,) = re.findall(
+        r"^The report graphs of .* hold (\d+), (\d+), and (\d+) triples\.$", text, re.M
+    )
+    assert [int(count) for count in stated] == [
+        len(derived.report) for derived in (model_projection, fprime_projection, corpus_projection)
+    ]
 
 
 def test_the_report_graph_restates_every_trace_link_of_the_normative_graph(projected_model):
@@ -1366,7 +1560,9 @@ def test_each_thread_requirement_carries_its_documentation_text(projected_model)
     assert set(derived.report.subjects(PROJECTION.text, None)) <= requirements
 
 
-def test_the_report_graph_labels_each_element_a_report_term_or_a_claim_names(projected_model):
+def test_the_report_graph_labels_each_element_a_term_other_than_definition_or_a_claim_names(
+    projected_model,
+):
     elements, derived, configuration = projected_model
     normative = derive(elements, configuration)
     report = derived.report
@@ -1377,7 +1573,7 @@ def test_the_report_graph_labels_each_element_a_report_term_or_a_claim_names(pro
         for graph in (report, derived.graph)
         for triple in graph
         if triple[1] not in LINK_PROPERTIES
-        for node in (triple[0], triple[2])
+        for node in ((triple[0],) if triple[1] == PROJECTION.definition else (triple[0], triple[2]))
         if isinstance(node, URIRef)
         and node not in individuals
         and not str(node).startswith(str(PROJECTION))

@@ -174,8 +174,12 @@ This specification states what Weft builds, as requirements with acceptance crit
   - verifiedBy: src/weft/test/test_projection.py::test_the_report_graph_of_the_corpus_and_the_report_fixtures_holds_their_report_terms
   - verifiedBy: src/weft/test/test_projection.py::test_the_report_graph_restates_every_trace_link_of_the_normative_graph
   - verifiedBy: src/weft/test/test_projection.py::test_a_dependency_the_profiles_trace_kind_annotates_is_a_trace_dependency_with_its_ends
+  - verifiedBy: src/weft/test/test_projection.py::test_each_trace_dependency_states_the_definitions_that_annotate_it_in_either_form
   - verifiedBy: src/weft/test/test_projection.py::test_each_thread_requirement_carries_its_documentation_text
-  - verifiedBy: src/weft/test/test_projection.py::test_the_report_graph_labels_each_element_a_report_term_or_a_claim_names
+  - verifiedBy: src/weft/test/test_projection.py::test_the_report_graph_labels_each_element_a_term_other_than_definition_or_a_claim_names
+  - verifiedBy: src/weft/test/test_projection.py::test_an_element_that_nothing_links_to_has_its_names_and_its_definitions
+  - verifiedBy: src/weft/test/test_projection.py::test_the_report_graph_names_no_element_of_the_standard_library
+  - verifiedBy: src/weft/test/test_projection.py::test_the_report_graph_names_and_types_each_element_with_a_declared_short_name
   - verifiedBy: src/weft/test/test_projection.py::test_the_report_graph_shares_only_the_short_name_with_the_projection_graph
   - verifiedBy: src/weft/test/test_projection.py::test_a_verification_cases_subject_bound_to_a_feature_is_its_case_subject
   - verifiedBy: src/weft/test/test_projection.py::test_comqueues_tests_are_reached_from_the_component_through_its_verification_case
@@ -559,6 +563,8 @@ This specification states what Weft builds, as requirements with acceptance crit
   - acceptance: Given a configuration that marks a source-holon input of a project intent closed, when the intent runs, then the result is the denial R7.8 states.
   - acceptance: Given this repository, when the coverage test runs, then it fails unless a model in the repository defines a project intent that reads a query of its own and a shipped query, and a test runs that intent (AGENTS.md rule 8).
   - verifiedBy: src/weft/test/test_project_intents.py::test_the_corpus_intent_runs_on_a_requirement_that_holds_what_it_requires
+  - verifiedBy: src/weft/test/test_project_intents.py::test_a_run_on_an_element_nothing_links_to_holds_its_names_and_its_definition
+  - verifiedBy: src/weft/test/test_project_intents.py::test_a_run_holds_the_trace_dependencies_of_the_kind_its_query_names_and_no_other
   - verifiedBy: src/weft/test/test_project_intents.py::test_the_model_holon_of_a_run_offers_the_corpus_intent_and_that_of_a_report_does_not
   - verifiedBy: src/weft/test/test_project_intents.py::test_a_projects_intent_is_read_with_its_iris_under_the_projects_base
   - verifiedBy: src/weft/test/test_project_intents.py::test_a_projects_intent_the_rules_refuse_is_refused_naming_the_intent_and_the_file

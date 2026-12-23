@@ -197,6 +197,13 @@ proj:declaredName
     rdfs:range xsd:string ;
     vs:term_status "draft" .
 
+proj:definition
+    a owl:ObjectProperty ;
+    rdfs:isDefinedBy proj: ;
+    rdfs:label "definition" ;
+    rdfs:comment "A definition that types the usage, by its IRI in the normative graph: one minted for the project or a library package, or the urn:uuid of a standard library definition. No domain is declared, because a usage of any kind can have a definition, and no range, because a definition can be of any kind." ;
+    vs:term_status "draft" .
+
 proj:text
     a owl:DatatypeProperty ;
     rdfs:isDefinedBy proj: ;
@@ -278,6 +285,14 @@ proj:derivedRequirement
     rdfs:label "derived requirement" ;
     rdfs:comment "A requirement a derivation's end that RequirementDerivation::DerivedRequirementMetadata annotates references." ;
     rdfs:domain proj:Derivation ;
+    vs:term_status "draft" .
+
+proj:traceKind
+    a owl:ObjectProperty ;
+    rdfs:isDefinedBy proj: ;
+    rdfs:label "trace kind" ;
+    rdfs:comment "A metadata definition that directly annotates the trace dependency and is WeftProfile::Trace or specializes it. A definition that the annotating one specializes is not stated. No range is declared, because the projection types no metadata definition." ;
+    rdfs:domain proj:TraceDependency ;
     vs:term_status "draft" .
 
 proj:traceClient

@@ -1161,6 +1161,7 @@ SHAPED = Namespace(f"https://example.org/weft/profile-corpus/intent/{CORPUS_INTE
 CORPUS_BASE = "https://example.org/weft/profile-corpus/"
 ISSUES = "https://github.com/zwelz3/weft/issues/"
 TICKETS = f"{CORPUS_BASE}ticket/"
+CORPUS_PREREQUISITES = "prerequisites"
 CORPUS_SOURCES = ("issues-main", "test-inventory-main", "tickets-main")
 
 
@@ -1202,8 +1203,10 @@ def test_the_corpus_intent_runs_on_a_requirement_that_holds_what_it_requires(
     corpus, library, focus, issue, state, title, tests
 ):
     project = served(corpus, library)
-    (entry,) = listed(project)["intents"]
-    assert (entry["name"], entry["origin"]) == (CORPUS_INTENT, "project")
+    entries = {entry["name"]: entry for entry in listed(project)["intents"]}
+    assert set(entries) == {CORPUS_INTENT, CORPUS_PREREQUISITES}
+    entry = entries[CORPUS_INTENT]
+    assert entry["origin"] == "project"
     assert entry["shape_graph"] == str(SHAPED).rstrip("/")
     ran = run(project, CORPUS_INTENT, focus=focus)
     assert (ran["passed"], ran["origin"], ran["findings"], ran["denial"]) == (
@@ -1300,7 +1303,9 @@ def test_no_core_command_changes_with_the_corpus_intent(corpus, library, capsys,
     path = directory / CONFIGURATION_FILE
     text = path.read_text(encoding="utf-8")
     without = replaced(f'intents = "{CORPUS_PATH}/intents"\n', "")(text)
-    path.write_text(replaced(f"[intent.{CORPUS_INTENT}]\n", "")(without), encoding="utf-8")
+    for name in (CORPUS_INTENT, CORPUS_PREREQUISITES):
+        without = replaced(f"[intent.{name}]\n", "")(without)
+    path.write_text(without, encoding="utf-8")
     assert read_configuration(path).intents == ()
     assert outputs() == offering
     assert [status for status, _, _ in offering[0]] == [0, 0, 0, 0]
@@ -1366,7 +1371,11 @@ def test_the_model_holon_of_a_run_offers_the_corpus_intent_and_that_of_a_report_
     definition = read_project_intent(corpus, configuration, CORPUS_INTENT, "weft.toml")
     offered = capability(base, CORPUS_INTENT)
     offering = build_holons(
-        configuration, versions, sources, definitions={CORPUS_INTENT: definition}
+        configuration,
+        versions,
+        sources,
+        definitions={CORPUS_INTENT: definition},
+        left_out=[CORPUS_PREREQUISITES],
     )
     described = offering.backend.get_graph(f"{model_holon(base)}/interior")
     assert described.value(URIRef(offered), CGA.producesOutput) == URIRef(definition.iri)
@@ -1381,11 +1390,46 @@ def test_the_model_holon_of_a_run_offers_the_corpus_intent_and_that_of_a_report_
         *((iri.replace("/holon/", f"/holon/model/template/{CORPUS_INTENT}/"), iri) for iri in read),
     }
     with pytest.raises(ConfigurationError, match=rf'intent\."{CORPUS_INTENT}" names no intent'):
-        build_holons(configuration, versions, sources)
-    leaving = build_holons(configuration, versions, sources, left_out=[CORPUS_INTENT])
+        build_holons(configuration, versions, sources, left_out=[CORPUS_PREREQUISITES])
+    leaving = build_holons(
+        configuration, versions, sources, left_out=[CORPUS_INTENT, CORPUS_PREREQUISITES]
+    )
     model = leaving.backend.get_graph(f"{model_holon(base)}/interior")
     assert (None, RDF.type, CGA.Capability) not in model
     assert leaving.find_portal_templates(capability=offered) == []
+
+
+def content_of(ran):
+    assert (ran["passed"], ran["health"], ran["findings"]) == (True, "intact", [])
+    return Graph().parse(data=ran["content"], format="turtle")
+
+
+@needs_checkout
+def test_a_run_on_an_element_nothing_links_to_holds_its_names_and_its_definition(corpus, library):
+    content = content_of(run(served(corpus, library), CORPUS_PREREQUISITES, focus="OPN-001"))
+    (element,) = content.subjects(PROJECTION.shortName, Literal("OPN-001"))
+    definition = content.value(element, PROJECTION.definition)
+    assert set(content) == {
+        (element, PROJECTION.shortName, Literal("OPN-001")),
+        (element, PROJECTION.qualifiedName, Literal("PlantRequirements::sealMaterial")),
+        (element, PROJECTION.definition, definition),
+        (definition, PROJECTION.qualifiedName, Literal("PlantRequirements::OpenPoint")),
+    }
+
+
+@needs_checkout
+def test_a_run_holds_the_trace_dependencies_of_the_kind_its_query_names_and_no_other(
+    corpus, library, corpus_projection
+):
+    content = content_of(run(served(corpus, library), CORPUS_PREREQUISITES, focus="SYS-005"))
+    client = URIRef(f"{CORPUS_BASE}requirement/SYS-005")
+    supplier = URIRef(f"{CORPUS_BASE}requirement/SYS-003")
+    held = set(content.subjects(PROJECTION.traceClient, client))
+    drawn = set(corpus_projection.report.subjects(PROJECTION.traceClient, client))
+    assert (len(held), len(drawn), held < drawn) == (2, 3, True)
+    for dependency in held:
+        assert set(content.objects(dependency, PROJECTION.traceSupplier)) == {supplier}
+    assert (supplier, PROJECTION.shortName, Literal("SYS-003")) in content
 
 
 CORPUS_RUNS = {
@@ -1394,6 +1438,10 @@ CORPUS_RUNS = {
         test_the_corpus_intent_names_the_paths_a_requirement_lacks,
         test_a_closed_input_of_the_corpus_intent_ends_the_run_with_a_denial,
         test_the_command_runs_the_corpus_intent_and_passes,
+    ),
+    (CORPUS_PATH, CORPUS_PREREQUISITES): (
+        test_a_run_on_an_element_nothing_links_to_holds_its_names_and_its_definition,
+        test_a_run_holds_the_trace_dependencies_of_the_kind_its_query_names_and_no_other,
     ),
 }
 

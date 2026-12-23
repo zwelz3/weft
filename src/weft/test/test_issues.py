@@ -846,7 +846,7 @@ def test_the_corpus_source_holons_load_and_a_report_shows_the_tracked_issues_sta
         configuration,
         versions,
         read_sources(top, configuration, versions),
-        left_out=["issue-status"],
+        left_out=["issue-status", "prerequisites"],
     )
     base = configuration.project_base()
     holon = URIRef(source_holon(base, "issues-main"))
