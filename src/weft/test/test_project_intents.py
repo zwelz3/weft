@@ -1352,6 +1352,17 @@ def counted_calls(monkeypatch):
     return calls
 
 
+def closing(corpus, directory):
+    """A copy of the corpus under ``directory`` that closes the intent's ``issues-main``."""
+    top = directory / "copy"
+    shutil.copytree(corpus.parents[1], top)
+    path = top / CORPUS_PATH / CONFIGURATION_FILE
+    text = path.read_text(encoding="utf-8")
+    closed = f'[intent.{CORPUS_INTENT}]\nclosed = ["issues-main"]\n'
+    path.write_text(replaced(f"[intent.{CORPUS_INTENT}]\n", closed)(text), encoding="utf-8")
+    return top
+
+
 @needs_checkout
 @pytest.mark.parametrize("closed", [False, True])
 def test_the_runs_on_several_foci_are_those_of_one_call_per_focus_over_one_derivation(
@@ -1405,17 +1416,6 @@ def test_the_call_for_several_foci_builds_no_holon_when_it_refuses_each(pump, li
     ):
         with pytest.raises(RunError, match=message):
             run_each_in_checkout(pump, *arguments, library=library)
-
-
-def closing(corpus, directory):
-    """A copy of the corpus under ``directory`` that closes the intent's ``issues-main``."""
-    top = directory / "copy"
-    shutil.copytree(corpus.parents[1], top)
-    path = top / CORPUS_PATH / CONFIGURATION_FILE
-    text = path.read_text(encoding="utf-8")
-    closed = f'[intent.{CORPUS_INTENT}]\nclosed = ["issues-main"]\n'
-    path.write_text(replaced(f"[intent.{CORPUS_INTENT}]\n", closed)(text), encoding="utf-8")
-    return top
 
 
 @needs_checkout

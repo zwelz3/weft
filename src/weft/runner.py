@@ -432,83 +432,6 @@ def run_intent(
     )
 
 
-def run_in_checkout(
-    root: Path,
-    intent: str,
-    ref: str,
-    focus: str | None,
-    *,
-    configuration: Path | None = None,
-    selection: Selection = Selection(),
-    library: Path | None = None,
-    agent: str | None = None,
-) -> IntentRun:
-    """Run an intent a project offers on a recorded ref and a focus element of its checkout.
-
-    Every recorded ref is derived from its commit, and every source holon
-    the configurations name is read. The definition of an intent the project
-    defines is read from the working tree, and no other project intent's is.
-    A run of an intent Weft ships reads no project intent and, when the
-    ``intents`` key is set, neither checks its value nor refuses a table that
-    names another intent.
-    ``weft intent run`` and the MCP service's ``run_intent`` make this call.
-
-    Args:
-        root: The project's root directory, in a git working tree.
-        intent: The name of the intent.
-        ref: The recorded ref, by its name or its full name.
-        focus: The focus element, as :func:`focus_element` reads it in the
-            selected ref; ``None`` is refused.
-        configuration: The project's ``weft.toml``, by default the one in ``root``.
-        selection: The model settings that override the configuration's
-            ``[model]`` table.
-        library: The standard library directory. A directory given is
-            searched for the library's files at every depth. Without one, the
-            directory is the one ``weft.standard_library.resolve`` finds,
-            with the limit of its search.
-        agent: The name of the agent that runs the intent, by default
-            ``weft/{package version}``.
-
-    Returns:
-        The run, whose ``origin`` states whether Weft ships the intent or the
-        project defines it.
-
-    Raises:
-        RunError: The configuration does not offer ``intent``, ``focus`` is
-            ``None`` or is refused as :func:`focus_element` states, or ``ref``
-            is refused as :func:`selected_ref` states.
-        weft.intent.IntentError: ``intent`` is the project's and is refused as
-            ``weft.intent.read_project_intent`` states.
-        weft.standard_library.LibraryError: No standard library directory is
-            found, or the directory does not hold the library.
-        weft.refs.RefError: A ref, a configuration, a source, or a source
-            holon's file cannot be read.
-        weft.configuration.ConfigurationError: A configuration is invalid, a
-            base the derivation needs is not set, or the intents are refused
-            as ``weft.intent.project_intents`` states, which a run of an
-            intent Weft ships checks only without the ``intents`` key.
-        weft.toolkit.ToolkitError: The toolkit cannot export the sources.
-        weft.normative.DerivationError: The derivation fails.
-        weft.adapters.AdapterError: A source holon's file does not hold what
-            its adapter reads.
-        holonic.SealedPortalError: As :func:`run_intent` states.
-        OSError: The configuration or a definition cannot be read.
-    """
-    (ran,) = run_each_in_checkout(
-        root,
-        intent,
-        ref,
-        [focus],
-        configuration=configuration,
-        selection=selection,
-        library=library,
-        agent=agent,
-    )
-    if isinstance(ran, RunError):
-        raise ran
-    return ran
-
-
 def run_each_in_checkout(
     root: Path,
     intent: str,
@@ -599,3 +522,80 @@ def run_each_in_checkout(
         else run_intent(dataset, settled, definition, selected.full_name, element, agent_name)
         for element in elements
     ]
+
+
+def run_in_checkout(
+    root: Path,
+    intent: str,
+    ref: str,
+    focus: str | None,
+    *,
+    configuration: Path | None = None,
+    selection: Selection = Selection(),
+    library: Path | None = None,
+    agent: str | None = None,
+) -> IntentRun:
+    """Run an intent a project offers on a recorded ref and a focus element of its checkout.
+
+    Every recorded ref is derived from its commit, and every source holon
+    the configurations name is read. The definition of an intent the project
+    defines is read from the working tree, and no other project intent's is.
+    A run of an intent Weft ships reads no project intent and, when the
+    ``intents`` key is set, neither checks its value nor refuses a table that
+    names another intent.
+    ``weft intent run`` and the MCP service's ``run_intent`` make this call.
+
+    Args:
+        root: The project's root directory, in a git working tree.
+        intent: The name of the intent.
+        ref: The recorded ref, by its name or its full name.
+        focus: The focus element, as :func:`focus_element` reads it in the
+            selected ref; ``None`` is refused.
+        configuration: The project's ``weft.toml``, by default the one in ``root``.
+        selection: The model settings that override the configuration's
+            ``[model]`` table.
+        library: The standard library directory. A directory given is
+            searched for the library's files at every depth. Without one, the
+            directory is the one ``weft.standard_library.resolve`` finds,
+            with the limit of its search.
+        agent: The name of the agent that runs the intent, by default
+            ``weft/{package version}``.
+
+    Returns:
+        The run, whose ``origin`` states whether Weft ships the intent or the
+        project defines it.
+
+    Raises:
+        RunError: The configuration does not offer ``intent``, ``focus`` is
+            ``None`` or is refused as :func:`focus_element` states, or ``ref``
+            is refused as :func:`selected_ref` states.
+        weft.intent.IntentError: ``intent`` is the project's and is refused as
+            ``weft.intent.read_project_intent`` states.
+        weft.standard_library.LibraryError: No standard library directory is
+            found, or the directory does not hold the library.
+        weft.refs.RefError: A ref, a configuration, a source, or a source
+            holon's file cannot be read.
+        weft.configuration.ConfigurationError: A configuration is invalid, a
+            base the derivation needs is not set, or the intents are refused
+            as ``weft.intent.project_intents`` states, which a run of an
+            intent Weft ships checks only without the ``intents`` key.
+        weft.toolkit.ToolkitError: The toolkit cannot export the sources.
+        weft.normative.DerivationError: The derivation fails.
+        weft.adapters.AdapterError: A source holon's file does not hold what
+            its adapter reads.
+        holonic.SealedPortalError: As :func:`run_intent` states.
+        OSError: The configuration or a definition cannot be read.
+    """
+    (ran,) = run_each_in_checkout(
+        root,
+        intent,
+        ref,
+        [focus],
+        configuration=configuration,
+        selection=selection,
+        library=library,
+        agent=agent,
+    )
+    if isinstance(ran, RunError):
+        raise ran
+    return ran
