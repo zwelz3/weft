@@ -1,7 +1,8 @@
 """Run an intent on a recorded ref and a focus element (decision 0010, Intents; R7.1).
 
 :func:`run_in_checkout` runs an intent of the project in a git checkout
-(R7.12), and :func:`run_intent` one the holons already built offer.
+(R7.12), :func:`run_each_in_checkout` runs one on several focus elements over
+one derivation, and :func:`run_intent` runs one the holons already built offer.
 
 A run fills an ephemeral working holon from the portal templates the model
 holon offers for the intent, validates the holon's membrane against a copy of
@@ -13,6 +14,7 @@ from __future__ import annotations
 
 import re
 import uuid
+from collections.abc import Sequence
 from pathlib import Path
 from typing import NamedTuple
 
@@ -492,6 +494,60 @@ def run_in_checkout(
         holonic.SealedPortalError: As :func:`run_intent` states.
         OSError: The configuration or a definition cannot be read.
     """
+    (ran,) = run_each_in_checkout(
+        root,
+        intent,
+        ref,
+        [focus],
+        configuration=configuration,
+        selection=selection,
+        library=library,
+        agent=agent,
+    )
+    if isinstance(ran, RunError):
+        raise ran
+    return ran
+
+
+def run_each_in_checkout(
+    root: Path,
+    intent: str,
+    ref: str,
+    foci: Sequence[str | None],
+    *,
+    configuration: Path | None = None,
+    selection: Selection = Selection(),
+    library: Path | None = None,
+    agent: str | None = None,
+) -> list[IntentRun | RunError]:
+    """Run an intent on a recorded ref and each focus element of ``foci``, over one derivation.
+
+    Each run is the one :func:`run_in_checkout` makes for its focus. The
+    refs are derived, the source holons read, and the holons built once for
+    all of them. A focus that :func:`focus_element` refuses stops no other
+    run.
+
+    Args:
+        root: As :func:`run_in_checkout` takes it.
+        intent: As :func:`run_in_checkout` takes it.
+        ref: As :func:`run_in_checkout` takes it.
+        foci: The focus elements, each as :func:`run_in_checkout` takes one.
+        configuration: As :func:`run_in_checkout` takes it.
+        selection: As :func:`run_in_checkout` takes it.
+        library: As :func:`run_in_checkout` takes it.
+        agent: As :func:`run_in_checkout` takes it.
+
+    Returns:
+        One entry per entry of ``foci``, in the order of ``foci``: the run, or
+        the :class:`RunError` that :func:`run_in_checkout` raises when
+        :func:`focus_element` refuses the focus.
+
+    Raises:
+        RunError: The configuration does not offer ``intent``, ``foci`` holds
+            ``None``, or ``ref`` is refused as :func:`selected_ref` states.
+        Exception: Every other error is raised as :func:`run_in_checkout`
+            states, and no run is returned.
+    """
     from weft.versions import derive_refs
 
     file = (root / CONFIGURATION_FILE if configuration is None else configuration).absolute()
@@ -505,7 +561,8 @@ def run_in_checkout(
     if intent in own:
         definitions[intent] = read_project_intent(root, settled, intent, str(file))
     definition = definitions[intent]
-    if focus is None:
+    named = [focus for focus in foci if focus is not None]
+    if len(named) < len(foci):
         raise RunError(
             f"the intent {intent!r} targets its focus shape {definition.focus} at a focus "
             "element, and no focus was given; give focus, the element's declared short name, "
@@ -517,7 +574,17 @@ def run_in_checkout(
     holding = resolve(library, deep=library is not None)
     versions = derive_refs(root, settled, file, selection, holding)
     (version,) = [derived for derived in versions if derived.ref == selected]
-    element = focus_element(version, focus)
+    elements: list[str | RunError] = []
+    for focus in named:
+        try:
+            elements.append(focus_element(version, focus))
+        except RunError as refused:
+            elements.append(refused)
+    refusals: list[IntentRun | RunError] = [
+        element for element in elements if isinstance(element, RunError)
+    ]
+    if len(refusals) == len(elements):
+        return refusals
     dataset = build_holons(
         settled,
         versions,
@@ -525,11 +592,10 @@ def run_in_checkout(
         definitions=definitions,
         left_out=[name for name in own if name != intent],
     )
-    return run_intent(
-        dataset,
-        settled,
-        definition,
-        selected.full_name,
-        element,
-        f"{AGENT_NAME}/{__version__}" if agent is None else agent,
-    )
+    agent_name = f"{AGENT_NAME}/{__version__}" if agent is None else agent
+    return [
+        element
+        if isinstance(element, RunError)
+        else run_intent(dataset, settled, definition, selected.full_name, element, agent_name)
+        for element in elements
+    ]

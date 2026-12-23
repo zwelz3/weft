@@ -146,6 +146,8 @@ $ git add tests/test_intents.py
 $ git commit -m "Test the test evidence intent"
 ```
 
+`weft.runner.run_each_in_checkout` takes a sequence of focus elements in place of one, and derives the model once for all of them. It returns a list with one entry per focus, in the order given. A focus that names no element of the ref has as its entry the `weft.runner.RunError` that `run_in_checkout` raises for it, and the other runs are made.
+
 A CI job that runs the test or the command needs the sysml-toolkit bindings, the standard library, and the commit of every ref `weft.toml` records.
 
 ## Changing the intent and Weft
