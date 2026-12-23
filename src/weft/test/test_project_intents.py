@@ -1337,7 +1337,7 @@ def counted_calls(monkeypatch):
     function's name, counted from this call on."""
     from weft import holons, runner, versions
 
-    calls = Counter()
+    calls: Counter[str] = Counter()
 
     def count(module, function):
         def call(*arguments, **keywords):
@@ -1383,10 +1383,11 @@ def test_the_runs_on_several_foci_are_those_of_one_call_per_focus_over_one_deriv
     alone = []
     for focus in foci:
         try:
-            ran = run_in_checkout(top, CORPUS_INTENT, "main", focus, library=library)
+            alone.append(
+                output(run_in_checkout(top, CORPUS_INTENT, "main", focus, library=library))
+            )
         except RunError as refused:
-            ran = refused
-        alone.append(output(ran))
+            alone.append(output(refused))
     calls = counted_calls(monkeypatch)
     together = run_each_in_checkout(top, CORPUS_INTENT, "main", foci, library=library)
     assert [output(ran) for ran in together] == alone

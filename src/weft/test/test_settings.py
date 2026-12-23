@@ -324,7 +324,7 @@ def test_two_refs_on_one_commit_are_derived_once_and_as_each_would_be_alone(
         )
         for ref in configuration.refs
     ]
-    calls = Counter()
+    calls: Counter[str] = Counter()
 
     def counted(name):
         function = getattr(versions, name)
@@ -337,10 +337,14 @@ def test_two_refs_on_one_commit_are_derived_once_and_as_each_would_be_alone(
 
     for name in ("export_texts", "derive", "project"):
         monkeypatch.setattr(versions, name, counted(name))
-    for derive_all in (versions.derive_refs, versions.derive_models):
+    for models in (False, True):
         calls.clear()
-        found = derive_all(root, configuration, path, Selection(), library)
-        shared = found.versions if derive_all is versions.derive_models else found
+        if models:
+            shared = versions.derive_models(
+                root, configuration, path, Selection(), library
+            ).versions
+        else:
+            shared = versions.derive_refs(root, configuration, path, Selection(), library)
         assert calls == {"export_texts": 2, "derive": 2, "project": 2}
         assert [version.ref for version in shared] == list(configuration.refs)
         assert all(map(same_version, shared, alone))
