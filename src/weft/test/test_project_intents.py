@@ -984,6 +984,31 @@ def test_the_command_the_function_and_the_service_give_one_result(
         assert list(command) == list(service.RunOutput.__annotations__)
 
 
+def test_a_run_does_not_change_when_two_refs_share_a_derivation(pump, library, monkeypatch):
+    pytest.importorskip("sysmlv2")
+    from weft import runner, service, versions
+
+    write(pump, {CONFIGURATION_FILE: PROJECT_FILE + "\n[branch.twin]\n"})
+    git(pump, "commit", "-q", "-am", "Record a second branch")
+    git(pump, "branch", "twin")
+
+    def ran():
+        return [
+            without_identifiers(service.run_output(made, *CLIENT.values()))
+            for name in (REVIEW, TASK)
+            for ref in ("main", "twin")
+            for made in (runner.run_in_checkout(pump, name, ref, "P-1", library=library),)
+        ]
+
+    shared = ran()
+    monkeypatch.setattr(
+        versions, "derive_commit", lambda *arguments: versions.derive_ref(*arguments[:-1])
+    )
+    assert ran() == shared
+    assert [run["ref"] for run in shared] == ["refs/heads/main", "refs/heads/twin"] * 2
+    assert [run["passed"] for run in shared] == [True, True, False, False]
+
+
 def test_the_function_names_the_agent_and_reads_the_files_its_caller_gives(
     pump, library, monkeypatch
 ):

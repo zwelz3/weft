@@ -3,9 +3,11 @@
 import shutil
 import subprocess
 import tomllib
+from collections import Counter
 
 import pytest
 from rdflib import URIRef
+from rdflib.compare import isomorphic
 
 from weft import profile, refs
 from weft.configuration import (
@@ -265,6 +267,118 @@ def test_each_ref_is_derived_with_the_model_table_of_its_own_commit(two_commits,
     assert PROFILED_REQUIREMENT in subjects(versions["main"])
     assert PLAIN_REQUIREMENT not in subjects(versions["main"])
     assert set(versions["main"].configuration.library_bases) == {profile.PACKAGE}
+
+
+SHARED_REFS = """[branch.main]
+current = true
+
+[branch.old]
+
+[branch.twin]
+"""
+
+
+@pytest.fixture
+def two_refs_on_one_commit(two_commits):
+    """The repository of ``two_commits`` with its working tree's configuration edited to
+    record a branch ``twin`` on the commit ``main`` names, and no ``[model]`` table in that
+    commit, so both refs also read the working tree's."""
+    configuration = two_commits / "weft.toml"
+    configuration.write_text(PROJECT + REFS, encoding="utf-8")
+    git(two_commits, "commit", "-q", "-am", "Drop the model table")
+    git(two_commits, "branch", "twin")
+    table = model(["*.sysml"], True)
+    configuration.write_text(PROJECT + table + SHARED_REFS, encoding="utf-8")
+    return two_commits
+
+
+def same_version(one, other):
+    """Whether two versions hold equal graphs, up to blank nodes, and equal other fields."""
+    graphs = ("normative", "policy")
+    for name in graphs:
+        left, right = getattr(one, name), getattr(other, name)
+        if (left is None) != (right is None) or (left is not None and not isomorphic(left, right)):
+            return False
+    projections = one.projection, other.projection
+    blank = {**dict.fromkeys(graphs), "projection": None}
+    return (
+        isomorphic(*(projection.graph for projection in projections))
+        and isomorphic(*(projection.report for projection in projections))
+        and projections[0][2:] == projections[1][2:]
+        and one._replace(**blank) == other._replace(**blank)
+    )
+
+
+def test_two_refs_on_one_commit_are_derived_once_and_as_each_would_be_alone(
+    two_refs_on_one_commit, library, monkeypatch
+):
+    from weft import versions
+
+    root, path = two_refs_on_one_commit, two_refs_on_one_commit / "weft.toml"
+    configuration, _ = read_project(path, Selection())
+    commits = {ref.name: refs.resolve(root, ref) for ref in configuration.refs}
+    assert commits["main"] == commits["twin"] != commits["old"]
+    alone = [
+        versions.derive_ref(
+            root, ref, commits[ref.name], Selection(), library, configuration, "weft.toml"
+        )
+        for ref in configuration.refs
+    ]
+    calls = Counter()
+
+    def counted(name):
+        function = getattr(versions, name)
+
+        def call(*arguments, **keywords):
+            calls[name] += 1
+            return function(*arguments, **keywords)
+
+        return call
+
+    for name in ("export_texts", "derive", "project"):
+        monkeypatch.setattr(versions, name, counted(name))
+    for derive_all in (versions.derive_refs, versions.derive_models):
+        calls.clear()
+        found = derive_all(root, configuration, path, Selection(), library)
+        shared = found.versions if derive_all is versions.derive_models else found
+        assert calls == {"export_texts": 2, "derive": 2, "project": 2}
+        assert [version.ref for version in shared] == list(configuration.refs)
+        assert all(map(same_version, shared, alone))
+        assert {version.ref.name for version in shared if version.working_tree} == {"main", "twin"}
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        ("report", "main"),
+        ("report", "twin", "--json"),
+        ("report", "twin", "--compare", "main"),
+        ("report", "old", "--compare", "twin"),
+        ("docs", "twin", "--output", "site"),
+    ],
+)
+def test_a_report_and_the_pages_do_not_change_when_two_refs_share_a_derivation(
+    two_refs_on_one_commit, library, monkeypatch, capsys, tmp_path, command
+):
+    from weft import versions
+    from weft.cli import main
+
+    monkeypatch.chdir(tmp_path)
+
+    def written():
+        root = two_refs_on_one_commit
+        options = ("--configuration", str(root / "weft.toml"), "--library", str(library))
+        assert main([*command, *options]) == 0
+        pages = {path: path.read_bytes() for path in tmp_path.glob("site/**/*") if path.is_file()}
+        shutil.rmtree(tmp_path / "site", ignore_errors=True)
+        return capsys.readouterr(), pages
+
+    shared = written()
+    monkeypatch.setattr(
+        versions, "derive_commit", lambda *arguments: versions.derive_ref(*arguments[:-1])
+    )
+    assert written() == shared
+    assert shared[0].out or shared[1]
 
 
 def test_an_option_applies_to_every_ref(two_commits, library):

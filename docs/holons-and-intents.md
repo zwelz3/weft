@@ -281,7 +281,7 @@ An element keeps one IRI in every version, so SVC-COMQUEUE-013 has the same IRI 
 
 Git is the record. `weft report`, `weft docs`, and a run of an intent each read the commits, build the holons in memory, use them, and discard them. No database holds them, no file caches them, and there is nothing to refresh or migrate when a branch moves. `weft validate` builds only the one version holon it checks.
 
-The cost is that the work repeats. A run of an intent derives every recorded ref of the project, whichever ref it is asked about, which took about 17 seconds on the F Prime model's five refs when decision [0017](decisions/0017-mcp-service.md) measured it.
+The cost is that the work repeats. A run of an intent derives every recorded ref of the project, whichever ref it is asked about. Within one call, a commit that several recorded refs name is derived once. A run took about 17 seconds on the F Prime model's five refs when decision [0017](decisions/0017-mcp-service.md) measured it.
 
 ## Intents
 
