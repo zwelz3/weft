@@ -62,6 +62,7 @@ Invariants for any session on this repository. Read the project status issue, [z
 - Flexo's per-ref SPARQL endpoints choose the dataset only for queries that name no graphs, and holonic's layer reads use `GRAPH` patterns ([zwelz3/holonic#53](https://github.com/zwelz3/holonic/issues/53)).
 - holonic validates the union of a holon's interior graphs, so two model versions cannot share a holon (OQ3).
 - Claude Code reads `AGENTS.md` when no `CLAUDE.md` exists in the working directory or above it (v2.1.277 or later). Adding a `CLAUDE.md` to this repository stops that unless the new file imports `@AGENTS.md`.
+- Git operations against GitHub use SSH (`git@github.com:<owner>/<repo>.git`) first, including a push to a contributor's fork. An HTTPS remote has no credentials in an agent session, so a push to it waits on a login prompt that never completes.
 
 ## Style
 
