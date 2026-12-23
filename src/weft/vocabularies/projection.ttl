@@ -201,7 +201,7 @@ proj:definition
     a owl:ObjectProperty ;
     rdfs:isDefinedBy proj: ;
     rdfs:label "definition" ;
-    rdfs:comment "A definition that types the usage, by its IRI in the normative graph: one minted for the project or a library package, or the urn:uuid of a standard library definition. No domain is declared, because a usage of any kind can have a definition, and no range, because a definition can be of any kind." ;
+    rdfs:comment "A definition the toolkit reports for the usage, declared on it or inherited from a feature it subsets, redefines, or references, by its IRI in the normative graph: one minted for the project or a library package, or the urn:uuid of a standard library definition. No domain is declared, because a usage of any kind can have a definition, and no range, because a definition can be of any kind." ;
     vs:term_status "draft" .
 
 proj:text

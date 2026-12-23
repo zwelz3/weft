@@ -1,0 +1,30 @@
+PREFIX tk: <https://example.org/weft/toolkit-vocab#>
+PREFIX proj: <https://example.org/weft/projection-vocab#>
+
+# weft.report.report_elements runs labels.rq, so an element only this query
+# names is labeled by its IRI in a report and does not enter a comparison's
+# pairing.
+CONSTRUCT {
+  ?element proj:shortName ?shortName ;
+      proj:qualifiedName ?qualifiedName ;
+      proj:declaredName ?declaredName ;
+      proj:definition ?definition .
+}
+WHERE {
+  {
+    SELECT DISTINCT ?element WHERE {
+      {
+        ?element tk:declaredShortName ?declared .
+      } UNION {
+        ?trace tk:qualifiedName "WeftProfile::Trace" ;
+            (^tk:superclassifier/tk:subclassifier)* ?element .
+        ?metadata tk:metadataDefinition ?element ;
+            tk:annotatedElement/(tk:client|tk:supplier) ?end .
+      }
+    }
+  }
+  OPTIONAL { ?element tk:declaredShortName ?shortName }
+  OPTIONAL { ?element tk:qualifiedName ?qualifiedName }
+  OPTIONAL { ?element tk:declaredName ?declaredName }
+  OPTIONAL { ?element tk:definition ?definition }
+}

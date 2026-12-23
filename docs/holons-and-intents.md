@@ -202,7 +202,7 @@ The projection layer restates the parts that matter for traceability in a vocabu
     proj:shortName "ComCcsds.comQueue" .
 ```
 
-The second, the report graph, adds what reports show, such as names, texts, verification methods, and the tests a verification case uses. It names every element that declares a short name, with the definitions that type it (`proj:definition`), and states the kind of each trace dependency (`proj:traceKind`):
+The second, the report graph, adds what reports show, such as names, texts, verification methods, and the tests a verification case uses. It names every element that declares a short name, with each definition it declares or inherits (`proj:definition`), and states the kind of each trace dependency (`proj:traceKind`):
 
 ```turtle
 <requirement/SVC-COMQUEUE-013> a proj:ThreadRequirement ;

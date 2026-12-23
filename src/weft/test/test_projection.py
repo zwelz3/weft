@@ -4,6 +4,7 @@ import re
 import shutil
 import time
 from pathlib import Path
+from unittest.mock import ANY
 
 import pytest
 from rdflib import OWL, RDF, Graph, Literal, URIRef
@@ -495,6 +496,24 @@ package Unlinked {
     item unnamed : Gap;
     part shown : Box;
     part def Box;
+}
+"""
+INHERITED = """
+package Inherited {
+    private import WeftProfile::*;
+    item def Gap;
+    item def Register;
+    part def Host { item <'H-1'> held : Gap; }
+    part def Kid :> Host { item <'H-2'> kept :>> held; }
+    item <'G-1'> declared : Gap;
+    item <'G-2'> subsetting :> declared;
+    item <'G-3'> referencing ::> declared;
+    item <'G-4'> both : Register :> declared;
+    item <'G-5'> untyped;
+    item <'G-6'> subsetsUntyped :> untyped;
+    port def <'PLUG'> Plug;
+    port <'P-1'> conjugated : ~Plug;
+    #trace dependency Register to declared;
 }
 """
 COMPONENTS = """
@@ -1069,12 +1088,12 @@ def construct_template(path):
     return text.split("CONSTRUCT", 1)[1].split("WHERE", 1)[0]
 
 
-def test_each_projection_term_but_the_short_name_is_constructed_by_one_query():
+def test_each_projection_term_but_names_and_definitions_is_constructed_by_one_query():
     templates = {
-        str(path.relative_to(projection.CONSTRUCTS)): construct_template(path)
+        path.relative_to(projection.CONSTRUCTS).as_posix(): construct_template(path)
         for path in [*projection.construct_queries(), *projection.report_queries()]
     }
-    assert len(templates) == 4 + 12
+    assert len(templates) == 4 + 13
     terms = projection.vocabulary()
     enumerated = {
         PROJECTION.VerificationMethod,
@@ -1086,10 +1105,12 @@ def test_each_projection_term_but_the_short_name_is_constructed_by_one_query():
         name = str(term).removeprefix(str(PROJECTION))
         if not name or term in {PROJECTION.shortName, PROJECTION.verdict, *enumerated}:
             continue
+        shared = term in {PROJECTION.qualifiedName, PROJECTION.declaredName, PROJECTION.definition}
+        expected = ["report/element-names.rq", "report/labels.rq"] if shared else [ANY]
         constructing = [
             file for file, template in templates.items() if re.search(rf"proj:{name}\b", template)
         ]
-        assert len(constructing) == 1, (term, constructing)
+        assert constructing == expected, (term, constructing)
     assert not any("proj:verdict" in template for template in templates.values())
 
 
@@ -1471,6 +1492,42 @@ def test_an_element_that_nothing_links_to_has_its_names_and_its_definitions(libr
         *(name for name, _, _ in rows.values()),
         "Unlinked::shown",
     }
+
+
+def test_a_definition_is_declared_or_inherited_and_is_named_only_in_the_stated_cases(
+    library, tmp_path
+):
+    exported, derived, _ = project_source(
+        library, tmp_path, INHERITED, [profile.source()], with_the_profile()
+    )
+    report = derived.report
+    iris = element_iris(exported.elements, with_the_profile())
+    qualified = {
+        iris[element["@id"]]: element.get("qualifiedName") for element in exported.elements
+    }
+    definitions = {
+        str(short_name): {
+            qualified[node] for node in report.objects(element, PROJECTION.definition)
+        }
+        for element, short_name in report.subject_objects(PROJECTION.shortName)
+    }
+    gap, register = "Inherited::Gap", "Inherited::Register"
+    assert definitions == {
+        "H-1": {gap},
+        "H-2": {gap},
+        "G-1": {gap},
+        "G-2": {gap},
+        "G-3": {gap},
+        "G-4": {gap, register},
+        "G-5": set(),
+        "G-6": set(),
+        "PLUG": set(),
+        "P-1": {"Inherited::Plug::'~Plug'"},
+        "trace": set(),
+    }
+    named = {str(name) for name in report.objects(None, PROJECTION.qualifiedName)}
+    assert register in named
+    assert not named & {gap, "Inherited::Plug::'~Plug'"}
 
 
 def test_the_report_graph_names_no_element_of_the_standard_library(

@@ -168,7 +168,7 @@ This specification states what Weft builds, as requirements with acceptance crit
   - verifiedBy: src/weft/test/test_projection.py::test_the_thread_queries_count_a_concern_as_a_requirement
   - verifiedBy: src/weft/test/test_projection.py::test_a_component_is_a_part_usage_with_the_component_stereotype_or_a_specialization_of_it
   - verifiedBy: src/weft/test/test_projection.py::test_a_negated_claim_is_no_satisfy_claim_and_its_verdict_is_reported
-  - verifiedBy: src/weft/test/test_projection.py::test_each_projection_term_but_the_short_name_is_constructed_by_one_query
+  - verifiedBy: src/weft/test/test_projection.py::test_each_projection_term_but_names_and_definitions_is_constructed_by_one_query
   - verifiedBy: src/weft/test/test_projection.py::test_the_thread_queries_answer_on_each_models_projection
   - verifiedBy: src/weft/test/test_toolkit.py::test_export_gives_each_satisfy_claim_the_verdict_verify_gives_it
   - verifiedBy: src/weft/test/test_projection.py::test_the_report_graph_of_the_corpus_and_the_report_fixtures_holds_their_report_terms
@@ -179,6 +179,7 @@ This specification states what Weft builds, as requirements with acceptance crit
   - verifiedBy: src/weft/test/test_projection.py::test_the_report_graph_labels_each_element_a_term_other_than_definition_or_a_claim_names
   - verifiedBy: src/weft/test/test_projection.py::test_an_element_that_nothing_links_to_has_its_names_and_its_definitions
   - verifiedBy: src/weft/test/test_projection.py::test_the_report_graph_names_no_element_of_the_standard_library
+  - verifiedBy: src/weft/test/test_projection.py::test_a_definition_is_declared_or_inherited_and_is_named_only_in_the_stated_cases
   - verifiedBy: src/weft/test/test_projection.py::test_the_report_graph_names_and_types_each_element_with_a_declared_short_name
   - verifiedBy: src/weft/test/test_projection.py::test_the_report_graph_shares_only_the_short_name_with_the_projection_graph
   - verifiedBy: src/weft/test/test_projection.py::test_a_verification_cases_subject_bound_to_a_feature_is_its_case_subject
@@ -671,6 +672,8 @@ This specification states what Weft builds, as requirements with acceptance crit
   - verifiedBy: src/weft/test/test_report.py::test_the_repositorys_models_use_every_column_and_every_gap_kind
   - verifiedBy: src/weft/test/test_report.py::test_a_report_reads_the_projection_graphs_and_no_normative_graph_term
   - verifiedBy: src/weft/test/test_report.py::test_weft_report_renders_a_ref_and_its_comparison
+  - verifiedBy: src/weft/test/test_report.py::test_an_element_of_another_kind_with_a_nodes_short_name_leaves_its_pairing
+  - verifiedBy: src/weft/test/test_report.py::test_a_report_labels_by_name_only_the_elements_labels_rq_names
   - verifiedBy: src/weft/test/test_report.py::test_rows_values_and_gaps_are_in_natural_order_of_their_identifiers
   - verifiedBy: src/weft/test/test_report.py::test_a_link_with_no_label_renders_as_its_key_linked_to_its_iri_and_json_keeps_the_iri
   - verifiedBy: src/weft/test/test_report.py::test_weft_report_renders_the_models_trace_keys
@@ -859,6 +862,8 @@ This specification states what Weft builds, as requirements with acceptance crit
   - acceptance: Given the stand-in project in a git checkout, when the CLI's check runs on a file with a known error, then it reports the finding with its source span.
   - acceptance: Given the stand-in project in a git checkout with network access disabled, when each report's command runs, then it renders the report.
   - verifiedBy: src/weft/test/test_report.py::test_weft_report_renders_a_ref_and_its_comparison
+  - verifiedBy: src/weft/test/test_report.py::test_an_element_of_another_kind_with_a_nodes_short_name_leaves_its_pairing
+  - verifiedBy: src/weft/test/test_report.py::test_a_report_labels_by_name_only_the_elements_labels_rq_names
   - verifiedBy: src/weft/test/test_report.py::test_weft_report_fails_on_a_source_file_it_cannot_read
   - verifiedBy: src/weft/test/test_report.py::test_weft_report_writes_a_toolkit_error_of_several_lines_as_one_line
   - verifiedBy: src/weft/test/test_report.py::test_weft_report_reads_a_source_holon_paired_with_a_ref

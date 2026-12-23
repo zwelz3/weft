@@ -20,15 +20,13 @@ WHERE {
         }
         ?element a ?kind .
       } UNION {
-        ?element tk:declaredShortName ?declared .
-      } UNION {
         ?usage a sysml:SatisfyRequirementUsage ;
             tk:satisfyingFeature ?element .
       } UNION {
         ?trace tk:qualifiedName "WeftProfile::Trace" ;
             (^tk:superclassifier/tk:subclassifier)* ?definition .
         ?metadata tk:metadataDefinition ?definition ;
-            (tk:metadataDefinition|tk:annotatedElement/(tk:client|tk:supplier)) ?element .
+            tk:annotatedElement/(tk:client|tk:supplier) ?element .
       } UNION {
         ?implementation tk:qualifiedName "WeftProfile::Implementation" ;
             (^tk:superclassifier/tk:subclassifier)* ?definition .
