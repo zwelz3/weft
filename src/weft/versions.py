@@ -697,6 +697,31 @@ def derive_ref(
     return projected(ref, commit, derivation)
 
 
+def derive_commit(
+    root: Path,
+    ref: RecordedRef,
+    commit: str,
+    selection: Selection,
+    library: Path,
+    configuration: Configuration,
+    configuration_file: str | Path,
+    derived: dict[str, Version],
+) -> Version:
+    """Return the version :func:`derive_ref` derives, taken from ``derived`` when it holds one.
+
+    ``derived`` holds versions by commit, and a version this call derives is
+    added to it. A version taken from it has ``ref`` as its ref and shares
+    its graphs. The versions of one ``derived`` are derived with the same
+    arguments other than ``ref`` and ``commit``. The other arguments and the
+    errors are those of :func:`derive_ref`.
+    """
+    if commit not in derived:
+        derived[commit] = derive_ref(
+            root, ref, commit, selection, library, configuration, configuration_file
+        )
+    return derived[commit]._replace(ref=ref)
+
+
 def derive_refs(
     root: Path,
     configuration: Configuration,
@@ -706,9 +731,10 @@ def derive_refs(
 ) -> list[Version]:
     """Derive every ref the configuration records as :func:`derive_ref` derives one.
 
-    Every ref is resolved before any is derived, as :func:`derive_versions`
-    resolves them. The arguments and the other errors are those of
-    :func:`derive_ref`.
+    A commit that several refs resolve to is derived once, and their versions
+    share its graphs. Every ref is resolved before any is derived, as
+    :func:`derive_versions` resolves them. The arguments and the other errors
+    are those of :func:`derive_ref`.
 
     Returns:
         One version per recorded ref, in the configuration's order.
@@ -721,8 +747,9 @@ def derive_refs(
     """
     path = configuration_path(root, configuration_file)
     commits = [(ref, resolve(root, ref)) for ref in configuration.refs]
+    derived: dict[str, Version] = {}
     return [
-        derive_ref(root, ref, commit, selection, library, configuration, path)
+        derive_commit(root, ref, commit, selection, library, configuration, path, derived)
         for ref, commit in commits
     ]
 
@@ -763,9 +790,12 @@ def derive_models(
     path = configuration_path(root, configuration_file)
     commits = [(ref, resolve(root, ref)) for ref in configuration.refs]
     versions, skipped = [], []
+    derived: dict[str, Version] = {}
     for ref, commit in commits:
         try:
-            versions.append(derive_ref(root, ref, commit, selection, library, configuration, path))
+            versions.append(
+                derive_commit(root, ref, commit, selection, library, configuration, path, derived)
+            )
         except NoSources as error:
             skipped.append(Skipped(ref, commit, str(error)))
     return RecordedVersions(versions, skipped)

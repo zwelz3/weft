@@ -281,7 +281,7 @@ An element keeps one IRI in every version, so SVC-COMQUEUE-013 has the same IRI 
 
 Git is the record. `weft report`, `weft docs`, and a run of an intent each read the commits, build the holons in memory, use them, and discard them. No database holds them, no file caches them, and there is nothing to refresh or migrate when a branch moves. `weft validate` builds only the one version holon it checks.
 
-The cost is that the work repeats. A run of an intent derives every recorded ref of the project, whichever ref it is asked about, which took about 17 seconds on the F Prime model's five refs when decision [0017](decisions/0017-mcp-service.md) measured it.
+The cost is that the work repeats. A run of an intent derives every recorded ref of the project, whichever ref it is asked about. Within one call, a commit that several recorded refs name is derived once. A run took about 17 seconds on the F Prime model's five refs when decision [0017](decisions/0017-mcp-service.md) measured it.
 
 ## Intents
 
@@ -798,7 +798,9 @@ run = run_in_checkout(Path("models/profile-corpus"), "issue-status", "main", "SY
 assert run.content is not None, run.findings
 ```
 
-Both read the model at a recorded ref and the definition from the working tree. A project that keeps a small model for this test therefore commits the model and records its ref.
+`weft.runner.run_each_in_checkout` takes a list of focus elements and makes one run on each, over one derivation of the model.
+
+The command and both functions read the model at a recorded ref and the definition from the working tree. A project that keeps a small model for this test therefore commits the model and records its ref.
 
 Two runs test a definition better than one. An element known to have every required fact shows that the shape can be satisfied, which the term check does not. An element that lacks one shows that the message names the right gap.
 

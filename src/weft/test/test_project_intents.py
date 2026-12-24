@@ -7,6 +7,7 @@ import os
 import re
 import shutil
 import sys
+from collections import Counter
 
 import pytest
 from rdflib import OWL, RDF, RDFS, BNode, Graph, Literal, Namespace, URIRef
@@ -984,6 +985,31 @@ def test_the_command_the_function_and_the_service_give_one_result(
         assert list(command) == list(service.RunOutput.__annotations__)
 
 
+def test_a_run_does_not_change_when_two_refs_share_a_derivation(pump, library, monkeypatch):
+    pytest.importorskip("sysmlv2")
+    from weft import runner, service, versions
+
+    write(pump, {CONFIGURATION_FILE: PROJECT_FILE + "\n[branch.twin]\n"})
+    git(pump, "commit", "-q", "-am", "Record a second branch")
+    git(pump, "branch", "twin")
+
+    def ran():
+        return [
+            without_identifiers(service.run_output(made, *CLIENT.values()))
+            for name in (REVIEW, TASK)
+            for ref in ("main", "twin")
+            for made in (runner.run_in_checkout(pump, name, ref, "P-1", library=library),)
+        ]
+
+    shared = ran()
+    monkeypatch.setattr(
+        versions, "derive_commit", lambda *arguments: versions.derive_ref(*arguments[:-1])
+    )
+    assert ran() == shared
+    assert [run["ref"] for run in shared] == ["refs/heads/main", "refs/heads/twin"] * 2
+    assert [run["passed"] for run in shared] == [True, True, False, False]
+
+
 def test_the_function_names_the_agent_and_reads_the_files_its_caller_gives(
     pump, library, monkeypatch
 ):
@@ -1306,6 +1332,26 @@ def test_no_core_command_changes_with_the_corpus_intent(corpus, library, capsys,
     assert [status for status, _, _ in offering[0]] == [0, 0, 0, 0]
 
 
+def counted_calls(monkeypatch):
+    """The number of times a run derives, reads the sources, and builds the holons, by the
+    function's name, counted from this call on."""
+    from weft import holons, runner, versions
+
+    calls: Counter[str] = Counter()
+
+    def count(module, function):
+        def call(*arguments, **keywords):
+            calls[function.__name__] += 1
+            return function(*arguments, **keywords)
+
+        monkeypatch.setattr(module, function.__name__, call)
+
+    count(versions, versions.derive_refs)
+    count(runner, runner.read_sources)
+    count(runner, holons.build_holons)
+    return calls
+
+
 def closing(corpus, directory):
     """A copy of the corpus under ``directory`` that closes the intent's ``issues-main``."""
     top = directory / "copy"
@@ -1315,6 +1361,64 @@ def closing(corpus, directory):
     closed = f'[intent.{CORPUS_INTENT}]\nclosed = ["issues-main"]\n'
     path.write_text(replaced(f"[intent.{CORPUS_INTENT}]\n", closed)(text), encoding="utf-8")
     return top
+
+
+@needs_checkout
+@pytest.mark.parametrize("closed", [False, True])
+def test_the_runs_on_several_foci_are_those_of_one_call_per_focus_over_one_derivation(
+    corpus, library, tmp_path, monkeypatch, closed
+):
+    pytest.importorskip("sysmlv2")
+    from weft.runner import RunError, run_each_in_checkout, run_in_checkout
+    from weft.service import run_output
+
+    top = closing(corpus, tmp_path.resolve()) / CORPUS_PATH if closed else corpus
+    foci = ["SYS-001", "SYS-099", "SYS-003", "SYS-002", "SYS-001"]
+
+    def output(ran):
+        if isinstance(ran, RunError):
+            return str(ran)
+        return without_identifiers(run_output(ran, *CLIENT.values()))
+
+    alone = []
+    for focus in foci:
+        try:
+            alone.append(
+                output(run_in_checkout(top, CORPUS_INTENT, "main", focus, library=library))
+            )
+        except RunError as refused:
+            alone.append(output(refused))
+    calls = counted_calls(monkeypatch)
+    together = run_each_in_checkout(top, CORPUS_INTENT, "main", foci, library=library)
+    assert [output(ran) for ran in together] == alone
+    assert calls == {"derive_refs": 1, "read_sources": 1, "build_holons": 1}
+    assert [isinstance(ran, RunError) for ran in together] == [False, True, False, False, False]
+    assert "'SYS-099' is not the declared short name" in str(together[1])
+    completed = [ran for ran in together if not isinstance(ran, RunError)]
+    if closed:
+        assert all(ran.denial is not None and ran.content is None for ran in completed)
+    else:
+        assert [ran.content is not None for ran in completed] == [True, False, True, True]
+
+
+def test_the_call_for_several_foci_builds_no_holon_when_it_refuses_each(pump, library, monkeypatch):
+    pytest.importorskip("sysmlv2")
+    from weft.runner import RunError, run_each_in_checkout
+
+    calls = counted_calls(monkeypatch)
+    refused = run_each_in_checkout(pump, REVIEW, "main", ["P-2", "P-3"], library=library)
+    assert [str(error).split(" ", 1)[0] for error in refused] == ["'P-2'", "'P-3'"]
+    assert all(isinstance(error, RunError) and error.__traceback__ is None for error in refused)
+    assert calls == {"derive_refs": 1}
+    with pytest.raises(TypeError, match="foci is the string 'P-1'"):
+        run_each_in_checkout(pump, REVIEW, "main", "P-1", library=library)
+    for arguments, message in (
+        ((REVIEW, "main", ["P-1", None]), "no focus was given"),
+        ((REVIEW, "other", ["P-1"]), "'other' is not a recorded ref"),
+        (("reviw", "main", ["P-1"]), "the model offers no intent 'reviw'"),
+    ):
+        with pytest.raises(RunError, match=message):
+            run_each_in_checkout(pump, *arguments, library=library)
 
 
 @needs_checkout
