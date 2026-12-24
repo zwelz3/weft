@@ -1015,6 +1015,8 @@ def report_elements(normative: Graph, base: str) -> set[Node]:
     concern, and verification case usages and definitions, the part usages, the
     satisfying elements, the ends of trace dependencies, and the constrained usages.
     """
+    # Provisional (zwelz3/weft#268): a report reads the normative graph here, which
+    # decision 0016 and DN7 keep it from, until reports use every name of the report graph.
     return set(constructed(normative, [ELEMENTS], base).subjects())
 
 
