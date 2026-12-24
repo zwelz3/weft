@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 from holonic import SealedPortalError
 from pyshacl import validate
-from rdflib import OWL, RDF, RDFS, Graph, Literal, Namespace, URIRef
+from rdflib import OWL, RDF, RDFS, XSD, Graph, Literal, Namespace, URIRef
 from rdflib.compare import isomorphic
 
 import weft
@@ -76,7 +76,11 @@ WORKING_TREE_TERMS = {
 WORKING_TREE = WorkingTreeConfiguration("f" * 40, "e" * 40, True)
 SYNCHRONIZED_AT = "2026-12-13T08:30:00Z"
 ISSUE_SYSTEM = "https://github.com/example/pump/issues/"
-SYNCHRONIZATION_TERMS = {MODEL.synchronizedAt, MODEL.synchronizedFrom}
+SYNCHRONIZATION_TERMS = {
+    MODEL.synchronizedAt,
+    MODEL.synchronizedFrom,
+    MODEL.synchronizedScope,
+}
 DEFINITION_TERMS = {
     MODEL.definitionHead,
     MODEL.definitionHeadNamesCommit,
@@ -253,7 +257,9 @@ def test_an_issue_snapshots_source_holon_states_its_synchronization_time_in_its_
     main = versions[0].ref
     sources = [
         synthetic_source(snapshot, main)._replace(
-            synchronized_at=SYNCHRONIZED_AT, synchronized_from=ISSUE_SYSTEM
+            synchronized_at=SYNCHRONIZED_AT,
+            synchronized_from=ISSUE_SYSTEM,
+            synchronized_scope=("PROJ-", "OPS-"),
         ),
         synthetic_source(tests, main),
     ]
@@ -263,10 +269,14 @@ def test_an_issue_snapshots_source_holon_states_its_synchronization_time_in_its_
     assert set(layer(dataset, holon, CGA.hasContext)) == {
         (holon, MODEL.synchronizedAt, synchronized),
         (holon, MODEL.synchronizedFrom, URIRef(ISSUE_SYSTEM)),
+        (holon, MODEL.synchronizedScope, Literal("PROJ-")),
+        (holon, MODEL.synchronizedScope, Literal("OPS-")),
     }
     declared = Graph().parse(MODEL_VOCABULARY, format="turtle")
     assert declared.value(MODEL.synchronizedAt, RDFS.range) == DATE_TIME
     assert (MODEL.synchronizedFrom, RDF.type, OWL.ObjectProperty) in declared
+    assert (MODEL.synchronizedScope, RDF.type, OWL.DatatypeProperty) in declared
+    assert declared.value(MODEL.synchronizedScope, RDFS.range) == XSD.string
     assert not list(registry(dataset).objects(URIRef(source_holon(BASE, "tests")), CGA.hasContext))
     interior = layer(dataset, model_holon(BASE), CGA.hasInterior)
     assert interior.value(holon, MODEL.adapter) == Literal("issues")

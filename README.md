@@ -122,6 +122,8 @@ ref = "main"
 kind = "ticket"
 ```
 
+Such a snapshot can also give each issue's status in the issue system's own words, which the report shows, and state the key prefixes it covers, by which the gap analysis tells a key missing from the snapshot from a key outside it. Weft 0.0.5 and earlier refuse a snapshot that states the prefixes.
+
 `docs/graph-contract.md` (Issue snapshots) states the snapshot's form.
 
 ## Model documentation

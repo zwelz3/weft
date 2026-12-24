@@ -4,14 +4,14 @@ A report reads the projection graphs of the version holon of one recorded ref
 (its projection and its report graph, decision 0016) and the interior of each
 source holon the model holon pairs with that ref by ``mdl:resolvedAgainst``,
 and runs the SELECT queries in ``src/weft/queries/`` over the union of those
-graphs (R8.1, R8.2, DN7). It reads the synchronization time of a paired issue
-snapshot from that source holon's context (R5.4). It reads the interior of
+graphs (R8.1, R8.2, DN7). It reads the synchronization time and the scope of a
+paired issue snapshot from that source holon's context (R5.4). It reads the interior of
 each test report's source holon, which pairs with no ref, for the latest
 result of each test a row lists (decision 0022). It reads no normative graph.
 A report reads graphs and emits no triple. ``COLUMNS``, ``COMPONENT_COLUMNS``,
-``GAP_KINDS``, ``IMPLEMENTATION_GAP_KINDS``, ``ISSUE_GAP_KINDS``, and
-``TEST_GAP_KINDS`` name each column, each component column, and each gap kind,
-and the header of each query file states what the query selects.
+``GAP_KINDS``, ``IMPLEMENTATION_GAP_KINDS``, ``ISSUE_GAP_KINDS``,
+``SCOPE_GAP_KINDS``, and ``TEST_GAP_KINDS`` name each column, each component
+column, and each gap kind, and the header of each query file states what the query selects.
 
 The gaps about requirements and components are computed from the rows and
 the component sections, so a gap and the row or section it is about agree.
@@ -37,7 +37,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections import defaultdict
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -139,6 +139,18 @@ ISSUE_GAP_KINDS = (
 """The gap kinds the gap analysis computes only for a ref paired with an issue snapshot,
 in the order it lists them after :data:`GAP_KINDS`."""
 
+OUT_OF_SCOPE_ISSUE = "out-of-scope-issue"
+SCOPE_GAP_KINDS = (
+    GapKind(
+        OUT_OF_SCOPE_ISSUE,
+        "Issue keys outside the scope of the issue snapshot",
+        "tracked by",
+    ),
+)
+"""The gap kinds the gap analysis computes only for a ref paired with an issue snapshot that
+states a scope, in the order it lists them after :data:`ISSUE_GAP_KINDS`. A key listed under
+one is not listed under ``unsynchronized-issue``."""
+
 UNINVENTORIED_TEST = "uninventoried-test"
 TEST_GAP_KINDS = (
     GapKind(
@@ -148,9 +160,15 @@ TEST_GAP_KINDS = (
     ),
 )
 """The gap kinds the gap analysis computes only for a ref paired with a test inventory,
-in the order it lists them after :data:`ISSUE_GAP_KINDS`."""
+in the order it lists them after :data:`SCOPE_GAP_KINDS`."""
 
-EVERY_GAP_KIND = (*GAP_KINDS, *IMPLEMENTATION_GAP_KINDS, *ISSUE_GAP_KINDS, *TEST_GAP_KINDS)
+EVERY_GAP_KIND = (
+    *GAP_KINDS,
+    *IMPLEMENTATION_GAP_KINDS,
+    *ISSUE_GAP_KINDS,
+    *SCOPE_GAP_KINDS,
+    *TEST_GAP_KINDS,
+)
 
 INVENTORIED = "inventoried"
 NOT_INVENTORIED = "not inventoried"
@@ -164,6 +182,9 @@ HASH = re.compile(rf"[0-9a-f]{{{SHORT_HASH},}}")
 
 NOT_SYNCHRONIZED = "not synchronized"
 """The state of a linked issue that a ref's issue snapshots do not hold."""
+OUT_OF_SCOPE = "outside the snapshot's scope"
+"""The state of a linked issue that the ref's snapshot of its issue system does not hold and
+whose key starts with none of the prefixes that snapshot states as its scope."""
 
 NOT_COMPUTED = (
     "Issue keys in the model that resolve to no synchronized issue are not listed, "
@@ -220,7 +241,8 @@ class Link(NamedTuple):
     model, or ``tag`` for a test a test inventory tags with the requirement."""
     state: str | None = None
     """An issue's state in the ref's issue snapshot: ``open`` or ``closed``, or ``not
-    synchronized`` for an issue the snapshot does not hold. A
+    synchronized`` for an issue the snapshot does not hold, or ``outside the snapshot's
+    scope`` when the snapshot states a scope that does not cover the issue's key. A
     test's state, its parts separated by ``, ``: ``inventoried`` or ``not inventoried``
     for a test a ``validatedBy`` key names on a ref paired with a test inventory, and
     then, when the model has a test report, each latest result of the test as
@@ -232,6 +254,9 @@ class Link(NamedTuple):
     state_reason: str | None = None
     """The state reason the snapshot gives an issue, such as ``completed``, ``not_planned``,
     or ``reopened``; ``None`` when it gives none, and for a commit or a test."""
+    status: str | None = None
+    """The issue system's own status name the snapshot gives an issue, such as ``In Review``;
+    ``None`` when it gives none, and for a commit or a test."""
 
 
 class Entry(NamedTuple):
@@ -370,6 +395,12 @@ class Synchronization(NamedTuple):
     """The name of the snapshot's source holon."""
     time: str
     """``mdl:synchronizedAt`` of the source holon, in UTC (``2026-12-13T08:30:00Z``)."""
+    scope: tuple[str, ...] = ()
+    """The key prefixes the snapshot covers (``mdl:synchronizedScope``), sorted; empty when
+    it states no scope."""
+    system: str | None = None
+    """``mdl:synchronizedFrom`` of the source holon, the base of the IRIs of the issue
+    system's issues. :func:`as_data` does not write it."""
 
 
 class Report(NamedTuple):
@@ -567,12 +598,13 @@ def gap_text(gap: Gap) -> str:
 
 def link_basis(value: Link) -> str:
     """Return the text of a link's basis and then its state, with an issue's state reason
-    after its state (``trackedBy, closed: completed``).
+    and then its status after its state (``trackedBy, closed: completed, Done``).
     """
     if value.state is None:
         return value.basis
     reason = "" if value.state_reason is None else f": {value.state_reason}"
-    return f"{value.basis}, {value.state}{reason}"
+    status = "" if value.status is None else f", {value.status}"
+    return f"{value.basis}, {value.state}{reason}{status}"
 
 
 def cell_value(value: Any) -> str:
@@ -657,16 +689,40 @@ def ancestors(covering: Mapping[str, set[Node]], iri: str) -> set[Node]:
     return found
 
 
-def issue_states(graph: Graph) -> dict[str, tuple[str, str | None]]:
+def issue_states(graph: Graph) -> dict[str, tuple[str, str | None, str | None]]:
     """Return the state of each issue of ``graph``'s issue snapshots, by its IRI.
 
-    A state is ``open`` or ``closed``, with the state reason, or ``None`` when
-    the snapshot gives none.
+    A state is ``open`` or ``closed``, with the state reason and the issue
+    system's own status, each ``None`` when the snapshot gives none.
     """
     return {
-        str(solution["issue"]): (str(solution["state"]), text(solution.get("reason")) or None)
+        str(solution["issue"]): (
+            str(solution["state"]),
+            text(solution.get("reason")) or None,
+            text(solution.get("status")),
+        )
         for solution in select(graph, "issue-states.rq")
     }
+
+
+def covered(iri: str, scopes: Mapping[str, Sequence[str]]) -> bool:
+    """Return whether the scopes of a ref's issue snapshots cover the issue ``iri``.
+
+    Args:
+        iri: The IRI a trace key resolves to.
+        scopes: The key prefixes each snapshot that states a scope covers, by
+            the base of the IRIs of its issue system's issues.
+
+    Returns:
+        ``False`` when a trace key of one of the bases resolves to ``iri`` and
+        its identifier starts with none of that base's prefixes, and ``True``
+        otherwise.
+    """
+    for base, prefixes in scopes.items():
+        key = trace_key(iri, {"": base})
+        if key is not None:
+            return key.removeprefix(":").startswith(tuple(prefixes))
+    return True
 
 
 def latest_results(results: Graph) -> dict[str, tuple[Result, ...]]:
@@ -703,6 +759,7 @@ def analyze(
     issues_synchronized: bool = False,
     tests_inventoried: bool = False,
     results: Graph | None = None,
+    scopes: Mapping[str, Sequence[str]] | None = None,
 ) -> Analysis:
     """Return the traceability matrix (R8.1), the component sections, and the gap
     analysis (R8.2) of the union of a ref's graphs.
@@ -722,6 +779,9 @@ def analyze(
         results: The interiors of the model's test report source holons, in
             one graph, or ``None`` when the model has none. With one, each
             linked test carries its latest results.
+        scopes: The scopes :func:`covered` reads. An issue no snapshot holds
+            whose key they do not cover is a gap of ``SCOPE_GAP_KINDS`` in place of
+            ``unsynchronized-issue``.
     """
     requirements: dict[str, Labeled] = {}
     names: dict[str, str | None] = {}
@@ -766,7 +826,7 @@ def analyze(
         if "usage" in solution:
             cases.add(label(graph, solution["usage"]))
     states = issue_states(graph) if issues_synchronized else None
-    unsynchronized: set[tuple[Node, Node]] = set()
+    unsynchronized: set[tuple[str, Node, Node]] = set()
     inventoried = (
         {str(solution["test"]) for solution in select(graph, "inventoried-tests.rq")}
         if tests_inventoried
@@ -776,12 +836,18 @@ def analyze(
     uninventoried: set[tuple[Node, Node]] = set()
     for solution in select(graph, "requirement-links.rq"):
         target, column, basis = solution["target"], str(solution["column"]), str(solution["basis"])
-        state = reason = None
+        state = reason = status = None
         parts: list[str | Result] = []
         if states is not None and column == "issues":
-            state, reason = states.get(str(target), (NOT_SYNCHRONIZED, None))
-            if str(target) not in states:
-                unsynchronized.add((solution["requirement"], target))
+            if str(target) in states:
+                state, reason, status = states[str(target)]
+            else:
+                state, kind = (
+                    (NOT_SYNCHRONIZED, UNSYNCHRONIZED_ISSUE)
+                    if covered(str(target), scopes or {})
+                    else (OUT_OF_SCOPE, OUT_OF_SCOPE_ISSUE)
+                )
+                unsynchronized.add((kind, solution["requirement"], target))
         if column == "tests":
             if inventoried is not None and basis == "validatedBy":
                 parts.append(INVENTORIED if str(target) in inventoried else NOT_INVENTORIED)
@@ -791,7 +857,8 @@ def analyze(
                 parts += latest.get(str(target), (NO_RESULT,))
             rendered = (part if isinstance(part, str) else result_text(part) for part in parts)
             state = ", ".join(rendered) or None
-        link = Link(link_target(graph, target, key_bases or {}), basis, state, tuple(parts), reason)
+        labeled = link_target(graph, target, key_bases or {})
+        link = Link(labeled, basis, state, tuple(parts), reason, status)
         columns[str(solution["requirement"])][column].add(link)
     rows = tuple(
         sorted(
@@ -879,10 +946,10 @@ def analyze(
             closed = all(link.state == "closed" for link in row.issues)
             if row.issues and closed and row.requirement.iri in with_gap:
                 by_kind[CLOSED_ISSUES].add(Gap(CLOSED_ISSUES, row.requirement))
-        for element, issue in unsynchronized:
-            by_kind[UNSYNCHRONIZED_ISSUE].add(
+        for kind, element, issue in unsynchronized:
+            by_kind[kind].add(
                 Gap(
-                    UNSYNCHRONIZED_ISSUE,
+                    kind,
                     label(graph, element),
                     link_target(graph, issue, key_bases or {}),
                 )
@@ -940,12 +1007,15 @@ def synchronizations(
         if description.value(source, MODEL.adapter) != Literal(ISSUES_ADAPTER):
             continue
         info = dataset.get_holon(str(source))
-        time = None
+        context = Graph()
         for graph_iri in () if info is None else info.context_graphs:
-            time = time or dataset.backend.get_graph(graph_iri).value(source, MODEL.synchronizedAt)
+            context += dataset.backend.get_graph(graph_iri)
+        time = context.value(source, MODEL.synchronizedAt)
         if info is None or time is None:
             raise ValueError(f"the issue source holon {source} states no synchronization time")
-        found.append(Synchronization(info.label or info.iri, utc_time(time)))
+        scope = sorted(str(prefix) for prefix in context.objects(source, MODEL.synchronizedScope))
+        system = text(context.value(source, MODEL.synchronizedFrom))
+        found.append(Synchronization(info.label or info.iri, utc_time(time), tuple(scope), system))
     return tuple(sorted(found))
 
 
@@ -1101,11 +1171,12 @@ def report(
     synchronized = synchronizations(dataset, base, ref)
     inventoried = inventories(dataset, base, ref)
     results, reports = result_graph(dataset, base)
+    scopes = {read.system: read.scope for read in synchronized if read.system and read.scope}
     return Report(
         ref.full_name,
         commit,
         tuple(sources),
-        *analyze(graph, key_bases, bool(synchronized), bool(inventoried), results),
+        *analyze(graph, key_bases, bool(synchronized), bool(inventoried), results, scopes),
         synchronized,
         *configuration_origin(dataset, base, ref),
         inventoried,
@@ -1224,6 +1295,11 @@ def gap_key(gap: Gap, paired: Callable[[str], str]) -> tuple[str, str, str | Non
     return gap.kind, paired(gap.subject.iri), element
 
 
+def states_scope(report: Report) -> bool:
+    """Return whether an issue snapshot paired with ``report``'s ref states a scope."""
+    return any(synchronization.scope for synchronization in report.synchronized)
+
+
 def incomparable(base: Report, other: Report) -> tuple[Incomparable, ...]:
     """Return the evidence that one of ``base`` and ``other`` has no source holon of.
 
@@ -1235,7 +1311,10 @@ def incomparable(base: Report, other: Report) -> tuple[Incomparable, ...]:
     for column, held in (("issues", "synchronized"), ("tests", "inventories")):
         lacking = [report.ref for report in (base, other) if not getattr(report, held)]
         if len(lacking) == 1:
-            found.append(Incomparable(column, lacking[0], INCOMPARABLE_GAPS[column]))
+            gaps = INCOMPARABLE_GAPS[column]
+            if column == "issues" and any(states_scope(report) for report in (base, other)):
+                gaps += tuple(kind.name for kind in SCOPE_GAP_KINDS)
+            found.append(Incomparable(column, lacking[0], gaps))
     return tuple(found)
 
 
@@ -1255,7 +1334,8 @@ def comparable(
     """Return the function that gives a row of ``base`` or ``other`` as the comparison
     compares it, without the evidence ``left_out`` names.
 
-    Without the issue states, each issue link has no state. Without the
+    No issue link has its issue system's status. Without the issue states,
+    each issue link has no state. Without the
     inventory's evidence, the Tests column holds only the model's links, each
     without its inventory state and labeled as the ref with no test inventory
     labels it.
@@ -1269,7 +1349,8 @@ def comparable(
     )
 
     def compared(row: Row) -> Row:
-        issues, tests = row.issues, row.tests
+        issues = tuple(link._replace(status=None) for link in row.issues)
+        tests = row.tests
         if "issues" in columns:
             issues = tuple(link._replace(state=None, state_reason=None) for link in issues)
         if "tests" in columns:
@@ -1285,7 +1366,8 @@ def compare(base: Report, other: Report) -> Comparison:
     Rows are matched by their requirements, components by themselves, and
     gaps by their kind and the nodes they name, each node of ``other`` by the
     node of ``base`` it is paired with (:func:`pairing`). A column differs
-    when its rendered values differ. The evidence :func:`incomparable` names
+    when its rendered values differ. An issue's status in its issue system's
+    own words is not compared. The evidence :func:`incomparable` names
     is left out of the rows as :func:`comparable` leaves it out, and the gaps
     of its kinds are not compared.
     """
@@ -1394,7 +1476,8 @@ def working_tree_note(report: Report, of: str | None = None) -> Markup:
 
 
 def synchronization_lines(report: Report, of: str | None = None) -> list[Markup]:
-    """Return one line per issue snapshot paired with ``report``'s ref, stating its time.
+    """Return one line per issue snapshot paired with ``report``'s ref, stating its time and
+    the key prefixes of its scope, each quoted, when it states one.
 
     Args:
         report: The report of one ref.
@@ -1403,10 +1486,16 @@ def synchronization_lines(report: Report, of: str | None = None) -> list[Markup]
     named = BLANK if of is None else markup(" of {}", of)
     return [
         markup(
-            "Issue state{} as synchronized at {} (source holon {}).",
+            "Issue state{} as synchronized at {} (source holon {}{}).",
             named,
             synchronization.time,
             synchronization.source,
+            markup(
+                ", scope {}",
+                joined(", ", [markup("'{}'", prefix) for prefix in synchronization.scope]),
+            )
+            if synchronization.scope
+            else BLANK,
         )
         for synchronization in report.synchronized
     ]
@@ -1508,6 +1597,7 @@ def gap_kinds(report: Report) -> tuple[GapKind, ...]:
         *GAP_KINDS,
         *(IMPLEMENTATION_GAP_KINDS if states_implementation(report.rows) else ()),
         *(ISSUE_GAP_KINDS if report.synchronized else ()),
+        *(SCOPE_GAP_KINDS if states_scope(report) else ()),
         *(TEST_GAP_KINDS if report.inventories else ()),
     )
 
@@ -1705,7 +1795,8 @@ def as_data(value: Any) -> Any:
     """Return a report, a comparison, or any value they hold as JSON-serializable data.
 
     A named tuple becomes an object keyed by its field names, except a
-    :class:`Link`'s ``parts`` and a ``state_reason`` that is ``None``, a
+    :class:`Link`'s ``parts`` and a ``state_reason`` or a ``status`` that is
+    ``None``, a :class:`Synchronization`'s ``system`` and a ``scope`` that is empty, a
     :class:`Report`'s ``short_names``, and each field
     of :data:`OMITTED_WHEN_EMPTY` that holds no value, and any other tuple a list.
     """
@@ -1715,6 +1806,12 @@ def as_data(value: Any) -> Any:
             omitted.add("parts")
             if value.state_reason is None:
                 omitted.add("state_reason")
+            if value.status is None:
+                omitted.add("status")
+        if isinstance(value, Synchronization):
+            omitted.add("system")
+            if not value.scope:
+                omitted.add("scope")
         if isinstance(value, Report):
             omitted.add("short_names")
         for kind, fields in OMITTED_WHEN_EMPTY.items():
