@@ -14,6 +14,7 @@ import socket
 import subprocess
 import sys
 import threading
+import tomllib
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 from unittest import mock
@@ -999,6 +1000,161 @@ def test_importing_weft_leaves_the_collector_thresholds():
     assert ran.stdout.strip() == "True"
 
 
+ENTRY_POINT = "import sys; from weft.cli import entry_point; sys.exit(entry_point())"
+"""The program of the ``weft`` script an installation writes (``pyproject.toml``)."""
+
+
+def ran(program, directory, *arguments):
+    environment = {**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)}
+    completed = subprocess.run(
+        [sys.executable, "-c", program, *arguments],
+        cwd=directory,
+        env=environment,
+        capture_output=True,
+        check=False,
+    )
+    return completed.returncode, completed.stdout, completed.stderr
+
+
+@needs_checkout
+def test_the_weft_script_runs_the_entry_point():
+    declared = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    assert declared["project"]["scripts"] == {"weft": "weft.cli:entry_point"}
+
+
+LEAVES_A_CYCLE = """
+import atexit, gc, os, sys
+from weft import cli
+
+class Left:
+    def __del__(self):
+        os.write(1, b"collected ")
+
+kept = []
+
+def leaving(arguments):
+    gc.set_threshold(1)
+    left = Left()
+    left.itself = left
+    kept.append(left)
+    del left
+    {ending}
+
+def at_exit():
+    os.write(1, b"exit-handler ")
+    kept.clear()
+
+atexit.register(at_exit)
+cli.COMMANDS["check"] = leaving
+sys.argv = ["weft", "check"]
+sys.exit(cli.{function}())
+"""
+"""A process whose command leaves a reference cycle that stays reachable until the exit handler
+runs, so only a collection the interpreter makes after its exit handlers frees it."""
+
+
+@pytest.mark.parametrize(
+    ("function", "output"),
+    [("main", b"exit-handler collected "), ("entry_point", b"exit-handler ")],
+)
+@pytest.mark.parametrize(
+    ("ending", "status"),
+    [("return cli.Outcome('', 1)", 1), ("raise RuntimeError('stop')", 2), ("sys.exit(3)", 3)],
+)
+def test_the_process_of_the_entry_point_ends_without_a_collection(
+    tmp_path, function, output, ending, status
+):
+    program = LEAVES_A_CYCLE.format(function=function, ending=ending)
+    assert ran(program, tmp_path)[:2] == (status, output)
+
+
+ALLOCATES = """
+import atexit, gc, os, sys
+from weft import cli
+
+kept = []
+
+def allocating(arguments):
+    kept.extend([] for _ in range(50_000))
+    gc.callbacks.append(lambda phase, info: os.write(1, b"collection "))
+    {ending}
+
+atexit.register(gc.callbacks.clear)
+cli.COMMANDS["check"] = allocating
+sys.argv = ["weft", "check"]
+gc.collect()
+sys.exit(cli.entry_point())
+"""
+
+
+@pytest.mark.parametrize(
+    ("ending", "status"), [("return cli.Outcome('', 1)", 1), ("raise RuntimeError('stop')", 2)]
+)
+def test_the_entry_point_starts_no_collection_when_the_command_returns(tmp_path, ending, status):
+    assert ran(ALLOCATES.format(ending=ending), tmp_path)[:2] == (status, b"")
+
+
+RUNS_THE_MODULE = """
+import atexit, gc, os, runpy, sys
+
+before = gc.get_freeze_count()
+atexit.register(lambda: os.write(2, b"frozen" if gc.get_freeze_count() > before else b"left"))
+sys.argv = ["weft", "--help"]
+runpy.run_module("weft.cli", run_name="__main__")
+"""
+
+
+def test_the_module_run_as_a_program_runs_the_entry_point(tmp_path):
+    status, output, error = ran(RUNS_THE_MODULE, tmp_path)
+    assert (status, error) == (0, b"frozen")
+    assert output.startswith(b"usage: weft")
+
+
+RUN_MAIN = "import sys; from weft.cli import main; sys.exit(main(sys.argv[1:]))"
+
+
+@pytest.mark.parametrize(
+    ("arguments", "status"),
+    [
+        (["check", "--json"], 0),
+        (["validate"], 0),
+        (["report", "main"], 0),
+        (["docs", "main", "--output", "pages"], 0),
+        (["library", "path"], 0),
+        (["init", "--base", BASE, "--repository", REPOSITORY], 1),
+        (["sync", "issues"], 1),
+        (["intent", "run", "absent", "main", "--focus", "R-1"], 1),
+        (["--traceback", "report", "absent"], 1),
+        (["report"], 2),
+    ],
+    ids=lambda value: " ".join(value) if isinstance(value, list) else None,
+)
+def test_the_entry_point_exits_and_writes_as_main_does(configured, arguments, status):
+    commit(configured)
+    outcomes = []
+    for program in (RUN_MAIN, ENTRY_POINT):
+        code, output, error = ran(program, configured, *arguments)
+        pages = {
+            path.relative_to(configured).as_posix(): path.read_bytes()
+            for path in sorted((configured / "pages").rglob("*"))
+            if path.is_file()
+        }
+        shutil.rmtree(configured / "pages", ignore_errors=True)
+        last = error.splitlines()[-1:] if "--traceback" in arguments else error
+        outcomes.append((code, output, last, pages))
+    assert outcomes[0] == outcomes[1]
+    assert outcomes[1][0] == status
+    assert bool(outcomes[1][3]) == (arguments[0] == "docs")
+
+
+def test_a_call_of_main_leaves_its_objects_to_the_collector(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    frozen = gc.get_freeze_count()
+    assert main(["check"]) == 2
+    assert gc.get_freeze_count() == frozen
+    capsys.readouterr()
+
+
 def test_check_and_validate_make_no_network_request(configured, monkeypatch, capsys):
     commit(configured)
 
@@ -1158,7 +1314,6 @@ UNPARSED_POLICY = """@prefix sh: <http://www.w3.org/ns/shacl#> .
     sh:targetClass sysml:RequirementUsage ;
     sh:sparql [ sh:select "SELECT $this WHERE { nonsense" ] .
 """
-RUN_MAIN = "import sys; from weft.cli import main; sys.exit(main(sys.argv[1:]))"
 
 
 def run_main(directory, *arguments, **options):
