@@ -1477,7 +1477,7 @@ def working_tree_note(report: Report, of: str | None = None) -> Markup:
 
 def synchronization_lines(report: Report, of: str | None = None) -> list[Markup]:
     """Return one line per issue snapshot paired with ``report``'s ref, stating its time and
-    the key prefixes of its scope, when it states one.
+    the key prefixes of its scope, each quoted, when it states one.
 
     Args:
         report: The report of one ref.
@@ -1490,7 +1490,10 @@ def synchronization_lines(report: Report, of: str | None = None) -> list[Markup]
             named,
             synchronization.time,
             synchronization.source,
-            markup(", scope {}", ", ".join(synchronization.scope))
+            markup(
+                ", scope {}",
+                joined(", ", [markup("'{}'", prefix) for prefix in synchronization.scope]),
+            )
             if synchronization.scope
             else BLANK,
         )

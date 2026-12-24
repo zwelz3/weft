@@ -505,12 +505,9 @@ def issue_columns(table: Document) -> tuple[tuple[str, ...], bool]:
     whatever other columns it names, and ``key`` otherwise.
 
     Args:
-        table: The snapshot's CSV table, the lines after its heading lines.
+        table: The snapshot's CSV table, the lines after its heading lines, in UTF-8.
     """
-    try:
-        text = table.data.decode("utf-8-sig")
-    except UnicodeDecodeError:
-        return ISSUE_COLUMNS, False
+    text = table.data.decode("utf-8-sig")
     header = {column.strip() for column in next(csv.reader(io.StringIO(text, newline="")), [])}
     key = NUMBER_COLUMN if NUMBER_COLUMN in header else ISSUE_COLUMNS[0]
     columns = (key, *ISSUE_COLUMNS[1:])
@@ -561,7 +558,8 @@ def read_issues(
             read by :func:`labels`. A snapshot with no data row is one of an issue
             system that holds no issue. The table may also have the column
             :data:`STATUS_COLUMN`, and a third line ``# synchronized-scope: {prefixes}``
-            may stand before the table, read by :func:`scope_prefixes`.
+            may stand before the table, read by :func:`scope_prefixes`. A third line
+            that names every column of the table is the table's header.
         configuration: The project's configuration, which gives the base of ``kind``.
         kind: The key kind the snapshot's keys resolve under, the ``kind`` of
             its ``[source.<name>]`` table.
@@ -611,22 +609,24 @@ def read_issues(
             f"{key_kind_setting(kind)} is {base}; a snapshot is read only under the "
             "base of the issue system it was synchronized from"
         )
+    try:
+        lines = table.decode("utf-8")
+    except UnicodeDecodeError as error:
+        raise AdapterError(f"{snapshot.name} is not UTF-8") from error
     headings, scope = 2, tuple[str, ...]()
-    third, _, below = table.partition(b"\n")
-    if third.strip().startswith(SYNCHRONIZED_SCOPE.encode()):
-        try:
-            prefixes = third.decode("utf-8").strip().removeprefix(SYNCHRONIZED_SCOPE)
-        except UnicodeDecodeError as error:
-            raise AdapterError(f"{snapshot.name} is not UTF-8") from error
-        headings, table = 3, below
-        scope = scope_prefixes(prefixes, f"{snapshot.name}:3")
-    graph = new_graph("iss")
     named = Document(snapshot.name, table)
     columns, complete = issue_columns(named)
-    unread = table.partition(b"\n")[0].decode("utf-8", "replace").strip()
-    if unread.startswith("#") and not complete:
+    third, _, below = lines.partition("\n")
+    if third.strip().startswith(SYNCHRONIZED_SCOPE) and not complete:
+        scope = scope_prefixes(third.strip().removeprefix(SYNCHRONIZED_SCOPE), f"{snapshot.name}:3")
+        headings, lines = 3, below
+        named = Document(snapshot.name, below.encode())
+        columns, complete = issue_columns(named)
+    graph = new_graph("iss")
+    heading = lines.partition("\n")[0].strip()
+    if heading.startswith("#") and not complete:
         raise AdapterError(
-            f"{snapshot.name}:{headings + 1} is {unread!r}, a heading line this version of "
+            f"{snapshot.name}:{headings + 1} is {heading!r}, a heading line this version of "
             f"Weft does not read; the lines before the table are {SYNCHRONIZED_AT.strip()!r}, "
             f"{SYNCHRONIZED_FROM.strip()!r}, and an optional {SYNCHRONIZED_SCOPE!r}, in that order"
         )
@@ -643,7 +643,7 @@ def read_issues(
         if scope and not key.startswith(scope):
             raise AdapterError(
                 f"{where} has the key {key!r}, which starts with no key prefix of the scope "
-                f"{snapshot.name}:3 states ({', '.join(scope)})"
+                f"{snapshot.name}:3 states ({', '.join(map(repr, scope))})"
             )
         if state not in ISSUE_STATES:
             raise AdapterError(f"{where} has the state {state!r}, not one of {list(ISSUE_STATES)}")

@@ -1504,7 +1504,7 @@ def test_weft_report_tells_a_key_missing_from_a_snapshot_from_one_outside_its_sc
     lines = output.splitlines()
     assert lines[3] == (
         "Issue state as synchronized at 2026-12-20T09:00:00Z (source holon tickets-main, "
-        "scope PROJ-, QA-)."
+        "scope 'PROJ-', 'QA-')."
     )
     for label, state in (
         ("GAP-1", "outside the snapshot's scope"),
@@ -1953,22 +1953,50 @@ def test_a_comparison_compares_an_issues_state_and_not_its_status():
     assert "In Review" not in render_comparison(comparison)
 
 
-def test_the_scope_gap_is_not_compared_with_a_ref_that_has_no_issue_snapshot():
+def test_a_reports_scope_line_quotes_each_prefix():
+    snapshot = Synchronization("issues-main", SYNCHRONIZED_AT, ("PROJ-, OPS-",), KEY_BASES["issue"])
+    found = fixture_report(analyze(tracked_graph(), KEY_BASES, issues_synchronized=True))
+    rendered = render_report(found._replace(synchronized=(snapshot,)))
+    assert "(source holon issues-main, scope 'PROJ-, OPS-')." in rendered
+
+
+@pytest.mark.parametrize("scoped_first", [True, False])
+def test_the_scope_gap_is_not_compared_with_a_ref_that_has_no_issue_snapshot(scoped_first):
     graph = tracked_graph(9)
     scopes = {KEY_BASES["issue"]: ("1",)}
     snapshot = Synchronization("issues-main", SYNCHRONIZED_AT, ("1",), KEY_BASES["issue"])
-    base = fixture_report(analyze(graph, KEY_BASES), "refs/tags/v1")
-    other = fixture_report(
+    plain = fixture_report(analyze(graph, KEY_BASES), "refs/tags/v1")
+    scoped = fixture_report(
         analyze(graph, KEY_BASES, issues_synchronized=True, scopes=scopes)
     )._replace(synchronized=(snapshot,))
-    assert "out-of-scope-issue" in {gap.kind for gap in other.gaps}
-    comparison = compare(base, other)
+    assert "out-of-scope-issue" in {gap.kind for gap in scoped.gaps}
+    comparison = compare(*((scoped, plain) if scoped_first else (plain, scoped)))
     assert comparison.incomparable[0].gaps == (
         "unsynchronized-issue",
         "closed-issues",
         "out-of-scope-issue",
     )
     assert (comparison.changed, comparison.opened, comparison.closed) == ((), (), ())
+
+
+def test_a_comparison_lists_a_key_that_a_new_scope_leaves_outside():
+    graph = tracked_graph(9, 10)
+    system = KEY_BASES["issue"]
+    before = fixture_report(analyze(graph, KEY_BASES, issues_synchronized=True), "refs/tags/v1")
+    after = fixture_report(
+        analyze(graph, KEY_BASES, issues_synchronized=True, scopes={system: ("1",)})
+    )
+    base = before._replace(synchronized=(Synchronization("issues", SYNCHRONIZED_AT),))
+    snapshot = Synchronization("issues", SYNCHRONIZED_AT, ("1",), system)
+    comparison = compare(base, after._replace(synchronized=(snapshot,)))
+    ((change,),) = [changed.changes for changed in comparison.changed]
+    assert change == report.Change(
+        "issues",
+        ("issue:9 (trackedBy, outside the snapshot's scope)",),
+        ("issue:9 (trackedBy, not synchronized)",),
+    )
+    assert [gap.kind for gap in comparison.opened] == ["out-of-scope-issue"]
+    assert [gap.kind for gap in comparison.closed] == ["unsynchronized-issue"]
 
 
 def test_a_comparison_states_an_issues_key_and_its_state_on_each_side():

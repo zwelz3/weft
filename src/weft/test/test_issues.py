@@ -484,12 +484,13 @@ def test_a_scope_reads_the_keys_of_a_number_column_without_leading_zeros():
     assert read_issues(given, CONFIGURATION).scope == ("7",)
 
 
-def test_a_header_that_begins_with_a_number_sign_and_names_every_column_is_a_header():
-    given = snapshot(
-        "x,1,open,,T,,false,",
-        header="# note: any,key,state,state_reason,title,labels,pull_request,closed_at",
+@pytest.mark.parametrize("first", ["# note: any", "# synchronized-scope: z"])
+def test_a_third_line_that_names_every_column_is_the_tables_header(first):
+    read = read_issues(
+        snapshot("x,1,open,,T,,false,", header=f"{first},{ISSUE_HEADER}"), CONFIGURATION
     )
-    assert len(set(read_issues(given, CONFIGURATION).graph.subjects(RDF.type, ISSUE.Issue))) == 1
+    assert read.scope == ()
+    assert set(read.graph) == set(read_issues(snapshot("1,open,,T,,false,"), CONFIGURATION).graph)
 
 
 def test_a_header_that_names_number_reads_its_keys_from_number_beside_a_key_column():
@@ -575,7 +576,33 @@ def test_a_snapshot_is_read_under_the_base_of_its_key_kind():
         (
             snapshot(ISSUE_HEADER, "1,open,,T,,false,", header="# synchronized-scope: issue:1"),
             r"^0123:issues\.csv:5 has the key '1', which starts with no key prefix of the scope "
-            r"0123:issues\.csv:3 states \(issue:1\)$",
+            r"0123:issues\.csv:3 states \('issue:1'\)$",
+        ),
+        (
+            snapshot(
+                ISSUE_HEADER, "PROJ-7,open,,T,,false,", header="# synchronized-scope: PROJ-, OPS-"
+            ),
+            r"^0123:issues\.csv:5 has the key 'PROJ-7', .* states \('PROJ-, OPS-'\)$",
+        ),
+        (
+            snapshot(ISSUE_HEADER, "PROJ-7,open,,T,,false,", header="# synchronized-scope: A;B"),
+            r"states \('A', 'B'\)$",
+        ),
+        (
+            Document(
+                "0123:issues.csv",
+                snapshot("x,1,open,,T,,false,", header=f"# n,{ISSUE_HEADER}").data.replace(
+                    b",T,", b",\xff,"
+                ),
+            ),
+            r"^0123:issues\.csv is not UTF-8$",
+        ),
+        (
+            Document(
+                "0123:issues.csv",
+                snapshot(header="# synchronized-scope: 1").data.replace(b": 1\n", b": \xff\n"),
+            ),
+            r"^0123:issues\.csv is not UTF-8$",
         ),
         (
             snapshot(ISSUE_HEADER, "1,merged,,T,,false,", header="# synchronized-scope: 1"),
@@ -1003,7 +1030,7 @@ def test_the_corpus_source_holons_load_and_a_report_shows_the_tracked_issues_sta
     assert f"Issue state as synchronized at {time} (source holon issues-main)." in lines
     assert (
         "Issue state as synchronized at 2026-12-20T09:00:00Z (source holon tickets-main, "
-        "scope PROJ-)."
+        "scope 'PROJ-')."
     ) in lines
     (row,) = [line for line in lines if line.startswith("| SYS-001 |")]
     assert f"{configuration.key_base('issue')}21 (trackedBy, closed: completed)" in row
