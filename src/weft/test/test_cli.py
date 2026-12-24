@@ -1023,23 +1023,34 @@ def test_the_weft_script_runs_the_entry_point():
 
 
 LEAVES_A_CYCLE = """
-import atexit, os, sys
+import atexit, gc, os, sys
 from weft import cli
 
 class Left:
     def __del__(self):
         os.write(1, b"collected ")
 
+kept = []
+
 def leaving(arguments):
+    gc.set_threshold(1)
     left = Left()
     left.itself = left
+    kept.append(left)
+    del left
     {ending}
 
-atexit.register(os.write, 1, b"exit-handler ")
+def at_exit():
+    os.write(1, b"exit-handler ")
+    kept.clear()
+
+atexit.register(at_exit)
 cli.COMMANDS["check"] = leaving
 sys.argv = ["weft", "check"]
 sys.exit(cli.{function}())
 """
+"""A process whose command leaves a reference cycle that stays reachable until the exit handler
+runs, so only a collection the interpreter makes after its exit handlers frees it."""
 
 
 @pytest.mark.parametrize(
@@ -1055,6 +1066,48 @@ def test_the_process_of_the_entry_point_ends_without_a_collection(
 ):
     program = LEAVES_A_CYCLE.format(function=function, ending=ending)
     assert ran(program, tmp_path)[:2] == (status, output)
+
+
+ALLOCATES = """
+import atexit, gc, os, sys
+from weft import cli
+
+kept = []
+
+def allocating(arguments):
+    kept.extend([] for _ in range(50_000))
+    gc.callbacks.append(lambda phase, info: os.write(1, b"collection "))
+    {ending}
+
+atexit.register(gc.callbacks.clear)
+cli.COMMANDS["check"] = allocating
+sys.argv = ["weft", "check"]
+gc.collect()
+sys.exit(cli.entry_point())
+"""
+
+
+@pytest.mark.parametrize(
+    ("ending", "status"), [("return cli.Outcome('', 1)", 1), ("raise RuntimeError('stop')", 2)]
+)
+def test_the_entry_point_starts_no_collection_when_the_command_returns(tmp_path, ending, status):
+    assert ran(ALLOCATES.format(ending=ending), tmp_path)[:2] == (status, b"")
+
+
+RUNS_THE_MODULE = """
+import atexit, gc, os, runpy, sys
+
+before = gc.get_freeze_count()
+atexit.register(lambda: os.write(2, b"frozen" if gc.get_freeze_count() > before else b"left"))
+sys.argv = ["weft", "--help"]
+runpy.run_module("weft.cli", run_name="__main__")
+"""
+
+
+def test_the_module_run_as_a_program_runs_the_entry_point(tmp_path):
+    status, output, error = ran(RUNS_THE_MODULE, tmp_path)
+    assert (status, error) == (0, b"frozen")
+    assert output.startswith(b"usage: weft")
 
 
 RUN_MAIN = "import sys; from weft.cli import main; sys.exit(main(sys.argv[1:]))"
