@@ -103,13 +103,16 @@ class ReferencingStore(Memory):
             earlier.append(graph)
 
     def triples(self, triple_pattern: Any, context: Any = None) -> Any:
-        """Return the matching triples of ``context``, or of every context for ``None``."""
+        """Return the matching triples of ``context``, or of every context for ``None``, each
+        with every context that holds it.
+        """
         if context is None:
             return self._triples_of_all_contexts(triple_pattern)
         if context.identifier not in self._referenced:
-            return super().triples(triple_pattern, context)
-        held, graph = self._referenced[context.identifier]
-        return ((triple, iter((held,))) for triple in graph.triples(triple_pattern))
+            found = super().triples(triple_pattern, context)
+            return ((triple, self.contexts(triple)) for triple, _ in found)
+        _, graph = self._referenced[context.identifier]
+        return ((triple, self.contexts(triple)) for triple in graph.triples(triple_pattern))
 
     def __len__(self, context: Any = None) -> int:
         """Return the number of triples of ``context``, or of the union of every context."""
@@ -122,8 +125,10 @@ class ReferencingStore(Memory):
 class ReferencingBackend(RdflibBackend):
     """holonic's in-memory backend, which can also hold a graph by reference, read-only.
 
-    An operation of holonic that writes several graphs is refused when it
-    reaches the referenced one, and what it wrote to other graphs before stays.
+    An operation that writes several graphs (an ``update``, an operation of
+    ``HolonicDataset``, or rdflib's ``Dataset.addN`` and ``Dataset.parse``) is
+    refused when it reaches the referenced one, and what it wrote to other
+    graphs before stays.
     """
 
     def __init__(self) -> None:
@@ -136,10 +141,16 @@ class ReferencingBackend(RdflibBackend):
         No triple is copied. Reads and queries return what they would return
         after ``put_graph(graph_iri, graph)``. ``graph`` stays the caller's,
         and the next read sees a triple the caller adds or removes. One graph
-        may be referenced under several IRIs. ``put_graph``, ``post_graph``,
-        and ``parse_into`` to ``graph_iri`` raise :class:`ReadOnlyGraphError`,
-        and so does an ``update`` that would change it. ``delete_graph`` drops
-        the reference and leaves ``graph`` as it is.
+        may be referenced under several IRIs. ``delete_graph``, or
+        ``DROP GRAPH`` in an ``update``, drops the reference and leaves
+        ``graph`` as it is.
+
+        No write through the backend changes ``graph``. ``put_graph``,
+        ``post_graph``, and ``parse_into`` to ``graph_iri`` raise
+        :class:`ReadOnlyGraphError`, and so does an ``update`` that would
+        change it, with two exceptions: an operation with ``SILENT`` is ignored
+        without a report, and ``LOAD`` raises the ``Exception`` rdflib raises
+        for a file it cannot load.
 
         Args:
             graph_iri: The IRI of the named graph.

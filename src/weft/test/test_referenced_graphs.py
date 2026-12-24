@@ -104,6 +104,19 @@ def test_the_store_methods_read_a_referenced_graph_as_they_read_a_copy():
         assert contexts[0] == contexts[1]
 
 
+def test_each_quad_of_a_graph_is_read_as_from_a_copy():
+    found = [
+        sorted(
+            (*map(str, quad), name)
+            for name in (HELD, f"{HELD}/again", OWN)
+            for quad in backend.ds.quads((None, None, None, URIRef(name)))
+        )
+        for backend in (filled(ReferencingBackend()), filled(CopyingBackend()))
+    ]
+    assert found[0] == found[1]
+    assert len(found[0]) == 18
+
+
 def test_a_referenced_graph_is_the_callers_graph_and_not_a_copy():
     backend, graph = ReferencingBackend(), held_graph()
     backend.reference_graph(HELD, graph)
@@ -135,6 +148,41 @@ def test_a_write_to_a_referenced_graph_is_refused(write):
     backend.reference_graph(HELD, graph)
     with pytest.raises(ReadOnlyGraphError, match=HELD):
         WRITES[write](backend)
+    assert set(graph) == set(held_graph())
+
+
+@pytest.mark.parametrize(
+    "update",
+    [f"CLEAR SILENT GRAPH <{HELD}>", f"COPY SILENT <{OWN}> TO <{HELD}>"],
+)
+def test_a_silent_update_of_a_referenced_graph_is_ignored(update):
+    backend, graph = ReferencingBackend(), held_graph()
+    backend.reference_graph(HELD, graph)
+    backend.put_graph(OWN, graph_of((C, P, C)))
+    backend.update(update)
+    assert set(graph) == set(backend.get_graph(HELD)) == set(held_graph())
+
+
+def test_a_file_is_not_loaded_into_a_referenced_graph(tmp_path):
+    backend, graph = ReferencingBackend(), held_graph()
+    backend.reference_graph(HELD, graph)
+    file = tmp_path / "one.nt"
+    file.write_text("<urn:node:c> <urn:property:p> <urn:node:c> .\n", encoding="utf-8")
+    with pytest.raises(Exception, match="Could not load"):
+        backend.update(f"LOAD <{file.as_uri()}> INTO GRAPH <{HELD}>")
+    backend.update(f"LOAD SILENT <{file.as_uri()}> INTO GRAPH <{HELD}>")
+    assert set(graph) == set(held_graph())
+
+
+def test_an_update_refused_at_a_referenced_graph_keeps_what_it_wrote_before():
+    backend, graph = ReferencingBackend(), held_graph()
+    backend.reference_graph(HELD, graph)
+    with pytest.raises(ReadOnlyGraphError, match=HELD):
+        backend.update(
+            f"INSERT DATA {{ GRAPH <{OWN}> {{ <{C}> <{P}> <{C}> }} }} ; "
+            f"INSERT DATA {{ GRAPH <{HELD}> {{ <{C}> <{P}> <{C}> }} }}"
+        )
+    assert set(backend.get_graph(OWN)) == {(C, P, C)}
     assert set(graph) == set(held_graph())
 
 
