@@ -389,6 +389,7 @@ This specification states what Weft builds, as requirements with acceptance crit
   - verifiedBy: src/weft/test/test_holons.py::test_a_version_holon_registers_its_normative_graph_and_its_projection
   - verifiedBy: src/weft/test/test_holons.py::test_each_version_holons_report_graph_is_a_projection_layer_under_the_holons_iri
   - verifiedBy: src/weft/test/test_holons.py::test_the_fprime_holons_use_every_model_term_and_each_holon_kind
+  - verifiedBy: src/weft/test/test_referenced_graphs.py::test_the_fprime_holons_hold_the_same_graphs_by_reference_as_with_a_copy
   - verifiedBy: src/weft/test/test_holons.py::test_building_the_fprime_holons_takes_a_bounded_time
   - verifiedBy: src/weft/test/test_holons.py::test_each_ref_is_derived_with_the_configuration_at_its_commit
   - verifiedBy: src/weft/test/test_holons.py::test_each_fprime_tag_is_derived_with_the_configuration_its_commit_holds
