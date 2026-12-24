@@ -1,6 +1,6 @@
 # 0025. The report graph states a trace dependency's kinds and names each element with a short name
 
-- Status: proposed 2026-12-23, with every numbered choice under Decisions for the maintainer at its default
+- Status: proposed 2026-12-23, with every numbered choice under Decisions for the maintainer at its default except item 1, which the maintainer ruled on 2026-12-24
 - Date: 2026-12-23
 - Extends: [0016](0016-report-projection-graph.md), by two terms of the report graph, by the elements it names, and by one fact a report reads from the normative graph (item 5); the decision text of 0016 does not change
 
@@ -37,9 +37,9 @@ No class for a named element is added. `proj:definition` is found on the element
 
 ## Decisions for the maintainer
 
-Each item is the default this record takes.
+Item 1 is ruled. Each other item is the default this record takes.
 
-1. The kind of contract increment. Is giving an existing name term to an element the report graph did not name before additive under decision [0020](0020-contract-version-states-compatibility.md)? Default: yes, 0.15.5. Alternative: no, 0.16.0. The two readings, the elements concerned, and the precedents are under The increment below.
+1. The kind of contract increment. Ruled: not additive, 0.16.0, by the maintainer on 2026-12-24 (The increment, below).
 2. The element that `proj:traceKind` states for a plain `#trace` dependency. Default: `WeftProfile::Trace`. Alternative: none, under which the absence of a kind means a plain trace.
 3. The elements that are named. Default: those that declare a short name. Alternative: every member of a package that has a declared name.
 4. The definitions that are named. Default: a definition that declares a short name, is a requirement, concern, or verification case definition, is a trace kind, or is an end of a trace dependency. Any other `proj:definition` value has no name, so an intent that selects elements by such a definition gives it a short name. A conjugated port definition cannot declare one: `port p : ~Plug;` has the definition `Plug::'~Plug'`, which stays unnamed when `Plug` declares a short name. Alternative: every `proj:definition` value the normative graph describes.
@@ -47,9 +47,9 @@ Each item is the default this record takes.
 
 ### The increment
 
-Decision 0020 calls a change additive when every triple the previous version emitted is still emitted, "and every new triple uses a term the previous version did not emit or has as its subject a node the previous version did not emit". It adds that under this definition a query that names only terms of the previous version "returns its previous results, plus results about new nodes".
+The increment is minor, 0.16.0, by the maintainer's ruling of 2026-12-24. Decision 0020 counts a new triple as additive only when it uses a term, or has as its subject a node, that the previous version did not emit, and the new name triples use existing terms on nodes 0.15.4 emitted.
 
-The `proj:traceKind` and `proj:definition` triples use new terms and are additive on any reading. The name triples use existing terms, so their subjects decide. The normative graph of 0.15.4 already emitted every subject. The two projection graphs of 0.15.4 already emitted these subjects, without a name:
+The normative graph of 0.15.4 emitted every newly named element. Its two projection graphs emitted these, without a name:
 
 - an element that declares a short name, carries `TraceLinks` metadata, and is of another kind than the ones `labels.rq` selects, such as an action, an item, a port, or a part definition (the widest class);
 - a trace dependency, and a `#derivation` connection, that declares a short name;
@@ -61,11 +61,9 @@ The `proj:traceKind` and `proj:definition` triples use new terms and are additiv
 
 No node of these classes occurs in the F Prime model or in the profile corpus as `main` held it.
 
-For additive, 0.15.5: no triple is removed and no term changes its meaning. A query that asks for a name of a node it selects by a class or a link keeps every row it had. In the projection graphs, which are the graphs an intent reads, most subjects are nodes 0.15.4 did not emit. The entry for 0.13.2 calls a change additive that described issues, whose IRIs 0.13.1 emitted only as the objects of trace links. The entry for 0.15.1 is a patch increment that decision 0020's definition did not cover, taken on the maintainer's ruling of 2026-12-18.
+A query for the elements without a name, such as `?element oslc_rm:trackedBy ?issue FILTER NOT EXISTS { ?element proj:shortName ?name }`, therefore returns fewer rows than under 0.15.4.
 
-For not additive, 0.16.0: the definition's text speaks of nodes the previous version emitted, and 0.15.4 emitted every subject in the normative graph and the classes above in the projection graphs, so it does not hold on either reading. The entry for 0.15.0 is a minor increment because one node every normative graph already held gained triples under existing terms. The entry for 0.13.2 rests on its subjects being nodes 0.13.1 "emitted for no input", which is not so here. A query that names only terms of 0.15.4 can lose a row: `?element oslc_rm:trackedBy ?issue FILTER NOT EXISTS { ?element proj:shortName ?name }` no longer returns a short-named action. A count over a name grows, a shape that targets the subjects of a name gains focus nodes, and a shape that allows no name on a node can newly fail.
-
-The choice has one mechanical consequence. With 0.16.0, Weft refuses each project intent that states a 0.15 version until the project restates its `contract` key. With 0.15.5, an intent that states an earlier 0.15 version is read unchanged.
+Weft refuses each project intent that states a 0.15 version until the project restates its `contract` key.
 
 ## Consequences
 

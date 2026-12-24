@@ -1,4 +1,4 @@
-contract = "0.15.5"
+contract = "0.16.0"
 label = "What an element is and what comes before it"
 focus = "ElementShape"
 version = "prerequisites.rq"
