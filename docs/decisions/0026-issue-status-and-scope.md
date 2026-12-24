@@ -37,5 +37,6 @@ The report compares a prefix with the identifier of a key of the snapshot's issu
 
 - Weft 0.0.5 and earlier ignore the `status` column. A snapshot with the scope line is refused by them, with an error that names the table's columns and not the line. From this change, an error quotes a heading line the adapter does not read.
 - The graph contract gains two terms, an additive increment (decision 0020).
+- When the scope is the only difference between two refs, `weft report --compare` lists each requirement that names a key whose coverage changed. For a scope added at the second ref, it lists each key the scope leaves outside as a change of the Issues column from `not synchronized` to `outside the snapshot's scope`, as a new entry of `out-of-scope-issue`, and as a closed entry of `unsynchronized-issue`. A project sees these entries once, when it adds the line. The lines on synchronization of the comparison state each ref's scope.
 - The wording of R8.2 states that the keys outside a stated scope are listed apart.
 - A scope that no prefix describes, such as the result of a query, is not stated, and the snapshot then has no scope line.
