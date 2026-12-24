@@ -103,6 +103,8 @@ The profile brief lists Material artifact as a candidate stereotype for parts th
 
 `@Trace;` written in a dependency's body (`dependency cabling to transferRate { @Trace; }`) applies `Trace` as the prefix form does, and derives the same triples (`toolkit/patches/0002-fix-syntax-keep-dependency-body-annotations.patch`, graph contract 0.4.0).
 
+A project gives its trace dependencies kinds of their own with metadata definitions that specialize `Trace`. The report graph states each kind of a trace dependency with `proj:traceKind` (decision [0025](decisions/0025-trace-kinds-and-element-names.md)). The corpus defines `Prerequisite` and applies it in both forms.
+
 ## Trace properties
 
 `TraceLinks` is applied to the element a link concerns. Each feature holds keys of the form `kind:identifier`. The derivation resolves each key through the project's `[key-kind.<kind>]` table to the IRI `{base}{escaped identifier}` and emits one triple from each annotated element to it (decision [0013](decisions/0013-trace-metadata.md), `docs/graph-contract.md`).

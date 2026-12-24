@@ -1,0 +1,38 @@
+@prefix : <https://example.org/weft/profile-corpus/intent/prerequisites/> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix proj: <https://example.org/weft/projection-vocab#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+
+<https://example.org/weft/profile-corpus/intent/prerequisites>
+    a owl:Ontology ;
+    rdfs:label "What an element is and what comes before it" ;
+    rdfs:comment "What a person who takes up an element holds: its short name, its qualified name, each definition that types it, and the short name of each element the model's Prerequisite dependencies trace it to. A trace dependency of another kind is not content. A run has a Violation when the element has no short name or no qualified name." .
+
+:ElementShape
+    a sh:NodeShape ;
+    sh:property
+        :ShortNameShape ,
+        :QualifiedNameShape ,
+        :DefinitionShape ,
+        :PrerequisiteShape .
+
+:ShortNameShape
+    a sh:PropertyShape ;
+    sh:path proj:shortName ;
+    sh:minCount 1 ;
+    sh:message "The element has no short name." .
+
+:QualifiedNameShape
+    a sh:PropertyShape ;
+    sh:path proj:qualifiedName ;
+    sh:minCount 1 ;
+    sh:message "The element has no qualified name." .
+
+:DefinitionShape
+    a sh:PropertyShape ;
+    sh:path ( proj:definition proj:qualifiedName ) .
+
+:PrerequisiteShape
+    a sh:PropertyShape ;
+    sh:path ( [ sh:inversePath proj:traceClient ] proj:traceSupplier proj:shortName ) .

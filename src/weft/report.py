@@ -7,7 +7,8 @@ and runs the SELECT queries in ``src/weft/queries/`` over the union of those
 graphs (R8.1, R8.2, DN7). It reads the synchronization time of a paired issue
 snapshot from that source holon's context (R5.4). It reads the interior of
 each test report's source holon, which pairs with no ref, for the latest
-result of each test a row lists (decision 0022). It reads no normative graph.
+result of each test a row lists (decision 0022). It reads the normative graph only for
+which elements ``construct/report/labels.rq`` names (:func:`report_elements`).
 A report reads graphs and emits no triple. ``COLUMNS``, ``COMPONENT_COLUMNS``,
 ``GAP_KINDS``, ``IMPLEMENTATION_GAP_KINDS``, ``ISSUE_GAP_KINDS``, and
 ``TEST_GAP_KINDS`` name each column, each component column, and each gap kind,
@@ -68,20 +69,23 @@ from weft.markdown import (
     table_row,
 )
 from weft.normative import escape_name
-from weft.projection import prepared
+from weft.projection import REPORT_CONSTRUCTS, constructed, prepared
 from weft.vocabulary import MODEL, PROJECTION, TEST
 
 QUERIES = Path(__file__).with_name("queries")
 """The directory of the reports' SELECT queries, one ``.rq`` file per question."""
 
-LABELS = (
-    PROJECTION.shortName,
-    PROJECTION.qualifiedName,
-    PROJECTION.declaredName,
-    TEST.name,
-)
+NAMES = (PROJECTION.shortName, PROJECTION.qualifiedName, PROJECTION.declaredName)
+"""The report graph's name terms, in order of preference."""
+
+LABELS = (*NAMES, TEST.name)
 """The properties a node is labeled by, in order of preference; a node with none is
 labeled by its IRI."""
+
+
+ELEMENTS = REPORT_CONSTRUCTS / "labels.rq"
+"""The CONSTRUCT query whose WHERE clause selects the elements a report labels by name and
+a comparison pairs by short name."""
 
 
 def report_queries() -> list[Path]:
@@ -400,8 +404,8 @@ class Report(NamedTuple):
     results: tuple[str, ...] = ()
     """The names of the test report source holons of the model, sorted."""
     short_names: tuple[tuple[str, str], ...] = ()
-    """Each node of the ref's graphs with a ``proj:shortName``, as its IRI and that short
-    name, sorted. :func:`as_data` does not write it."""
+    """Each node with a ``proj:shortName`` in the graph :func:`ref_graph` returns, as its IRI
+    and that short name, sorted. :func:`as_data` does not write it."""
 
 
 class Change(NamedTuple):
@@ -1006,6 +1010,16 @@ def result_graph(dataset: HolonicDataset, base: str) -> tuple[Graph | None, tupl
     return graph, source_names(dataset, sources)
 
 
+def report_elements(normative: Graph, base: str) -> set[Node]:
+    """Return the elements of ``normative`` that ``labels.rq`` names: the requirement,
+    concern, and verification case usages and definitions, the part usages, the
+    satisfying elements, the ends of trace dependencies, and the constrained usages.
+    """
+    # Provisional (zwelz3/weft#268): a report reads the normative graph here, which
+    # decision 0016 and DN7 keep it from, until reports use every name of the report graph.
+    return set(constructed(normative, [ELEMENTS], base).subjects())
+
+
 def ref_graph(dataset: HolonicDataset, base: str, ref: RecordedRef) -> tuple[Graph, str, list[str]]:
     """Return the graphs a report on ``ref`` reads, in one graph.
 
@@ -1016,8 +1030,9 @@ def ref_graph(dataset: HolonicDataset, base: str, ref: RecordedRef) -> tuple[Gra
 
     Returns:
         The union of the version holon's projection graphs (its projection and
-        its report graph) and of the interior of each source holon paired with
-        it by ``mdl:resolvedAgainst``;
+        its report graph), without the name terms of each element that
+        :func:`report_elements` does not return, and of the interior of each
+        source holon paired with it by ``mdl:resolvedAgainst``;
         the commit the ref resolved to; and the source holons' labels, sorted.
 
     Raises:
@@ -1034,6 +1049,12 @@ def ref_graph(dataset: HolonicDataset, base: str, ref: RecordedRef) -> tuple[Gra
     graph = Graph()
     for graph_iri in holon.projection_graphs:
         graph += dataset.backend.get_graph(graph_iri)
+    elements: set[Node] = set()
+    for graph_iri in holon.interior_graphs:
+        elements |= report_elements(dataset.backend.get_graph(graph_iri), base)
+    for term in NAMES:
+        for node in set(graph.subjects(term)) - elements:
+            graph.remove((node, term, None))
     names = []
     for source in sorted(
         str(node) for node in description.subjects(MODEL.resolvedAgainst, version)

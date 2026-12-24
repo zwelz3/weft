@@ -202,7 +202,7 @@ The projection layer restates the parts that matter for traceability in a vocabu
     proj:shortName "ComCcsds.comQueue" .
 ```
 
-The second, the report graph, adds what reports show, such as names, texts, verification methods, and the tests a verification case uses:
+The second, the report graph, adds what reports show, such as names, texts, verification methods, and the tests a verification case uses. It names every element that declares a short name, with each definition it declares or inherits (`proj:definition`), and states the kind of each trace dependency (`proj:traceKind`):
 
 ```turtle
 <requirement/SVC-COMQUEUE-013> a proj:ThreadRequirement ;
@@ -606,7 +606,7 @@ Project intents are additional extensions of Weft for a project's own validation
 
 ### Where the files live and how a project offers them
 
-The `intents` key of the `[project]` table names a directory, as a path from the top level of the repository. The directory holds one directory per intent and one directory `queries`. The profile corpus, a small model of a pump skid in this repository, defines the intent `issue-status`:
+The `intents` key of the `[project]` table names a directory, as a path from the top level of the repository. The directory holds one directory per intent and one directory `queries`. The profile corpus, a small model of a pump skid in this repository, defines the intent `issue-status` in these files:
 
 ```text
 models/profile-corpus/intents/
@@ -640,7 +640,7 @@ The files are read from the working tree, and git must track each one (`git add`
 `issue-status` answers a question that `verification-task` does not: what is the state of the issues that track a requirement? A model names those issues in its `TraceLinks` metadata, and an issue snapshot, a CSV file that `weft sync issues` or a project's own script writes, holds their titles and states. This is `issue-status/intent.toml`:
 
 ```toml
-contract = "0.15.4"
+contract = "0.16.0"
 label = "Status of the issues that track a requirement"
 focus = "RequirementShape"
 version = "tracked-requirement.rq"
@@ -766,7 +766,7 @@ Weft checks these rules when it reads the definition, and refuses the intent wit
 
 **Its queries read only the run's inputs.** A query with a `FROM` clause, a `FROM NAMED` clause, or a `SERVICE` pattern is refused, because each makes the SPARQL engine load data from elsewhere, possibly over the network. This rule applies to shipped intents as well.
 
-**It states the graph contract it was written for.** [The graph contract](graph-contract.md) defines every property a query can name, and it has a version of its own. The `contract` key gives the version the author wrote against. Weft reads the intent when the installed contract has the same first two numbers and the stated third number is not later than the installed one. An intent that states `0.15.4` is read under 0.15.5 and refused under 0.16.0. The rule for a contract at 1.0 or later is not set. The refusal is a prompt to read the contract's "Changes from" entries, update the files, and state the new version. A shipped intent has no such key.
+**It states the graph contract it was written for.** [The graph contract](graph-contract.md) defines every property a query can name, and it has a version of its own. The `contract` key gives the version the author wrote against. Weft reads the intent when the installed contract has the same first two numbers and the stated third number is not later than the installed one. An intent that states `0.15.3` is read under 0.15.4 and refused under 0.16.0. The rule for a contract at 1.0 or later is not set. The refusal is a prompt to read the contract's "Changes from" entries, update the files, and state the new version. A shipped intent has no such key.
 
 A problem with a project's own intents never stops a run of an intent Weft ships, nor `weft check` or `weft validate`. `list_intents` and a run of a project intent also check `weft.toml`: they refuse an `intents` value that names no directory, a table that names no intent, and a table whose name a shipped intent and a directory of the project share. None of these refuses a run of a shipped intent, and a shared name does not refuse `weft report` or `weft docs`. These two commands do refuse a table that names neither a shipped intent nor a directory, which is how a misspelled name is found. A project without the `intents` key has no intents of its own, so there such a table refuses every run too, as in Weft 0.0.4.
 
