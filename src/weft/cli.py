@@ -1360,5 +1360,28 @@ def main(argv: Sequence[str] | None = None) -> int:
         return outcome.status
 
 
+def entry_point() -> int:
+    """Run the ``weft`` command as the whole work of this process.
+
+    :func:`main` runs, and every object it leaves is then moved out of the
+    cyclic garbage collector's reach (``gc.freeze``), so the interpreter ends
+    without collecting them. Exit handlers and the flush of the standard
+    streams run as they do without it. A finalizer of an object that only a
+    collection would free does not run. A caller that goes on after the
+    command calls :func:`main`.
+
+    Returns:
+        The status :func:`main` returns.
+
+    Raises:
+        Exception: As :func:`main` states.
+        SystemExit: As ``argparse`` raises it for the arguments.
+    """
+    try:
+        return main()
+    finally:
+        gc.freeze()
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(entry_point())
