@@ -87,7 +87,7 @@ PYTEST_ENVIRONMENT = {
     "PYTEST_ADDOPTS": "-p no:cacheprovider",
     "PYTHONDONTWRITEBYTECODE": "1",
 }
-UNRUN_LANGUAGES = {"json", "markdown"}
+UNRUN_LANGUAGES = {"json", "markdown", "text"}
 KEYWORDS = ("metadata", "decide", "allocation", "verification", "entry", "exit")
 TOOLS = (
     "check",

@@ -29,7 +29,7 @@ The verdict of every satisfy claim is `undecided`.
 ...
 ```
 
-The report is Markdown. `weft report main --json` writes the same content as JSON. The JSON gives an issue's state under `state`, and the reason under `state_reason` when the snapshot gives one. The matrix has one row for each requirement, and these columns:
+The report is Markdown. `weft report main --json` writes the same content as JSON. The JSON gives an issue's state under `state`, the reason under `state_reason` when the snapshot gives one, and the issue system's own status under `status` when it gives one. The matrix has one row for each requirement, and these columns:
 
 | Column | Content |
 |---|---|
@@ -43,7 +43,7 @@ The report is Markdown. `weft report main --json` writes the same content as JSO
 | Derived | The requirements derived from it |
 | Satisfied by (verdict) | Each element a `satisfy` claim names, with the claim's verdict. When every verdict is `undecided`, the column is headed `Satisfied by`, and one sentence below the matrix states the verdict |
 | Verification cases | Each verification case whose objective verifies it |
-| Issues | Each `trackedBy` target, with its state when the ref is paired with an issue snapshot |
+| Issues | Each `trackedBy` target, with its state, and the issue system's own status when the snapshot gives one, when the ref is paired with an issue snapshot |
 | Commits | Each `implementedBy` target |
 | Tests | Each `validatedBy` target, and each test a test inventory tags with the requirement, with its inventory state and its latest result when the project has those sources |
 
@@ -75,6 +75,7 @@ $ weft report main
 | Satisfy claims verify reports as violated | A change to the model or to the requirement's constraint, so that the constraint holds |
 | Test keys that resolve to no inventoried test | A test the paired test inventory holds, for each `validatedBy` key; listed only for a ref paired with a test inventory |
 | Issue keys that resolve to no synchronized issue | An issue the paired issue snapshot holds, for each `trackedBy` key; listed only for a ref paired with an issue snapshot |
+| Issue keys outside the scope of the issue snapshot | A snapshot whose scope covers the key, or a corrected key; listed only for a ref paired with an issue snapshot that states a scope |
 | Requirements with another gap whose every issue is closed | Work on the gap, or an open issue; listed only for a ref paired with an issue snapshot |
 | Requirements not built, by constrained usage | A status of `implemented` or `verified`; listed only for a ref whose model states a status or a constrained usage |
 | Built requirements with no traced test | A test in the requirement's Tests column; listed only for a ref whose model states a status or a constrained usage |
@@ -113,7 +114,7 @@ $ git branch -D next
 
 The comparison lists what `next` adds to `baseline`, what it removes, and what it changes. The two refs name one commit here, so it lists nothing. An element of one ref is paired with the element of the other ref that has its IRI. An element left unpaired is then paired with the unpaired element that holds its short name, when exactly one unpaired element of each ref holds it. A component with a short name that no other unpaired element shares is therefore not listed as new and removed when its source file is renamed, although its IRI changes. A component or a requirement without a short name is listed as both after such a rename, and so are its gaps. A requirement whose short name changes to one that `baseline` does not hold is listed as both, because its IRI is minted from the short name.
 
-When exactly one of the two refs is paired with an issue snapshot, the comparison leaves out the issue states and the gaps computed from them. When exactly one is paired with a test inventory, it leaves out the inventory's states and tags and the gaps computed from them. A sentence of the report names what is left out ([Tests, results, and issues](tests-and-issues.md) describes both sources).
+When exactly one of the two refs is paired with an issue snapshot, the comparison leaves out the issue states and the gaps computed from them. When exactly one is paired with a test inventory, it leaves out the inventory's states and tags and the gaps computed from them. The comparison compares an issue's state and state reason, and not its status. A sentence of the report names the evidence that is left out because one ref has none ([Tests, results, and issues](tests-and-issues.md) describes both sources).
 
 With `--json`, the object under `comparison` holds two keys that state these limits:
 

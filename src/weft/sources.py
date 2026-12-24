@@ -100,6 +100,7 @@ def read_source(
             version.ref,
             snapshot.synchronized_at,
             snapshot.synchronized_from,
+            snapshot.scope,
         )
     reader = PAIRED_READERS[source.adapter]
     return Source(
@@ -121,7 +122,7 @@ def read_sources(
         The sources, for ``weft.holons.build_holons``. A dictionary's or test
         inventory's graph is a ``weft.adapters.SourceGraph``, which lists the
         keys that resolved to no element or to several. An issue snapshot's
-        source carries its synchronization time.
+        source carries its synchronization time, issue system, and scope.
 
     Raises:
         weft.configuration.ConfigurationError: The configured sources are

@@ -66,6 +66,9 @@ ISSUE_COLUMNS = (
 )
 """The columns of an issue snapshot, in the order ``weft sync issues`` writes them."""
 
+STATUS_COLUMN = "status"
+"""The optional column of an issue snapshot that holds the issue system's own status name."""
+
 NUMBER_COLUMN = "number"
 """The older spelling of an issue snapshot's ``key`` column, whose keys are ASCII digits."""
 
@@ -75,6 +78,10 @@ SYNCHRONIZED_AT = "# synchronized-at: "
 SYNCHRONIZED_FROM = "# synchronized-from: "
 """What the second line of an issue snapshot holds before the base of the IRIs of the
 issue system's issues."""
+
+SYNCHRONIZED_SCOPE = "# synchronized-scope:"
+"""What the optional third line of an issue snapshot holds before the prefixes of the keys
+the snapshot covers."""
 
 ISSUE_STATES = ("open", "closed")
 BOOLEANS: Mapping[str, bool] = {"true": True, "false": False}
@@ -139,6 +146,9 @@ class IssueSnapshot(NamedTuple):
     """The synchronization time the snapshot records, as :func:`utc_time` reads it."""
     synchronized_from: str
     """The issue system the snapshot records, as the base of the IRIs of its issues."""
+    scope: tuple[str, ...] = ()
+    """The prefixes of the keys the snapshot covers, as :func:`scope_prefixes` reads them;
+    empty when the snapshot states no scope."""
 
 
 class SourceGraph(NamedTuple):
@@ -190,12 +200,18 @@ def link(
 
 
 def rows(
-    table: Document, columns: Sequence[str], *, may_be_empty: bool = False
+    table: Document,
+    columns: Sequence[str],
+    *,
+    optional: Sequence[str] = (),
+    may_be_empty: bool = False,
 ) -> Iterator[tuple[int, dict[str, str]]]:
     """Yield each data row of a CSV file with its line number.
 
     The file is read as UTF-8 with an optional byte order mark. Each header
     and value is stripped of surrounding whitespace, and a missing value is ``""``.
+    A row also holds each column of ``optional``, ``""`` when the header does not
+    name it and the last such column's value when the header names it more than once.
 
     Raises:
         AdapterError: The file is not UTF-8, its header lacks one of ``columns``
@@ -221,7 +237,10 @@ def rows(
     empty = True
     for row in reader:
         empty = False
-        yield reader.line_num, {column: (row[column] or "").strip() for column in columns}
+        yield (
+            reader.line_num,
+            {column: (row.get(column) or "").strip() for column in (*columns, *optional)},
+        )
     if empty and not may_be_empty:
         raise AdapterError(f"{path} holds no data row")
 
@@ -478,19 +497,45 @@ def labels(cell: str) -> list[str]:
     return [name.strip() for name in names if name.strip()]
 
 
-def issue_key_column(table: Document) -> str:
-    """Return the column that holds an issue snapshot's keys: ``number`` when the
-    header names it, whatever other columns it names, and ``key`` otherwise.
+def issue_columns(table: Document) -> tuple[tuple[str, ...], bool]:
+    """Return the columns an issue snapshot's table is read by, and whether its first line
+    names each of them.
+
+    The first column holds the keys: ``number`` when the first line names it,
+    whatever other columns it names, and ``key`` otherwise.
 
     Args:
-        table: The snapshot's CSV table, the lines after its two first lines.
+        table: The snapshot's CSV table, the lines after its heading lines.
     """
     try:
         text = table.data.decode("utf-8-sig")
     except UnicodeDecodeError:
-        return ISSUE_COLUMNS[0]
+        return ISSUE_COLUMNS, False
     header = {column.strip() for column in next(csv.reader(io.StringIO(text, newline="")), [])}
-    return NUMBER_COLUMN if NUMBER_COLUMN in header else ISSUE_COLUMNS[0]
+    key = NUMBER_COLUMN if NUMBER_COLUMN in header else ISSUE_COLUMNS[0]
+    columns = (key, *ISSUE_COLUMNS[1:])
+    return columns, header.issuperset(columns)
+
+
+def scope_prefixes(text: str, where: str) -> tuple[str, ...]:
+    """Return the key prefixes a snapshot's scope line gives, in order, each once.
+
+    Args:
+        text: What the line holds after :data:`SYNCHRONIZED_SCOPE`: one or more
+            prefixes separated by ``;``, each stripped of surrounding whitespace.
+        where: The file and line, for the error.
+
+    Raises:
+        AdapterError: ``text`` gives no prefix, or an empty one.
+    """
+    prefixes = [prefix.strip() for prefix in text.split(TAG_SEPARATOR)]
+    if not all(prefixes):
+        raise AdapterError(
+            f"{where} is {SYNCHRONIZED_SCOPE!r} with an empty key prefix; the line holds one or "
+            f"more key prefixes separated by {TAG_SEPARATOR!r}, such as "
+            f"{SYNCHRONIZED_SCOPE + ' PROJ-'!r}, and a snapshot without a scope omits it"
+        )
+    return tuple(dict.fromkeys(prefixes))
 
 
 def read_issues(
@@ -505,6 +550,7 @@ def read_issues(
     keys in ``number``, each ASCII digits, and an issue's key is that number
     written without leading zeros; a ``key`` column it also names is not read.
     An issue whose key is ASCII digits also carries the key as its number.
+    An issue whose ``status`` cell is not empty also carries that status.
 
     Args:
         path: A snapshot as ``weft sync issues`` writes it, or its contents:
@@ -513,20 +559,25 @@ def read_issues(
             the base of the IRIs of its issues, then a CSV table with
             the columns of :data:`ISSUE_COLUMNS`, whose ``labels`` cell is
             read by :func:`labels`. A snapshot with no data row is one of an issue
-            system that holds no issue.
+            system that holds no issue. The table may also have the column
+            :data:`STATUS_COLUMN`, and a third line ``# synchronized-scope: {prefixes}``
+            may stand before the table, read by :func:`scope_prefixes`.
         configuration: The project's configuration, which gives the base of ``kind``.
         kind: The key kind the snapshot's keys resolve under, the ``kind`` of
             its ``[source.<name>]`` table.
 
     Returns:
-        The graph, the synchronization time, and the issue system.
+        The graph, the synchronization time, the issue system, and the scope.
 
     Raises:
         AdapterError: The snapshot is not UTF-8, has no first line that gives
             a time :func:`utc_time` reads, has no second line that names an
             issue system, names another issue system than the one whose
-            issues the base of ``kind`` identifies, or lacks a column or names
-            one more than once; or a row has an empty key, a number that is not ASCII
+            issues the base of ``kind`` identifies, has a scope line
+            :func:`scope_prefixes` refuses, has another line that begins with ``#``
+            before its table, or lacks a column of :data:`ISSUE_COLUMNS` or names
+            one more than once; or a row has an empty key, a key that starts with
+            no prefix of the stated scope, a number that is not ASCII
             digits, a state other than ``open`` and ``closed``, a
             ``pull_request`` other than ``true`` and ``false``, a
             ``closed_at`` that is not such a time, or the key of an earlier row.
@@ -560,11 +611,28 @@ def read_issues(
             f"{key_kind_setting(kind)} is {base}; a snapshot is read only under the "
             "base of the issue system it was synchronized from"
         )
+    headings, scope = 2, tuple[str, ...]()
+    third, _, below = table.partition(b"\n")
+    if third.strip().startswith(SYNCHRONIZED_SCOPE.encode()):
+        try:
+            prefixes = third.decode("utf-8").strip().removeprefix(SYNCHRONIZED_SCOPE)
+        except UnicodeDecodeError as error:
+            raise AdapterError(f"{snapshot.name} is not UTF-8") from error
+        headings, table = 3, below
+        scope = scope_prefixes(prefixes, f"{snapshot.name}:3")
     graph = new_graph("iss")
     named = Document(snapshot.name, table)
-    column = issue_key_column(named)
-    for line, row in rows(named, (column, *ISSUE_COLUMNS[1:]), may_be_empty=True):
-        where = f"{snapshot.name}:{line + 2}"
+    columns, complete = issue_columns(named)
+    unread = table.partition(b"\n")[0].decode("utf-8", "replace").strip()
+    if unread.startswith("#") and not complete:
+        raise AdapterError(
+            f"{snapshot.name}:{headings + 1} is {unread!r}, a heading line this version of "
+            f"Weft does not read; the lines before the table are {SYNCHRONIZED_AT.strip()!r}, "
+            f"{SYNCHRONIZED_FROM.strip()!r}, and an optional {SYNCHRONIZED_SCOPE!r}, in that order"
+        )
+    column = columns[0]
+    for line, row in rows(named, columns, optional=(STATUS_COLUMN,), may_be_empty=True):
+        where = f"{snapshot.name}:{line + headings}"
         key, state, closed_at = row[column], row["state"], row["closed_at"]
         if column == NUMBER_COLUMN:
             if not DIGITS.fullmatch(key):
@@ -572,6 +640,11 @@ def read_issues(
             key = str(int(key))
         elif not key:
             raise AdapterError(f"{where} has an empty key")
+        if scope and not key.startswith(scope):
+            raise AdapterError(
+                f"{where} has the key {key!r}, which starts with no key prefix of the scope "
+                f"{snapshot.name}:3 states ({', '.join(scope)})"
+            )
         if state not in ISSUE_STATES:
             raise AdapterError(f"{where} has the state {state!r}, not one of {list(ISSUE_STATES)}")
         if row["pull_request"] not in BOOLEANS:
@@ -592,8 +665,10 @@ def read_issues(
         graph.add((record, ISSUE.isPullRequest, Literal(BOOLEANS[row["pull_request"]])))
         if row["state_reason"]:
             graph.add((record, ISSUE.stateReason, Literal(row["state_reason"])))
+        if row[STATUS_COLUMN]:
+            graph.add((record, ISSUE.status, Literal(row[STATUS_COLUMN])))
         if closed_at:
             graph.add((record, ISSUE.closedAt, Literal(closed_at, datatype=XSD.dateTime)))
         for name in labels(row["labels"]):
             graph.add((record, ISSUE.label, Literal(name)))
-    return IssueSnapshot(graph, synchronized_at, synchronized_from)
+    return IssueSnapshot(graph, synchronized_at, synchronized_from, scope)

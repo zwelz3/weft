@@ -179,6 +179,15 @@ mdl:synchronizedFrom
     rdfs:domain cga:Holon ;
     vs:term_status "draft" .
 
+mdl:synchronizedScope
+    a owl:DatatypeProperty ;
+    rdfs:isDefinedBy mdl: ;
+    rdfs:label "synchronized scope" ;
+    rdfs:comment "A prefix of the keys that the state a source holon holds covers, in the source holon's context. The source holon covers a key that starts with one of its prefixes, and every key when it states none." ;
+    rdfs:domain cga:Holon ;
+    rdfs:range xsd:string ;
+    vs:term_status "draft" .
+
 mdl:definitionHead
     a owl:DatatypeProperty ;
     rdfs:isDefinedBy mdl: ;

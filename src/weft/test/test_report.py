@@ -6,6 +6,7 @@ import re
 import shutil
 import socket
 from pathlib import Path
+from typing import Any
 
 import pytest
 from rdflib import RDF, XSD, Graph, Literal, Namespace, URIRef
@@ -21,6 +22,7 @@ from weft.projection import project
 from weft.report import (
     COLUMNS,
     COMPONENT_COLUMNS,
+    EVERY_GAP_KIND,
     GAP_KINDS,
     IMPLEMENTATION_GAP_KINDS,
     ISSUE_GAP_KINDS,
@@ -376,10 +378,11 @@ def test_each_gap_of_the_eight_kinds_appears_under_its_kind_and_every_other_kind
     )
     first = URIRef(row_of(fixture_analysis.rows, "GAP-1").requirement.iri)
     graph.add((first, PROJECTION.implementationStatus, PROJECTION.verified))
-    analysis = analyze(graph, issues_synchronized=True, tests_inventoried=True)
-    rendered = fixture_report(analysis)._replace(
-        synchronized=(Synchronization("issues-main", SYNCHRONIZED_AT),), inventories=("tests",)
+    snapshots = (Synchronization("issues-main", SYNCHRONIZED_AT, ("8",), ISSUE),)
+    analysis = analyze(
+        graph, issues_synchronized=True, tests_inventoried=True, scopes={ISSUE: ("8",)}
     )
+    rendered = fixture_report(analysis)._replace(synchronized=snapshots, inventories=("tests",))
     assert report.gap_kinds(rendered) == report.EVERY_GAP_KIND
     lines = render_report(rendered).splitlines()
     found = by_kind(analysis.gaps)
@@ -1463,6 +1466,120 @@ def test_weft_report_reads_issue_snapshots_of_two_key_kinds_paired_with_one_ref(
         assert f"| {kind.title} | 1 | {expected[kind.name]} |" in lines
 
 
+SCOPED_TICKETS = f"""# synchronized-at: 2026-12-20T09:00:00Z
+# synchronized-from: {TICKET}
+# synchronized-scope: PROJ-; QA-
+key,state,state_reason,title,labels,pull_request,closed_at,status
+PROJ-3,closed,done,,,false,2026-12-19T16:00:00Z,Shipped
+PROJ-4,open,,,,false,,In Review
+"""
+
+
+def ticket_repository(tmp_path, snapshot):
+    """The gap fixture, whose GAP-1, GAP-3, GAP-4, and GAP-8 are tracked by tickets."""
+    directory = gap_repository(tmp_path)
+    model = directory / "gaps.sysml"
+    text = model.read_text(encoding="utf-8")
+    for number, key in ((1, "OPS-1"), (3, "PROJ-3"), (4, "PROJ-4"), (8, "PROJ-8")):
+        text = text.replace(f'trackedBy = "issue:{number}";', f'trackedBy = "ticket:{key}";')
+    model.write_text(text, encoding="utf-8")
+    (directory / "tickets.csv").write_text(snapshot, encoding="utf-8", newline="")
+    with (directory / CONFIGURATION_FILE).open("a", encoding="utf-8") as configuration:
+        configuration.write(
+            f'\n[key-kind.ticket]\nbase = "{TICKET}"\n'
+            '\n[source.tickets-main]\nadapter = "issues"\npath = "tickets.csv"\nref = "main"\n'
+            'kind = "ticket"\n'
+        )
+    git(directory, "add", ".")
+    git(directory, "commit", "-q", "-m", "Track requirements in a second issue system")
+    return directory
+
+
+def test_weft_report_tells_a_key_missing_from_a_snapshot_from_one_outside_its_scope(
+    library, tmp_path, capsys
+):
+    directory = ticket_repository(tmp_path, SCOPED_TICKETS)
+    assert main(report_arguments(directory, library)) == 0
+    output = capsys.readouterr().out
+    lines = output.splitlines()
+    assert lines[3] == (
+        "Issue state as synchronized at 2026-12-20T09:00:00Z (source holon tickets-main, "
+        "scope PROJ-, QA-)."
+    )
+    for label, state in (
+        ("GAP-1", "outside the snapshot's scope"),
+        ("GAP-2", "not synchronized"),
+        ("GAP-3", "closed: done, Shipped"),
+        ("GAP-4", "open, In Review"),
+        ("GAP-8", "not synchronized"),
+    ):
+        assert f"(trackedBy, {state})" in matrix_line(output, label)
+    others = "GAP-2 tracked by issue:2<br>GAP-6 tracked by issue:6<br>GAP-7 tracked by issue:7"
+    titles = {kind.name: kind.title for kind in EVERY_GAP_KIND}
+    assert lines[-3:] == [
+        f"| {titles[UNSYNCHRONIZED]} | 4 | {others}<br>GAP-8 tracked by ticket:PROJ-8 |",
+        f"| {titles['closed-issues']} | 1 | GAP-3 |",
+        f"| {titles['out-of-scope-issue']} | 1 | GAP-1 tracked by ticket:OPS-1 |",
+    ]
+    assert main(report_arguments(directory, library, "--json")) == 0
+    data = json.loads(capsys.readouterr().out)["report"]
+    assert data["synchronized"] == [
+        {"source": "tickets-main", "time": "2026-12-20T09:00:00Z", "scope": ["PROJ-", "QA-"]}
+    ]
+    issue = {row["requirement"]["label"]: row["issues"] for row in data["rows"]}
+    assert issue["GAP-1"][0]["state"] == "outside the snapshot's scope"
+    assert issue["GAP-3"][0] == {
+        "target": {"iri": f"{TICKET}PROJ-3", "label": "ticket:PROJ-3"},
+        "basis": "trackedBy",
+        "state": "closed",
+        "state_reason": "done",
+        "status": "Shipped",
+    }
+    assert "status" not in issue["GAP-8"][0]
+    outside = [gap for gap in data["gaps"] if gap["kind"] == "out-of-scope-issue"]
+    assert [gap["element"]["label"] for gap in outside] == ["ticket:OPS-1"]
+
+
+def test_a_snapshot_without_a_scope_leaves_every_key_it_does_not_hold_unsynchronized(
+    library, tmp_path, capsys
+):
+    unscoped = SCOPED_TICKETS.replace("# synchronized-scope: PROJ-; QA-\n", "")
+    directory = ticket_repository(tmp_path, unscoped)
+    assert main(report_arguments(directory, library)) == 0
+    output = capsys.readouterr().out
+    assert "scope" not in output
+    assert "(trackedBy, not synchronized)" in matrix_line(output, "GAP-1")
+    assert "GAP-1 tracked by ticket:OPS-1<br>" in output
+    assert main(report_arguments(directory, library, "--json")) == 0
+    data = json.loads(capsys.readouterr().out)["report"]
+    assert data["synchronized"] == [{"source": "tickets-main", "time": "2026-12-20T09:00:00Z"}]
+    assert "out-of-scope-issue" not in {gap["kind"] for gap in data["gaps"]}
+
+
+KEY_BASES = {
+    "issue": "https://example.org/numbered/issue/",
+    "test": "https://example.org/numbered/test/",
+    "decision": "https://example.org/numbered/issue/decision/",
+    "commit": "https://example.org/numbered/commit/",
+}
+
+
+def test_a_scope_covers_only_keys_of_its_own_issue_system():
+    base = KEY_BASES["issue"]
+    other = f"{base}other/"
+    scopes = {base: ("4", "PRJ ")}
+    for iri, expected in (
+        (f"{base}42", True),
+        (f"{base}24", False),
+        (f"{base}PRJ%201", True),
+        (f"{base}prj%201", False),
+        (f"{other}24", True),
+        ("https://example.org/elsewhere/24", True),
+    ):
+        assert report.covered(iri, scopes) is expected, iri
+    assert report.covered(f"{base}24", {})
+
+
 def test_weft_report_fails_on_a_source_file_it_cannot_read(library, tmp_path, capsys):
     directory = gap_repository(tmp_path)
     paired_inventory(directory, "missing.csv")
@@ -1612,14 +1729,6 @@ def test_a_run_of_digits_of_any_length_is_ordered_as_a_number():
     )
 
 
-KEY_BASES = {
-    "issue": "https://example.org/numbered/issue/",
-    "test": "https://example.org/numbered/test/",
-    "decision": "https://example.org/numbered/issue/decision/",
-    "commit": "https://example.org/numbered/commit/",
-}
-
-
 def test_a_link_with_no_label_renders_as_its_key_linked_to_its_iri_and_json_keeps_the_iri():
     graph = numbered_graph("R1")
     requirement = NUMBERED["requirement/R1"]
@@ -1754,12 +1863,14 @@ def test_the_matrix_states_the_verdict_once_when_every_claim_is_undecided():
     assert report.ALL_UNDECIDED not in render_report(fixture_report(analyze(numbered_graph("R1"))))
 
 
-def synchronized_issue(graph, number, state, reason=None):
+def synchronized_issue(graph, number, state, reason=None, status=None):
     issue = URIRef(f"{KEY_BASES['issue']}{number}")
     graph.add((issue, RDF.type, ISSUE_VOCABULARY.Issue))
     graph.add((issue, ISSUE_VOCABULARY.state, Literal(state)))
     if reason is not None:
         graph.add((issue, ISSUE_VOCABULARY.stateReason, Literal(reason)))
+    if status is not None:
+        graph.add((issue, ISSUE_VOCABULARY.status, Literal(status)))
 
 
 def tracked_graph(*numbers):
@@ -1822,6 +1933,42 @@ def test_a_state_reason_that_holds_the_column_separator_stays_in_its_cell():
     assert line.count(" | ") == matrix_line(
         render_report(fixture_report(analyze(tracked_graph(9), KEY_BASES)), KEY_BASES), "R1"
     ).count(" | ")
+
+
+def test_a_comparison_compares_an_issues_state_and_not_its_status():
+    reports = []
+    for ref, nine, ten in (
+        ("refs/tags/v1", ("open", "In Progress"), ("open", "In Review")),
+        ("refs/heads/main", ("open", "In Review"), ("closed", "Done")),
+    ):
+        graph = tracked_graph(9, 10)
+        synchronized_issue(graph, 9, nine[0], status=nine[1])
+        synchronized_issue(graph, 10, ten[0], status=ten[1])
+        reports.append(fixture_report(analyze(graph, KEY_BASES, issues_synchronized=True), ref))
+    comparison = compare(*reports)
+    ((change,),) = [changed.changes for changed in comparison.changed]
+    assert change == report.Change(
+        "issues", ("issue:10 (trackedBy, closed)",), ("issue:10 (trackedBy, open)",)
+    )
+    assert "In Review" not in render_comparison(comparison)
+
+
+def test_the_scope_gap_is_not_compared_with_a_ref_that_has_no_issue_snapshot():
+    graph = tracked_graph(9)
+    scopes = {KEY_BASES["issue"]: ("1",)}
+    snapshot = Synchronization("issues-main", SYNCHRONIZED_AT, ("1",), KEY_BASES["issue"])
+    base = fixture_report(analyze(graph, KEY_BASES), "refs/tags/v1")
+    other = fixture_report(
+        analyze(graph, KEY_BASES, issues_synchronized=True, scopes=scopes)
+    )._replace(synchronized=(snapshot,))
+    assert "out-of-scope-issue" in {gap.kind for gap in other.gaps}
+    comparison = compare(base, other)
+    assert comparison.incomparable[0].gaps == (
+        "unsynchronized-issue",
+        "closed-issues",
+        "out-of-scope-issue",
+    )
+    assert (comparison.changed, comparison.opened, comparison.closed) == ((), (), ())
 
 
 def test_a_comparison_states_an_issues_key_and_its_state_on_each_side():
@@ -1997,7 +2144,7 @@ def test_a_comparison_states_issue_state_test_results_and_the_test_gap_on_each_s
     inventoried_test(after, "suite.case10")
     after_results = before_results + Graph()
     add_result(after_results, "suite.case10", "passed", "c2", "2026-12-13T09:00:00Z")
-    state = {"issues_synchronized": True, "tests_inventoried": True}
+    state: dict[str, Any] = {"issues_synchronized": True, "tests_inventoried": True}
     base = fixture_report(
         analyze(before, KEY_BASES, **state, results=before_results), "refs/tags/v1"
     )

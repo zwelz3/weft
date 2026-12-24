@@ -367,6 +367,9 @@ This specification states what Weft builds, as requirements with acceptance crit
   - verifiedBy: src/weft/test/test_issues.py::test_a_key_that_is_not_a_number_resolves_under_the_key_kind_its_source_names
   - verifiedBy: src/weft/test/test_issues.py::test_a_snapshot_written_before_the_key_column_gives_its_triples_and_each_issues_key
   - verifiedBy: src/weft/test/test_issues.py::test_a_snapshot_is_read_under_the_base_of_its_key_kind
+  - verifiedBy: src/weft/test/test_issues.py::test_a_status_is_emitted_as_the_snapshot_gives_it_and_not_for_an_empty_cell
+  - verifiedBy: src/weft/test/test_issues.py::test_a_scope_line_gives_the_key_prefixes_it_holds_each_once
+  - verifiedBy: src/weft/test/test_issues.py::test_a_malformed_snapshot_fails_naming_the_file_and_the_line
   - verifiedBy: src/weft/test/test_issues.py::test_weft_sync_issues_writes_only_the_snapshots_of_the_issue_key_kind
   - verifiedBy: src/weft/test/test_report.py::test_weft_report_reads_issue_snapshots_of_two_key_kinds_paired_with_one_ref
   - verifiedBy: src/weft/test/test_configuration.py::test_an_issue_snapshots_key_kind_may_take_its_base_from_another_file
@@ -678,14 +681,19 @@ This specification states what Weft builds, as requirements with acceptance crit
   - verifiedBy: src/weft/test/test_report.py::test_a_linked_test_is_its_key_linked_to_its_iri_with_its_inventory_state_and_results
   - verifiedBy: src/weft/test/test_report.py::test_one_report_states_issue_state_and_test_results_without_a_network_request
   - verifiedBy: src/weft/test/test_report.py::test_a_comparison_states_issue_state_test_results_and_the_test_gap_on_each_side
+  - verifiedBy: src/weft/test/test_report.py::test_a_comparison_compares_an_issues_state_and_not_its_status
 
-- R8.2 Weft MUST render a gap analysis listing requirements with no satisfying element, no verification, or no issue; requirements whose verification method includes `test` and that no test traces to, by a `validatedBy` link in the model or by a tag in the paired test inventory; elements stereotyped as components that no requirement concerns; derived requirements with no original; issue keys in the model that resolve to no synchronized issue; and satisfy claims that `verify` reports as violated (`docs/plans/adopter-capabilities.md`, C4).
+- R8.2 Weft MUST render a gap analysis listing requirements with no satisfying element, no verification, or no issue; requirements whose verification method includes `test` and that no test traces to, by a `validatedBy` link in the model or by a tag in the paired test inventory; elements stereotyped as components that no requirement concerns; derived requirements with no original; issue keys in the model that resolve to no synchronized issue, with those outside the scope an issue snapshot states listed apart; and satisfy claims that `verify` reports as violated (`docs/plans/adopter-capabilities.md`, C4).
   - priority: MUST
   - implementation: verified
   - constrains: Reports
   - acceptance: Given a model with exactly one gap of each of the eight kinds, when the gap analysis is rendered, then each gap appears under its kind, and every other kind the report computes is empty.
   - verifiedBy: src/weft/test/test_report.py::test_each_gap_of_the_eight_kinds_appears_under_its_kind_and_every_other_kind_is_empty
   - verifiedBy: src/weft/test/test_report.py::test_an_issue_snapshot_gives_each_linked_issue_its_state_and_the_issue_gaps
+  - verifiedBy: src/weft/test/test_report.py::test_weft_report_tells_a_key_missing_from_a_snapshot_from_one_outside_its_scope
+  - verifiedBy: src/weft/test/test_report.py::test_a_snapshot_without_a_scope_leaves_every_key_it_does_not_hold_unsynchronized
+  - verifiedBy: src/weft/test/test_report.py::test_a_scope_covers_only_keys_of_its_own_issue_system
+  - verifiedBy: src/weft/test/test_report.py::test_the_scope_gap_is_not_compared_with_a_ref_that_has_no_issue_snapshot
   - verifiedBy: src/weft/test/test_report.py::test_a_test_inventory_and_test_reports_give_each_linked_test_its_state_and_the_test_gap
   - verifiedBy: src/weft/test/test_report.py::test_a_linked_test_is_its_key_linked_to_its_iri_with_its_inventory_state_and_results
   - verifiedBy: src/weft/test/test_report.py::test_the_verification_case_of_comqueues_tests_verifies_and_tests_no_requirement

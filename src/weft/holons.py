@@ -110,6 +110,9 @@ class Source(NamedTuple):
     synchronized_from: str | None = None
     """The issue system an issue snapshot's state was read from, as the base of the IRIs
     of its issues; ``None`` for the other adapters."""
+    synchronized_scope: tuple[str, ...] = ()
+    """The prefixes of the keys an issue snapshot covers; empty when it states no scope and
+    for the other adapters."""
 
 
 def project_node(base: str) -> str:
@@ -498,6 +501,8 @@ def source_context(source: Source, holon: URIRef) -> Graph:
     context.add((holon, MODEL.synchronizedAt, synchronized))
     if source.synchronized_from is not None:
         context.add((holon, MODEL.synchronizedFrom, URIRef(source.synchronized_from)))
+    for prefix in source.synchronized_scope:
+        context.add((holon, MODEL.synchronizedScope, Literal(prefix)))
     return context
 
 

@@ -93,6 +93,7 @@ REPORT_TERMS = {
             ("SYS-001", "validatedBy"),
             ("SYS-001", "decidedBy"),
             ("SYS-002", "trackedBy"),
+            ("SYS-004", "trackedBy"),
         },
         "trace dependencies": {(("SYS-005",), ("SYS-003",))},
         "case subjects": set(),

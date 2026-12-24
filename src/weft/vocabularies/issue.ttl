@@ -53,6 +53,15 @@ iss:stateReason
     rdfs:range xsd:string ;
     vs:term_status "draft" .
 
+iss:status
+    a owl:DatatypeProperty ;
+    rdfs:isDefinedBy iss: ;
+    rdfs:label "status" ;
+    rdfs:comment "The issue's status at the synchronization, by the name its issue system gives it, such as \"In Review\"; absent when the snapshot gives none." ;
+    rdfs:domain iss:Issue ;
+    rdfs:range xsd:string ;
+    vs:term_status "draft" .
+
 iss:title
     a owl:DatatypeProperty ;
     rdfs:isDefinedBy iss: ;

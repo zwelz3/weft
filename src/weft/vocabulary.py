@@ -7,7 +7,7 @@ term minted under it is a draft term (AGENTS.md rule 3).
 
 from rdflib import Namespace
 
-CONTRACT_VERSION = "0.15.4"
+CONTRACT_VERSION = "0.15.5"
 """The version of the graph contract the package implements, which the line ``Version:`` of
 ``docs/graph-contract.md`` states."""
 

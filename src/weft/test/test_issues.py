@@ -105,13 +105,16 @@ def responses(pages, requests):
     return fetch
 
 
+ISSUE_HEADER = "key,state,state_reason,title,labels,pull_request,closed_at"
+
+
 def snapshot(
     *rows,
     first=f"# synchronized-at: {SYNCHRONIZED_AT}",
     second=f"# synchronized-from: {BASE}",
-    header="key,state,state_reason,title,labels,pull_request,closed_at",
+    header=ISSUE_HEADER,
 ):
-    lines = [first, second, header, *rows]
+    lines = [first, second, *([] if header is None else [header]), *rows]
     return Document("0123:issues.csv", ("\n".join(lines) + "\n").encode())
 
 
@@ -429,6 +432,66 @@ def test_a_snapshot_written_before_the_key_column_gives_its_triples_and_each_iss
     assert n_triples(numbered.graph) == n_triples(keyed.graph)
 
 
+TICKET_ORIGIN = f"# synchronized-from: {TICKET}"
+STATUS_HEADER = "key,state,state_reason,title,labels,pull_request,closed_at,status"
+
+
+def scoped(*rows, scope="# synchronized-scope: PROJ-", header=STATUS_HEADER):
+    return snapshot(scope, header, *rows, second=TICKET_ORIGIN, header=None)
+
+
+def test_a_status_is_emitted_as_the_snapshot_gives_it_and_not_for_an_empty_cell():
+    rows = ("PROJ-1,open,reopened,,,false,, In Review ", "PROJ-2,closed,,,,false,,")
+    read = read_issues(
+        snapshot(*rows, second=TICKET_ORIGIN, header=STATUS_HEADER), TICKETS, "ticket"
+    )
+    assert set(read.graph.subject_objects(ISSUE.status)) == {
+        (URIRef(f"{TICKET}PROJ-1"), Literal("In Review"))
+    }
+    assert read.graph.value(URIRef(f"{TICKET}PROJ-1"), ISSUE.stateReason) == Literal("reopened")
+    assert read.scope == ()
+    without = tuple(row.rsplit(",", 1)[0] for row in rows)
+    before = read_issues(snapshot(*without, second=TICKET_ORIGIN), TICKETS, "ticket").graph
+    assert set(read.graph) - set(before) == set(read.graph.triples((None, ISSUE.status, None)))
+    assert set(before) <= set(read.graph)
+
+
+def test_a_status_column_named_twice_does_not_refuse_the_snapshot_that_was_read_before():
+    row = "PROJ-1,open,,,,false,,In Review,Done"
+    given = snapshot(row, second=TICKET_ORIGIN, header=f"{STATUS_HEADER},status")
+    graph = read_issues(given, TICKETS, "ticket").graph
+    assert set(graph.objects(None, ISSUE.status)) == {Literal("Done")}
+
+
+@pytest.mark.parametrize(
+    ("line", "scope"),
+    [
+        ("# synchronized-scope: PROJ-", ("PROJ-",)),
+        ("# synchronized-scope:PROJ-", ("PROJ-",)),
+        ("# synchronized-scope: PROJ-; OPS 1", ("PROJ-", "OPS 1")),
+        ("# synchronized-scope: PROJ-;OPS-;PROJ-\r", ("PROJ-", "OPS-")),
+    ],
+)
+def test_a_scope_line_gives_the_key_prefixes_it_holds_each_once(line, scope):
+    read = read_issues(scoped("PROJ-1,open,,,,false,,", scope=line), TICKETS, "ticket")
+    assert read.scope == scope
+    assert set(read.graph.subjects(RDF.type, ISSUE.Issue)) == {URIRef(f"{TICKET}PROJ-1")}
+    assert read_issues(scoped(scope=line), TICKETS, "ticket").scope == scope
+
+
+def test_a_scope_reads_the_keys_of_a_number_column_without_leading_zeros():
+    given = snapshot("# synchronized-scope: 7", NUMBER_HEADER, "0071,open,,T,,false,", header=None)
+    assert read_issues(given, CONFIGURATION).scope == ("7",)
+
+
+def test_a_header_that_begins_with_a_number_sign_and_names_every_column_is_a_header():
+    given = snapshot(
+        "x,1,open,,T,,false,",
+        header="# note: any,key,state,state_reason,title,labels,pull_request,closed_at",
+    )
+    assert len(set(read_issues(given, CONFIGURATION).graph.subjects(RDF.type, ISSUE.Issue))) == 1
+
+
 def test_a_header_that_names_number_reads_its_keys_from_number_beside_a_key_column():
     both = snapshot("7,open,,Seven,,false,,PROJ-7", header=f"{NUMBER_HEADER},key")
     graph = read_issues(both, CONFIGURATION).graph
@@ -492,6 +555,32 @@ def test_a_snapshot_is_read_under_the_base_of_its_key_kind():
         (snapshot(second="# synchronized-from: "), r"issues\.csv:2 is not"),
         (snapshot(header="number"), "the header has no column state"),
         (snapshot(header="title,state"), "the header has no column key, state_reason"),
+        (
+            snapshot(header="# synchronized-query: a"),
+            r"^0123:issues\.csv:3 is '# synchronized-query: a', a heading line this version of "
+            r"Weft does not read; ",
+        ),
+        (
+            snapshot("# synchronized-scope: 1", header="# synchronized-scope: 1"),
+            r"^0123:issues\.csv:4 is '# synchronized-scope: 1', a heading line",
+        ),
+        (
+            snapshot(header="# synchronized-scope:"),
+            r"^0123:issues\.csv:3 is '# synchronized-scope:' with an empty key prefix; ",
+        ),
+        (
+            snapshot(header="# synchronized-scope: 1;"),
+            r"^0123:issues\.csv:3 is '# synchronized-scope:' with an empty key prefix; ",
+        ),
+        (
+            snapshot(ISSUE_HEADER, "1,open,,T,,false,", header="# synchronized-scope: issue:1"),
+            r"^0123:issues\.csv:5 has the key '1', which starts with no key prefix of the scope "
+            r"0123:issues\.csv:3 states \(issue:1\)$",
+        ),
+        (
+            snapshot(ISSUE_HEADER, "1,merged,,T,,false,", header="# synchronized-scope: 1"),
+            r"^0123:issues\.csv:5 has the state 'merged'",
+        ),
         (snapshot("x1,open,,T,,false,", header=NUMBER_HEADER), r"csv:4 has the number 'x1'"),
         (snapshot(",open,,T,,false,"), r"^0123:issues\.csv:4 has an empty key$"),
         (snapshot('"  ",open,,T,,false,'), r"^0123:issues\.csv:4 has an empty key$"),
@@ -751,6 +840,27 @@ def test_a_snapshot_is_refused_under_the_base_of_another_issue_system():
         read_issues(Document("0123:issues.csv", SNAPSHOT.encode()), configuration)
 
 
+QUOTED_SNAPSHOT = re.compile(
+    r"^```(?:text|csv)?\n(# synchronized-at: .*?)^```$", re.MULTILINE | re.DOTALL
+)
+
+
+@needs_checkout
+def test_each_snapshot_the_documentation_quotes_is_read_with_the_parts_it_shows():
+    parts = set()
+    for page in ("docs/graph-contract.md", "docs/guide/tests-and-issues.md"):
+        text = (ROOT / page).read_text(encoding="utf-8")
+        quoted = QUOTED_SNAPSHOT.findall(text)
+        assert len(quoted) == text.count("\n# synchronized-at: ") > 0, page
+        for given in quoted:
+            origin = given.splitlines()[1].removeprefix("# synchronized-from: ")
+            configuration = Configuration("https://example.org/p/", {}, {"issue": origin})
+            read = read_issues(Document(page, given.encode()), configuration)
+            stated = {str(status) for status in read.graph.objects(None, ISSUE.status)}
+            parts.add((read.scope, *stated))
+    assert parts == {((),), (("PROJ-",), "In Review"), (("PROJ-", "QA-"), "In Review")}
+
+
 @needs_checkout
 def test_the_repositorys_models_name_a_source_of_every_adapter():
     named = {
@@ -765,13 +875,20 @@ def test_the_repositorys_models_name_a_source_of_every_adapter():
 def test_the_corpus_snapshots_hold_the_issues_the_model_tracks_and_use_every_issue_term(
     corpus_graph, corpus_configuration
 ):
-    graph = Graph()
+    graph, scopes = Graph(), {}
     for source in corpus_configuration.sources:
         if source.adapter == "issues":
-            graph += read_issues(ROOT / source.path, corpus_configuration, source.kind).graph
+            read = read_issues(ROOT / source.path, corpus_configuration, source.kind)
+            graph += read.graph
+            scopes[source.kind] = read.scope
     assert {source.kind for source in corpus_configuration.sources} >= {"issue", "ticket"}
     tracked = set(corpus_graph.objects(None, TRACKED_BY))
-    assert tracked and tracked <= set(graph.subjects(RDF.type, ISSUE.Issue))
+    held = set(graph.subjects(RDF.type, ISSUE.Issue))
+    missing, outside = (
+        resolve_key(key, corpus_configuration, "") for key in ("ticket:PROJ-20", "ticket:OPS-3")
+    )
+    assert tracked - held == {missing, outside}
+    assert scopes == {"issue": (), "ticket": ("PROJ-",)}
     keys = {str(key) for key in graph.objects(None, ISSUE.key)}
     assert {"21", "PROJ-7"} <= keys
     ticket = resolve_key("ticket:PROJ-7", corpus_configuration, "")
@@ -857,6 +974,13 @@ def test_the_corpus_source_holons_load_and_a_report_shows_the_tracked_issues_sta
         context += dataset.backend.get_graph(graph)
     assert set(context.predicates(holon)) == {MODEL.synchronizedAt, MODEL.synchronizedFrom}
     assert context.value(holon, MODEL.synchronizedFrom) == URIRef(configuration.key_base("issue"))
+    tickets = URIRef(source_holon(base, "tickets-main"))
+    scoped_info = dataset.get_holon(str(tickets))
+    assert scoped_info is not None
+    (scoped_context,) = scoped_info.context_graphs
+    assert set(
+        dataset.backend.get_graph(scoped_context).objects(tickets, MODEL.synchronizedScope)
+    ) == {Literal("PROJ-")}
     synchronized = context.value(holon, MODEL.synchronizedAt)
     assert isinstance(synchronized, Literal)
     assert synchronized.datatype == DATE_TIME
@@ -877,10 +1001,19 @@ def test_the_corpus_source_holons_load_and_a_report_shows_the_tracked_issues_sta
     lines = render_report(report(dataset, base, configuration.current_ref())).splitlines()
     time = synchronized.toPython().strftime("%Y-%m-%dT%H:%M:%SZ")
     assert f"Issue state as synchronized at {time} (source holon issues-main)." in lines
-    assert "Issue state as synchronized at 2026-12-20T09:00:00Z (source holon tickets-main)." in (
-        lines
-    )
+    assert (
+        "Issue state as synchronized at 2026-12-20T09:00:00Z (source holon tickets-main, "
+        "scope PROJ-)."
+    ) in lines
     (row,) = [line for line in lines if line.startswith("| SYS-001 |")]
     assert f"{configuration.key_base('issue')}21 (trackedBy, closed: completed)" in row
     (row,) = [line for line in lines if line.startswith("| SYS-002 |")]
-    assert f"{configuration.key_base('ticket')}PROJ-7 (trackedBy, open)" in row
+    assert f"{configuration.key_base('ticket')}PROJ-7 (trackedBy, open, In Review)" in row
+    (row,) = [line for line in lines if line.startswith("| SYS-004 |")]
+    assert f"{configuration.key_base('ticket')}PROJ-20 (trackedBy, not synchronized)" in row
+    assert f"{configuration.key_base('ticket')}OPS-3 (trackedBy, outside the snapshot's scope)" in (
+        row
+    )
+    entry = f"SYS-004 tracked by {configuration.key_base('ticket')}"
+    assert f"| Issue keys that resolve to no synchronized issue | 1 | {entry}PROJ-20 |" in lines
+    assert f"| Issue keys outside the scope of the issue snapshot | 1 | {entry}OPS-3 |" in lines
