@@ -76,6 +76,7 @@ if TYPE_CHECKING:
     from holonic import HolonicDataset
 
     from weft.holons import Version
+    from weft.runner import IntentRun, WorkingTreeState
     from weft.service import CheckOutput, Project, Validation
 
 DEFAULT_SOURCES = ("*.sysml",)
@@ -233,7 +234,7 @@ def add_intent_command(commands: Any) -> None:
     """Add the ``intent`` subcommand to the subparsers ``commands``."""
     intent = commands.add_parser(
         "intent",
-        help="run an intent on a recorded ref and a focus element",
+        help="run an intent on a recorded ref or the working tree and a focus element",
         description="Run an intent the project offers.",
     )
     actions = intent.add_subparsers(dest="action", required=True)
@@ -242,29 +243,38 @@ def add_intent_command(commands: Any) -> None:
         help="run one intent and write its result as JSON",
         description=(
             "Run an intent the configuration offers, one Weft ships or one the project "
-            "defines, on a recorded ref and a focus element, and write one JSON object with "
-            "the fields of the MCP service's run_intent. The model is read at the ref's "
-            "commit, and the definition of a project's intent from the working tree. Exit "
+            "defines, on a recorded ref or the working tree and a focus element, and write one "
+            "JSON object with the fields of the MCP service's run_intent. The model is read at "
+            "the ref's commit, or without a ref from the files of the working tree that git "
+            "tracks, and the object then gains the field working_tree. The definition of a "
+            "project's intent is read from the working tree. Exit "
             "status: 0 when the run passes, and 1 when an input is closed, a result is at "
             "Violation, or the run cannot start, in which case nothing is written on standard "
             "output."
         ),
     )
     running.add_argument("intent", help="the intent, by the name of its [intent.<name>] table")
-    running.add_argument("ref", help="the recorded ref, by its name or its full name")
+    running.add_argument(
+        "ref",
+        nargs="?",
+        help="the recorded ref, by its name or its full name (default: the working tree)",
+    )
     running.add_argument(
         "--focus",
         required=True,
         metavar="FOCUS",
         help=(
-            "the element of the ref the run is about, by its declared short name, its "
+            "the element of the model the run is about, by its declared short name, its "
             "qualified name, or its IRI"
         ),
     )
     running.add_argument(
         "--json",
         action="store_true",
-        help="write JSON, which the command writes without the option too",
+        help=(
+            "write JSON, which the command writes without the option too, and no line on "
+            "standard error about the working tree"
+        ),
     )
     add_project_options(running)
 
@@ -972,16 +982,55 @@ def run_validate(arguments: argparse.Namespace) -> Outcome:
     return Outcome(render_validation(validated, arguments.ref), status)
 
 
+def note_working_tree(state: WorkingTreeState) -> None:
+    """Write to standard error what a run on the working tree read: the ref its sources pair
+    with, the commit ``HEAD`` names, the files that differ from it, and those not read.
+    """
+    read = f"read the working tree with the sources paired with {state.paired.full_name}"
+    if state.head is None:
+        against = "HEAD names no commit"
+    elif state.changed:
+        against = f"these files differ from HEAD ({state.head}): {', '.join(state.changed)}"
+    else:
+        against = f"the files read are those of HEAD ({state.head})"
+    print(escaped(f"weft: {one_line(f'{read}; {against}')}"), file=sys.stderr)
+    note_untracked(state.untracked)
+
+
+def working_tree_output(ran: IntentRun, name: str, version: str) -> dict[str, Any]:
+    """Return a run on the working tree with the fields of ``weft.service.RunOutput``, whose
+    ``ref`` and ``commit`` are ``None``, and the field ``working_tree``.
+    """
+    from weft.service import run_fields
+
+    state = ran.working_tree
+    if state is None:
+        raise ValueError("the run read a recorded ref")
+    return {
+        **run_fields(ran, name, version),
+        "working_tree": {
+            "head": state.head,
+            "differs_from_head": state.head is None or bool(state.changed),
+            "changed": list(state.changed),
+            "untracked": list(state.untracked),
+            "paired_ref": state.paired.full_name,
+        },
+    }
+
+
 def run_intent(arguments: argparse.Namespace) -> Outcome:
     """Return the output and the exit status of ``weft intent run``.
 
     The run is the one ``weft.runner.run_in_checkout`` makes with its default
-    agent. The status is 0 when the run passes and 1 when it is denied or
+    agent, or without a ref the one ``weft.runner.run_in_working_tree`` makes,
+    which :func:`note_working_tree` describes on standard error unless
+    ``--json`` is given. The status is 0 when the run passes and 1 when it is denied or
     has a result at Violation.
 
     Raises:
         CommandError: As :func:`served_project` states.
-        ValueError: The run cannot start, as ``weft.runner.run_in_checkout`` states.
+        ValueError: The run cannot start, as ``weft.runner.run_in_checkout`` and
+            ``weft.runner.run_in_working_tree`` state.
         weft.toolkit.ToolkitError: The toolkit cannot export the sources.
         OSError: The configuration or a definition cannot be read.
     """
@@ -989,6 +1038,19 @@ def run_intent(arguments: argparse.Namespace) -> Outcome:
     from weft.service import run_output
 
     project = served_project(arguments)
+    if arguments.ref is None:
+        ran = runner.run_in_working_tree(
+            project.root,
+            arguments.intent,
+            arguments.focus,
+            configuration=project.configuration_file,
+            selection=project.selection,
+            library=project.library,
+        )
+        if ran.working_tree is not None and not arguments.json:
+            note_working_tree(ran.working_tree)
+        read = working_tree_output(ran, runner.AGENT_NAME, __version__)
+        return Outcome(json.dumps(read, indent=2), 0 if read["passed"] else FOUND)
     ran = runner.run_in_checkout(
         project.root,
         arguments.intent,

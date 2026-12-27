@@ -28,12 +28,13 @@ from weft.configuration import (
     parse_configuration,
     shapes_setting,
 )
-from weft.holons import Version, WorkingTreeConfiguration
+from weft.holons import Version, WorkingTreeConfiguration, WorkingTreeVersion
 from weft.normative import derive, element_iris
 from weft.projection import project
 from weft.refs import (
     NoSources,
     RefError,
+    changed_files,
     check_tracked_file,
     commit_named,
     entry_at,
@@ -49,6 +50,7 @@ from weft.refs import (
     sources_at,
     staged_entry,
     top_level,
+    tree_modes,
     utf8,
 )
 from weft.settings import Selection, library_configurations, packaged_sources
@@ -243,9 +245,14 @@ def working_tree_files(root: Path, patterns: Sequence[str]) -> list[tuple[str, b
     return [(path, (top / path).read_bytes()) for path in paths]
 
 
-def untracked_sources(root: Path, patterns: Sequence[str]) -> list[str]:
+def untracked_sources(root: Path, patterns: Sequence[str], *, ignored: bool = False) -> list[str]:
     """Return the files under ``root`` that git neither tracks nor ignores and
     that ``patterns`` select as :func:`working_tree_sources` selects tracked files.
+
+    Args:
+        root: The project's root directory, inside a git working tree.
+        patterns: The patterns, relative to ``root``.
+        ignored: Whether the files git ignores are returned too.
 
     Returns:
         Each file's ``/``-separated path from the top level, in path order.
@@ -255,7 +262,8 @@ def untracked_sources(root: Path, patterns: Sequence[str]) -> list[str]:
             git working tree.
     """
     prefix = root_prefix(root)
-    listing = git(root, "ls-files", "--others", "--exclude-standard", "-z", "--full-name", ":/")
+    excluded = () if ignored else ("--exclude-standard",)
+    listing = git(root, "ls-files", "--others", *excluded, "-z", "--full-name", ":/")
     paths = [path.decode("utf-8", "surrogateescape") for path in listing.split(b"\0") if path]
     return [
         f"{prefix}{name}".encode("utf-8", "surrogateescape").decode("utf-8", "replace")
@@ -457,13 +465,15 @@ def derive_version(
 
 
 class WorkingTreeDerivation(NamedTuple):
-    """The project's sources as they are in the working tree, derived."""
+    """The project's sources as they are in the working tree, derived and not projected."""
 
     normative: Graph
     """The normative graph."""
     policy: Graph | None
     """The project's policy shapes the working tree's configuration selects, or
     ``None`` when it selects none."""
+    exported: Export
+    """What the toolkit gives for the sources."""
 
 
 def derive_working_tree(
@@ -491,7 +501,7 @@ def derive_working_tree(
             ``weft.toolkit.export``.
 
     Returns:
-        The normative graph and the project's policy shapes.
+        The normative graph, the project's policy shapes, and the export.
 
     Raises:
         weft.refs.RefError: The sources are refused as
@@ -507,7 +517,92 @@ def derive_working_tree(
     texts = [(name, source_text(data, name)) for name, data in working_tree_sources(root, patterns)]
     policy = policy_at(root, None, configuration)
     exported = export_texts(texts, library, packaged, configuration)
-    return WorkingTreeDerivation(derive(exported.elements, configuration), policy)
+    return WorkingTreeDerivation(derive(exported.elements, configuration), policy, exported)
+
+
+def changed_model_files(
+    root: Path, head: str | None, sources: Sequence[str], shapes: Sequence[str]
+) -> list[str]:
+    """Return the model's sources and policy shapes that differ between the working tree and
+    the tree of ``head``.
+
+    A file differs when ``weft.refs.changed_files`` returns it, or when the
+    patterns select it in the tree of ``head`` and the index does not hold it.
+
+    Args:
+        root: The project's root directory, inside a git working tree.
+        head: The commit ``HEAD`` names, or ``None`` when it names none.
+        sources: The patterns, relative to ``root``, that select the sources.
+        shapes: The patterns, relative to the top level, that select the
+            project's policy shapes.
+
+    Returns:
+        The files' paths from the top level, in path order.
+
+    Raises:
+        weft.refs.RefError: git cannot read the index or the tree of ``head``,
+            or cannot stage a file.
+    """
+    prefix = root_prefix(root)
+
+    def selected(paths: Iterable[str]) -> set[str]:
+        held = list(paths)
+        models = {f"{prefix}{name}" for name in source_names(held, prefix, sources)}
+        return models | {path for path in held if any(matches(path, shape) for shape in shapes)}
+
+    present = selected(index_modes(root))
+    removed = set() if head is None else selected(tree_modes(root, head)) - present
+    return sorted({*changed_files(root, head, sorted(present)), *removed})
+
+
+def derive_working_tree_version(
+    root: Path,
+    configuration: Configuration,
+    configuration_file: str | Path,
+    model: ModelSettings,
+    library: Path,
+) -> WorkingTreeVersion:
+    """Derive the version of the working tree from the files git tracks.
+
+    No recorded ref is resolved or derived.
+
+    Args:
+        root: The project's root directory, inside a git working tree.
+        configuration: The project's configuration, read from the working tree
+            as ``weft.settings.read_project`` reads it.
+        configuration_file: The path of the working tree's ``weft.toml``, as
+            :func:`configuration_path` takes it.
+        model: The model settings ``weft.settings.read_project`` returns.
+        library: The standard library directory.
+
+    Returns:
+        The version, paired with the recorded ref the configuration marks
+        current.
+
+    Raises:
+        weft.refs.RefError: ``configuration_file`` is refused as
+            :func:`configuration_path` states, or as
+            :func:`derive_working_tree` states.
+        weft.configuration.ConfigurationError: No recorded ref is marked
+            current, or as :func:`derive_working_tree` states.
+        weft.toolkit.ToolkitError: As :func:`derive_working_tree` states.
+        weft.normative.DerivationError: As :func:`derive_working_tree` states.
+    """
+    configured = working_tree_configuration(root, configuration_file)
+    paired = configuration.current_ref()
+    derived = derive_working_tree(
+        root, model.sources, library, configuration, packaged_sources(model)
+    )
+    iris = element_iris(derived.exported.elements, configuration)
+    return WorkingTreeVersion(
+        paired,
+        tuple(changed_model_files(root, configured.head, model.sources, configuration.shapes)),
+        derived.normative,
+        project(derived.normative, derived.exported.verdicts, iris, configuration.project_base()),
+        configuration,
+        configured,
+        derived.policy,
+    )
 
 
 def derive_versions(

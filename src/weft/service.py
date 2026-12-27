@@ -45,7 +45,13 @@ from weft.configuration import (
     is_absolute_iri,
     read_configuration,
 )
-from weft.holons import CGA, build_version_holon, version_holon
+from weft.holons import (
+    CGA,
+    WORKING_TREE,
+    build_version_holon,
+    version_holon,
+    working_tree_holon,
+)
 from weft.intent import (
     IntentDefinition,
     Origin,
@@ -143,7 +149,6 @@ SEVERITY_LABELS: dict[Node, UntargetedSeverity] = {
     SH.Info: "Info",
 }
 
-WORKING_TREE = "working tree"
 
 CLIENT_INFO_KEY = "io.modelcontextprotocol/clientInfo"
 """The key of a request's ``_meta`` under which an MCP client sends its name and version."""
@@ -1248,13 +1253,6 @@ def apply_transformation(
     }
 
 
-def working_tree_holon(base: str) -> str:
-    """Return the IRI of the working tree's holon, which exists only inside one
-    ``validate`` call's dataset and is in no output (decision 0017, choice 24).
-    """
-    return f"{base}holon/working-tree"
-
-
 def or_members(shapes: Graph) -> set[str]:
     """Return the shapes that are members of an ``sh:or`` list in ``shapes``."""
     return {
@@ -1685,14 +1683,14 @@ def turtle(graph: Graph) -> str:
     return bound.serialize(format="turtle")
 
 
-def run_output(run: IntentRun, name: str, version: str) -> RunOutput:
-    """Return ``run`` as ``run_intent``'s output, with the client name and version its agent
-    was minted from.
+def run_fields(run: IntentRun, name: str, version: str) -> dict[str, Any]:
+    """Return the fields of :class:`RunOutput` for ``run``, whose ``ref`` and ``commit`` are
+    ``None`` for a run on the working tree.
     """
     return {
         "intent": run.intent,
         "origin": run.origin,
-        "ref": run.ref.full_name,
+        "ref": None if run.ref is None else run.ref.full_name,
         "commit": run.commit,
         "focus": run.focus,
         "agent": {"iri": run.agent, "name": name, "version": version},
@@ -1714,6 +1712,18 @@ def run_output(run: IntentRun, name: str, version: str) -> RunOutput:
         if run.denial is None
         else {"template": run.denial.template, "source": run.denial.source},
     }
+
+
+def run_output(run: IntentRun, name: str, version: str) -> RunOutput:
+    """Return ``run`` as ``run_intent``'s output, with the client name and version its agent
+    was minted from.
+
+    Raises:
+        ValueError: ``run`` read the working tree, which ``run_intent`` does not.
+    """
+    if run.ref is None or run.commit is None:
+        raise ValueError("the run read the working tree and names no recorded ref")
+    return cast(RunOutput, run_fields(run, name, version))
 
 
 def run_intent(

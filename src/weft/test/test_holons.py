@@ -29,14 +29,17 @@ from weft.holons import (
     Source,
     Version,
     WorkingTreeConfiguration,
+    WorkingTreeVersion,
     build_holons,
     configured_sources,
     model_holon,
+    pairing_ref,
     policy_boundary,
     project_policy,
     report_graph,
     source_holon,
     version_holon,
+    working_tree_holon,
 )
 from weft.intent import IntentDefinition, read_intent, shape_graph
 from weft.normative import escape_name
@@ -87,6 +90,8 @@ DEFINITION_TERMS = {
     MODEL.definitionDiffersFromHead,
 }
 """The terms of the provenance of a run of a project's intent, which no holon holds."""
+WORKING_TREE_RUN_TERMS = {MODEL.filesDifferFromHead}
+"""The terms of the holons a run on the working tree builds."""
 
 EXTRACTIONS_COMMIT = "94234847af70b7c414e083cb8ff85dd139d48e5a"
 FPRIME_BUILD_SECONDS_PER_HOLON = 2
@@ -1158,6 +1163,7 @@ def test_the_fprime_holons_use_every_model_term_and_each_holon_kind(fprime_holon
     ]
     used = {predicate for graph in graphs for _, predicate, _ in graph}
     unused = WORKING_TREE_TERMS | SYNCHRONIZATION_TERMS | DEFINITION_TERMS
+    unused |= WORKING_TREE_RUN_TERMS
     assert unused <= terms
     assert terms - unused <= used
     assert not unused & used
@@ -2133,7 +2139,7 @@ def test_the_sources_of_each_ref_come_from_the_configuration_it_is_derived_with(
     configuration = synthetic_configuration(versions, [main_source, v1_source])
     versions[0] = versions[0]._replace(configuration=configuration)
     found = [
-        (source, version and version.ref.name)
+        (source, version and pairing_ref(version).name)
         for source, version in configured_sources(configuration, versions)
     ]
     assert found == [
@@ -2184,6 +2190,82 @@ def test_a_source_naming_a_recorded_branch_and_tag_by_their_short_name_is_refuse
         configured_sources(configuration, versions)
     full = configured("tests", "refs/tags/v1")
     configuration, versions = configured_project(versions, [full])
-    assert [(s, v and v.ref.full_name) for s, v in configured_sources(configuration, versions)] == [
-        (full, "refs/tags/v1")
+    assert [
+        (source, version and pairing_ref(version).full_name)
+        for source, version in configured_sources(configuration, versions)
+    ] == [(full, "refs/tags/v1")]
+
+
+def working_tree_version(configuration):
+    """A version of the working tree whose sources are clean and whose ``weft.toml`` differs."""
+    version = synthetic_version("branch", "main", "a")
+    return WorkingTreeVersion(
+        configuration.current_ref(),
+        (),
+        version.normative,
+        version.projection,
+        configuration,
+        WORKING_TREE,
+    )
+
+
+def test_the_model_holon_of_the_working_tree_names_no_ref_and_no_commit():
+    paired, other, pinned = configured("tests", "v1"), configured("others", "main"), configured("r")
+    configuration, _ = configured_project(
+        [
+            synthetic_version("branch", "main", "a"),
+            synthetic_version("tag", "v1", "b", current=True),
+        ],
+        [paired, other, pinned],
+        [ConfiguredIntent(REVIEW)],
+    )
+    version = working_tree_version(configuration)
+    assert configured_sources(configuration, [version]) == [(pinned, None), (paired, version)]
+    sources = [
+        synthetic_source(pinned),
+        synthetic_source(paired, version.paired)._replace(read_at=None, differs_from_head=True),
     ]
+    dataset = build_holons(configuration, [version], sources, definitions=definitions())
+    model = URIRef(model_holon(BASE))
+    iri = URIRef(f"{BASE}holon/working-tree")
+    assert iri == URIRef(working_tree_holon(BASE))
+    description = layer(dataset, model, CGA.hasInterior)
+    state = {
+        (MODEL.workingTreeHead, Literal(WORKING_TREE.head)),
+        (MODEL.filesDifferFromHead, Literal(False)),
+        (MODEL.configurationDiffersFromHead, Literal(True)),
+    }
+    assert set(description.predicate_objects(iri)) == state
+    context = set(layer(dataset, iri, CGA.hasContext).predicate_objects(iri))
+    assert context - state == {
+        (MODEL.configuredFromWorkingTree, Literal(True)),
+        (MODEL.configurationBlob, Literal(WORKING_TREE.blob)),
+        (MODEL.weftVersion, Literal(weft.__version__)),
+        (MODEL.profileVersion, Literal(profile.VERSION)),
+    }
+    for predicate in (MODEL.recordedRef, MODEL.currentRef, MODEL.refName, MODEL.commit):
+        assert (None, predicate, None) not in description
+    tests, results = (URIRef(source_holon(BASE, name)) for name in ("tests", "r"))
+    assert description.value(tests, MODEL.resolvedAgainst) == iri
+    assert description.value(tests, MODEL.filesDifferFromHead) == Literal(True)
+    assert description.value(tests, MODEL.sourceCommit) is None
+    assert description.value(results, MODEL.sourceCommit) == Literal(pinned.at)
+    assert description.value(results, MODEL.filesDifferFromHead) is None
+    assert set(registry(dataset).subjects(CGA.memberOf, model)) == {iri}
+    assert {
+        (template.iri, template.source_iri)
+        for template in dataset.find_portal_templates(capability=holons.capability(BASE, REVIEW))
+    } == {
+        (f"{BASE}holon/model/template/{REVIEW}/working-tree", str(iri)),
+        *(
+            (holons.template(BASE, REVIEW, "source", name), source_holon(BASE, name))
+            for name in ("r", "tests")
+        ),
+    }
+
+
+def test_the_working_trees_version_is_not_built_with_a_recorded_refs():
+    versions = [synthetic_version("branch", "main", "a", current=True)]
+    configuration, versions = configured_project(versions, [])
+    with pytest.raises(ValueError, match="given with another version"):
+        build_holons(configuration, [*versions, working_tree_version(configuration)], [])

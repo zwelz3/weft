@@ -112,7 +112,7 @@ mdl:workingTreeHead
     a owl:DatatypeProperty ;
     rdfs:isDefinedBy mdl: ;
     rdfs:label "working tree HEAD" ;
-    rdfs:comment "The full hash of the commit HEAD named in the working tree whose weft.toml configured the derivation of the version holon's ref. Present when mdl:configuredFromWorkingTree is true and HEAD names a commit." ;
+    rdfs:comment "The full hash of the commit HEAD named in the working tree whose weft.toml configured the derivation of the version holon's ref. Present when mdl:configuredFromWorkingTree is true and HEAD names a commit. The version holon of the working tree holds it for the working tree its model was read from." ;
     rdfs:domain cga:Holon ;
     rdfs:range xsd:string ;
     vs:term_status "draft" .
@@ -186,6 +186,15 @@ mdl:synchronizedScope
     rdfs:comment "A prefix of the keys that the state a source holon holds covers, in the source holon's context. The source holon covers a key that starts with one of its prefixes, and every key when it states none." ;
     rdfs:domain cga:Holon ;
     rdfs:range xsd:string ;
+    vs:term_status "draft" .
+
+mdl:filesDifferFromHead
+    a owl:DatatypeProperty ;
+    rdfs:isDefinedBy mdl: ;
+    rdfs:label "files differ from HEAD" ;
+    rdfs:comment "Whether the files of the working tree a holon's graphs were read from differ from the tree of the commit HEAD names. False when that tree holds each of them with the mode and object id git add would give the working tree's file and, for the version holon of the working tree, holds no other file the source and shape patterns select. True otherwise, including when HEAD names no commit. The files of the version holon of the working tree are the model's sources and the project's policy shapes, and the file of a source holon is its mdl:sourcePath. Absent from a holon read at a commit." ;
+    rdfs:domain cga:Holon ;
+    rdfs:range xsd:boolean ;
     vs:term_status "draft" .
 
 mdl:definitionHead
