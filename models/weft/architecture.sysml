@@ -22,6 +22,9 @@ package WeftArchitecture {
 	item def ReportGraph {
 		doc /* The terms a report or an intent reads over the projection (decision 0016). */
 	}
+	item def ContentGraph {
+		doc /* The documentation text, the feature values, and the project's own metadata of the model's elements, which only an intent that asks for element content reads (`docs/graph-contract.md`, Content graph). */
+	}
 	item def StandardLibrary {
 		doc /* The `sysml.library` directory of SysML-v2-Release, which a derivation resolves the model against. `weft library install` checks it out at the commit the package pins. */
 	}
@@ -53,7 +56,7 @@ package WeftArchitecture {
 		doc /* The Markdown pages `weft docs` writes for one ref: an index, one page for each package, the views, and the report. */
 	}
 	item def IntentResult {
-		doc /* The result of one run of an intent: the content the intent's shape reaches from the focus element, the findings, the denial when an input is closed, the provenance record, and whether Weft ships the intent or the project defines it. */
+		doc /* The result of one run of an intent: the content the intent's shape reaches from the focus element, the findings, the denial when an input is closed, which names the content projection when that is the closed input, the provenance record, and whether Weft ships the intent or the project defines it. */
 	}
 
 	enum def Command {
@@ -89,7 +92,7 @@ package WeftArchitecture {
 
 	port def <'Weft.IntentDefinitions'> IntentDefinitions {
 		@Interface;
-		doc /* The definitions of the intents a project's `weft.toml` offers. */
+		doc /* The definitions of the intents a project's `weft.toml` offers, each stating the projections and the sources it reads. */
 		in item definitions : IntentDefinition[0..*];
 	}
 
@@ -129,6 +132,7 @@ package WeftArchitecture {
 		@Interface;
 		out item projection : ProjectionGraph;
 		out item reportGraph : ReportGraph;
+		out item contentGraph : ContentGraph[0..1];
 	}
 
 	port def <'Weft.SourceGraphOutput'> SourceGraphOutput {
@@ -304,7 +308,7 @@ package WeftArchitecture {
 	}
 
 	part def <'src/weft/intent.py'> IntentModule {
-		doc /* Reads the intents Weft ships and those a project defines, each a shape graph and one CONSTRUCT query per input, and refuses a definition that does not meet the rules of decision 0010. */
+		doc /* Reads the intents Weft ships and those a project defines, each a shape graph and one CONSTRUCT query per input, the content projection of the version holon among the inputs when the definition names it, and refuses a definition that does not meet the rules of decision 0010. */
 	}
 
 	part def <'src/weft/metamodel.py'> MetamodelModule {
@@ -324,7 +328,7 @@ package WeftArchitecture {
 	}
 
 	part def <'src/weft/projection.py'> ProjectionModule {
-		doc /* Derives the projection and the report graph from the normative graph. */
+		doc /* Derives the projection, the report graph, and the content graph from the normative graph. */
 	}
 
 	part def <'src/weft/referenced_graphs.py'> ReferencedGraphsModule {
@@ -426,7 +430,7 @@ package WeftArchitecture {
 
 	part def <'Weft.Projection'> Projection {
 		@Component { bearer = information; }
-		doc /* The derivation of the projection and the report graph, with the CONSTRUCT queries of `src/weft/construct/` and the vocabulary `src/weft/vocabularies/projection.ttl`. */
+		doc /* The derivation of the projection, the report graph, and, when Holons asks for it, the content graph, with the CONSTRUCT queries of `src/weft/construct/` and the vocabulary `src/weft/vocabularies/projection.ttl`. */
 		part module : ProjectionModule;
 		port configuration : ConfigurationFile;
 		port normativeGraph : ~NormativeGraphOutput;
@@ -469,7 +473,7 @@ package WeftArchitecture {
 
 	part def <'Weft.Holons'> Holons {
 		@Component { bearer = information; }
-		doc /* The version holons, the source holons, and the model holon of a project. The versions module is a part of this component because it gives what a version holon holds (`weft.holons.Version`); it calls the modules of Derivation and Projection to derive it. The model holon offers the intents its caller gives the definitions of, and holds no version holon for a recorded ref that holds no model. For a run of an intent on the working tree, its one version holon is the working tree's, and it names no recorded ref. `weft.holons.build_holons` holds each version's normative graph as the interior of its version holon by reference, and a write to it through the dataset is refused. The vocabulary `src/weft/vocabularies/model.ttl` declares the terms of the model holon's description, of a version or source holon's context, and of the provenance record of an intent run, and no module of Weft reads the file. */
+		doc /* The version holons, the source holons, and the model holon of a project. The versions module is a part of this component because it gives what a version holon holds (`weft.holons.Version`); it calls the modules of Derivation and Projection to derive it. The model holon offers the intents its caller gives the definitions of, and holds no version holon for a recorded ref that holds no model. For a run of an intent on the working tree, its one version holon is the working tree's, and it names no recorded ref. `weft.holons.build_holons` holds each version's normative graph as the interior of its version holon by reference, and a write to it through the dataset is refused. When an intent the model holon offers reads element content, it derives the content graph of each version with `weft.projection.element_content` and holds it as a third projection graph in the same way. The vocabulary `src/weft/vocabularies/model.ttl` declares the terms of the model holon's description, of a version or source holon's context, and of the provenance record of an intent run, and no module of Weft reads the file. */
 		part referencedGraphs : ReferencedGraphsModule;
 		part refs : RefsModule;
 		part versions : VersionsModule;
@@ -496,7 +500,7 @@ package WeftArchitecture {
 
 	part def <'Weft.IntentRunner'> IntentRunner {
 		@Component { bearer = information; }
-		doc /* The run of an intent in a working holon, with the intents of `src/weft/intents/` and those a project defines. `weft.runner.run_in_checkout` starts from a git checkout: it reads the configuration and the definition of the intent, derives every recorded ref, reads the sources, and builds the holons with the modules of Holons, and then runs the intent. The command `weft intent run` given a ref and the service's `run_intent` both call it. `weft.runner.run_in_working_tree` derives the files git tracks, with the contents the working tree holds, and no recorded ref, and reads the sources paired with the ref marked current. The command calls it when it is given `--working-tree`, and the service does not call it. A run reads no other project intent's definition, and a run of an intent Weft ships reads none. */
+		doc /* The run of an intent in a working holon, with the intents of `src/weft/intents/` and those a project defines. `weft.runner.run_in_checkout` starts from a git checkout: it reads the configuration and the definition of the intent, derives every recorded ref, reads the sources, and builds the holons with the modules of Holons, and then runs the intent. The command `weft intent run` given a ref and the service's `run_intent` both call it. `weft.runner.run_in_working_tree` derives the files git tracks, with the contents the working tree holds, and no recorded ref, and reads the sources paired with the ref marked current. The command calls it when it is given `--working-tree`, and the service does not call it. A run reads no other project intent's definition, and a run of an intent Weft ships reads none. Provisional: while a template of the version holon is traversed, `weft.runner.reading_only` removes from the dataset the registration of the projection graphs the template does not read, until zwelz3/weft#NNN replaces it. */
 		part intents : IntentModule;
 		part runner : RunnerModule;
 		port configuration : ConfigurationFile;
@@ -583,6 +587,11 @@ package WeftArchitecture {
 			out item projection : ProjectionGraph;
 			out item reportGraph : ReportGraph;
 		}
+		action deriveContent {
+			doc /* `weft.projection.element_content`, which `weft.holons.build_holons` calls when an intent it offers reads element content */
+			in item graph : NormativeGraph;
+			out item contentGraph : ContentGraph[0..1];
+		}
 		action readSources {
 			doc /* `weft.sources.read_sources` */
 			in item graph : NormativeGraph;
@@ -600,6 +609,7 @@ package WeftArchitecture {
 			in item graph : NormativeGraph;
 			in item projection : ProjectionGraph;
 			in item reportGraph : ReportGraph;
+			in item contentGraph : ContentGraph[0..1];
 			in item sourceGraphs : SourceGraph[0..*];
 			in item definitions : IntentDefinition[0..*];
 			out item dataset : HolonDataset;
@@ -642,11 +652,13 @@ package WeftArchitecture {
 		flow from exportModel.elements to deriveNormativeGraph.elements;
 		flow from exportModel.verdicts to deriveProjection.verdicts;
 		flow from deriveNormativeGraph.graph to deriveProjection.graph;
+		flow from deriveNormativeGraph.graph to deriveContent.graph;
 		flow from deriveNormativeGraph.graph to readSources.graph;
 		flow from deriveNormativeGraph.graph to buildHolons.graph;
 		flow from deriveNormativeGraph.graph to buildVersionHolon.graph;
 		flow from deriveProjection.projection to buildHolons.projection;
 		flow from deriveProjection.reportGraph to buildHolons.reportGraph;
+		flow from deriveContent.contentGraph to buildHolons.contentGraph;
 		flow from readIntents.definitions to buildHolons.definitions;
 		flow from readIntents.definitions to runIntent.definition;
 		flow from readSources.graphs to buildHolons.sourceGraphs;

@@ -31,12 +31,12 @@ No file of the model is generated. Scripts outside the repository wrote text of 
 | The deprecation notice before `# Intent` | 1 line | Not carried. It states the standing of the file and nothing about Weft. A test asserts its text | |
 | Intent, Purpose | 2 paragraphs | `doc Intent`, `doc Purpose` on `WeftSpecification` | Normative graph only |
 | Headings under `# Requirements` | 12 | A package for each heading, named by the heading, with the heading's identifier (`R1`) as its declared short name | Normative graph only |
-| Requirement identifier and text | 69 | `requirement <'R1.1'>` with the text as `doc` | Report (row, Text), validation |
-| `priority:` | 69 | `priority` of `@SpecItem`, a `PriorityKind` | Normative graph only |
-| `implementation:` | 69 | `status` of the profile's `@Implementation`, an `ImplementationKind` (decision [0024](../../docs/decisions/0024-implementation-status-and-constrains.md)); it also selects `satisfy` or `allocate` | Report (Status, gap analysis), validation |
-| `constrains:` | 69 annotations, 97 names | `constrains` of `@Implementation`, a reference to the part usage of each component; one `satisfy` claim or allocation for each | Report (Constrains, Constrained by, and Satisfied by for `satisfy`), validation |
-| `acceptance:` on a requirement | 166 | `comment acceptance1`, `acceptance2`, ... in the requirement; a `String` attribute of the same name when the text holds `*/` | Normative graph only |
-| `verifiedBy:` | 509 | `validatedBy` of `@TraceLinks`, one key `test:<pytest node id>` for each | Report (Tests) |
+| Requirement identifier and text | 70 | `requirement <'R1.1'>` with the text as `doc` | Report (row, Text), validation |
+| `priority:` | 70 | `priority` of `@SpecItem`, a `PriorityKind` | Normative graph only |
+| `implementation:` | 70 | `status` of the profile's `@Implementation`, an `ImplementationKind` (decision [0024](../../docs/decisions/0024-implementation-status-and-constrains.md)); it also selects `satisfy` or `allocate` | Report (Status, gap analysis), validation |
+| `constrains:` | 70 annotations, 100 names | `constrains` of `@Implementation`, a reference to the part usage of each component; one `satisfy` claim or allocation for each | Report (Constrains, Constrained by, and Satisfied by for `satisfy`), validation |
+| `acceptance:` on a requirement | 172 | `comment acceptance1`, `acceptance2`, ... in the requirement; a `String` attribute of the same name when the text holds `*/` | Normative graph only |
+| `verifiedBy:` | 536 | `validatedBy` of `@TraceLinks`, one key `test:<pytest node id>` for each | Report (Tests) |
 | Design considerations: identifier and text | 9 | `item <'DN1'> : DesignConsideration` with the text as `doc` | Normative graph only |
 | User stories: identifier, text, `role:`, `benefit:`, `acceptance:` | 3 | `use case <'US1'>` with the text as `doc`, `actor role` typed by the persona, `comment benefit`, `comment acceptance1` | Normative graph only |
 | Personas: identifier, text, `prefLabel:`, `altLabel:` | 3 | `part def <'P1'> :> Persona` with the text as `doc` and `@Labels` | Normative graph only |
@@ -60,7 +60,7 @@ A requirement usage has the item's identifier as its declared short name and no 
 |---|---|
 | `@VerificationMethod` | `test` for every requirement. R1.2 and R9.4 also state `inspect`, because each has a clause no test can decide: that CI and local builds both use the script, and that the service does not commit, push, or open pull requests |
 | `validatedBy` | One key `test:<pytest node id>` for each `verifiedBy:` annotation. The node identifier is the path of the test module from the repository root, `::`, and the test function, such as `test:src/weft/test/test_pins.py::test_toolkit_and_library_pins_agree`. Because the test key kind states `identifier = "pytest-node-id"`, the key resolves to the IRI of the identifier pytest's JUnit XML report gives the test (decision 0022) |
-| `trackedBy` | One key `issue:<number>` for each issue that a row of the Build issues table of [zwelz3/weft#32](https://github.com/zwelz3/weft/issues/32) lists for the item, as the table read on 2026-12-13. The table has no row for R4.7, R4.8, and R8.5, whose keys name the issues that asked for them, #184 and #215. R5.4 and R7.9 to R7.13 have the keys of the rows added since, #225 and #227. R7.12 also has the key of #161, which asked for a run on the working tree. The row of #94, #97, and #102 gives no key: its "R3.x" names no item, and it does not say which of the three issues concerns R6.6. R1.6, R8.4, and R10.2 to R10.8 have no row and no key. No test checks these keys, because the table is not in the repository |
+| `trackedBy` | One key `issue:<number>` for each issue that a row of the Build issues table of [zwelz3/weft#32](https://github.com/zwelz3/weft/issues/32) lists for the item, as the table read on 2026-12-13. The table has no row for R4.7, R4.8, and R8.5, whose keys name the issues that asked for them, #184 and #215. R5.4 and R7.9 to R7.13 have the keys of the rows added since, #225 and #227. R7.12 also has the key of #161, which asked for a run on the working tree. R7.14 has the key of #206, which asked for element content, and R7.6 to R7.8, whose text #206 changed, have it as well. The row of #94, #97, and #102 gives no key: its "R3.x" names no item, and it does not say which of the three issues concerns R6.6. R1.6, R8.4, and R10.2 to R10.8 have no row and no key. No test checks these keys, because the table is not in the repository |
 | `decidedBy` | One key `decision:<number>` for each decision record the item's text cites |
 
 ## How the claims follow `implementation:`
@@ -168,7 +168,7 @@ weft report main --configuration models/weft/weft.toml
 weft mcp --configuration models/weft/weft.toml
 ```
 
-The model is the `.sysml` files directly in `models/weft/`. `check` reports no finding. `validate` reports no Violation, and one Warning for each requirement that no verification case verifies. The report's matrix has 69 rows.
+The model is the `.sysml` files directly in `models/weft/`. `check` reports no finding. `validate` reports no Violation, and one Warning for each requirement that no verification case verifies. The report's matrix has 70 rows.
 
 `weft report` reads a recorded ref from its commit, so `weft report main` reads the model as `main` holds it. `check` and `validate` without a ref read the files of the working tree that git tracks.
 
@@ -197,6 +197,6 @@ git checkout -- models/weft/weft.toml
 
 `main` does not hold `models/weft/` until the pull request merges. Both commands skip it and name it on standard error (`weft: refs/heads/main holds no model and was skipped`).
 
-The report's matrix has 69 rows. Its gap analysis lists 11 requirements with no verification case, the same 11 with the method test and no traced test, and 24 with no issue. It lists 15 requirements that are not built, in 23 entries, one for each component a requirement constrains. The other kinds have no entry. The report reads no source holon. `weft docs` writes 27 pages into `review/`, which stays untracked until the reviewer removes it.
+The report's matrix has 70 rows. Its gap analysis lists 11 requirements with no verification case, the same 11 with the method test and no traced test, and 24 with no issue. It lists 15 requirements that are not built, in 23 entries, one for each component a requirement constrains. The other kinds have no entry. The report reads no source holon. `weft docs` writes 27 pages into `review/`, which stays untracked until the reviewer removes it.
 
 The pull request has no base to compare the model with, because `main` holds no model, and `weft report --compare main` stops with a message that says so. The comparison applies from the first change to the model after the merge. A review of this pull request also covers the list under "What the tests check" of what the tests leave to review.
