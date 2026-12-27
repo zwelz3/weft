@@ -469,7 +469,7 @@ package WeftArchitecture {
 
 	part def <'Weft.Holons'> Holons {
 		@Component { bearer = information; }
-		doc /* The version holons, the source holons, and the model holon of a project. The versions module is a part of this component because it gives what a version holon holds (`weft.holons.Version`); it calls the modules of Derivation and Projection to derive it. The model holon offers the intents its caller gives the definitions of, and holds no version holon for a recorded ref that holds no model. `weft.holons.build_holons` holds each version's normative graph as the interior of its version holon by reference, and a write to it through the dataset is refused. The vocabulary `src/weft/vocabularies/model.ttl` declares the terms of the model holon's description, and no module of Weft reads the file. */
+		doc /* The version holons, the source holons, and the model holon of a project. The versions module is a part of this component because it gives what a version holon holds (`weft.holons.Version`); it calls the modules of Derivation and Projection to derive it. The model holon offers the intents its caller gives the definitions of, and holds no version holon for a recorded ref that holds no model. `weft.holons.build_holons` holds each version's normative graph as the interior of its version holon by reference, and a write to it through the dataset is refused. The vocabulary `src/weft/vocabularies/model.ttl` declares the terms of the model holon's description, of a version or source holon's context, and of the provenance record of an intent run, and no module of Weft reads the file. */
 		part referencedGraphs : ReferencedGraphsModule;
 		part refs : RefsModule;
 		part versions : VersionsModule;
