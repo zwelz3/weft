@@ -8,13 +8,6 @@ package SpecificationConcepts {
 		enum SHOULD;
 	}
 
-	enum def ImplementationKind {
-		enum 'not-started';
-		enum 'in-progress';
-		enum implemented;
-		enum verified;
-	}
-
 	metadata def SpecificationRecord {
 		doc /* The front matter of the specification. */
 		attribute specId : String;
@@ -27,10 +20,8 @@ package SpecificationConcepts {
 	}
 
 	metadata def SpecItem {
-		doc /* The priority, implementation, and constrains annotations of a requirement, as written. */
+		doc /* The priority annotation of a requirement, as written. */
 		attribute priority : PriorityKind;
-		attribute implementation : ImplementationKind;
-		attribute constrains : String[0..*];
 	}
 
 	metadata def Labels {
