@@ -46,6 +46,9 @@ package WeftArchitecture {
 	item def ThreadReport {
 		doc /* The traceability matrix, the component sections, and the gap analysis of one ref. */
 	}
+	item def ModelViews {
+		doc /* The PlantUML text of each view the toolkit renders over the sources of one ref. */
+	}
 	item def DocumentationPages {
 		doc /* The Markdown pages `weft docs` writes for one ref: an index, one page for each package, the views, and the report. */
 	}
@@ -109,6 +112,7 @@ package WeftArchitecture {
 		in item standardLibrary : StandardLibrary;
 		out item elements : ToolkitJson;
 		out item verdicts : ClaimVerdicts;
+		out item views : ModelViews;
 	}
 
 	port def <'Weft.HolonicApi'> HolonicApi {
@@ -141,6 +145,11 @@ package WeftArchitecture {
 	port def <'Weft.ClaimVerdictsOutput'> ClaimVerdictsOutput {
 		@Interface;
 		out item verdicts : ClaimVerdicts;
+	}
+
+	port def <'Weft.ViewsOutput'> ViewsOutput {
+		@Interface;
+		out item views : ModelViews;
 	}
 
 	port def <'Weft.ValidationOutput'> ValidationOutput {
@@ -204,6 +213,12 @@ package WeftArchitecture {
 		@Interface;
 		end producer : ClaimVerdictsOutput;
 		end consumer : ~ClaimVerdictsOutput;
+	}
+
+	interface def <'Weft.ViewsContract'> ViewsContract {
+		@Interface;
+		end producer : ViewsOutput;
+		end consumer : ~ViewsOutput;
 	}
 
 	interface def <'Weft.ValidationContract'> ValidationContract {
@@ -333,7 +348,7 @@ package WeftArchitecture {
 	}
 
 	part def <'src/weft/toolkit.py'> ToolkitModule {
-		doc /* Runs sysml-toolkit's Python bindings over a project's sources, and finds the requirement short names that two requirements of one base declare. */
+		doc /* Runs sysml-toolkit's Python bindings over a project's sources, finds the requirement short names that two requirements of one base declare, and renders the views of a project as PlantUML. */
 	}
 
 	part def <'src/weft/versions.py'> VersionsModule {
@@ -394,7 +409,7 @@ package WeftArchitecture {
 
 	part def <'Weft.Derivation'> Derivation {
 		@Component { bearer = information; }
-		doc /* The derivation of the normative graph from a project's sources. */
+		doc /* The derivation of the normative graph from a project's sources, with the metaclass table `src/weft/data/sysml-metaclasses.json`, and the views the toolkit module renders of the sources for `weft docs`. */
 		part toolkitRunner : ToolkitModule;
 		part metamodel : MetamodelModule;
 		part normative : NormativeModule;
@@ -402,11 +417,12 @@ package WeftArchitecture {
 		port toolkit : ~ToolkitBindings;
 		port normativeGraph : NormativeGraphOutput;
 		port verdicts : ClaimVerdictsOutput;
+		port views : ViewsOutput;
 	}
 
 	part def <'Weft.Projection'> Projection {
 		@Component { bearer = information; }
-		doc /* The derivation of the projection and the report graph, with the CONSTRUCT queries of `src/weft/construct/`. */
+		doc /* The derivation of the projection and the report graph, with the CONSTRUCT queries of `src/weft/construct/` and the vocabulary `src/weft/vocabularies/projection.ttl`. */
 		part module : ProjectionModule;
 		port configuration : ConfigurationFile;
 		port normativeGraph : ~NormativeGraphOutput;
@@ -416,7 +432,7 @@ package WeftArchitecture {
 
 	part def <'Weft.DictionaryAdapter'> DictionaryAdapter {
 		@Component { bearer = information; }
-		doc /* The function `read_dictionary` of the adapters module, which resolves each record's keys against the normative graph. */
+		doc /* The function `read_dictionary` of the adapters module, which resolves each record's keys against the normative graph. Its vocabulary is `src/weft/vocabularies/dictionary.ttl`. */
 		ref part module : AdaptersModule;
 		port normativeGraph : ~NormativeGraphOutput;
 		port records : SourceGraphOutput;
@@ -424,7 +440,7 @@ package WeftArchitecture {
 
 	part def <'Weft.TestInventoryAdapter'> TestInventoryAdapter {
 		@Component { bearer = information; }
-		doc /* The function `read_test_inventory` of the adapters module, which resolves each record's keys against the normative graph, and the pytest plugin that writes the inventory it reads. */
+		doc /* The function `read_test_inventory` of the adapters module, which resolves each record's keys against the normative graph, and the pytest plugin that writes the inventory it reads. Its vocabulary is `src/weft/vocabularies/test.ttl`. */
 		ref part module : AdaptersModule;
 		part plugin : PytestPluginModule;
 		port normativeGraph : ~NormativeGraphOutput;
@@ -433,14 +449,14 @@ package WeftArchitecture {
 
 	part def <'Weft.TestResultAdapter'> TestResultAdapter {
 		@Component { bearer = information; }
-		doc /* The function `read_test_results` of the adapters module. */
+		doc /* The function `read_test_results` of the adapters module. Its vocabulary is `src/weft/vocabularies/test.ttl`, as for TestInventoryAdapter. */
 		ref part module : AdaptersModule;
 		port records : SourceGraphOutput;
 	}
 
 	part def <'Weft.IssueAdapter'> IssueAdapter {
 		@Component { bearer = information; }
-		doc /* The function `read_issues` of the adapters module, which reads an issue snapshot from git into the graph of a source holon, and the issues module, which reads the issues of a repository from GitHub as a separate step. The adapter resolves a snapshot's keys under the key kind its source names, so a project can commit a snapshot of another issue system, whose keys need not be numbers. The issues module serves the key kind `issue` only. Validation and reports read snapshots and never call the issues module. */
+		doc /* The function `read_issues` of the adapters module, which reads an issue snapshot from git into the graph of a source holon, and the issues module, which reads the issues of a repository from GitHub as a separate step. The adapter resolves a snapshot's keys under the key kind its source names, so a project can commit a snapshot of another issue system, whose keys need not be numbers. The issues module serves the key kind `issue` only. Its vocabulary is `src/weft/vocabularies/issue.ttl`. Validation and reports read snapshots and never call the issues module. */
 		ref part module : AdaptersModule;
 		part synchronization : IssuesModule;
 		port records : SourceGraphOutput;
@@ -449,7 +465,7 @@ package WeftArchitecture {
 
 	part def <'Weft.Holons'> Holons {
 		@Component { bearer = information; }
-		doc /* The version holons, the source holons, and the model holon of a project. The versions module is a part of this component because it gives what a version holon holds (`weft.holons.Version`); it calls the modules of Derivation and Projection to derive it. The model holon offers the intents its caller gives the definitions of, and holds no version holon for a recorded ref that holds no model. */
+		doc /* The version holons, the source holons, and the model holon of a project. The versions module is a part of this component because it gives what a version holon holds (`weft.holons.Version`); it calls the modules of Derivation and Projection to derive it. The model holon offers the intents its caller gives the definitions of, and holds no version holon for a recorded ref that holds no model. The vocabulary `src/weft/vocabularies/model.ttl` declares the terms of the model holon's description, and no module of Weft reads the file. */
 		part refs : RefsModule;
 		part versions : VersionsModule;
 		part sources : SourcesModule;
@@ -487,10 +503,11 @@ package WeftArchitecture {
 
 	part def <'Weft.Reports'> Reports {
 		@Component { bearer = information; }
-		doc /* The traceability matrix, the gap analysis, and the documentation pages of a recorded ref, with the SELECT queries of `src/weft/queries/`. The report reads the projection graphs of a version holon, and the documentation pages also read the ref's normative graph. */
+		doc /* The traceability matrix, the gap analysis, and the documentation pages of a recorded ref, with the SELECT queries of `src/weft/queries/`. The report of a ref reads the interior of the model holon, the projection graphs and the context of the ref's version holon, the interior of each source holon paired with the ref, the context of a paired issue snapshot's source holon, and the interior of every test report's source holon, which pairs with no ref. It reads no normative graph. The documentation pages also read the ref's normative graph and the views of its sources. */
 		part module : ReportModule;
 		part documentation : DocumentationModule;
 		port normativeGraph : ~NormativeGraphOutput;
+		port views : ~ViewsOutput;
 		port dataset : ~HolonsOutput;
 		port holonic : ~HolonicApi;
 		port result : ReportOutput;
@@ -511,7 +528,7 @@ package WeftArchitecture {
 
 	part def <'Weft.Cli'> Cli {
 		@Component { bearer = information; }
-		doc /* The `weft` command. `report` derives the versions, reads the sources, builds the holons, and renders the report. `docs` does the same and writes the pages with the documentation module of Reports. Both skip a recorded ref that holds no model and name it on standard error, and both read the names of a project's intents and none of their definitions. `check` and `validate` call `weft.service.checking` and `weft.service.validation`, the functions the tools of McpService call, in the same process. `intent run` calls `weft.runner.run_in_checkout` and writes the run as JSON with the fields of the service's `run_intent`. `init` writes a first `weft.toml`, and `library` finds or installs the standard library. `sync issues` writes the issue snapshot that the issues module of IssueAdapter renders to each path the configuration names. `mcp` passes the paths and options of the command line to `weft.service.serve`, which serves the tools of McpService in the same process. McpService reads the configuration and the sources itself, so no item crosses from Cli to McpService and the model has no connection between them. */
+		doc /* The `weft` command. `report` derives the versions, reads the sources, builds the holons, and renders the report. `docs` does the same, renders the views of the ref's sources at its commit with `weft.toolkit.plantuml_views`, and gives them with the report to `weft.documentation.pages`, whose pages it writes. Both skip a recorded ref that holds no model and name it on standard error, and both read the names of a project's intents and none of their definitions. `check` and `validate` call `weft.service.checking` and `weft.service.validation`, the functions the tools of McpService call, in the same process. `intent run` calls `weft.runner.run_in_checkout` and writes the run as JSON with the fields of the service's `run_intent`. `init` writes a first `weft.toml`, and `library` finds or installs the standard library, at the commit the package's `src/weft/data/pins.toml` pins. `sync issues` writes the issue snapshot that the issues module of IssueAdapter renders to the path of each `[source.<name>]` table whose adapter is `issues`, whose key kind is `issue`, and that names no `at` commit. `mcp` passes the paths and options of the command line to `weft.service.serve`, which serves the tools of McpService in the same process. McpService reads the configuration and the sources itself, so no item crosses from Cli to McpService and the model has no connection between them. */
 		part module : CliModule;
 		part settings : SettingsModule;
 		part standardLibrary : StandardLibraryModule;
@@ -604,8 +621,14 @@ package WeftArchitecture {
 			in item dataset : HolonDataset;
 			out item result : ThreadReport;
 		}
+		action renderViews {
+			doc /* `weft.toolkit.plantuml_views`, for `weft docs` */
+			in item sources : ModelSources = DeriveThread::sources;
+			out item views : ModelViews;
+		}
 		action writePages {
-			doc /* `weft.documentation.pages` */
+			doc /* `weft.documentation.pages` and `weft.documentation.write_pages` */
+			in item views : ModelViews;
 			in item graph : NormativeGraph;
 			in item report : ThreadReport;
 			out item pages : DocumentationPages;
@@ -627,6 +650,7 @@ package WeftArchitecture {
 		flow from buildHolons.dataset to renderReport.dataset;
 		flow from deriveNormativeGraph.graph to writePages.graph;
 		flow from renderReport.result to writePages.report;
+		flow from renderViews.views to writePages.views;
 	}
 }
 
@@ -676,6 +700,7 @@ package Weft {
 	interface : NormativeGraphContract connect derivation.normativeGraph to testInventoryAdapter.normativeGraph;
 	interface : NormativeGraphContract connect derivation.normativeGraph to mcpService.normativeGraph;
 	interface : NormativeGraphContract connect derivation.normativeGraph to reports.normativeGraph;
+	interface : ViewsContract connect derivation.views to reports.views;
 	interface : ClaimVerdictsContract connect derivation.verdicts to projection.verdicts;
 	interface : ProjectionContract connect projection.projectionGraphs to holons.projectionGraphs;
 	interface : SourceGraphContract connect dictionaryAdapter.records to holons.dictionary;
