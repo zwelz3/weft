@@ -338,9 +338,9 @@ A run on the working tree that builds a commit from it through a temporary index
 
 A run on the working tree that reads the files the source patterns match whether or not git tracks them. A project whose sources are generated and not committed could then run an intent without staging them. Rejected by the maintainer's ruling of 2026-12-24. `weft check` and `weft validate` do not read such files either.
 
-A run on the working tree when the command line gives no ref, as `weft validate` does. The command would need no new option. Rejected by the maintainer on 2026-12-27, because a script whose ref is empty would then pass on uncommitted text.
+A run on the working tree when the command line gives no ref, as `weft validate` does. The command would need no new option. The maintainer ruled for an explicit flag on 2026-12-27. This record gives the reason: without the flag, a script whose ref is empty would pass on uncommitted text.
 
-The commit `HEAD` names and the differences from it stated on the version holon of the working tree and on the source holons. A query would find them where it finds a recorded ref's commit. Rejected by the maintainer on 2026-12-27, because the IRIs of those holons are the same in every run, so merged records would give one node two values of `HEAD` and both values of a boolean.
+The commit `HEAD` names and the differences from it stated on the version holon of the working tree and on the source holons. A query would find them where it finds a recorded ref's commit. The maintainer ruled for a node per run on 2026-12-27. This record gives the reason: the IRIs of those holons are the same in every run, so merged records would give one node two values of `HEAD` and both values of a boolean.
 
 A version holon of the working tree minted under the current ref's IRI. The templates and portals would need no new pattern. Rejected because a provenance record would then state facts about uncommitted text on the holon that identifies the ref.
 
