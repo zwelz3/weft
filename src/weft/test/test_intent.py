@@ -2,17 +2,28 @@
 
 import re
 import shutil
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
 
 import pytest
 from holonic import SealedPortalError
 from rdflib import OWL, RDF, RDFS, BNode, Graph, Literal, Namespace, URIRef
-from rdflib.plugins.sparql import prepareQuery
 
 from weft import intent
-from weft.configuration import Configuration, ConfiguredIntent, ConfiguredSource, RecordedRef
+from weft.configuration import (
+    Configuration,
+    ConfigurationError,
+    ConfiguredIntent,
+    ConfiguredSource,
+    RecordedRef,
+    parse_configuration,
+)
 from weft.holons import Source, Version, build_holons, model_holon, source_holon, template
 from weft.intent import (
+    DEFINITION_KEYS,
     INTENTS,
+    PROJECT_DEFINITION_KEYS,
     QUERIES,
     SH,
     VS,
@@ -20,17 +31,31 @@ from weft.intent import (
     PropertyPath,
     Step,
     comment_lines,
+    constructed,
+    contract_version,
     fragment,
+    intent_directories,
+    outside_reads,
     read_intent,
+    read_query,
     read_shapes,
+    reads_contract,
+    refuse_shared_names,
     shape_graph,
     shipped_definitions,
     shipped_intents,
+    unproduced,
 )
 from weft.projection import Projection
-from weft.runner import Denial, run_intent
-from weft.test._fprime import DROP_COUNT_CHANNELS, SVC_COMQUEUE_013
-from weft.vocabulary import DICTIONARY, MODEL, PROJECTION, TEST
+from weft.runner import Denial, findings, run_intent
+from weft.test._checkout import ROOT, needs_checkout
+from weft.test._fprime import (
+    DROP_COUNT_CHANNELS,
+    PARENT_INVENTORY,
+    SVC_COMQUEUE_013,
+    inventory_tests,
+)
+from weft.vocabulary import CONTRACT_VERSION, DICTIONARY, MODEL, OSLC_QM, PROJECTION, TEST
 
 PROV = Namespace("http://www.w3.org/ns/prov#")
 CGA = Namespace("urn:holonic:ontology:")
@@ -42,6 +67,11 @@ COMPONENT = URIRef(f"{BASE}element/pump")
 CLAIM = URIRef(f"{BASE}satisfy/P-1")
 ENTRY = URIRef(f"{BASE}dictionary/pump.flow")
 TESTED = URIRef(f"{BASE}test/flow")
+TAGGED = URIRef(f"{BASE}test/pressure")
+CASE = URIRef(f"{BASE}element/pump-tests")
+OTHER = URIRef(f"{BASE}element/valve")
+OTHER_CASE = URIRef(f"{BASE}element/valve-tests")
+SVC_COMCCSDS_003 = "https://example.org/weft/fprime-comccsds/requirement/SVC-COMCCSDS-003"
 MAIN = RecordedRef("branch", "main", None, True)
 V1 = RecordedRef("tag", "v1", "b" * 40)
 DICTIONARY_SOURCE = ConfiguredSource("dictionary", "dictionary", "dictionary.csv", "main")
@@ -58,6 +88,8 @@ def projection():
     graph.add((COMPONENT, RDF.type, PROJECTION.Component))
     graph.add((COMPONENT, PROJECTION.shortName, Literal("pump")))
     report.add((REQUIREMENT, PROJECTION.verificationMethod, PROJECTION.test))
+    report.add((CASE, PROJECTION.caseSubject, COMPONENT))
+    report.add((CASE, OSLC_QM.usesTestScript, TESTED))
     return Projection(graph, report, [])
 
 
@@ -73,14 +105,17 @@ def inventory():
     graph = Graph()
     graph.add((TESTED, RDF.type, TEST.Test))
     graph.add((TESTED, TEST.name, Literal("flow")))
-    graph.add((TESTED, TEST.taggedWith, REQUIREMENT))
+    graph.add((TAGGED, RDF.type, TEST.Test))
+    graph.add((TAGGED, TEST.name, Literal("pressure")))
+    graph.add((TAGGED, TEST.taggedWith, REQUIREMENT))
     return graph
 
 
 def pump_project(closed=(), intents=(TASK,)):
     """A project offering ``intents``, whose ``main`` holds a requirement its component
-    satisfies, with a dictionary and a test inventory paired with ``main``, and an empty
-    tag ``v1``."""
+    satisfies and a verification case of the component that uses one test, with a
+    dictionary and a test inventory paired with ``main``, and an empty tag ``v1``. The
+    inventory holds that test and another tagged with the requirement."""
     configuration = Configuration(
         BASE,
         repository="https://example.org/pump.git",
@@ -90,8 +125,8 @@ def pump_project(closed=(), intents=(TASK,)):
     )
     empty = Projection(Graph(), Graph(), [])
     versions = [
-        Version(MAIN, "a" * 40, Graph(), projection(), configuration, None),
-        Version(V1, "b" * 40, Graph(), empty, configuration, None),
+        Version(MAIN, "a" * 40, Graph(), projection(), configuration, "a" * 40),
+        Version(V1, "b" * 40, Graph(), empty, configuration, "b" * 40),
     ]
     sources = [
         Source(DICTIONARY_SOURCE, dictionary(), "c" * 40, MAIN),
@@ -200,7 +235,11 @@ def test_a_conforming_run_returns_what_the_shape_reaches_from_the_focus():
     assert run.findings == []
     assert run.content is not None
     assert (ENTRY, DICTIONARY.definedBy, COMPONENT) in run.content
-    assert (TESTED, TEST.taggedWith, REQUIREMENT) in run.content
+    assert (CASE, PROJECTION.caseSubject, COMPONENT) in run.content
+    assert (CASE, OSLC_QM.usesTestScript, TESTED) in run.content
+    assert (TESTED, TEST.name, Literal("flow")) in run.content
+    assert (TAGGED, None, None) not in run.content
+    assert (None, TEST.taggedWith, None) not in run.content
     assert (REQUIREMENT, PROJECTION.verificationMethod, PROJECTION.test) in run.content
 
 
@@ -296,7 +335,7 @@ def test_a_run_that_raises_leaves_the_store_as_it_was(monkeypatch, method, calls
 
 @pytest.mark.parametrize(
     ("ref", "message"),
-    [("feature", "names 0 recorded refs"), ("refs/tags/v2", "names 0 recorded refs")],
+    [("feature", "is not a recorded ref"), ("refs/tags/v2", "is not a recorded ref")],
 )
 def test_a_run_on_a_ref_the_project_does_not_record_is_refused(ref, message):
     configuration, dataset = pump_project()
@@ -347,9 +386,36 @@ def test_the_verification_task_without_the_dictionary_names_the_missing_property
     assert violation.message == "The satisfying component defines no dictionary entry."
 
 
+def test_the_verification_task_for_svc_comqueue_013_holds_comqueues_existing_tests(fprime_task):
+    content = fprime_task.content
+    assert content is not None
+    (case,) = set(content.subjects(PROJECTION.caseSubject, None))
+    tests = set(content.objects(case, OSLC_QM.usesTestScript))
+    assert len(tests) == 26
+    assert {str(content.value(test, TEST.name)) for test in tests} == inventory_tests(
+        PARENT_INVENTORY
+    )
+
+
+def test_the_verification_task_for_a_component_with_no_verification_case_holds_no_test(
+    fprime_holons,
+):
+    configuration, _, dataset, _ = fprime_holons
+    run = run_intent(
+        dataset, configuration, read_intent(TASK), "fprime-capture", SVC_COMCCSDS_003, AGENT
+    )
+    assert run.report is not None and run.report.conforms
+    assert run.content is not None
+    assert (None, DICTIONARY.definedBy, None) in run.content
+    for predicate in (PROJECTION.caseSubject, OSLC_QM.usesTestScript, TEST.name):
+        assert (None, predicate, None) not in run.content
+
+
 FIXTURE_RUNS = {
     TASK: (
         test_the_verification_task_for_svc_comqueue_013_conforms_and_holds_the_drop_counts,
+        test_the_verification_task_for_svc_comqueue_013_holds_comqueues_existing_tests,
+        test_the_verification_task_for_a_component_with_no_verification_case_holds_no_test,
         test_the_verification_task_without_the_dictionary_names_the_missing_property,
     ),
 }
@@ -358,41 +424,6 @@ FIXTURE_RUNS = {
 def test_every_intent_weft_ships_has_a_fixture_run_on_a_model_in_this_repository():
     assert set(shipped_intents()) == set(FIXTURE_RUNS)
     assert all(run.__name__ in globals() for runs in FIXTURE_RUNS.values() for run in runs)
-
-
-def constructed(query):
-    """The triple patterns of a CONSTRUCT query's template."""
-    return list(prepareQuery(query).algebra.template)
-
-
-def unproduced(definition):
-    """The terms a Violation-severity property shape of ``definition`` requires that no
-    CONSTRUCT template of its queries states.
-
-    A shape requires each predicate of its path and each ``sh:hasValue`` IRI. A
-    value counts as stated only when a template triple whose predicate is the
-    path's last step holds it at the step's far end.
-    """
-    queries = [definition.version_query, *definition.source_queries.values()]
-    templates = [triple for query in queries for triple in constructed(query)]
-    missing = []
-    for shape, path in definition.paths.items():
-        if definition.shapes.value(shape, SH.severity, default=SH.Violation) != SH.Violation:
-            continue
-        stated = {predicate for _, predicate, _ in templates}
-        missing += [step.predicate.n3() for step in path.steps if step.predicate not in stated]
-        last = path.steps[-1]
-        ends = {
-            subject if last.inverse else value
-            for subject, predicate, value in templates
-            if predicate == last.predicate
-        }
-        missing += [
-            value.n3()
-            for value in definition.shapes.objects(shape, SH.hasValue)
-            if value not in ends
-        ]
-    return missing
 
 
 def test_every_property_an_intent_requires_at_violation_severity_is_one_its_queries_produce():
@@ -425,17 +456,27 @@ PREFIXES = (
 )
 
 
+TASK_GRAPH = URIRef(shape_graph(TASK))
+TASK_SHAPES = Namespace(f"{TASK_GRAPH}#")
+
+
 @pytest.mark.parametrize(
     ("shapes", "missing"),
     [
         (
             "task:RequirementTypeShape sh:hasValue proj:Nope .\n",
-            [PROJECTION.Nope.n3()],
+            [("RequirementTypeShape", PROJECTION.Nope)],
         ),
         (
             "task:RequirementShape sh:property task:ExtraShape .\n"
             "task:ExtraShape a sh:PropertyShape ; sh:path proj:owner ; sh:minCount 1 .\n",
-            [PROJECTION.owner.n3()],
+            [("ExtraShape", PROJECTION.owner)],
+        ),
+        (
+            "task:RequirementShape sh:property task:ExtraShape .\n"
+            "task:ExtraShape a sh:PropertyShape ; sh:path proj:owner ; sh:minCount 1 ;\n"
+            "    sh:severity sh:Violation .\n",
+            [("ExtraShape", PROJECTION.owner)],
         ),
         (
             "task:RequirementShape sh:property task:ExtraShape .\n"
@@ -445,13 +486,68 @@ PREFIXES = (
         ),
         (
             "task:RequirementTextShape sh:hasValue proj:Requirement .\n",
-            [PROJECTION.Requirement.n3()],
+            [("RequirementTextShape", PROJECTION.Requirement)],
         ),
     ],
 )
 def test_a_required_term_no_query_constructs_is_reported(tmp_path, shapes, missing):
     definition = read_intent(TASK, copied_intent(tmp_path, None, PREFIXES + shapes))
-    assert unproduced(definition) == missing
+    assert unproduced(definition) == [(TASK_SHAPES[shape], term) for shape, term in missing]
+
+
+EXTRA = TASK_SHAPES.ExtraShape
+
+
+def extra_shape(statements):
+    """Shapes that add ``ExtraShape``, a property shape of the focus shape, with
+    ``statements``."""
+    return (
+        PREFIXES
+        + "task:RequirementShape sh:property task:ExtraShape .\n"
+        + f"task:ExtraShape a sh:PropertyShape ; {statements} .\n"
+    )
+
+
+@pytest.mark.parametrize(
+    ("path", "template", "produced"),
+    [
+        ("proj:a", "?s proj:a proj:Pump", True),
+        ("proj:a", "proj:Pump proj:a ?o", False),
+        ("proj:a", "?s proj:a ?o ; proj:b proj:Pump", False),
+        ("proj:a", "?s proj:a ?o ; ?p proj:Pump", False),
+        ("[ sh:inversePath proj:a ]", "proj:Pump proj:a ?o", True),
+        ("[ sh:inversePath proj:a ]", "?s proj:a proj:Pump", False),
+        ("( proj:b proj:a )", "?s proj:b ?o . ?o proj:a proj:Pump", True),
+        ("( proj:b proj:a )", "?s proj:b proj:Pump . ?s proj:a ?o", False),
+    ],
+)
+def test_a_value_is_produced_only_at_the_far_end_of_the_paths_last_step(
+    tmp_path, path, template, produced
+):
+    shape = extra_shape(f"sh:path {path} ; sh:hasValue proj:Pump")
+    definition = read_intent(TASK, copied_intent(tmp_path, None, shape))
+    prefix = f"PREFIX proj: <{PROJECTION}>\n"
+    query = f"{prefix}CONSTRUCT {{ {template} }} WHERE {{ ?s ?p ?o }}"
+    definition = definition._replace(
+        version_query=query, paths={EXTRA: definition.paths[EXTRA]}, source_queries={}
+    )
+    assert unproduced(definition) == ([] if produced else [(EXTRA, PROJECTION.Pump)])
+
+
+def test_a_template_triple_with_a_variable_predicate_states_no_predicate():
+    definition = read_intent(TASK)
+    text = TASK_SHAPES.RequirementTextShape
+    required = definition._replace(
+        version_query="CONSTRUCT { ?s ?p ?o } WHERE { ?s ?p ?o }",
+        source_queries={},
+        paths={TASK_SHAPES.Added: definition.paths[text]},
+    )
+    assert unproduced(required) == [(TASK_SHAPES.Added, PROJECTION.text)]
+
+
+def test_the_short_construct_form_states_the_triples_of_its_pattern():
+    query = f"PREFIX proj: <{PROJECTION}>\nCONSTRUCT WHERE {{ ?s proj:text ?o }}"
+    assert [predicate for _, predicate, _ in constructed(query)] == [PROJECTION.text]
 
 
 def test_the_satisfy_claim_query_exists_once_and_every_intent_reads_its_queries_from_one_place():
@@ -470,6 +566,29 @@ def test_the_satisfy_claim_query_exists_once_and_every_intent_reads_its_queries_
         for file in definition.query_files.values()
     }
     assert used <= {path.name for path in QUERIES.glob("*.rq")}
+
+
+def test_the_verification_task_constructs_no_test_tag():
+    definition = read_intent(TASK)
+    for query in (definition.version_query, *definition.source_queries.values()):
+        assert TEST.taggedWith not in {predicate for _, predicate, _ in constructed(query)}
+    read = inventory().query(definition.source_queries["test-inventory"]).graph
+    assert (TAGGED, TEST.name, Literal("pressure")) in read
+    assert (None, TEST.taggedWith, None) not in read
+
+
+def test_the_requirement_query_constructs_only_the_cases_of_a_satisfying_element():
+    version = Graph()
+    pump = projection()
+    for triple in (*pump.graph, *pump.report):
+        version.add(triple)
+    version.add((OTHER_CASE, PROJECTION.caseSubject, OTHER))
+    version.add((OTHER_CASE, OSLC_QM.usesTestScript, TAGGED))
+    read = version.query(read_intent(TASK).version_query).graph
+    assert read is not None
+    assert (CASE, PROJECTION.caseSubject, COMPONENT) in read
+    assert (CASE, OSLC_QM.usesTestScript, TESTED) in read
+    assert (OTHER_CASE, None, None) not in read
 
 
 def test_a_comment_or_a_hash_outside_a_declarations_iri_is_reported():
@@ -526,12 +645,9 @@ def test_an_intents_shapes_are_minted_under_its_shape_graph():
         assert definition.iri == f"https://example.org/weft/intent/{name}"
 
 
-TASK_GRAPH = URIRef(shape_graph(TASK))
-TASK_SHAPES = Namespace(f"{TASK_GRAPH}#")
 REFUSED = "which the intent shape grammar does not allow"
 BLANK = r"_:\S+"
 FOCUS = TASK_SHAPES.RequirementShape
-EXTRA = TASK_SHAPES.ExtraShape
 TEXT = TASK_SHAPES.RequirementTextShape
 
 
@@ -540,16 +656,6 @@ def refused(*terms):
     :data:`BLANK`."""
     stated = " ".join(BLANK if term == BLANK else re.escape(term.n3()) for term in terms)
     return f"holds {stated}[ ,].*{REFUSED}"
-
-
-def extra_shape(statements):
-    """Shapes that add ``ExtraShape``, a property shape of the focus shape, with
-    ``statements``."""
-    return (
-        PREFIXES
-        + "task:RequirementShape sh:property task:ExtraShape .\n"
-        + f"task:ExtraShape a sh:PropertyShape ; {statements} .\n"
-    )
 
 
 def claim_type_cells(extra):
@@ -575,14 +681,23 @@ CELL = f"holds {BLANK} .*{REFUSED}: a path list cell holds no"
     ("change", "shapes", "message"),
     [
         (lambda text: 'kind = "x"\n' + text, None, r"unknown keys \['kind'\]"),
-        (lambda text: text.replace('"requirement.rq"', '"absent.rq"'), None, "names no file"),
+        (
+            lambda text: f'contract = "{CONTRACT_VERSION}"\n{text}',
+            None,
+            r"intent\.toml: unknown keys \['contract'\]",
+        ),
+        (
+            lambda text: text.replace('"requirement.rq"', '"absent.rq"'),
+            None,
+            r"intent\.toml: version names no file",
+        ),
         (lambda text: text.replace('"requirement.rq"', '"../x.rq"'), None, "names no file"),
         (
             lambda text: text.replace('"requirement.rq"', '"../queries/requirement.rq"'),
             None,
             "names no file",
         ),
-        (lambda text: text.replace("dictionary =", "issues ="), None, r"sources\.issues is not"),
+        (lambda text: text.replace("dictionary =", "jira ="), None, r"sources\.jira is not"),
         (lambda text: text.replace("RequirementShape", "Absent"), None, "not a node shape"),
         (lambda text: text.replace('label = "', 'label = "" #'), None, "label must be"),
         (lambda text: text + "[", None, r"intent\.toml: "),
@@ -729,16 +844,16 @@ CELL = f"holds {BLANK} .*{REFUSED}: a path list cell holds no"
         (
             None,
             replaced(
-                "[ sh:inversePath tst:taggedWith ] .",
-                "[ sh:inversePath tst:taggedWith , tst:name ] .",
+                "sh:path [ sh:inversePath proj:requirement ] ;",
+                "sh:path [ sh:inversePath proj:requirement , proj:text ] ;",
             ),
             f"holds {BLANK} .*at most 1",
         ),
         (
             None,
             replaced(
-                "[ sh:inversePath tst:taggedWith ] .",
-                "[ sh:inversePath tst:taggedWith ; sh:targetClass proj:Component ] .",
+                "sh:path [ sh:inversePath proj:requirement ] ;",
+                "sh:path [ sh:inversePath proj:requirement ; sh:targetClass proj:Component ] ;",
             ),
             refused(BLANK, SH.targetClass),
         ),
@@ -884,6 +999,253 @@ def test_a_query_file_that_is_not_a_construct_query_is_refused(tmp_path, monkeyp
         read_intent(TASK, copied_intent(tmp_path, change))
 
 
+OUTSIDE = "https://example.org/outside"
+READS_OUTSIDE = [
+    (f"CONSTRUCT {{ ?s ?p ?o }} FROM <{OUTSIDE}> WHERE {{ ?s ?p ?o }}", ["a FROM clause"]),
+    (f"CONSTRUCT FROM <{OUTSIDE}> WHERE {{ ?s ?p ?o }}", ["a FROM clause"]),
+    (
+        f"CONSTRUCT {{ ?s ?p ?o }} from named <{OUTSIDE}> WHERE {{ GRAPH ?g {{ ?s ?p ?o }} }}",
+        ["a FROM NAMED clause"],
+    ),
+    (
+        f"CONSTRUCT {{ ?s ?p ?o }} FROM NAMED <{OUTSIDE}> FROM <{OUTSIDE}> WHERE {{ ?s ?p ?o }}",
+        ["a FROM NAMED clause", "a FROM clause"],
+    ),
+    *(
+        (f"CONSTRUCT {{ ?s ?p ?o }} WHERE {{ {pattern} }}", ["a SERVICE pattern"])
+        for pattern in (
+            f"SERVICE <{OUTSIDE}> {{ ?s ?p ?o }}",
+            f"service silent <{OUTSIDE}> {{ ?s ?p ?o }}",
+            f"?s ?p ?o OPTIONAL {{ SERVICE <{OUTSIDE}> {{ ?s ?q ?r }} }}",
+            f"?s ?p ?o MINUS {{ SERVICE <{OUTSIDE}> {{ ?s ?q ?r }} }}",
+            f"{{ ?s ?p ?o }} UNION {{ SERVICE <{OUTSIDE}> {{ ?s ?p ?o }} }}",
+            f"{{ SELECT ?s ?p ?o WHERE {{ SERVICE <{OUTSIDE}> {{ ?s ?p ?o }} }} }}",
+            f"GRAPH ?g {{ SERVICE <{OUTSIDE}> {{ ?s ?p ?o }} }}",
+            f"?s ?p ?o FILTER NOT EXISTS {{ SERVICE <{OUTSIDE}> {{ ?s ?q ?r }} }}",
+            f"?s ?p ?o BIND (EXISTS {{ SERVICE <{OUTSIDE}> {{ ?s ?q ?r }} }} AS ?b)",
+        )
+    ),
+]
+
+
+class Tokens:
+    """An iterable that is no registered ``Sequence``, as ``ParseResults`` is in pyparsing 2."""
+
+    def __init__(self, nodes):
+        self.nodes = nodes
+
+    def __iter__(self):
+        return iter(self.nodes)
+
+
+@pytest.mark.parametrize(("query", "forms"), READS_OUTSIDE)
+def test_the_refusal_does_not_depend_on_what_pyparsing_registers(monkeypatch, query, forms):
+    parse = intent.parseQuery
+    monkeypatch.setattr(intent, "parseQuery", lambda text: Tokens(parse(text)))
+    assert outside_reads(query) == forms
+
+
+@pytest.mark.parametrize(("query", "forms"), READS_OUTSIDE)
+def test_a_query_that_reads_a_graph_from_outside_its_input_is_refused(
+    tmp_path, monkeypatch, query, forms
+):
+    assert outside_reads(query) == forms
+    monkeypatch.setattr(intent, "QUERIES", tmp_path)
+    (tmp_path / "outside.rq").write_text(query, encoding="utf-8")
+    message = re.escape(f"names outside.rq, which holds {' and '.join(forms)};")
+    with pytest.raises(IntentError, match=message):
+        read_query("outside.rq", "version", tmp_path)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "LOAD <https://example.org/outside>",
+        "CONSTRUCT { ?s ?p ?o } WHERE {",
+        "CONSTRUCT { ?s absent:p ?o } WHERE { ?s ?p ?o }",
+    ],
+)
+def test_a_file_rdflib_does_not_read_as_a_query_is_refused_by_name(tmp_path, monkeypatch, text):
+    monkeypatch.setattr(intent, "QUERIES", tmp_path)
+    (tmp_path / "broken.rq").write_text(text, encoding="utf-8")
+    with pytest.raises(IntentError, match=r"names broken\.rq, which rdflib does not read as a"):
+        read_query("broken.rq", "version", tmp_path)
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        'CONSTRUCT { ?s ?p "FROM <x> SERVICE <y> { }" } WHERE { ?s ?p ?o }',
+        "CONSTRUCT { ?s <https://x/FROM/NAMED/SERVICE> ?o } WHERE { ?s ?p ?o }",
+        "PREFIX from: <https://x/>\nCONSTRUCT { ?s from:named ?o } WHERE { ?s from:SERVICE ?o }",
+        "CONSTRUCT { ?FROM ?SERVICE ?o } WHERE { ?FROM ?SERVICE ?o }",
+        "CONSTRUCT { ?s ?p ?o } WHERE { GRAPH <https://x/g> { ?s ?p ?o } }",
+    ],
+)
+def test_a_query_that_only_names_an_outside_form_in_a_term_or_reads_a_stored_graph_is_read(
+    tmp_path, monkeypatch, query
+):
+    monkeypatch.setattr(intent, "QUERIES", tmp_path)
+    (tmp_path / "inside.rq").write_text(query, encoding="utf-8")
+    assert read_query("inside.rq", "version", tmp_path) == ("inside.rq", query)
+
+
+def test_every_shipped_query_and_intent_is_read_and_a_copy_with_a_from_clause_is_refused(
+    tmp_path, monkeypatch
+):
+    files = sorted(path.name for path in QUERIES.glob("*.rq"))
+    assert files
+    for file in files:
+        assert read_query(file, "version", INTENTS)[0] == file
+    assert set(shipped_definitions()) == set(shipped_intents())
+    queries = tmp_path / "queries"
+    shutil.copytree(QUERIES, queries)
+    monkeypatch.setattr(intent, "QUERIES", queries)
+    for file in files:
+        path = queries / file
+        text = path.read_text(encoding="utf-8")
+        edited = text.replace("\nWHERE {", f"\nFROM <{OUTSIDE}>\nWHERE {{")
+        assert edited != text
+        path.write_text(edited, encoding="utf-8")
+        with pytest.raises(IntentError, match=rf"names {re.escape(file)}, which holds a FROM"):
+            read_query(file, "version", INTENTS)
+    with pytest.raises(IntentError, match="which holds a FROM clause"):
+        read_intent(TASK)
+
+
+def project_configuration(intents, *offered):
+    tables = "".join(f'[intent."{name}"]\n' for name in offered)
+    return parse_configuration(
+        ("weft.toml", f'[project]\nbase = "{BASE}"\nintents = "{intents}"\n{tables}')
+    )
+
+
+def test_the_intent_directories_are_listed_by_name_and_no_file_in_them_is_read(
+    tmp_path, monkeypatch
+):
+    intents = tmp_path / "models" / "intents"
+    for name in ("pump-review", "malformed", "queries"):
+        (intents / name).mkdir(parents=True)
+    (intents / "malformed" / "intent.toml").write_bytes(b"\xff[")
+    (intents / "README.md").write_text("notes", encoding="utf-8")
+    configuration = project_configuration("models/intents")
+
+    def unread(*_, **__):
+        raise AssertionError("a file is read")
+
+    monkeypatch.setattr(Path, "open", unread)
+    monkeypatch.setattr("builtins.open", unread)
+    listed = intent_directories(tmp_path, configuration, "weft.toml")
+    assert listed == ["malformed", "pump-review", "queries"]
+
+
+def test_a_configuration_without_the_intents_key_lists_no_directory(tmp_path):
+    (tmp_path / "intents").mkdir()
+    configuration = parse_configuration(("weft.toml", f'[project]\nbase = "{BASE}"\n'))
+    assert intent_directories(tmp_path, configuration, "weft.toml") == []
+
+
+@pytest.mark.parametrize(
+    ("value", "message"),
+    [
+        *(
+            (value, "must be a /-separated path relative to the top level of the repository")
+            for value in ("", "/intents", "../intents", "./intents", "intents/", r"a\\b")
+        ),
+        ("absent", "names 'absent', which is no directory"),
+        ("file", "names 'file', which is no directory"),
+    ],
+)
+def test_an_intents_value_that_is_no_path_or_names_no_directory_is_refused(
+    tmp_path, value, message
+):
+    (tmp_path / "file").write_text("", encoding="utf-8")
+    with pytest.raises(ConfigurationError, match=rf"^weft\.toml: project\.intents {message}"):
+        intent_directories(tmp_path, project_configuration(value), "weft.toml")
+
+
+def test_a_table_named_as_a_shipped_intent_and_a_project_directory_is_refused():
+    configuration = project_configuration("own", TASK, "pump-review")
+    refuse_shared_names(configuration, ["pump-review", "queries"], "weft.toml")
+    with pytest.raises(ConfigurationError) as refused:
+        refuse_shared_names(configuration, ["pump-review", TASK], "weft.toml")
+    (problem,) = refused.value.problems
+    assert problem.startswith(f'weft.toml: intent."{TASK}" names both')
+    assert str(INTENTS / TASK) in problem
+    assert f"own/{TASK};" in problem
+
+
+def test_a_shared_name_no_table_names_is_not_refused():
+    refuse_shared_names(project_configuration("own", "pump-review"), [TASK], "weft.toml")
+
+
+@pytest.mark.parametrize(
+    ("stated", "installed", "read"),
+    [
+        ("0.15.3", "0.15.3", True),
+        ("0.15.0", "0.15.3", True),
+        ("0.15.9", "0.15.10", True),
+        ("0.15.4", "0.15.3", False),
+        ("0.15.10", "0.15.9", False),
+        ("0.14.3", "0.15.3", False),
+        ("0.16.0", "0.15.3", False),
+        ("1.15.3", "0.15.3", False),
+    ],
+)
+def test_a_stated_contract_is_read_at_its_minor_version_up_to_the_installed_patch(
+    stated, installed, read
+):
+    assert reads_contract(stated, installed) is read
+
+
+def test_the_installed_contract_is_the_one_a_stated_version_is_compared_with():
+    major, minor, patch = contract_version(CONTRACT_VERSION)
+    assert reads_contract(CONTRACT_VERSION)
+    assert not reads_contract(f"{major}.{minor}.{patch + 1}")
+
+
+def test_no_rule_reads_an_intent_under_a_contract_at_1_0_or_later():
+    with pytest.raises(NotImplementedError, match=r"contract 1\.0\.0"):
+        reads_contract("1.0.0", "1.0.0")
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "0.15",
+        "0.15.1.0",
+        "v0.15.1",
+        "0.15.1 ",
+        "0.15.1\n",
+        "0.-1.1",
+        "0.15.x",
+        "0.15.01",
+        "00.15.1",
+        "0.015.1",
+        ".15.1",
+        "0.15." + "1" * 10,
+        "0.15." + "1" * 5000,
+        "",
+        "٠.1.1",
+    ]
+    + [0.15, None, 15, ["0.15.1"]],
+)
+def test_a_contract_version_that_is_not_three_joined_integers_is_refused(value):
+    with pytest.raises(IntentError, match=r"is not three non-negative integers joined by '\.'"):
+        contract_version(value)
+
+
+@needs_checkout
+def test_the_package_holds_the_version_the_graph_contract_states():
+    text = (ROOT / "docs" / "graph-contract.md").read_text(encoding="utf-8")
+    assert re.findall(r"Version: \*\*(.*?)\*\*", text) == [CONTRACT_VERSION]
+
+
+def test_only_a_projects_definition_holds_the_contract_key():
+    assert PROJECT_DEFINITION_KEYS - DEFINITION_KEYS == {"contract"}
+    assert PROJECT_DEFINITION_KEYS > DEFINITION_KEYS
+
+
 DESCRIBES = (RDFS.label, RDFS.comment, VS.term_status)
 SEVERITIES = (SH.Violation, SH.Warning, SH.Info)
 PERTURBATIONS = [
@@ -961,7 +1323,7 @@ def derivable(shapes, kind, node, predicate, value):
 def refusal_of(shapes):
     """The error ``read_shapes`` raises for ``shapes``, or ``None`` when it reads them."""
     try:
-        read_shapes(shapes, TASK_GRAPH, FOCUS)
+        read_shapes(shapes, TASK_GRAPH, FOCUS, str(TASK_SHAPES))
     except IntentError as error:
         return str(error)
     return None
@@ -1022,7 +1384,7 @@ def shared_path(shapes):
     old = path_of(shapes, TASK_SHAPES.ClaimShape)
     drop_tree(shapes, old)
     shapes.remove((TASK_SHAPES.ClaimShape, SH.path, old))
-    shapes.add((TASK_SHAPES.ClaimShape, SH.path, path_of(shapes, TASK_SHAPES.TestShape)))
+    shapes.add((TASK_SHAPES.ClaimShape, SH.path, path_of(shapes, TASK_SHAPES.TestNameShape)))
 
 
 def one_cell(shapes):
@@ -1040,7 +1402,7 @@ def foreign_member(shapes):
 
 
 def inverse_of(shapes, value):
-    path = path_of(shapes, TASK_SHAPES.TestShape)
+    path = path_of(shapes, TASK_SHAPES.ClaimShape)
     shapes.remove((path, SH.inversePath, None))
     shapes.add((path, SH.inversePath, value))
 
@@ -1089,3 +1451,27 @@ def test_a_fragment_holds_only_the_triples_its_paths_traverse_from_the_node():
 def test_an_intent_weft_does_not_ship_is_refused():
     with pytest.raises(IntentError, match="Weft ships no intent 'absent'"):
         read_intent("absent")
+
+
+def test_the_findings_of_a_run_have_one_order_whatever_order_the_results_come_in():
+    results = [
+        SimpleNamespace(severity=severity, focus_node=focus, shape_iri=None, message=message)
+        for severity, focus, message in (
+            ("Warning", "urn:b", "second"),
+            ("Violation", "urn:b", "first"),
+            ("Violation", "urn:a", "first"),
+            ("Info", "urn:a", "unreported"),
+        )
+    ]
+    definition: Any = SimpleNamespace(paths={})
+
+    def found(order):
+        report: Any = SimpleNamespace(shape_violations=order)
+        return findings(definition, report)
+
+    assert found(results) == found(results[::-1])
+    assert [(finding.severity, finding.focus) for finding in found(results)] == [
+        ("Violation", "urn:a"),
+        ("Violation", "urn:b"),
+        ("Warning", "urn:b"),
+    ]

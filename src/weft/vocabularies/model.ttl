@@ -8,7 +8,7 @@
 mdl:
     a owl:Ontology ;
     rdfs:label "Weft model vocabulary" ;
-    rdfs:comment "The terms of the model holon's description and of a version holon's context (docs/graph-contract.md, Holons; decision 0010). The namespace is a draft until zwelz3/weft#15 chooses the domain of Weft's own vocabulary." ;
+    rdfs:comment "The terms of the model holon's description, of a version or source holon's context, and of the provenance record of an intent run (docs/graph-contract.md, Holons and Intents; decision 0010). The namespace is a draft until zwelz3/weft#15 chooses the domain of Weft's own vocabulary." ;
     vs:term_status "draft" .
 
 mdl:project
@@ -49,7 +49,7 @@ mdl:resolvedAgainst
     a owl:ObjectProperty ;
     rdfs:isDefinedBy mdl: ;
     rdfs:label "resolved against" ;
-    rdfs:comment "The version holon whose normative graph a source holon's keys were resolved against when its graph was built." ;
+    rdfs:comment "The version holon a source holon is paired with." ;
     rdfs:domain cga:Holon ;
     rdfs:range cga:Holon ;
     vs:term_status "draft" .
@@ -76,7 +76,7 @@ mdl:configurationCommit
     a owl:DatatypeProperty ;
     rdfs:isDefinedBy mdl: ;
     rdfs:label "configuration commit" ;
-    rdfs:comment "The full hash of the commit whose weft.toml configured the derivation of the version holon's ref." ;
+    rdfs:comment "The full hash of the commit whose weft.toml configured the derivation of the version holon's ref. When mdl:configuredFromWorkingTree is also true, the [model] settings came from the working tree's weft.toml and every other setting from this commit's." ;
     rdfs:domain cga:Holon ;
     rdfs:range xsd:string ;
     vs:term_status "draft" .
@@ -85,9 +85,36 @@ mdl:configuredFromWorkingTree
     a owl:DatatypeProperty ;
     rdfs:isDefinedBy mdl: ;
     rdfs:label "configured from the working tree" ;
-    rdfs:comment "True when the commit of the version holon's ref holds no weft.toml at the project's configuration path, so the working tree's configuration and policy shapes were used." ;
+    rdfs:comment "True when settings of the working tree's weft.toml configured the derivation of the version holon's ref. They are the whole configuration, with the policy shapes it selects, when the ref's commit holds no weft.toml at the project's configuration path, and the [model] table when the commit's weft.toml holds none." ;
     rdfs:domain cga:Holon ;
     rdfs:range xsd:boolean ;
+    vs:term_status "draft" .
+
+mdl:configurationBlob
+    a owl:DatatypeProperty ;
+    rdfs:isDefinedBy mdl: ;
+    rdfs:label "configuration blob" ;
+    rdfs:comment "The object id git add would give the working tree's weft.toml, which configured the derivation of the version holon's ref, in an index read from the tree of the commit HEAD names. Present when mdl:configuredFromWorkingTree is true." ;
+    rdfs:domain cga:Holon ;
+    rdfs:range xsd:string ;
+    vs:term_status "draft" .
+
+mdl:configurationDiffersFromHead
+    a owl:DatatypeProperty ;
+    rdfs:isDefinedBy mdl: ;
+    rdfs:label "configuration differs from HEAD" ;
+    rdfs:comment "False when the tree of the commit HEAD names holds an entry at the working tree's weft.toml path with the version holon's mdl:configurationBlob as its object id and the mode git add would give the file, and true otherwise, including when HEAD names no commit. Present when mdl:configuredFromWorkingTree is true." ;
+    rdfs:domain cga:Holon ;
+    rdfs:range xsd:boolean ;
+    vs:term_status "draft" .
+
+mdl:workingTreeHead
+    a owl:DatatypeProperty ;
+    rdfs:isDefinedBy mdl: ;
+    rdfs:label "working tree HEAD" ;
+    rdfs:comment "The full hash of the commit HEAD named in the working tree whose weft.toml configured the derivation of the version holon's ref. Present when mdl:configuredFromWorkingTree is true and HEAD names a commit." ;
+    rdfs:domain cga:Holon ;
+    rdfs:range xsd:string ;
     vs:term_status "draft" .
 
 mdl:weftVersion
@@ -133,4 +160,57 @@ mdl:sourceCommit
     rdfs:comment "The full hash of the commit a source holon's file was read at." ;
     rdfs:domain cga:Holon ;
     rdfs:range xsd:string ;
+    vs:term_status "draft" .
+
+mdl:synchronizedAt
+    a owl:DatatypeProperty ;
+    rdfs:isDefinedBy mdl: ;
+    rdfs:label "synchronized at" ;
+    rdfs:comment "The time, in UTC, at which the state a source holon holds was read from the system outside git that holds it, in the source holon's context." ;
+    rdfs:domain cga:Holon ;
+    rdfs:range xsd:dateTime ;
+    vs:term_status "draft" .
+
+mdl:synchronizedFrom
+    a owl:ObjectProperty ;
+    rdfs:isDefinedBy mdl: ;
+    rdfs:label "synchronized from" ;
+    rdfs:comment "The system outside git from which the state a source holon holds was read, in the source holon's context. An issue system is named by the base of the IRIs of its issues." ;
+    rdfs:domain cga:Holon ;
+    vs:term_status "draft" .
+
+mdl:synchronizedScope
+    a owl:DatatypeProperty ;
+    rdfs:isDefinedBy mdl: ;
+    rdfs:label "synchronized scope" ;
+    rdfs:comment "A prefix of the keys that the state a source holon holds covers, in the source holon's context. The source holon covers a key that starts with one of its prefixes, and every key when it states none." ;
+    rdfs:domain cga:Holon ;
+    rdfs:range xsd:string ;
+    vs:term_status "draft" .
+
+mdl:definitionHead
+    a owl:DatatypeProperty ;
+    rdfs:isDefinedBy mdl: ;
+    rdfs:label "definition HEAD" ;
+    rdfs:comment "The full hash of the commit HEAD named in the working tree a project intent's definition was read from, in the provenance record of a run of the intent, on the intent's shape graph. Present when mdl:definitionHeadNamesCommit is true." ;
+    rdfs:domain owl:Ontology ;
+    rdfs:range xsd:string ;
+    vs:term_status "draft" .
+
+mdl:definitionHeadNamesCommit
+    a owl:DatatypeProperty ;
+    rdfs:isDefinedBy mdl: ;
+    rdfs:label "definition HEAD names a commit" ;
+    rdfs:comment "Whether HEAD named a commit in the working tree a project intent's definition was read from, in the provenance record of a run of the intent, on the intent's shape graph." ;
+    rdfs:domain owl:Ontology ;
+    rdfs:range xsd:boolean ;
+    vs:term_status "draft" .
+
+mdl:definitionDiffersFromHead
+    a owl:DatatypeProperty ;
+    rdfs:isDefinedBy mdl: ;
+    rdfs:label "definition differs from HEAD" ;
+    rdfs:comment "False when the tree of the commit HEAD names holds each file of a project intent's definition with the mode and object id git add would give the working tree's file, and true otherwise, including when HEAD names no commit. In the provenance record of a run of the intent, on the intent's shape graph." ;
+    rdfs:domain owl:Ontology ;
+    rdfs:range xsd:boolean ;
     vs:term_status "draft" .

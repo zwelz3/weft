@@ -1,3 +1,4 @@
+PREFIX oslc_qm: <http://open-services.net/ns/qm#>
 PREFIX proj: <https://example.org/weft/projection-vocab#>
 
 CONSTRUCT {
@@ -12,6 +13,8 @@ CONSTRUCT {
   ?element a ?component ;
       proj:shortName ?elementName ;
       proj:qualifiedName ?qualifiedName .
+  ?case proj:caseSubject ?element ;
+      oslc_qm:usesTestScript ?test .
 }
 WHERE {
   ?requirement a proj:Requirement ;
@@ -26,5 +29,9 @@ WHERE {
     OPTIONAL { ?element a ?component FILTER (?component = proj:Component) }
     OPTIONAL { ?element proj:shortName ?elementName }
     OPTIONAL { ?element proj:qualifiedName ?qualifiedName }
+    OPTIONAL {
+      ?case proj:caseSubject ?element .
+      OPTIONAL { ?case oslc_qm:usesTestScript ?test }
+    }
   }
 }

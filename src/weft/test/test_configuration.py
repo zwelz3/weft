@@ -1,15 +1,21 @@
 """Reading a project's Weft configuration (decision 0009)."""
 
+import gc
+import re
 import shutil
 import subprocess
+import weakref
 
 import pytest
 
+from weft.adapters import DICTIONARY_CLASSES
 from weft.configuration import (
+    MINTED_KINDS,
     Configuration,
     ConfigurationError,
     ConfiguredIntent,
     ConfiguredSource,
+    ModelSettings,
     RecordedRef,
     is_ref_name,
     parse_configuration,
@@ -45,12 +51,16 @@ def test_the_fprime_models_configuration_names_every_base():
         RecordedRef("branch", "main", current=True),
         RecordedRef("tag", "fprime-base", "d0263f6b3384bee50c075cdbe9bf1fb0f1c78f1f"),
         RecordedRef("tag", "fprime-capture", "ddb32e50a9eb3e6d3bdd36fbb1250ba5d5bd2e5c"),
+        RecordedRef("tag", "fprime-measurement", "687a4990e519ae3f5cb504b4e0738add02ddaf4a"),
+        RecordedRef("tag", "fprime-withheld", "ddb32e50a9eb3e6d3bdd36fbb1250ba5d5bd2e5c"),
     )
     paired = {source.name: source.ref for source in configuration.sources}
     assert paired == {
         "dictionary-fa2fe56": "fprime-capture",
+        "dictionary-fprime-measurement": "fprime-measurement",
         "dictionary-fbdc473": "fprime-base",
         "test-inventory-433db6e": "main",
+        "test-inventory-fprime-measurement": "fprime-measurement",
         "test-inventory-fbdc473": "fprime-base",
         "test-inventory-fbdc473-fprime-capture": "fprime-capture",
         "test-results-fa2fe56": None,
@@ -100,6 +110,39 @@ def test_a_malformed_file_is_refused(tmp_path, text, message):
         read_configuration(write(tmp_path / "weft.toml", text))
 
 
+def test_non_utf8_configuration_names_the_unreadable_file(tmp_path):
+    project = write(tmp_path / "weft.toml", "")
+    library = tmp_path / "library.toml"
+    library.write_bytes(b"# \xff")
+
+    with pytest.raises(ConfigurationError) as caught:
+        read_configuration(project, library)
+
+    assert caught.value.problems == (f"{library}: not valid UTF-8",)
+
+
+def test_a_byte_order_mark_before_a_configuration_is_not_read(tmp_path):
+    text = '[project]\nbase = "https://example.org/p/"\n'
+    marked = tmp_path / "marked.toml"
+    marked.write_bytes(b"\xef\xbb\xbf" + text.encode("utf-8"))
+
+    assert read_configuration(marked) == read_configuration(write(tmp_path / "weft.toml", text))
+
+
+@pytest.mark.parametrize("encoding", ["utf-16", "utf-16-le", "latin-1"])
+def test_a_configuration_in_another_encoding_is_refused_by_its_path(tmp_path, encoding):
+    path = tmp_path / "weft.toml"
+    path.write_bytes('[project]\nbase = "https://example.org/caf\u00e9/"\n'.encode(encoding))
+    hint = "; it begins with a UTF-16 byte order mark, so save it as UTF-8"
+
+    with pytest.raises(ConfigurationError) as caught:
+        read_configuration(path)
+
+    assert caught.value.problems == (
+        f"{path}: not valid UTF-8{hint if encoding == 'utf-16' else ''}",
+    )
+
+
 def test_two_project_bases_are_refused(tmp_path):
     first = write(tmp_path / "a.toml", '[project]\nbase = "https://example.org/a/"\n')
     second = write(tmp_path / "b.toml", '[project]\nbase = "https://example.org/b/"\n')
@@ -128,6 +171,50 @@ def test_an_unconfigured_key_kind_names_the_setting():
 def test_a_key_kind_outside_the_name_pattern_is_refused(tmp_path, kind):
     path = write(tmp_path / "weft.toml", f'[key-kind.{kind}]\nbase = "https://example.org/i/"\n')
     with pytest.raises(ConfigurationError, match="do not match"):
+        read_configuration(path)
+
+
+def test_a_key_kind_states_that_its_keys_hold_pytest_node_ids(tmp_path):
+    path = write(
+        tmp_path / "weft.toml",
+        '[key-kind.test]\nbase = "https://example.org/t/"\nidentifier = "pytest-node-id"\n'
+        '[key-kind.issue]\nbase = "https://example.org/i/"\n',
+    )
+    configuration = read_configuration(path)
+    assert configuration.key_identifiers == {"test": "pytest-node-id"}
+    assert configuration.key_base("test") == "https://example.org/t/"
+
+
+@pytest.mark.parametrize(
+    ("table", "message"),
+    [
+        ('identifier = "junit"', r'key-kind\."test"\.identifier must be one of'),
+        ("identifier = 1", r'key-kind\."test"\.identifier must be one of'),
+        ('form = "pytest-node-id"', r"unknown keys \['form'\]"),
+    ],
+)
+def test_an_identifier_form_weft_does_not_define_is_refused(tmp_path, table, message):
+    path = write(
+        tmp_path / "weft.toml", f'[key-kind.test]\nbase = "https://example.org/t/"\n{table}\n'
+    )
+    with pytest.raises(ConfigurationError, match=message):
+        read_configuration(path)
+
+
+def test_two_identifier_forms_for_one_key_kind_are_refused(tmp_path):
+    table = '[key-kind.test]\nbase = "https://example.org/t/"\n'
+    first = write(tmp_path / "a.toml", table + 'identifier = "pytest-node-id"\n')
+    second = write(tmp_path / "b.toml", table)
+    with pytest.raises(ConfigurationError, match=r'key-kind\."test"\.identifier differs'):
+        read_configuration(first, second)
+
+
+def test_a_library_package_table_takes_no_identifier_form(tmp_path):
+    path = write(
+        tmp_path / "weft.toml",
+        '[library-package.L]\nbase = "https://example.org/l/"\nidentifier = "pytest-node-id"\n',
+    )
+    with pytest.raises(ConfigurationError, match=r"unknown keys \['identifier'\]"):
         read_configuration(path)
 
 
@@ -308,6 +395,20 @@ adapter = "test-results"
 path = "data/results.xml"
 at = "{HASH}"
 tested-commit = "{"b" * 40}"
+
+[source.issues-main]
+adapter = "issues"
+path = "data/issues.csv"
+ref = "main"
+
+[source.tickets-main]
+adapter = "issues"
+path = "data/tickets.csv"
+ref = "main"
+kind = "ticket"
+
+[key-kind.ticket]
+base = "https://example.org/p/ticket/"
 """
 
 
@@ -318,13 +419,74 @@ def test_a_project_names_its_source_holons_and_its_policy_shapes(tmp_path):
         ConfiguredSource(
             "dictionary-main", "dictionary", "data/dictionary.csv", "refs/heads/main", HASH
         ),
+        ConfiguredSource("issues-main", "issues", "data/issues.csv", "main", kind="issue"),
         ConfiguredSource("results", "test-results", "data/results.xml", None, HASH, "b" * 40),
         ConfiguredSource("tests-v1", "test-inventory", "data/tests.csv", "v1"),
+        ConfiguredSource("tickets-main", "issues", "data/tickets.csv", "main", kind="ticket"),
     )
     main = RecordedRef("branch", "main", current=True)
     assert configuration.sources[0].names(main)
-    assert not configuration.sources[2].names(main)
+    assert not configuration.sources[3].names(main)
+    assert configuration.sources[4].names(main)
     assert read_configuration(write(tmp_path / "plain.toml", PROJECT)).sources == ()
+
+
+@pytest.mark.parametrize("value", ["models/intents", "", "/absolute", "../outside"])
+def test_the_reader_keeps_an_intents_string_without_checking_it_as_a_path(value):
+    text = f'{PROJECT}intents = "{value}"\n'
+    assert parse_configuration(("weft.toml", text)).intents_directory == value
+    assert parse_configuration(("weft.toml", PROJECT)).intents_directory is None
+
+
+@pytest.mark.parametrize("value", ["1", "true", '["intents"]'])
+def test_an_intents_value_that_is_not_a_string_is_refused(value):
+    with pytest.raises(ConfigurationError, match=r"^weft\.toml: project\.intents must be a str"):
+        parse_configuration(("weft.toml", f"{PROJECT}intents = {value}\n"))
+
+
+def source(**keys):
+    return PROJECT + "[source.s]\n" + "".join(f'{key} = "{value}"\n' for key, value in keys.items())
+
+
+def test_the_key_kinds_a_dictionary_mints_under_are_its_kind_column_values():
+    assert set(MINTED_KINDS["dictionary"]) == set(DICTIONARY_CLASSES)
+
+
+def test_an_issue_snapshots_key_kind_is_refused_only_beside_a_source_that_mints_under_its_base():
+    text = (
+        source(adapter="issues", path="i.csv", ref="main", kind="test")
+        + '[key-kind.test]\nbase = "https://example.org/p/test/"\n'
+        + '[source.results]\nadapter = "test-results"\npath = "r.xml"\n'
+        + f'at = "{HASH}"\ntested-commit = "{HASH}"\n'
+    )
+    with pytest.raises(ConfigurationError, match="under which the test-results source"):
+        parse_configuration(("weft.toml", text))
+    alone = source(adapter="issues", path="i.csv", ref="main", kind="test")
+    configuration = parse_configuration(
+        ("weft.toml", alone + '[key-kind.test]\nbase = "https://example.org/p/test/"\n')
+    )
+    assert [found.kind for found in configuration.sources] == ["test"]
+    hashes = (
+        source(adapter="issues", path="i.csv", ref="main", kind="change")
+        + '[key-kind.change]\nbase = "https://example.org/p/commit/"\n'
+        + '[key-kind.commit]\nbase = "https://example.org/p/commit/"\n'
+        + '[source.results]\nadapter = "test-results"\npath = "r.xml"\n'
+        + f'at = "{HASH}"\ntested-commit = "{HASH}"\n'
+    )
+    with pytest.raises(ConfigurationError, match="is the base of the key kind 'commit'"):
+        parse_configuration(("weft.toml", hashes))
+
+
+def test_an_issue_snapshots_key_kind_may_take_its_base_from_another_file():
+    tickets = 'kind = "ticket"\n'
+    project = source(adapter="issues", path="i.csv", ref="main") + tickets
+    library = '[key-kind.ticket]\nbase = "https://example.org/p/ticket/"\n'
+    configuration = parse_configuration(("weft.toml", project), ("library.toml", library))
+    assert [source.kind for source in configuration.sources] == ["ticket"]
+    unconfigured = parse_configuration(
+        ("weft.toml", source(adapter="issues", path="i.csv", ref="main"))
+    )
+    assert [source.kind for source in unconfigured.sources] == ["issue"]
 
 
 INTENTS = f"""{SOURCES}
@@ -347,6 +509,10 @@ def test_a_project_names_the_intents_it_offers_and_closes_a_source_holons_input(
     assert read_configuration(write(tmp_path / "plain.toml", SOURCES)).intents == ()
 
 
+SOURCE_NAMES = ["dictionary-main", "issues-main", "results", "tests-v1", "tickets-main"]
+"""The names of the source tables of ``INTENTS``."""
+
+
 def closing(*names):
     return INTENTS.replace('["tests-v1"]', "[" + ", ".join(f'"{name}"' for name in names) + "]")
 
@@ -357,10 +523,24 @@ def closing(*names):
         (
             closing("main"),
             r'^.*weft\.toml: intent\."verification-task"\.closed names the recorded ref '
-            r"'main'; the input that reads the selected ref's version holon cannot be closed",
+            r"'main'; the input that reads the selected ref's version holon cannot be closed; "
+            rf"the source tables of this file are {re.escape(str(SOURCE_NAMES))}$",
         ),
         (closing("refs/heads/main"), r'intent\."verification-task"\.closed names the recorded'),
-        (closing("other"), r"names 'other', which no source table of this file names"),
+        (
+            closing("other"),
+            r"names 'other', which no source table of this file names; "
+            rf"the source tables of this file are {re.escape(str(SOURCE_NAMES))}$",
+        ),
+        (
+            PROJECT + '[intent.verification-task]\nclosed = ["other"]\n',
+            r"names 'other', which no source table of this file names; "
+            r"this file has no source table$",
+        ),
+        (
+            PROJECT + '[branch.main]\n\n[intent.verification-task]\nclosed = ["main"]\n',
+            r"cannot be closed; this file has no source table$",
+        ),
         (INTENTS.replace('closed = ["tests-v1"]', 'closed = "tests-v1"'), r"must be a list"),
         (INTENTS.replace("closed =", "open ="), r"has unknown keys \['open'\]"),
         (INTENTS + "[intent]\nx = 1\n", r'intent\."x" must be a table'),
@@ -387,10 +567,6 @@ def test_a_document_read_from_git_is_named_in_its_errors():
     assert parse_configuration(("x", SOURCES)).project_base() == "https://example.org/p/"
 
 
-def source(**keys):
-    return PROJECT + "[source.s]\n" + "".join(f'{key} = "{value}"\n' for key, value in keys.items())
-
-
 INVENTORY = {"adapter": "test-inventory", "path": "data/tests.csv", "ref": "main"}
 RESULTS = {"adapter": "test-results", "path": "r.xml", "at": HASH, "tested-commit": HASH}
 
@@ -398,8 +574,52 @@ RESULTS = {"adapter": "test-results", "path": "r.xml", "at": HASH, "tested-commi
 @pytest.mark.parametrize(
     ("text", "message"),
     [
-        (source(**INVENTORY, kind="x"), r'source\."s" has unknown keys \[\'kind\'\]'),
-        (source(**{**INVENTORY, "adapter": "issues"}), r'source\."s"\.adapter must be one of'),
+        (source(**INVENTORY, flavor="x"), r'source\."s" has unknown keys \[\'flavor\'\]'),
+        (
+            source(**INVENTORY, kind="issue"),
+            r'^.*weft\.toml: source\."s"\.kind is set for a test-inventory; only an issues '
+            r"source names the key kind of its keys$",
+        ),
+        (source(**RESULTS, kind="test"), r'source\."s"\.kind is set for a test-results'),
+        (
+            source(adapter="issues", path="i.csv", ref="main", kind="2nd"),
+            r'source\."s"\.kind must name a key kind, which matches .*, not \'2nd\'',
+        ),
+        (
+            PROJECT + '[source.s]\nadapter = "issues"\npath = "i.csv"\nref = "main"\nkind = 1\n',
+            r'source\."s"\.kind must name a key kind, which matches .*, not 1$',
+        ),
+        (
+            source(adapter="issues", path="i.csv", ref="main", kind="test")
+            + '[key-kind.test]\nbase = "https://example.org/p/test/"\n'
+            + 'identifier = "pytest-node-id"\n',
+            r'^.*weft\.toml: source\."s"\.kind names the key kind \'test\', whose identifier is '
+            r"pytest-node-id; an issue snapshot's keys resolve as written, and the model's keys "
+            r"of that kind do not$",
+        ),
+        (
+            source(adapter="issues", path="i.csv", ref="main", kind="check")
+            + '[key-kind.check]\nbase = "https://example.org/p/test/"\n'
+            + '[key-kind.test]\nbase = "https://example.org/p/test/"\n'
+            + '[source.tests]\nadapter = "test-inventory"\npath = "t.csv"\nref = "main"\n',
+            r'^.*weft\.toml: source\."s"\.kind names the key kind \'check\', whose base '
+            r"https://example\.org/p/test/ is the base of the key kind 'test', under which the "
+            r"test-inventory source 'tests' mints its records$",
+        ),
+        (
+            source(adapter="issues", path="i.csv", ref="main", kind="ticket"),
+            r'^.*weft\.toml: source\."s"\.kind names the key kind \'ticket\', and '
+            r'key-kind\."ticket"\.base is not set$',
+        ),
+        (source(**{**INVENTORY, "adapter": "jira"}), r'source\."s"\.adapter must be one of'),
+        (
+            source(adapter="issues", path="data/issues.csv"),
+            r'source\."s"\.ref must name the recorded ref a issues source is paired with',
+        ),
+        (
+            source(adapter="issues", path="i.csv", ref="main", **{"tested-commit": HASH}),
+            r'source\."s"\.tested-commit is set for a issues',
+        ),
         (source(**{**INVENTORY, "path": "/data/tests.csv"}), r'source\."s"\.path must be'),
         (source(**{**INVENTORY, "path": "data/../tests.csv"}), r'source\."s"\.path must be'),
         (source(**{**INVENTORY, "path": "data\\\\tests.csv"}), r'source\."s"\.path must be'),
@@ -436,3 +656,144 @@ RESULTS = {"adapter": "test-results", "path": "r.xml", "at": HASH, "tested-commi
 def test_a_malformed_source_or_shape_pattern_is_refused(tmp_path, text, message):
     with pytest.raises(ConfigurationError, match=message):
         read_configuration(write(tmp_path / "weft.toml", text))
+
+
+MODEL_TABLE = PROJECT + '[model]\nsources = ["*.sysml", "parts/*.sysml"]\nprofile = true\n'
+
+
+def test_the_model_table_states_the_sources_and_the_profile(tmp_path):
+    configuration = read_configuration(write(tmp_path / "weft.toml", MODEL_TABLE))
+    assert configuration.model == ModelSettings(("*.sysml", "parts/*.sysml"), True)
+
+
+def test_a_configuration_without_a_model_table_states_no_model_settings(tmp_path):
+    assert read_configuration(write(tmp_path / "weft.toml", PROJECT)).model is None
+    stated = read_configuration(write(tmp_path / "weft.toml", PROJECT + "[model]\n")).model
+    assert stated == ModelSettings((), False)
+
+
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        ("model = 1\n" + PROJECT, "model must be a table"),
+        (PROJECT + "[model]\nroot = 'x'\n", r"model has unknown keys \['root'\]"),
+        (PROJECT + "[model]\nsources = '*.sysml'\n", "model.sources must be a list of patterns"),
+        (
+            PROJECT + "[model]\nsources = ['**/*.sysml']\n",
+            r"model\.sources must be a /-separated pattern relative to the project's root "
+            r"directory and without \*\*",
+        ),
+        (PROJECT + "[model]\nsources = ['../a.sysml']\n", r"model\.sources must be"),
+        (PROJECT + "[model]\nprofile = 'yes'\n", r"model\.profile must be a boolean"),
+    ],
+)
+def test_a_malformed_model_table_is_refused(tmp_path, text, message):
+    with pytest.raises(ConfigurationError, match=message):
+        read_configuration(write(tmp_path / "weft.toml", text))
+
+
+def test_the_model_table_belongs_in_the_file_that_holds_the_project(tmp_path):
+    project = write(tmp_path / "weft.toml", PROJECT)
+    packages = write(tmp_path / "packages.toml", "[model]\nprofile = true\n")
+    with pytest.raises(
+        ConfigurationError, match="the model table belongs in the file that holds the project"
+    ):
+        read_configuration(project, packages)
+
+
+def test_every_problem_of_a_configuration_is_reported_in_one_error():
+    text = (
+        "[project]\n"
+        'base = "relative/"\n'
+        'repository = "not an iri"\n'
+        'shapes = ["policy/**"]\n'
+        "[model]\n"
+        "profile = 1\n"
+        "[branch.main]\n"
+        'current = "yes"\n'
+        "[tag.v1]\n"
+        'commit = "abc"\n'
+        "[source.tests]\n"
+        'adapter = "spreadsheet"\n'
+        'path = "/absolute"\n'
+        "[intent.review]\n"
+        'closed = ["absent"]\n'
+        '[key-kind."a b"]\n'
+        "[pump]\n"
+    )
+    with pytest.raises(ConfigurationError) as raised:
+        parse_configuration(("weft.toml", text))
+    problems = raised.value.problems
+    assert str(raised.value) == "\n".join(problems)
+    assert all(problem.startswith("weft.toml: ") for problem in problems)
+    for fragment in (
+        "unknown tables ['pump']",
+        "project.base must be an absolute IRI",
+        "project.repository must be an absolute IRI",
+        "project.shapes must be a /-separated pattern",
+        "model.profile must be a boolean",
+        'branch."main".current must be a boolean',
+        'tag."v1".commit must be the full lowercase hash',
+        'source."tests".adapter must be one of',
+        'source."tests".path must be a /-separated path',
+        "intent.\"review\".closed names 'absent'",
+        'key-kind."a b".base is not set',
+        "key kinds ['a b'] do not match",
+    ):
+        assert len([problem for problem in problems if fragment in problem]) == 1, fragment
+    assert len(problems) == 12
+
+
+def test_the_problems_of_every_document_are_reported_in_one_error():
+    with pytest.raises(ConfigurationError) as raised:
+        parse_configuration(("a.toml", "[project]\n"), ("b.toml", "= broken"), ("c.toml", PROJECT))
+    first, second, third = raised.value.problems
+    assert first == "a.toml: project.base is not set"
+    assert second.startswith("b.toml: ")
+    assert third == "c.toml: project.base is set in another file"
+
+
+def test_a_source_that_is_no_table_is_the_only_problem_of_an_intent_that_closes_one():
+    text = "source = 5\n" + PROJECT + '[intent.review]\nclosed = ["tests"]\n'
+    with pytest.raises(ConfigurationError) as raised:
+        parse_configuration(("weft.toml", text))
+    assert raised.value.problems == ("weft.toml: source must be a table",)
+
+
+def test_a_key_kind_that_is_no_table_and_an_unknown_identifier_form_are_reported_together():
+    text = (
+        '[key-kind]\nissue = 3\n[key-kind.test]\nbase = "https://example.org/t/"\n'
+        'identifier = "classname"\n'
+    )
+    with pytest.raises(ConfigurationError) as raised:
+        parse_configuration(("weft.toml", text))
+    assert raised.value.problems == (
+        'weft.toml: key-kind."issue" must be a table',
+        "weft.toml: key-kind.\"test\".identifier must be one of ['pytest-node-id'], "
+        "not 'classname'",
+    )
+
+
+def test_a_refused_configuration_keeps_no_frame_of_its_caller():
+    class Held:
+        pass
+
+    def refused():
+        held = Held()
+        with pytest.raises(ConfigurationError):
+            parse_configuration(("weft.toml", "[project]\nbase = 3\n"))
+        return weakref.ref(held)
+
+    gc.collect()
+    gc.disable()
+    try:
+        assert refused()() is None
+    finally:
+        gc.enable()
+
+
+def test_one_problem_is_the_whole_message():
+    with pytest.raises(ConfigurationError) as raised:
+        parse_configuration(("weft.toml", "[project]\n"))
+    assert str(raised.value) == "weft.toml: project.base is not set"
+    assert raised.value.problems == ("weft.toml: project.base is not set",)

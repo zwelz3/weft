@@ -1,6 +1,6 @@
 # Working rules
 
-Invariants for any session on this repository. Read the project status issue, [zwelz3/weft#32](https://github.com/zwelz3/weft/issues/32), first for the current state and open work, then [README.md](README.md), the records in [docs/decisions/](docs/decisions/), and [docs/OPEN-QUESTIONS.md](docs/OPEN-QUESTIONS.md) before proposing a design change. [docs/SPEC.md](docs/SPEC.md) states what Weft builds as requirements with acceptance criteria; a build issue cites the items it implements, and the pull request that implements one updates its `implementation:` and `verifiedBy:` annotations. [CONTRIBUTING.md](CONTRIBUTING.md) describes the development environment and the checks a change passes.
+Invariants for any session on this repository. Read the project status issue, [zwelz3/weft#32](https://github.com/zwelz3/weft/issues/32), first for the current state and open work, then [README.md](README.md), the records in [docs/decisions/](docs/decisions/), and [docs/OPEN-QUESTIONS.md](docs/OPEN-QUESTIONS.md) before proposing a design change. The SysML v2 model in [models/weft/](models/weft/README.md) states what Weft builds as requirements with acceptance criteria, and its architecture (decision 0023); a build issue cites the requirements it implements, and the pull request that implements one updates its implementation status and its tests in the model, as that README describes. [docs/SPEC.md](docs/SPEC.md) is deprecated, and a change to the model's requirements is repeated in it while it remains. [CONTRIBUTING.md](CONTRIBUTING.md) describes the development environment and the checks a change passes.
 
 ## Invariants
 
@@ -8,7 +8,7 @@ Invariants for any session on this repository. Read the project status issue, [z
 
 2. **Natural language is not stored as specification.** Prompts that produce or edit the model are not records. The reasons behind a modeling choice go into a decision record linked to the elements it concerns, because the prompt that carried them is not kept.
 
-3. **The graph contract is a migration surface.** The IRIs Weft mints, the triples it emits, and each property's range are a data migration for every user when they change, independent of the version number. A change to emitted triples is not an ordinary change even though the version is pre-1.0.
+3. **The graph contract is a migration surface.** The IRIs Weft mints, the triples it emits, and each property's range are a data migration for every user when they change, independent of the version number. A change to emitted triples is not an ordinary change even though the version is pre-1.0. The contract's own version states compatibility: a change that is not additive increments its minor version, and an additive change its patch version (decision 0020).
 
 4. **IRIs are minted only into namespaces their owner controls.** A project's elements are minted under that project's namespace, and a library's classes under that library's namespace. Weft never invents a base on a user's behalf, and thread links never point at an identifier minted into a shared namespace, such as `urn:sysmlv2:element:`.
 
@@ -26,7 +26,7 @@ Invariants for any session on this repository. Read the project status issue, [z
 
 11. **Retired.**
 
-12. **Dependencies off PyPI are pinned by commit.** Every dependency resolved from source (sysml-toolkit, its vendored standard library, and holonic until a release carries the fixes Weft needs) is pinned by commit hash in the repository, and every row of the versions table in [docs/VERSIONS.md](docs/VERSIONS.md) records the hash it was reviewed at. A test compares the pins across the decisions, `toolkit/pins.toml`, `pyproject.toml`, `pixi.toml`, and that table.
+12. **Dependencies off PyPI are pinned by commit.** Every dependency resolved from source (sysml-toolkit and its vendored standard library) is pinned by commit hash in the repository, and every row of the versions table in [docs/VERSIONS.md](docs/VERSIONS.md) records the hash it was reviewed at. A test compares the pins across decision 0002, `toolkit/pins.toml`, and that table.
 
 13. **The repository is licensed under Apache-2.0.** Every dependency that ships in the package is checked for compatibility before packaging.
 
@@ -45,8 +45,10 @@ Invariants for any session on this repository. Read the project status issue, [z
     - The review states the objective and the decision records the change serves and reports every departure from them, as well as the change's correctness.
     - Every finding the review raised is addressed in a commit or answered on the pull request.
     - When a commit made after the review changes code (anything outside documentation), an agent session with no part in the work verifies the commits since the reviewed head and posts a `COMMENT` review pinned to the head that merges. A commit that changes only documentation is verified by the author.
-    - The pull request changes no decision text of a decision record (a pin row is not decision text), no requirement text in `docs/SPEC.md` (annotations are not requirement text), no existing term of the graph contract (an additive increment is allowed), and none of these rules. Such a pull request merges only on the maintainer's request.
+    - The pull request changes no decision text of a decision record (a pin row is not decision text), no requirement text in `models/weft/` or `docs/SPEC.md` (an item's annotations, metadata, and claims are not requirement text), no existing term of the graph contract (an additive increment is allowed), and none of these rules. Such a pull request merges only on the maintainer's request.
     - It was not opened by unattended automation (rule 15).
+
+    A macOS job that no runner took does not hold a merge. When such a job is queued or was cancelled without having run, CI counts as green once every other job has passed, and the job is not re-run for the merge. A macOS job that ran and failed holds the merge like any other job. This concerns the merge of a pull request only; the run of a release's tag still needs the macOS wheel ([RELEASING.md](RELEASING.md)).
 
 20. **Changes Weft needs in a dependency go to the dependency.** A change to holonic is a pull request on [zwelz3/holonic](https://github.com/zwelz3/holonic) for the maintainer's review; Weft works around the gap only until that pull request merges and the pin moves. A change to sysml-toolkit is a patch in `toolkit/patches/` (decision 0011), and the series is not submitted upstream until the maintainer decides to.
 
@@ -54,12 +56,18 @@ Invariants for any session on this repository. Read the project status issue, [z
 
 22. **Issues follow the issue forms.** An issue fits one of the forms in `.github/ISSUE_TEMPLATE/` (build item, decision for the maintainer, defect), or is the status issue, a spike, or a data request. An issue filed through the API, where the forms do not apply, uses the headings of the form it fits. An issue names the model elements it concerns by short name or qualified name, for the reader; the record of which elements an issue concerns is the model's trace metadata (`trackedBy`, decision 0013), and the issue is not checked against it.
 
+23. **A small defect is fixed when it is found.** A defect or friction found while using, modeling with, or reviewing Weft is fixed ahead of other open work when its fix is small. A fix is small when it is a local change with one correct behavior and it changes no decision text, no requirement text, no existing term of the graph contract, and none of these rules. The fix is a pull request of its own, or a commit of its own in a pull request that collects such fixes, with a test that fails before it, and it merges as rule 19 states. A finding that is not small is filed as an issue that fits a form (rule 22) and states what makes it not small.
+
+24. **A pull request keeps the model of Weft current.** A pull request that changes what [models/weft/](models/weft/README.md) states makes the matching change to the model in the same pull request, as that README describes. The model states the requirements with their status, tests, and trace keys, and the architecture: the commands, modules, adapters, and packaged directories, the items that pass between components, and the decision records a requirement names. The review of the pull request covers the change to the model, including what no test checks: that the ports, connections, and documentation of a component are true of the code.
+
 ## Findings that are easy to rediscover
 
 - The toolkit's Python package is named `sysmlv2`, and that name on PyPI belongs to an unrelated placeholder project. The bindings are built from source (decision 0002).
 - Flexo's per-ref SPARQL endpoints choose the dataset only for queries that name no graphs, and holonic's layer reads use `GRAPH` patterns ([zwelz3/holonic#53](https://github.com/zwelz3/holonic/issues/53)).
 - holonic validates the union of a holon's interior graphs, so two model versions cannot share a holon (OQ3).
 - Claude Code reads `AGENTS.md` when no `CLAUDE.md` exists in the working directory or above it (v2.1.277 or later). Adding a `CLAUDE.md` to this repository stops that unless the new file imports `@AGENTS.md`.
+- Git operations against GitHub use SSH (`git@github.com:<owner>/<repo>.git`) first, including a push to a contributor's fork. An HTTPS remote has no credentials in an agent session, so a push to it waits on a login prompt that never completes.
+- A commit made in a jcode session is authored and committed as the person directing the session (the `user.name` and `user.email` of the git configuration) and carries no attribution to Claude: no Claude author or committer, no `Co-Authored-By` trailer, and no `Claude-Session` trailer. A pull request opened for such a commit names no Claude in its title or description, and its branch name begins with `agents/`. Amending such a commit keeps its message otherwise intact.
 
 ## Style
 

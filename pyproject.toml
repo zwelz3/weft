@@ -5,7 +5,7 @@ requires = [
 ]
 
 [project]
-name = "weft"
+name = "mdd-weft"
 description = "Digital-thread derivation and validation for SysML v2 models kept in git"
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -34,12 +34,12 @@ dynamic = [
 # on PyPI belongs to an unrelated project (decision 0002). scripts/build_toolkit.py
 # builds them from the pinned commit and Weft's patch series (decision 0011).
 dependencies = [
-  "holonic @ git+https://github.com/zwelz3/holonic@4bb7e466aa7689faaa77a2462be4f12fb39ec578",
+  "holonic==0.9",
   "pyshacl>=0.25",
-  "rdflib>=7,<8",
+  "rdflib>=7.4,<8",
 ]
 optional-dependencies.dev = [
-  "weft[docs,lint,mcp,spec,test]",
+  "mdd-weft[docs,lint,mcp,spec,test]",
 ]
 optional-dependencies.docs = [
   "myst-parser",
@@ -48,10 +48,10 @@ optional-dependencies.docs = [
   "sphinx-rtd-theme",
 ]
 optional-dependencies.lint = [
-  "mypy",
-  "pyproject-fmt>=2.5",
-  "ruff>=0.6",
-  "ssort>=0.12",
+  "mypy==2.5",
+  "pyproject-fmt==2.31.6",
+  "ruff==0.17.7",
+  "ssort==0.19",
 ]
 optional-dependencies.mcp = [
   "mcp>=2.3,<3",
@@ -66,9 +66,11 @@ optional-dependencies.test = [
   "pytest-json-report",
   "pytest-xdist",
 ]
-scripts.weft = "weft.cli:main"
+scripts.weft = "weft.cli:entry_point"
+entry-points.pytest11.weft-inventory = "weft.pytest_plugin"
 
 [tool.flit]
+module.name = "weft"
 sdist.exclude = [
   ".gitignore",
 ]
@@ -129,7 +131,11 @@ ignore_missing_imports = true
 ini_options.pythonpath = [
   "src",
 ]
+# pytest imports an entry-point plugin before pytest-cov starts measuring, so the
+# installed weft-inventory plugin would import weft unmeasured.
 ini_options.addopts = [
+  "-p",
+  "no:weft-inventory",
   "--pyargs",
   "weft",
   "--cov=weft",

@@ -26,22 +26,31 @@ package PlantRequirements {
 		requirement motorShare {
 			doc /* The motor's share of the mass budget is tracked separately. */
 		}
+		@Implementation { status = ImplementationKind::verified; }
 	}
 
 	requirement <'SYS-002'> motorMass : MassLimit {
 		doc /* The motor shall have a mass of no more than 25 kg. */
 		attribute :>> limit = 25 [kg];
 		@VerificationMethod { kind = VerificationMethodKind::analyze; }
+		@TraceLinks { trackedBy = "ticket:PROJ-7"; }
+		@Implementation { status = ImplementationKind::implemented; }
 	}
 
 	requirement <'SYS-003'> transferRate {
 		doc /* The skid shall transfer fluid from the pump to the tank. */
 		@VerificationMethod { kind = VerificationMethodKind::demo; }
+		@Implementation {
+			status = ImplementationKind::'in-progress';
+			constrains = (pump1, pump2.outlet);
+		}
 	}
 
 	requirement <'SYS-004'> transferRateDetail {
 		doc /* The skid shall transfer at least 2 L/s. */
 		@VerificationMethod { kind = VerificationMethodKind::test; }
+		@TraceLinks { trackedBy = ("ticket:PROJ-20", "ticket:OPS-3"); }
+		@Implementation { status = ImplementationKind::'not-started'; }
 	}
 
 	requirement <'SYS-005'> cabling {
@@ -64,6 +73,19 @@ package PlantRequirements {
 
 	#refinement dependency transferRateDetail to transferRate;
 	#trace dependency cabling to transferRate;
+
+	metadata def Prerequisite :> Trace {
+		doc /* The supplier is settled before the client. */
+	}
+	#Prerequisite dependency cabling to transferRate;
+	dependency cabling to transferRate { @Prerequisite; }
+
+	item def <'OPN'> OpenPoint {
+		doc /* A question the design has not settled. */
+	}
+	item <'OPN-001'> sealMaterial : OpenPoint {
+		doc /* Which material the seal of the pump is made of. */
+	}
 
 	part pump1 : Pump {
 		attribute :>> mass = 38 [kg];

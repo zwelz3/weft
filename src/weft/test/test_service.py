@@ -8,7 +8,10 @@ of them and small models in temporary repositories when a test writes.
 
 import importlib.util
 import json
+import logging
 import os
+import re
+import shlex
 import sys
 import threading
 import time
@@ -22,13 +25,23 @@ mcp = pytest.importorskip("mcp")
 import anyio  # noqa: E402
 import jsonschema  # noqa: E402
 
-from weft import profile, service  # noqa: E402
+from weft import profile, runner, service  # noqa: E402
 from weft.cli import main  # noqa: E402
+from weft.configuration import ModelSettings  # noqa: E402
 from weft.normative import DerivationError, element_iris  # noqa: E402
 from weft.refs import RefError, sources_at  # noqa: E402
 from weft.service import Project, mapped, server  # noqa: E402
+from weft.settings import read_project  # noqa: E402
 from weft.test._checkout import ROOT, needs_checkout  # noqa: E402
-from weft.test._fprime import FPRIME_CONFIGURATION, FPRIME_PATTERNS, git  # noqa: E402
+from weft.test._fprime import (  # noqa: E402
+    FPRIME_CAPTURE_COMMIT,
+    FPRIME_CONFIGURATION,
+    FPRIME_PATTERNS,
+    FPRIME_WITHHELD,
+    SVC_COMQUEUE_013,
+    clone,
+    git,
+)
 from weft.test._model import CORPUS, FPRIME, model_sources  # noqa: E402
 from weft.toolkit import source_name  # noqa: E402
 from weft.versions import untracked_sources, working_tree_sources  # noqa: E402
@@ -40,7 +53,10 @@ TOOLS = {
     "apply_transformation",
     "render_view",
     "validate",
+    "list_intents",
+    "run_intent",
 }
+CLIENT = mcp.types.Implementation(name="weft-tests", version="1.0")
 REQUIREMENTS = "models/fprime-comccsds/comqueue-requirements.sysml"
 SMALL_CONFIGURATION = b'[project]\nbase = "https://example.org/weft/service-test/"\n'
 
@@ -52,22 +68,22 @@ def library_cache(tmp_path_factory, monkeypatch):
     monkeypatch.setenv(service.CACHE_DIRECTORY_VARIABLE, str(tmp_path_factory.getbasetemp()))
 
 
-def call(project, tool, arguments=None):
+def call(project, tool, arguments=None, client_info=CLIENT, mode="auto"):
     async def calling():
-        async with mcp.Client(server(project)) as client:
+        async with mcp.Client(server(project), client_info=client_info, mode=mode) as client:
             return await client.call_tool(tool, arguments or {})
 
     return anyio.run(calling)
 
 
-def output(project, tool, arguments=None):
-    result = call(project, tool, arguments)
+def output(project, tool, arguments=None, client_info=CLIENT, mode="auto"):
+    result = call(project, tool, arguments, client_info, mode)
     assert not result.is_error, result.content
     return result.structured_content
 
 
-def refusal(project, tool, arguments=None):
-    result = call(project, tool, arguments)
+def refusal(project, tool, arguments=None, client_info=CLIENT, mode="auto"):
+    result = call(project, tool, arguments, client_info, mode)
     assert result.is_error, result.structured_content
     return result.content[0].text
 
@@ -205,6 +221,7 @@ CONTRACT = {
                 }
             ],
             "untracked": ["string"],
+            "notes": ["string"],
         },
     ),
     "describe_element": (
@@ -273,6 +290,56 @@ CONTRACT = {
             "untracked": ["string"],
         },
     ),
+    "list_intents": (
+        {},
+        {
+            "refs": ["string"],
+            "intents": [
+                {
+                    "name": "string",
+                    "origin": enum("shipped", "project"),
+                    "label": "string",
+                    "shape_graph": "string",
+                    "focus_shape": "string",
+                    "properties": [
+                        {
+                            "shape": "string",
+                            "path": "string",
+                            "min_count": nullable("integer"),
+                            "has_value": ["string"],
+                            "severity": enum("Violation", "Warning", "Info"),
+                            "messages": ["string"],
+                        }
+                    ],
+                }
+            ],
+        },
+    ),
+    "run_intent": (
+        {"intent": "string", "ref": "string", "focus?": nullable("string")},
+        {
+            "intent": "string",
+            "origin": enum("shipped", "project"),
+            "ref": "string",
+            "commit": "string",
+            "focus": "string",
+            "agent": {"iri": "string", "name": "string", "version": "string"},
+            "passed": "boolean",
+            "health": nullable(enum("intact", "weakened", "compromised")),
+            "findings": [
+                {
+                    "severity": enum("Violation", "Warning"),
+                    "shape": nullable("string"),
+                    "focus_node": "string",
+                    "path": nullable("string"),
+                    "message": "string",
+                }
+            ],
+            "content": nullable("string"),
+            "provenance": "string",
+            "denial": nullable({"template": "string", "source": "string"}),
+        },
+    ),
 }
 
 
@@ -314,7 +381,12 @@ def test_lint_is_not_offered_until_its_binding_exists(fprime):
 
 
 def test_check_finds_nothing_in_the_stand_in_model(fprime):
-    assert output(fprime, "check") == {"passed": True, "findings": [], "untracked": []}
+    assert output(fprime, "check") == {
+        "passed": True,
+        "findings": [],
+        "untracked": [],
+        "notes": [],
+    }
 
 
 def test_check_reports_a_known_error_with_its_span(fprime_copy):
@@ -355,7 +427,7 @@ def test_check_fails_on_a_finding_outside_the_paths_given(tmp_path, library):
         {"a.sysml": b"package A { part a : Nope; }\n", "b.sysml": b"package B;\n"},
     )
     checked = output(project, "check", {"paths": ["models/b.sysml"]})
-    assert checked == {"passed": False, "findings": [], "untracked": []}
+    assert checked == {"passed": False, "findings": [], "untracked": [], "notes": []}
 
 
 def test_check_counts_columns_in_code_points(tmp_path, library):
@@ -373,7 +445,88 @@ def test_check_lists_untracked_sources_and_does_not_read_them(tmp_path, library)
     (checkout / ".gitignore").write_text("models/ignored.sysml\n")
     (checkout / "models" / "notes.txt").write_text("not a source\n")
     checked = output(project, "check")
-    assert checked == {"passed": True, "findings": [], "untracked": ["models/new.sysml"]}
+    assert checked == {
+        "passed": True,
+        "findings": [],
+        "untracked": ["models/new.sysml"],
+        "notes": [],
+    }
+
+
+PER_PACKAGE = (
+    "requirement short-name collisions were checked within each library package only, "
+    "because the configuration could not be read: "
+)
+
+
+def checked_output(project, tool, arguments):
+    """Return a tool's structured output after validating it against the tool's
+    ``outputSchema`` from ``tools/list``."""
+    described = output(project, tool, arguments)
+    [schema] = [
+        listed_tool.output_schema for listed_tool in listed(project) if listed_tool.name == tool
+    ]
+    jsonschema.validate(described, schema)
+    return described
+
+
+@pytest.mark.parametrize(
+    ("configuration", "reason"),
+    [
+        ("missing.toml", "No such file or directory"),
+        ("weft.toml", "project.base must be an absolute IRI ending in '/' or '#', not 3"),
+    ],
+)
+def test_check_notes_that_collisions_were_checked_per_package_without_a_configuration(
+    tmp_path, library, configuration, reason
+):
+    project = small(
+        tmp_path,
+        library,
+        {
+            "lib.sysml": b"library package Lib {\n\trequirement <'R-1'> r;\n}\n"
+            b"library package Other {\n\trequirement <'R-1'> r;\n}\n"
+        },
+    )
+    (project.root / "weft.toml").write_bytes(b"[project]\nbase = 3\n")
+    unread = Project(project.root, project.root / configuration, project.patterns, library)
+    note = f"{PER_PACKAGE}{unread.configuration_file}: {reason}"
+    assert checked_output(unread, "check", {}) == {
+        "passed": True,
+        "findings": [],
+        "untracked": [],
+        "notes": [note],
+    }
+
+
+def test_a_note_holds_the_reason_neither_folded_nor_escaped(tmp_path, library, monkeypatch):
+    project = small(tmp_path, library, {"a.sysml": b"package A;\n"})
+
+    def unreadable(project):
+        raise FileNotFoundError(2, "No such file or directory", "c\x1b\n.toml")
+
+    monkeypatch.setattr(service, "project_configuration", unreadable)
+    assert service.check(project)["notes"] == [
+        f"{PER_PACKAGE}c\x1b\n.toml: No such file or directory"
+    ]
+
+
+def test_validate_and_describe_element_give_a_requirement_short_name_two_requirements_declare(
+    tmp_path, library
+):
+    project = small(
+        tmp_path,
+        library,
+        {"a.sysml": b"package P {\n\trequirement <'R-1'> r;\n\trequirement <'R-1'> s;\n}\n"},
+    )
+    message = (
+        "requirement short names declared twice:\nmodels/a.sysml:3:22: error: the requirement "
+        "short name 'R-1' of P::s is declared by P::r at models/a.sysml:2:22 too, and both "
+        "would be minted as requirement/R-1"
+    )
+    assert refusal(project, "validate").endswith(message)
+    [note] = output(project, "describe_element", {"element": "P::s"})["notes"]
+    assert note.endswith(message)
 
 
 UNPARSABLE = b"package A { part def X \n"
@@ -475,11 +628,11 @@ def test_describe_element_gives_trace_links_and_iris_under_a_root_below_the_top_
         },
         {
             "property": "http://open-services.net/ns/rm#validatedBy",
-            "target": "https://example.org/weft/profile-corpus/test/pump%2Ftest_mass%2Epy%3A%3Atest_dry_mass",
+            "target": "https://example.org/weft/profile-corpus/test/pump%2Etest_mass%2Etest_dry_mass",
         },
         {
             "property": "http://open-services.net/ns/rm#validatedBy",
-            "target": "https://example.org/weft/profile-corpus/test/pump%2Ftest_mass%2Epy%3A%3Atest_wet_mass",
+            "target": "https://example.org/weft/profile-corpus/test/pump%2Etest_mass%2Etest_wet_mass",
         },
         {
             "property": "https://example.org/weft/profile-vocab#decidedBy",
@@ -542,17 +695,6 @@ def test_describe_element_describes_an_element_while_a_reference_does_not_resolv
     assert holding["typed_by"] == []
     assert holding["notes"][1:] == ["is typed by A::NotYetDefined, which does not resolve"]
     assert described["notes"][1:] == []
-
-
-def checked_output(project, tool, arguments):
-    """Return a tool's structured output after validating it against the tool's
-    ``outputSchema`` from ``tools/list``."""
-    described = output(project, tool, arguments)
-    [schema] = [
-        listed_tool.output_schema for listed_tool in listed(project) if listed_tool.name == tool
-    ]
-    jsonschema.validate(described, schema)
-    return described
 
 
 SPECIALIZING = b"package A {\n\tpart def X;\n\tpart def Y { part w; }\n}\n"
@@ -704,7 +846,7 @@ def test_describe_element_gives_the_test_scripts_of_a_verification_case(corpus):
     assert described["trace_links"] == [
         {
             "property": USES_TEST_SCRIPT,
-            "target": "https://example.org/weft/profile-corpus/test/skid%2Ftest_transfer%2Epy%3A%3Atest_transfer_rate",
+            "target": "https://example.org/weft/profile-corpus/test/skid%2Etest_transfer%2Etest_transfer_rate",
         }
     ]
 
@@ -730,6 +872,28 @@ def test_working_tree_sources_refuse_recursive_patterns_and_nothing_selected(tmp
     with pytest.raises(RefError, match="no tracked file"):
         working_tree_sources(project.root, ["other/*.sysml"])
     assert untracked_sources(project.root, ["models/*.sysml"]) == []
+
+
+def test_check_says_to_git_add_a_source_the_patterns_select_and_git_does_not_track(
+    tmp_path, library
+):
+    checkout = repository(tmp_path / "checkout", {"weft.toml": SMALL_CONFIGURATION})
+    (checkout / "models").mkdir()
+    (checkout / "models" / "new model.sysml").write_bytes(b"package A;\n")
+    project = Project(checkout, checkout / "weft.toml", ("models/*.sysml",), library)
+    message = refusal(project, "check")
+    assert "no tracked file" in message
+    assert message.count("models/new model.sysml") == 1
+    assert f"run `git add -- 'models/new model.sysml'` in {checkout.resolve()}" in message
+
+
+def test_the_git_add_check_names_tracks_a_source_whose_name_starts_with_a_hyphen(tmp_path, library):
+    checkout = repository(tmp_path / "checkout", {"weft.toml": SMALL_CONFIGURATION})
+    (checkout / "-n.sysml").write_bytes(b"package A;\n")
+    project = Project(checkout, checkout / "weft.toml", ("*.sysml",), library)
+    (command,) = re.findall(r"run `(git add [^`]*)`", refusal(project, "check"))
+    git(checkout, *shlex.split(command)[1:])
+    assert git(checkout, "ls-files", "--", "*.sysml") == "-n.sysml"
 
 
 def test_an_element_name_that_matches_no_element_or_two_is_refused(tmp_path, library):
@@ -1197,7 +1361,7 @@ def test_the_service_runs_one_call_at_a_time_on_one_thread(fprime, monkeypatch):
         running.append(True)
         time.sleep(0.2)
         running.pop()
-        return {"passed": True, "findings": [], "untracked": []}
+        return {"passed": True, "findings": [], "untracked": [], "notes": []}
 
     monkeypatch.setattr(service, "check", checking)
 
@@ -1211,8 +1375,22 @@ def test_the_service_runs_one_call_at_a_time_on_one_thread(fprime, monkeypatch):
     assert len(threads) == 1
 
 
-def test_every_tool_runs_on_a_model_in_this_repository(fprime, fprime_copy):
+CAPTURED_REQUEST = {
+    "intent": "verification-task",
+    "ref": "fprime-capture",
+    "focus": "SVC-COMQUEUE-013",
+}
+"""The request of the demonstration's step 6."""
+WITHHELD_REQUEST = {**CAPTURED_REQUEST, "ref": FPRIME_WITHHELD}
+"""The request of the demonstration's step 7."""
+HANDSHAKE_CLIENT = mcp.types.Implementation(name="claude-code", version="2.1.341")
+"""A client that names itself only in ``initialize``, as Claude Code does in legacy mode."""
+
+
+def test_every_tool_runs_on_a_model_in_this_repository(fprime, fprime_copy, fprime_refs):
     calls = {
+        "list_intents": (fprime_refs, {}),
+        "run_intent": (fprime_refs, CAPTURED_REQUEST),
         "check": (fprime, {}),
         "describe_element": (fprime, {"element": "SVC-COMQUEUE-002"}),
         "list_members": (fprime, {"element": "Svc::ComQueue"}),
@@ -1273,7 +1451,7 @@ def test_weft_mcp_names_the_extra_when_the_sdk_is_missing(monkeypatch, capsys):
     )
     status = main(["mcp", "--configuration", "weft.toml", "--sources", "*.sysml"])
     assert status == 1
-    assert "weft[mcp]" in capsys.readouterr().err
+    assert "mdd-weft[mcp]" in capsys.readouterr().err
 
 
 @needs_checkout
@@ -1313,6 +1491,8 @@ PROFILE_SHAPES = {
         "RequirementVerificationMethodShape",
         "RequirementVerificationCaseShape",
         "RequirementShortNameShape",
+        "ImplementationValueShape",
+        "ImplementationDefinitionValueShape",
     )
 }
 METHOD_MESSAGE = "A requirement has no verification method."
@@ -1524,7 +1704,7 @@ def test_validate_refuses_a_policy_shape_pyshacl_cannot_load_on_a_ref(tmp_path, 
     shape, reason = UNLOADABLE["a count that is not an integer"]
     policy = POLICY.split(b"\n\n")[0] + b"\n\n" + shape
     refused = refusal(policed(tmp_path, library, policy), "validate", {"ref": "main"})
-    assert f"the shapes cannot be applied to the refs/heads/main: {reason}" in refused
+    assert f"the shapes cannot be applied to refs/heads/main: {reason}" in refused
 
 
 OWNERS_POLICY = POLICY.split(b"\n\n")[0] + (
@@ -1564,6 +1744,58 @@ def test_validate_names_the_one_shape_whose_property_chain_reaches_a_blank_shape
         "shared": {None},
         "seen": {f"{policy}Y"},
     }
+
+
+RULES_POLICY = b"""@prefix ex: <https://example.org/weft/service-test/policy#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix sysml: <https://www.omg.org/spec/SysML/20250201/> .
+@prefix tk: <https://example.org/weft/toolkit-vocab#> .
+
+ex:RuledShape a sh:NodeShape ;
+    sh:targetClass sysml:RequirementUsage ;
+    sh:rule
+        [ a sh:TripleRule ; sh:subject sh:this ; sh:predicate ex:first ; sh:object true ] ,
+        [ a sh:TripleRule ; sh:subject sh:this ; sh:predicate ex:second ; sh:object true ] ,
+        ex:SharedRule .
+
+ex:SharedRule a sh:TripleRule ; sh:subject sh:this ; sh:predicate ex:shared ; sh:object true .
+
+ex:OuterShape a sh:NodeShape ;
+    sh:targetClass sysml:RequirementUsage ;
+    sh:rule ex:SharedRule ;
+    sh:property [
+        sh:path tk:declaredName ;
+        sh:rule [ a sh:TripleRule ; sh:subject sh:this ; sh:predicate ex:third ; sh:object true ] ;
+    ] .
+"""
+
+
+def membrane_rule_counts(records):
+    return [
+        record.args[0]
+        for record in records
+        if record.name == "holonic._membrane" and record.levelno == logging.WARNING
+    ]
+
+
+def test_validate_counts_the_rules_holonic_does_not_run(tmp_path, library, caplog):
+    project = policy_project(tmp_path, library, RULES_POLICY)
+    with caplog.at_level(logging.WARNING, logger="holonic"):
+        validated = service.validation(project)
+    policy = f"{SERVICE_BASE}policy#"
+    assert validated.rules_not_run == {
+        "count": 4,
+        "shapes": [f"{policy}OuterShape", f"{policy}RuledShape"],
+    }
+    assert membrane_rule_counts(caplog.records) == [4]
+
+
+def test_validate_counts_no_rule_for_shapes_without_one(tmp_path, library, caplog):
+    project = small(tmp_path, library, {"p.sysml": MEASURED})
+    with caplog.at_level(logging.WARNING, logger="holonic"):
+        validated = service.validation(project)
+    assert validated.rules_not_run == {"count": 0, "shapes": []}
+    assert membrane_rule_counts(caplog.records) == []
 
 
 def test_validate_fails_a_ref_whose_policy_gives_a_violation_and_orders_the_results(
@@ -1645,6 +1877,18 @@ def test_validate_gives_the_untargeted_severity_a_ref_declares(
     assert validated["health"] == ("compromised" if severity == "Violation" else "weakened")
 
 
+def test_validate_refuses_a_ref_whose_policy_declares_two_untargeted_severities(tmp_path, library):
+    policy = (
+        untargeted_policy("sh:Info")
+        + (
+            f"<{SERVICE_BASE}holon/branch/main> cga:untargetedTypeSeverity sh:Violation .\n"
+        ).encode()
+    )
+    refused = refusal(policed(tmp_path, library, policy), "validate", {"ref": "main"})
+    assert "the shapes cannot be applied to refs/heads/main: ValueError: " in refused
+    assert "declares 2 values of cga:untargetedTypeSeverity" in refused
+
+
 CURRENT_MAIN = b"\n[branch.alpha]\n\n[branch.main]\ncurrent = true\n\n[branch.zeta]\n"
 
 
@@ -1697,6 +1941,45 @@ def test_the_working_tree_takes_the_untargeted_severity_of_the_current_ref(
 ):
     validated = working_tree_validated(tmp_path, library, refs, declarations)
     assert_untargeted_agrees(validated, severity)
+
+
+def two_severities(tmp_path, library, more=b""):
+    """A project on ``MEASURED`` whose policy declares ``sh:Info`` and ``sh:Violation``
+    for the holon of ``main``, the current ref, followed by ``more``."""
+    main = f"<{SERVICE_BASE}holon/branch/main> cga:untargetedTypeSeverity"
+    policy = (
+        POLICY.split(b"\n\n")[0]
+        + b"\n@prefix cga: <urn:holonic:ontology:> .\n\n"
+        + f"{main} sh:Info .\n{main} sh:Violation .\n".encode()
+        + more
+    )
+    checkout = repository(
+        tmp_path / "checkout",
+        {
+            "weft.toml": SMALL_CONFIGURATION + b'shapes = ["policy/*.ttl"]\n' + CURRENT_MAIN,
+            "policy/project.ttl": policy,
+            "models/p.sysml": MEASURED,
+        },
+    )
+    return Project(checkout, checkout / "weft.toml", ("models/*.sysml",), library)
+
+
+def test_validate_refuses_the_working_tree_when_the_current_ref_declares_two_untargeted_severities(
+    tmp_path, library
+):
+    refused = refusal(two_severities(tmp_path, library), "validate")
+    assert "the shapes cannot be applied to the working tree: " in refused
+    assert "declares 2 values of cga:untargetedTypeSeverity" in refused
+    assert f"{SERVICE_BASE}holon/branch/main" in refused
+    assert "http://www.w3.org/ns/shacl#Info, http://www.w3.org/ns/shacl#Violation" in refused
+
+
+def test_one_severity_for_the_working_trees_holon_precedes_two_for_the_current_refs(
+    tmp_path, library
+):
+    declared = f"<{SERVICE_BASE}holon/working-tree> cga:untargetedTypeSeverity sh:Warning .\n"
+    validated = output(two_severities(tmp_path, library, declared.encode()), "validate")
+    assert_untargeted_agrees(validated, "Warning")
 
 
 def test_a_severity_declared_for_the_working_trees_holon_precedes_the_current_refs(
@@ -1870,3 +2153,605 @@ def test_a_version_holon_built_alone_registers_its_interior_and_policy_boundarie
         dataset.backend.get_graph(f"{SERVICE_BASE}holon/boundary/policy"), profile.shapes()
     )
     assert set(registry.subjects(CGA.hasInterior, None)) == {URIRef(holon)}
+
+
+WITHHELD = "dictionary-fa2fe56"
+
+
+def tree_files(directory):
+    """Every file under ``directory``, ``.git`` included, with its bytes."""
+    return {
+        path.relative_to(directory).as_posix(): path.read_bytes()
+        for path in sorted(directory.rglob("*"))
+        if path.is_file()
+    }
+
+
+@pytest.fixture
+def fprime_refs(fprime_clone, library):
+    """The F Prime model in a clone whose tags are the refs its configuration records."""
+    return Project(
+        fprime_clone, fprime_clone / FPRIME_CONFIGURATION, FPRIME_PATTERNS, library, True
+    )
+
+
+@pytest.fixture(scope="module")
+def captured_run(fprime_clone, library, tmp_path_factory):
+    """The demonstration's step 6 through the service: the run's output and the clone's files
+    before and after it."""
+    monkeypatch = pytest.MonkeyPatch()
+    monkeypatch.setenv(service.CACHE_DIRECTORY_VARIABLE, str(tmp_path_factory.getbasetemp()))
+    project = Project(
+        fprime_clone, fprime_clone / FPRIME_CONFIGURATION, FPRIME_PATTERNS, library, True
+    )
+    before = tree_files(fprime_clone)
+    ran = output(project, "run_intent", CAPTURED_REQUEST)
+    after = tree_files(fprime_clone)
+    monkeypatch.undo()
+    return ran, before, after
+
+
+@pytest.fixture(scope="module")
+def withheld_run(fprime_clone, library, tmp_path_factory):
+    """The demonstration's step 7 through the service, from a client on the legacy handshake."""
+    monkeypatch = pytest.MonkeyPatch()
+    monkeypatch.setenv(service.CACHE_DIRECTORY_VARIABLE, str(tmp_path_factory.getbasetemp()))
+    project = Project(
+        fprime_clone, fprime_clone / FPRIME_CONFIGURATION, FPRIME_PATTERNS, library, True
+    )
+    ran = output(project, "run_intent", WITHHELD_REQUEST, HANDSHAKE_CLIENT, "legacy")
+    monkeypatch.undo()
+    return ran
+
+
+def provenance_of(ran):
+    from rdflib import Graph
+
+    return Graph().parse(data=ran["provenance"], format="turtle")
+
+
+def test_list_intents_gives_the_offered_intents_their_required_properties_and_the_refs(
+    fprime_refs,
+):
+    listed_intents = output(fprime_refs, "list_intents")
+    assert listed_intents["refs"] == [
+        "refs/heads/main",
+        "refs/tags/fprime-base",
+        "refs/tags/fprime-capture",
+        "refs/tags/fprime-measurement",
+        "refs/tags/fprime-withheld",
+    ]
+    (task,) = listed_intents["intents"]
+    shapes = "https://example.org/weft/intent/verification-task"
+    assert (task["name"], task["label"], task["shape_graph"], task["focus_shape"]) == (
+        "verification-task",
+        "Verification task for a requirement",
+        shapes,
+        f"{shapes}#RequirementShape",
+    )
+    properties = {entry["shape"].rsplit("#", 1)[1]: entry for entry in task["properties"]}
+    assert len(properties) == 15
+    shapes_listed = [entry["shape"] for entry in task["properties"]]
+    assert shapes_listed == sorted(shapes_listed)
+    assert properties["EntryShape"] == {
+        "shape": f"{shapes}#EntryShape",
+        "path": (
+            "^<https://example.org/weft/projection-vocab#requirement>"
+            "/<https://example.org/weft/projection-vocab#satisfiedBy>"
+            "/^<https://example.org/weft/dictionary-vocab#definedBy>"
+        ),
+        "min_count": 1,
+        "has_value": [],
+        "severity": "Violation",
+        "messages": ["The satisfying component defines no dictionary entry."],
+    }
+    assert properties["RequirementTypeShape"]["has_value"] == [
+        "https://example.org/weft/projection-vocab#Requirement"
+    ]
+    assert properties["RequirementTextShape"]["min_count"] is None
+    assert properties["RequirementTextShape"]["messages"] == []
+    required = {name for name, entry in properties.items() if entry["min_count"]}
+    assert required == {
+        "RequirementShortNameShape",
+        "RequirementMethodShape",
+        "ClaimShape",
+        "ComponentShape",
+        "EntryShape",
+    }
+
+
+def test_list_intents_gives_a_severity_a_property_shape_declares(monkeypatch, fprime_refs):
+    from rdflib import URIRef
+    from rdflib.namespace import SH
+
+    from weft import intent
+
+    definitions = intent.shipped_definitions()
+    task = definitions["verification-task"]
+    text = URIRef(f"{task.iri}#RequirementTextShape")
+    task.shapes.add((text, SH.severity, SH.Warning))
+    monkeypatch.setattr(service, "shipped_definitions", lambda: definitions)
+    (listed_task,) = output(fprime_refs, "list_intents")["intents"]
+    severities = {entry["shape"]: entry["severity"] for entry in listed_task["properties"]}
+    assert severities[str(text)] == "Warning"
+    assert set(severities.values()) == {"Violation", "Warning"}
+
+
+def test_list_intents_refuses_an_intent_weft_does_not_ship(tmp_path, library):
+    configuration = SMALL_CONFIGURATION + b"\n[intent.no-such-intent]\n"
+    checkout = repository(tmp_path / "checkout", {"weft.toml": configuration})
+    project = Project(checkout, checkout / "weft.toml", ("models/*.sysml",), library)
+    refused = refusal(project, "list_intents")
+    assert 'intent."no-such-intent"' in refused
+    assert "verification-task" in refused
+
+
+def test_a_run_on_a_recorded_ref_returns_the_content_the_shape_reaches(captured_run):
+    from rdflib import Graph, URIRef
+
+    from weft.test._fprime import DROP_COUNT_CHANNELS
+    from weft.vocabulary import DICTIONARY, PROJECTION
+
+    ran, _, _ = captured_run
+    assert ran["intent"] == "verification-task"
+    assert ran["ref"] == "refs/tags/fprime-capture"
+    assert ran["focus"] == SVC_COMQUEUE_013
+    assert (ran["passed"], ran["health"], ran["findings"], ran["denial"]) == (
+        True,
+        "intact",
+        [],
+        None,
+    )
+    assert "@prefix proj: <https://example.org/weft/projection-vocab#> ." in ran["content"]
+    assert "@prefix dict: <https://example.org/weft/dictionary-vocab#> ." in ran["content"]
+    content = Graph().parse(data=ran["content"], format="turtle")
+    channels = {
+        str(content.value(entry, DICTIONARY.name))
+        for entry in content.subjects(DICTIONARY.definedBy, None)
+    }
+    assert DROP_COUNT_CHANNELS <= channels
+    assert (URIRef(SVC_COMQUEUE_013), PROJECTION.verificationMethod, PROJECTION.test) in content
+
+
+def test_a_successful_runs_provenance_names_the_agent_and_the_commit(captured_run):
+    from rdflib import Literal, Namespace, URIRef
+
+    from weft.vocabulary import MODEL
+
+    ran, _, _ = captured_run
+    agent = "https://example.org/weft/fprime-comccsds/agent/weft-tests%2F1%2E0"
+    assert ran["agent"] == {"iri": agent, "name": "weft-tests", "version": "1.0"}
+    assert ran["commit"] == FPRIME_CAPTURE_COMMIT
+    assert "@prefix prov: <http://www.w3.org/ns/prov#> ." in ran["provenance"]
+    assert "@prefix mdl: <https://example.org/weft/model-vocab#> ." in ran["provenance"]
+    record = provenance_of(ran)
+    rows = record.query(
+        """SELECT ?activity WHERE {
+          ?activity a prov:Activity .
+          { ?activity prov:wasAssociatedWith ?agent }
+          UNION { ?activity prov:qualifiedAssociation/prov:agent ?agent }
+        }""",
+        initNs={"prov": Namespace("http://www.w3.org/ns/prov#")},
+        initBindings={"agent": URIRef(agent)},
+    )
+    assert len({row.activity for row in rows}) == 4
+    version = URIRef("https://example.org/weft/fprime-comccsds/holon/tag/fprime-capture")
+    assert record.value(version, MODEL.commit) == Literal(FPRIME_CAPTURE_COMMIT)
+    assert record.value(version, MODEL.refName) == Literal("refs/tags/fprime-capture")
+
+
+def test_a_run_writes_no_file_in_the_checkout(captured_run):
+    _, before, after = captured_run
+    assert before == after
+
+
+def test_a_run_on_a_ref_no_dictionary_is_paired_with_names_the_missing_property(withheld_run):
+    from rdflib import URIRef
+
+    ran = withheld_run
+    assert (ran["ref"], ran["commit"]) == ("refs/tags/fprime-withheld", FPRIME_CAPTURE_COMMIT)
+    assert (ran["passed"], ran["health"], ran["content"], ran["denial"]) == (
+        False,
+        "compromised",
+        None,
+        None,
+    )
+    (violation,) = [finding for finding in ran["findings"] if finding["severity"] == "Violation"]
+    assert violation == {
+        "severity": "Violation",
+        "shape": "https://example.org/weft/intent/verification-task#EntryShape",
+        "focus_node": SVC_COMQUEUE_013,
+        "path": (
+            "^<https://example.org/weft/projection-vocab#requirement>"
+            "/<https://example.org/weft/projection-vocab#satisfiedBy>"
+            "/^<https://example.org/weft/dictionary-vocab#definedBy>"
+        ),
+        "message": "The satisfying component defines no dictionary entry.",
+    }
+    plans = {
+        str(plan)
+        for plan in provenance_of(ran).objects(None, URIRef("http://www.w3.org/ns/prov#hadPlan"))
+    }
+    template = "https://example.org/weft/fprime-comccsds/holon/model/template/verification-task"
+    assert plans == {f"{template}/tag/fprime-withheld"}
+
+
+def test_a_client_on_the_legacy_handshake_is_named_by_its_initialize_request(withheld_run):
+    from rdflib import URIRef
+    from rdflib.namespace import PROV
+
+    agent = "https://example.org/weft/fprime-comccsds/agent/claude-code%2F2%2E1%2E341"
+    assert withheld_run["agent"] == {"iri": agent, "name": "claude-code", "version": "2.1.341"}
+    assert (None, PROV.wasAssociatedWith, URIRef(agent)) in provenance_of(withheld_run)
+
+
+def test_a_run_reports_a_warning_finding_and_returns_the_content(monkeypatch, fprime_refs):
+    from rdflib import URIRef
+    from rdflib.namespace import SH
+
+    from weft import intent
+
+    definitions = intent.shipped_definitions()
+    task = definitions["verification-task"]
+    entry = URIRef(f"{task.iri}#EntryShape")
+    task.shapes.add((entry, SH.severity, SH.Warning))
+    monkeypatch.setattr(runner, "shipped_definitions", lambda: definitions)
+    ran = output(fprime_refs, "run_intent", WITHHELD_REQUEST)
+    (finding,) = ran["findings"]
+    assert (finding["severity"], finding["shape"]) == ("Warning", str(entry))
+    assert (ran["passed"], ran["health"], ran["denial"]) == (True, "weakened", None)
+    assert ran["content"] is not None
+
+
+def test_a_run_without_a_focus_is_refused_and_names_the_focus_shape(fprime_refs):
+    request = {key: value for key, value in CAPTURED_REQUEST.items() if key != "focus"}
+    refused = refusal(fprime_refs, "run_intent", request)
+    assert "no focus was given" in refused
+    assert "https://example.org/weft/intent/verification-task#RequirementShape" in refused
+
+
+def test_a_run_on_a_ref_the_configuration_does_not_record_is_refused(fprime_refs):
+    refused = refusal(fprime_refs, "run_intent", {**CAPTURED_REQUEST, "ref": "fprime-other"})
+    assert "'fprime-other' is not a recorded ref" in refused
+    assert "refs/tags/fprime-capture" in refused
+
+
+def test_a_run_of_an_intent_the_model_does_not_offer_is_refused(fprime_refs):
+    refused = refusal(fprime_refs, "run_intent", {**CAPTURED_REQUEST, "intent": "status"})
+    assert refused.endswith("the model offers no intent 'status'; it offers ['verification-task']")
+
+
+@pytest.mark.parametrize("mode", ["auto", "legacy"])
+def test_a_run_from_a_client_the_sdk_names_by_default_is_refused(fprime_refs, mode):
+    refused = refusal(fprime_refs, "run_intent", CAPTURED_REQUEST, None, mode)
+    assert "the client 'mcp'" in refused
+    assert "configure the client's name" in refused
+    assert service.CLIENT_INFO_KEY == mcp.types.CLIENT_INFO_META_KEY
+
+
+def test_a_run_of_an_intent_the_configuration_does_not_offer_is_refused(tmp_path, library):
+    checkout = repository(tmp_path / "checkout", {"weft.toml": SMALL_CONFIGURATION})
+    project = Project(checkout, checkout / "weft.toml", ("models/*.sysml",), library)
+    refused = refusal(project, "run_intent", CAPTURED_REQUEST)
+    assert refused.endswith("the model offers no intent 'verification-task'; it offers []")
+
+
+@pytest.mark.parametrize(
+    ("main", "refused"),
+    [
+        (None, "no file at {commit} under {root} matches ['models/*.sysml']"),
+        (
+            b"package P {\n\trequirement <'R-1'> r;\n\trequirement <'R-1'> s;\n}\n",
+            "requirement short names declared twice:",
+        ),
+    ],
+)
+def test_a_run_is_refused_when_another_recorded_ref_does_not_derive(
+    tmp_path, library, main, refused
+):
+    checkout = repository(
+        tmp_path / "checkout",
+        {
+            "weft.toml": SMALL_CONFIGURATION
+            + b'repository = "https://example.org/service-test.git"\n'
+            + b"\n[branch.main]\ncurrent = true\n\n[branch.feature]\n"
+            + b"\n[intent.verification-task]\n",
+            **({} if main is None else {"models/p.sysml": main}),
+        },
+    )
+    git(checkout, "checkout", "-q", "-b", "main")
+    git(checkout, "commit", "-q", "-m", "main")
+    commit = git(checkout, "rev-parse", "HEAD")
+    git(checkout, "checkout", "-q", "-b", "feature")
+    (checkout / "models").mkdir(exist_ok=True)
+    (checkout / "models" / "p.sysml").write_bytes(b"package P {\n\trequirement <'R-1'> r;\n}\n")
+    git(checkout, "add", "-A")
+    git(checkout, "commit", "-q", "-m", "feature")
+    project = Project(checkout, checkout / "weft.toml", ("models/*.sysml",), library)
+    request = {"intent": "verification-task", "ref": "feature", "focus": "R-1"}
+    assert refused.format(commit=commit, root=checkout) in refusal(project, "run_intent", request)
+
+
+NAMELESS = [
+    None,
+    {},
+    "weft-tests",
+    {"name": "weft-tests"},
+    {"version": "1.0"},
+    {"name": " ", "version": "1.0"},
+    {"name": "weft-tests", "version": ""},
+    {"name": "weft-tests", "version": "  "},
+    {"name": "weft-tests", "version": 1},
+]
+
+
+@pytest.mark.parametrize("info", NAMELESS)
+@pytest.mark.parametrize("meta_info", NAMELESS)
+def test_a_request_whose_meta_and_handshake_name_no_client_is_refused(meta_info, info):
+    meta = None if meta_info is None else {service.CLIENT_INFO_KEY: meta_info}
+    with pytest.raises(service.ServiceError, match="configure the MCP client's name and version"):
+        service.client_agent(meta, info)
+
+
+def test_a_client_is_named_by_its_meta_before_its_handshake():
+    meta = {service.CLIENT_INFO_KEY: {"name": "claude-code", "version": "2.1.0", "title": "x"}}
+    handshake = {"name": "other", "version": "9"}
+    assert service.client_agent(meta, handshake) == ("claude-code", "2.1.0")
+    assert service.client_agent(meta) == ("claude-code", "2.1.0")
+    assert service.client_agent({}, handshake) == ("other", "9")
+    assert service.client_agent(None, handshake) == ("other", "9")
+    nameless = {service.CLIENT_INFO_KEY: {"name": "claude-code"}}
+    assert service.client_agent(nameless, handshake) == ("other", "9")
+
+
+@pytest.mark.parametrize(
+    ("meta", "handshake"),
+    [
+        ({service.CLIENT_INFO_KEY: {"name": "mcp", "version": "0.1.0"}}, None),
+        (None, {"name": "mcp", "version": "0.1.0"}),
+        (
+            {service.CLIENT_INFO_KEY: {"name": "mcp", "version": "0.1.0"}},
+            {"name": "x", "version": "1"},
+        ),
+    ],
+)
+def test_a_client_named_as_an_sdk_names_one_by_default_is_refused(meta, handshake):
+    with pytest.raises(service.ServiceError, match="the client 'mcp'"):
+        service.client_agent(meta, handshake)
+
+
+def focus_version(*names):
+    from rdflib import Graph, Literal, URIRef
+
+    from weft.configuration import Configuration, RecordedRef
+    from weft.holons import Version
+    from weft.projection import Projection
+    from weft.vocabulary import TOOLKIT_PROPERTY
+
+    graph = Graph()
+    for iri, term, name in names:
+        graph.add((URIRef(iri), TOOLKIT_PROPERTY[term], Literal(name)))
+    tag = RecordedRef("tag", "v1", "b" * 40)
+    configuration = Configuration(SERVICE_BASE, refs=(tag,))
+    return Version(tag, "b" * 40, graph, Projection(Graph(), Graph(), []), configuration, None)
+
+
+NAMED_REQUIREMENTS = (
+    ("https://example.org/r1", "declaredShortName", "R-1"),
+    ("https://example.org/r1", "qualifiedName", "Requirements::r1"),
+    ("https://example.org/r2", "qualifiedName", "Requirements::r2"),
+    ("https://example.org/p", "declaredShortName", "REQ"),
+    ("https://example.org/p", "qualifiedName", "Requirements"),
+    ("urn:x::y", "qualifiedName", "Other"),
+    ("https://example.org/r4", "qualifiedName", "Requirements::'~r4'"),
+    ("https://example.org/r5", "qualifiedName", "Requirements::r5"),
+    ("https://example.org/r5", "declaredShortName", "R'5\\"),
+)
+
+
+@pytest.mark.parametrize(
+    ("focus", "element"),
+    [
+        ("R-1", "https://example.org/r1"),
+        ("Requirements::r1", "https://example.org/r1"),
+        ("Requirements::'R-1'", "https://example.org/r1"),
+        ("REQ::r1", "https://example.org/r1"),
+        ("'REQ'::'R-1'", "https://example.org/r1"),
+        ("Requirements", "https://example.org/p"),
+        ("https://example.org/r2", "https://example.org/r2"),
+        ("Requirements::'~r4'", "https://example.org/r4"),
+        ("Requirements::~r4", "https://example.org/r4"),
+        ("Requirements::'R\\'5\\\\'", "https://example.org/r5"),
+        ("'R\\'5\\\\'", "https://example.org/r5"),
+    ],
+)
+def test_a_focus_is_a_short_name_a_qualified_name_or_an_iri(focus, element):
+    assert runner.focus_element(focus_version(*NAMED_REQUIREMENTS), focus) == element
+
+
+@pytest.mark.parametrize(
+    "focus",
+    [
+        "R-3",
+        "'R-3\\'",
+        "Requirements::r3",
+        "REQ::r3",
+        "Other::'R-1'",
+        "r1::Requirements",
+        "x:R-1",
+        "https://example.org/r9",
+        "urn:x::y",
+        "r1",
+    ],
+)
+def test_a_focus_that_names_no_element_of_the_ref_is_refused(focus):
+    message = f"{focus!r} is not the declared short name or qualified name of an element of "
+    with pytest.raises(runner.RunError, match=re.escape(message)):
+        runner.focus_element(focus_version(*NAMED_REQUIREMENTS), focus)
+
+
+@pytest.mark.parametrize(
+    ("escape", "character"),
+    [("b", "\b"), ("t", "\t"), ("n", "\n"), ("f", "\f"), ("r", "\r"), ('"', '"')],
+)
+def test_a_quoted_segment_reads_each_escape_the_toolkit_writes(escape, character):
+    version = focus_version(
+        ("https://example.org/r1", "qualifiedName", "Requirements::r1"),
+        ("https://example.org/r1", "declaredShortName", f"R{character}1"),
+    )
+    for focus in (f"'R\\{escape}1'", f"Requirements::'R\\{escape}1'"):
+        assert runner.focus_element(version, focus) == "https://example.org/r1", focus
+
+
+def test_a_quoted_segment_with_an_escape_the_toolkit_does_not_accept_is_refused():
+    version = focus_version(
+        ("https://example.org/r1", "qualifiedName", "Requirements::'a\\\\qb'"),
+        ("https://example.org/r1", "declaredShortName", "aqb"),
+    )
+    for focus in ("'a\\qb'", "Requirements::'a\\qb'"):
+        with pytest.raises(runner.RunError, match=re.escape("holds the escape \\q")):
+            runner.focus_element(version, focus)
+
+
+def test_a_segment_may_be_the_short_name_of_any_element_its_prefix_names():
+    version = focus_version(
+        ("https://example.org/p1", "qualifiedName", "Requirements"),
+        ("https://example.org/p1", "declaredShortName", "REQ"),
+        ("https://example.org/p2", "qualifiedName", "Requirements"),
+        ("https://example.org/p2", "declaredShortName", "PKG"),
+        ("https://example.org/r1", "qualifiedName", "Requirements::r1"),
+    )
+    for focus in ("REQ::r1", "PKG::r1"):
+        assert runner.focus_element(version, focus) == "https://example.org/r1", focus
+
+
+def test_a_focus_that_names_several_elements_is_refused():
+    version = focus_version(
+        ("https://example.org/r1", "declaredShortName", "R-1"),
+        ("https://example.org/r2", "qualifiedName", "R-1"),
+    )
+    with pytest.raises(runner.RunError, match=re.escape("'R-1' names 2 elements of")):
+        runner.focus_element(version, "R-1")
+
+
+def test_a_focus_on_the_fprime_model_resolves_by_qualified_name_or_is_refused(fprime_graph):
+    version = focus_version()._replace(normative=fprime_graph)
+    for focus in (
+        "SVC-COMQUEUE-013",
+        "ComQueueRequirements::reportDropCounts",
+        "ComQueueRequirements::'SVC-COMQUEUE-013'",
+        "ComQueueRequirements::SVC-COMQUEUE-013",
+        SVC_COMQUEUE_013,
+    ):
+        assert runner.focus_element(version, focus) == SVC_COMQUEUE_013, focus
+    conjugated = runner.focus_element(version, "Fw::Com::'~Com'")
+    assert conjugated.startswith("https://example.org/weft/fprime-fw/element/")
+    assert runner.focus_element(version, "Fw::Com::~Com") == conjugated
+    with pytest.raises(runner.RunError, match="'ComQueueRequirements::reportDropCountz' is"):
+        runner.focus_element(version, "ComQueueRequirements::reportDropCountz")
+
+
+def test_a_focus_is_resolved_in_the_selected_ref(fprime_refs):
+    refused = refusal(fprime_refs, "run_intent", {**CAPTURED_REQUEST, "ref": "fprime-base"})
+    assert refused.endswith(
+        "'SVC-COMQUEUE-013' is not the declared short name or qualified name of an element of "
+        "refs/tags/fprime-base, nor the IRI of one"
+    )
+
+
+def test_a_run_whose_input_the_configuration_closes_returns_the_denial_and_no_content(
+    tmp_path, library
+):
+    checkout = clone(tmp_path)
+    path = checkout / FPRIME_CONFIGURATION
+    text = path.read_text(encoding="utf-8")
+    assert "[intent.verification-task]\n" in text
+    path.write_text(
+        text.replace(
+            "[intent.verification-task]\n",
+            f'[intent.verification-task]\nclosed = ["{WITHHELD}"]\n',
+        ),
+        encoding="utf-8",
+    )
+    project = Project(checkout, path, FPRIME_PATTERNS, library, True)
+    ran = output(project, "run_intent", CAPTURED_REQUEST)
+    model = "https://example.org/weft/fprime-comccsds/holon/model"
+    assert ran["denial"] == {
+        "template": f"{model}/template/verification-task/source/{WITHHELD}",
+        "source": f"https://example.org/weft/fprime-comccsds/holon/source/{WITHHELD}",
+    }
+    assert (ran["passed"], ran["health"], ran["findings"], ran["content"]) == (
+        False,
+        None,
+        [],
+        None,
+    )
+    assert ran["commit"] == FPRIME_CAPTURE_COMMIT
+
+
+MODEL_TABLE = b'\n[model]\nsources = ["models/*.sysml"]\n'
+
+
+def configured(tmp_path, library, files, table=MODEL_TABLE):
+    """Return a project that leaves its sources and its profile use to ``weft.toml``."""
+    checkout = repository(
+        tmp_path / "checkout", {"weft.toml": SMALL_CONFIGURATION + table, **files}
+    )
+    return Project(checkout, checkout / "weft.toml", None, library, None)
+
+
+def test_a_project_without_options_reads_its_sources_from_the_model_table(tmp_path, library):
+    project = configured(
+        tmp_path, library, {"models/p.sysml": b"package P;\n", "other/q.sysml": b"package Q {\n"}
+    )
+    assert output(project, "check")["passed"] is True
+    (project.root / "weft.toml").write_bytes(
+        SMALL_CONFIGURATION + b'\n[model]\nsources = ["other/*.sysml"]\n'
+    )
+    checked = output(project, "check")
+    assert checked["passed"] is False
+    assert {finding["span"]["path"] for finding in checked["findings"]} == {"other/q.sysml"}
+
+
+def test_a_project_without_options_reads_its_profile_use_from_the_model_table(tmp_path, library):
+    profiled = b"package P {\n    private import WeftProfile::*;\n}\n"
+    project = configured(tmp_path, library, {"models/p.sysml": profiled})
+    assert output(project, "check")["passed"] is False
+    (project.root / "weft.toml").write_bytes(
+        SMALL_CONFIGURATION + MODEL_TABLE + b"profile = true\n"
+    )
+    assert output(project, "check")["passed"] is True
+    assert output(project, "validate")["passed"] is True
+
+
+def test_a_project_without_options_or_a_model_table_names_the_setting(tmp_path, library):
+    project = configured(tmp_path, library, {"models/p.sysml": b"package P;\n"}, b"")
+    for tool in ("check", "validate", "list_intents"):
+        assert "model.sources is not set, and no --sources is given" in refusal(project, tool)
+
+
+def test_validate_reads_a_ref_with_the_model_table_of_its_commit(tmp_path, library):
+    project = configured(
+        tmp_path,
+        library,
+        {"models/p.sysml": MEASURED, "other/q.sysml": REMEASURED},
+        MODEL_TABLE + b"\n[branch.main]\ncurrent = true\n",
+    )
+    git(project.root, "symbolic-ref", "HEAD", "refs/heads/main")
+    git(project.root, "commit", "-q", "-m", "Select models")
+    (project.root / "weft.toml").write_bytes(
+        SMALL_CONFIGURATION
+        + b'\n[model]\nsources = ["other/*.sysml"]\n\n[branch.main]\ncurrent = true\n'
+    )
+    assert foci(output(project, "validate"), METHOD_MESSAGE) == set()
+    committed = output(project, "validate", {"ref": "main"})
+    assert foci(committed, METHOD_MESSAGE) == {f"{SERVICE_BASE}requirement/R-2"}
+    overridden = Project(project.root, project.configuration_file, ("other/*.sysml",), library)
+    assert foci(output(overridden, "validate", {"ref": "main"}), METHOD_MESSAGE) == set()
+
+
+def test_the_corpus_states_its_model_settings_and_checks_without_options(corpus):
+    assert read_project(corpus.configuration_file)[1] == ModelSettings(("*.sysml",), True)
+    project = Project(corpus.root, corpus.configuration_file, None, corpus.library, None)
+    assert service.read_working_tree(project) == service.read_working_tree(corpus)
+    assert output(project, "check")["passed"] is True

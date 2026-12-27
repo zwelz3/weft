@@ -10,7 +10,8 @@ from pathlib import Path
 import pytest
 from holonic import SealedPortalError
 from pyshacl import validate
-from rdflib import OWL, RDF, RDFS, Graph, Literal, Namespace, URIRef
+from rdflib import OWL, RDF, RDFS, XSD, Graph, Literal, Namespace, URIRef
+from rdflib.compare import isomorphic
 
 import weft
 from weft import holons, profile
@@ -27,6 +28,7 @@ from weft.configuration import (
 from weft.holons import (
     Source,
     Version,
+    WorkingTreeConfiguration,
     build_holons,
     configured_sources,
     model_holon,
@@ -46,7 +48,9 @@ from weft.test._fprime import (
     DROP_COUNT_CHANNELS,
     FPRIME_BASE_COMMIT,
     FPRIME_CAPTURE_COMMIT,
+    FPRIME_MEASUREMENT_COMMIT,
     FPRIME_PAIRING,
+    FPRIME_WITHHELD,
     PAIRED_INVENTORY,
     RESULTS_COMMIT,
     TAGGED_TESTS,
@@ -60,12 +64,32 @@ SH = Namespace("http://www.w3.org/ns/shacl#")
 BOOLEAN = URIRef("http://www.w3.org/2001/XMLSchema#boolean")
 SYSML = Namespace("https://www.omg.org/spec/SysML/20250201/")
 STRING = URIRef("http://www.w3.org/2001/XMLSchema#string")
+DATE_TIME = URIRef("http://www.w3.org/2001/XMLSchema#dateTime")
 WSH = Namespace("https://example.org/weft/shapes#")
 MODEL_VOCABULARY = Path(holons.__file__).with_name("vocabularies") / "model.ttl"
-WORKING_TREE_TERMS = {MODEL.configuredFromWorkingTree}
+WORKING_TREE_TERMS = {
+    MODEL.configuredFromWorkingTree,
+    MODEL.configurationBlob,
+    MODEL.configurationDiffersFromHead,
+    MODEL.workingTreeHead,
+}
+WORKING_TREE = WorkingTreeConfiguration("f" * 40, "e" * 40, True)
+SYNCHRONIZED_AT = "2026-12-13T08:30:00Z"
+ISSUE_SYSTEM = "https://github.com/example/pump/issues/"
+SYNCHRONIZATION_TERMS = {
+    MODEL.synchronizedAt,
+    MODEL.synchronizedFrom,
+    MODEL.synchronizedScope,
+}
+DEFINITION_TERMS = {
+    MODEL.definitionHead,
+    MODEL.definitionHeadNamesCommit,
+    MODEL.definitionDiffersFromHead,
+}
+"""The terms of the provenance of a run of a project's intent, which no holon holds."""
 
 EXTRACTIONS_COMMIT = "94234847af70b7c414e083cb8ff85dd139d48e5a"
-FPRIME_BUILD_SECONDS = 10
+FPRIME_BUILD_SECONDS_PER_HOLON = 2
 FPRIME_COMPONENT_ANNOTATIONS = 13
 COMPONENT_METADATA = """
     SELECT ?usage ?element WHERE {
@@ -143,6 +167,7 @@ def synthetic_version(kind, name, commit_hash, current=False, configuration=None
         Projection(Graph(), Graph(), []),
         Configuration(BASE) if configuration is None else configuration,
         None,
+        working_tree=WORKING_TREE,
     )
 
 
@@ -188,6 +213,7 @@ def review_intent():
         EVERY_TRIPLE,
         {"test-results": EVERY_TRIPLE, "test-inventory": EVERY_TRIPLE},
         {},
+        shape_graph(REVIEW),
     )
 
 
@@ -222,6 +248,43 @@ def layer(dataset, holon, predicate):
     return dataset.backend.get_graph(str(graph))
 
 
+def test_an_issue_snapshots_source_holon_states_its_synchronization_time_in_its_context():
+    snapshot = ConfiguredSource("issues-main", "issues", "issues.csv", "main")
+    tests = configured("tests", "main")
+    configuration, versions = configured_project(
+        [synthetic_version("branch", "main", "a", current=True)], [snapshot, tests]
+    )
+    main = versions[0].ref
+    sources = [
+        synthetic_source(snapshot, main)._replace(
+            synchronized_at=SYNCHRONIZED_AT,
+            synchronized_from=ISSUE_SYSTEM,
+            synchronized_scope=("PROJ-", "OPS-"),
+        ),
+        synthetic_source(tests, main),
+    ]
+    dataset = build_holons(configuration, versions, sources, definitions=definitions())
+    holon = URIRef(source_holon(BASE, "issues-main"))
+    synchronized = Literal(SYNCHRONIZED_AT, datatype=DATE_TIME)
+    assert set(layer(dataset, holon, CGA.hasContext)) == {
+        (holon, MODEL.synchronizedAt, synchronized),
+        (holon, MODEL.synchronizedFrom, URIRef(ISSUE_SYSTEM)),
+        (holon, MODEL.synchronizedScope, Literal("PROJ-")),
+        (holon, MODEL.synchronizedScope, Literal("OPS-")),
+    }
+    declared = Graph().parse(MODEL_VOCABULARY, format="turtle")
+    assert declared.value(MODEL.synchronizedAt, RDFS.range) == DATE_TIME
+    assert (MODEL.synchronizedFrom, RDF.type, OWL.ObjectProperty) in declared
+    assert (MODEL.synchronizedScope, RDF.type, OWL.DatatypeProperty) in declared
+    assert declared.value(MODEL.synchronizedScope, RDFS.range) == XSD.string
+    assert not list(registry(dataset).objects(URIRef(source_holon(BASE, "tests")), CGA.hasContext))
+    interior = layer(dataset, model_holon(BASE), CGA.hasInterior)
+    assert interior.value(holon, MODEL.adapter) == Literal("issues")
+    assert interior.value(holon, MODEL.resolvedAgainst) == URIRef(version_holon(BASE, main))
+    assert (None, MODEL.synchronizedAt, None) not in interior
+    assert (None, MODEL.synchronizedFrom, None) not in interior
+
+
 def resolved_against(dataset, base, name):
     interior = layer(dataset, model_holon(base), CGA.hasInterior)
     return interior.value(URIRef(source_holon(base, name)), MODEL.resolvedAgainst)
@@ -242,12 +305,16 @@ def test_each_tag_of_the_fprime_model_has_its_own_version_holon_naming_its_commi
         "refs/heads/main": {git(ROOT, "rev-parse", "HEAD")},
         "refs/tags/fprime-base": {FPRIME_BASE_COMMIT},
         "refs/tags/fprime-capture": {FPRIME_CAPTURE_COMMIT},
+        "refs/tags/fprime-withheld": {FPRIME_CAPTURE_COMMIT},
+        "refs/tags/fprime-measurement": {FPRIME_MEASUREMENT_COMMIT},
     }
     members = set(registry(dataset).subjects(CGA.memberOf, URIRef(model_holon(base))))
     assert members == {
         URIRef(f"{base}holon/branch/main"),
         URIRef(f"{base}holon/tag/fprime-base"),
         URIRef(f"{base}holon/tag/fprime-capture"),
+        URIRef(f"{base}holon/tag/fprime-withheld"),
+        URIRef(f"{base}holon/tag/fprime-measurement"),
     }
 
 
@@ -261,7 +328,13 @@ def test_only_the_capture_holon_holds_svc_comqueue_013(fprime_holons):
         in layer(dataset, version_holon(base, version.ref), CGA.hasInterior)
         for version in versions
     }
-    assert held == {"main": True, "fprime-base": False, "fprime-capture": True}
+    assert held == {
+        "main": True,
+        "fprime-base": False,
+        "fprime-capture": True,
+        "fprime-withheld": True,
+        "fprime-measurement": True,
+    }
 
 
 @needs_checkout
@@ -282,14 +355,20 @@ def test_each_fprime_ref_holds_the_verification_case_of_comqueues_existing_tests
             for test in report.objects(case, profile.CASE_TEST_PROPERTY)
         }
         assert reached == {("ComCcsds.comQueue", test) for test in tests}, version.ref.name
-        (inventory,) = [
+        for inventory in [
             name
             for name, ref in FPRIME_PAIRING.items()
             if ref == version.ref.name and name.startswith("test-inventory")
-        ]
-        interior = layer(dataset, source_holon(base, inventory), CGA.hasInterior)
-        assert tests <= set(interior.subjects(RDF.type, TEST.Test)), version.ref.name
-    assert sizes == {"main": 31, "fprime-base": 26, "fprime-capture": 26}
+        ]:
+            interior = layer(dataset, source_holon(base, inventory), CGA.hasInterior)
+            assert tests <= set(interior.subjects(RDF.type, TEST.Test)), version.ref.name
+    assert sizes == {
+        "main": 31,
+        "fprime-base": 26,
+        "fprime-capture": 26,
+        "fprime-withheld": 26,
+        "fprime-measurement": 31,
+    }
 
 
 @needs_checkout
@@ -386,6 +465,9 @@ def test_a_version_holons_context_names_its_ref_commit_configuration_and_weft(sy
             (holon, MODEL.refName, Literal(version.ref.full_name)),
             (holon, MODEL.commit, Literal(version.commit)),
             (holon, MODEL.configuredFromWorkingTree, Literal(True)),
+            (holon, MODEL.configurationBlob, Literal("f" * 40)),
+            (holon, MODEL.configurationDiffersFromHead, Literal(True)),
+            (holon, MODEL.workingTreeHead, Literal("e" * 40)),
             (holon, MODEL.weftVersion, Literal(weft.__version__)),
             (holon, MODEL.profileVersion, Literal(profile.VERSION)),
         }
@@ -395,7 +477,7 @@ def test_a_version_configured_at_its_commit_names_the_commit_and_its_project_pol
     policy = Graph()
     policy.add((WSH.ProjectShape, RDF.type, SH.NodeShape))
     configured_at = synthetic_version("branch", "main", "a")._replace(
-        configured_at="a" * 40, policy=policy
+        configured_at="a" * 40, policy=policy, working_tree=None
     )
     versions = [configured_at, synthetic_version("tag", "v1", "b", current=True)]
     dataset = build_holons(synthetic_configuration(versions), versions, [])
@@ -502,7 +584,9 @@ def test_the_minted_iris_and_labels_are_the_contracts():
     configuration, versions = configured_project(
         [
             synthetic_version("branch", "feature/x", "a", current=True),
-            synthetic_version("tag", "v1", "b")._replace(configured_at="b" * 40, policy=Graph()),
+            synthetic_version("tag", "v1", "b")._replace(
+                configured_at="b" * 40, policy=Graph(), working_tree=None
+            ),
         ],
         [issues],
     )
@@ -913,6 +997,7 @@ def test_a_file_is_read_at_a_commit_by_its_path_from_the_top_level(repository):
     assert file_at(subdirectory, head, "pump.sysml") == SECOND_MODEL.encode("utf-8")
     assert file_at(directory, first, "models/a.sysml") is None
     assert file_at(directory, head, "models/*.sysml") is None
+    assert file_at(directory, head, "models/") is None
     with pytest.raises(RefError, match="models at .* is not a regular file"):
         file_at(directory, head, "models")
     assert files_at(subdirectory, head, ["*.sysml", "models/*"]) == [
@@ -943,6 +1028,14 @@ def test_a_configuration_or_shapes_file_at_a_commit_that_is_invalid_is_named(rep
     with pytest.raises(ConfigurationError, match=r"^policy/bad\.ttl, which project\.shapes"):
         policy_at(directory, shaped, configured)
     assert policy_at(directory, shaped, Configuration(BASE)) is None
+
+
+def test_a_configuration_at_a_commit_is_read_past_a_byte_order_mark(repository):
+    from weft.versions import configuration_at
+
+    directory, _, _ = repository
+    marked = commit(directory, f'\ufeff[project]\nbase = "{BASE}"\n', "Mark", "weft.toml")
+    assert configuration_at(directory, marked, CONFIGURATION_FILE) == Configuration(BASE)
 
 
 def test_a_file_committed_as_a_symbolic_link_is_not_read(repository):
@@ -1032,20 +1125,22 @@ def test_the_test_inventory_source_holon_tags_five_tests_with_svc_comqueue_013(f
 @needs_checkout
 def test_the_test_result_source_holon_holds_each_tests_outcome_and_commit(fprime_holons):
     configuration, _, dataset, _ = fprime_holons
-    interior = layer(
-        dataset,
-        source_holon(configuration.project_base(), "test-results-fa2fe56"),
-        CGA.hasInterior,
-    )
+    holon = source_holon(configuration.project_base(), "test-results-fa2fe56")
+    interior = layer(dataset, holon, CGA.hasInterior)
     tests = {
         str(interior.value(test, TEST.name)): test
         for test in interior.subjects(RDF.type, TEST.Test)
     }
     assert set(tests) == TAGGED_TESTS
     commit_iri = URIRef(f"{configuration.key_base('commit')}{RESULTS_COMMIT}")
-    for test in tests.values():
-        assert interior.value(test, TEST.outcome) is not None
-        assert interior.value(test, TEST.ranAt) == commit_iri
+    for name, test in tests.items():
+        (result,) = interior.subjects(TEST.resultOf, test)
+        assert result == URIRef(f"{holon}/result/{escape_name(name)}")
+        assert (result, RDF.type, TEST.Result) in interior
+        assert interior.value(result, TEST.outcome) == Literal("passed")
+        assert interior.value(result, TEST.ranAt) == commit_iri
+        assert interior.value(test, TEST.outcome) is None
+        assert interior.value(test, TEST.ranAt) is None
 
 
 @needs_checkout
@@ -1062,8 +1157,10 @@ def test_the_fprime_holons_use_every_model_term_and_each_holon_kind(fprime_holon
         layer(dataset, version_holon(base, version.ref), CGA.hasContext) for version in versions
     ]
     used = {predicate for graph in graphs for _, predicate, _ in graph}
-    assert terms and terms - WORKING_TREE_TERMS <= used
-    assert not WORKING_TREE_TERMS & used
+    unused = WORKING_TREE_TERMS | SYNCHRONIZATION_TERMS | DEFINITION_TERMS
+    assert unused <= terms
+    assert terms - unused <= used
+    assert not unused & used
     for graph in graphs:
         for _, predicate, value in graph:
             if predicate in terms:
@@ -1078,7 +1175,7 @@ def test_the_fprime_holons_use_every_model_term_and_each_holon_kind(fprime_holon
     for holon_type in (CGA.IndexHolon, CGA.PersistentHolon, CGA.DataHolon, CGA.IconPortal):
         assert (None, RDF.type, holon_type) in kinds, holon_type
     assert {str(ref.kind) for ref in configuration.refs} == {"branch", "tag"}
-    assert len(list(kinds.subjects(RDF.type, CGA.IconPortal))) == len(versions) + 6
+    assert len(list(kinds.subjects(RDF.type, CGA.IconPortal))) == len(versions) + 8
     interior = layer(dataset, model_holon(base), CGA.hasInterior)
     assert len(set(interior.subjects(RDF.type, CGA.Capability))) == len(configuration.intents)
     task = holons.capability(base, TASK)
@@ -1093,10 +1190,22 @@ def test_the_fprime_holons_use_every_model_term_and_each_holon_kind(fprime_holon
     assert (None, RDF.type, CGA.PortalTemplate) in kinds
 
 
+FPRIME_BOUNDARY = Path(__file__).with_name("data") / "fprime-model-boundary-0.15.2.nt"
+
+
+@needs_checkout
+def test_the_fprime_models_boundary_holds_the_triples_contract_0_15_2_gave_it(fprime_holons):
+    configuration, _, dataset, _ = fprime_holons
+    assert configuration.intents_directory is None
+    boundary = dataset.backend.get_graph(f"{model_holon(configuration.project_base())}/boundary")
+    assert set(boundary) == set(Graph().parse(FPRIME_BOUNDARY, format="nt"))
+
+
 @needs_checkout
 def test_building_the_fprime_holons_takes_a_bounded_time(fprime_holons):
-    _, _, _, built = fprime_holons
-    assert built < FPRIME_BUILD_SECONDS
+    _, _, dataset, built = fprime_holons
+    holon_count = len(set(registry(dataset).subjects(RDF.type, CGA.Holon)))
+    assert built < FPRIME_BUILD_SECONDS_PER_HOLON * holon_count, holon_count
 
 
 @needs_checkout
@@ -1136,6 +1245,16 @@ def test_the_fprime_source_holons_are_those_its_configuration_names(fprime_holon
             EXTRACTIONS_COMMIT,
         ),
         "test-inventory-433db6e": ("test-inventory", "data/fprime-comccsds/trace/tests.csv", main),
+        "dictionary-fprime-measurement": (
+            "dictionary",
+            f"{at}/fa2fe56/instance/comccsds-dictionary.csv",
+            EXTRACTIONS_COMMIT,
+        ),
+        "test-inventory-fprime-measurement": (
+            "test-inventory",
+            "data/fprime-comccsds/stripped/trace/tests.csv",
+            FPRIME_MEASUREMENT_COMMIT,
+        ),
         "test-results-fa2fe56": (
             "test-results",
             "data/fprime-comccsds/trace/test-results.xml",
@@ -1154,7 +1273,8 @@ def test_a_source_read_from_git_holds_the_graph_its_file_gives(fprime_holons):
         interior = layer(dataset, source_holon(base, source.name), CGA.hasInterior)
         path = ROOT / source.path
         if source.ref is None:
-            expected = read_test_results(path, source.tested_commit, configuration)
+            run = source_holon(base, source.name)
+            expected = read_test_results(path, source.tested_commit, configuration, run)
         else:
             version = by_name[source.ref]
             adapter = read_dictionary if source.adapter == "dictionary" else read_test_inventory
@@ -1179,17 +1299,27 @@ def test_each_fprime_tag_is_derived_with_the_configuration_its_commit_holds(fpri
         "main": (Literal(head), None),
         "fprime-base": (Literal(FPRIME_BASE_COMMIT), None),
         "fprime-capture": (Literal(FPRIME_CAPTURE_COMMIT), None),
+        "fprime-withheld": (Literal(FPRIME_CAPTURE_COMMIT), None),
+        "fprime-measurement": (Literal(FPRIME_MEASUREMENT_COMMIT), None),
     }
     tags = [version for version in versions if version.ref.kind == "tag"]
     assert [version.configured_at for version in tags] == [
         FPRIME_BASE_COMMIT,
         FPRIME_CAPTURE_COMMIT,
+        FPRIME_MEASUREMENT_COMMIT,
+        FPRIME_CAPTURE_COMMIT,
     ]
+    paired_at = {
+        FPRIME_BASE_COMMIT: "fprime-base",
+        FPRIME_CAPTURE_COMMIT: "fprime-capture",
+        FPRIME_MEASUREMENT_COMMIT: "fprime-measurement",
+    }
     for version in tags:
         assert version.configuration.refs == ()
         assert {source.name for source in version.configuration.sources} == {
-            name for name, ref in FPRIME_PAIRING.items() if ref == version.ref.name
+            name for name, ref in FPRIME_PAIRING.items() if ref == paired_at[version.configured_at]
         }
+        assert all(source.ref != FPRIME_WITHHELD for source in version.configuration.sources)
 
 
 OTHER_BASE = "https://example.org/pump-before/"
@@ -1357,7 +1487,7 @@ def test_a_commit_without_a_configuration_uses_the_working_trees_and_records_it(
 ):
     from weft.versions import derive_versions
 
-    directory, first, _ = repository
+    directory, first, second = repository
     (directory / "policy").mkdir()
     (directory / "policy" / "named.ttl").write_text(NAMED_FLOW.format(base=BASE), "utf-8")
     git(directory, "add", "policy/named.ttl")
@@ -1383,10 +1513,273 @@ def test_a_commit_without_a_configuration_uses_the_working_trees_and_records_it(
         assert context.value(holon, MODEL.configuredFromWorkingTree) == Literal(True)
         assert WORKING_TREE_TERMS <= set(context.predicates())
         assert context.value(holon, MODEL.configurationCommit) is None
+        assert context.value(holon, MODEL.configurationBlob) == Literal(
+            git(directory, "hash-object", CONFIGURATION_FILE)
+        )
+        assert context.value(holon, MODEL.configurationDiffersFromHead) == Literal(True)
+        assert context.value(holon, MODEL.workingTreeHead) == Literal(second)
         report = dataset.validate_membrane(str(holon))
         assert {
             v.focus_node for v in report.shape_violations if v.message == NAMED_FLOW_MESSAGE
         } == {f"{BASE}requirement/P-1"}
+
+
+def holon_graphs(dataset):
+    """Every graph of ``dataset`` but holonic's registry, by name."""
+    return {
+        name: dataset.backend.get_graph(name)
+        for name in dataset.backend.list_named_graphs()
+        if name != dataset.registry_iri
+    }
+
+
+def test_two_checkouts_of_one_commit_and_configuration_record_the_same_triples(
+    library, repository, tmp_path
+):
+    from weft.versions import derive_versions
+
+    directory, first, _ = repository
+    pump_configuration(directory, first)
+    copy = tmp_path / "elsewhere" / "another-name"
+    shutil.copytree(directory, copy, symlinks=True)
+    built = []
+    for checkout in (directory, copy):
+        configuration = read_configuration(checkout / CONFIGURATION_FILE)
+        versions = derive_versions(
+            checkout, configuration, CONFIGURATION_FILE, ["*.sysml"], library
+        )
+        assert [version.configured_at for version in versions] == [None, None]
+        built.append(holon_graphs(build_holons(configuration, versions, [])))
+    here, there = built
+    assert here.keys() == there.keys()
+    for name in here:
+        assert isomorphic(here[name], there[name]), name
+    for version_holon_name in (version_holon(BASE, ref) for ref in configuration.refs):
+        (context,) = (
+            graph
+            for graph in here.values()
+            if (URIRef(version_holon_name), MODEL.configuredFromWorkingTree, None) in graph
+        )
+        assert WORKING_TREE_TERMS <= set(context.predicates())
+        for _, _, value in context:
+            assert str(tmp_path) not in str(value)
+
+
+def test_a_working_tree_configuration_is_compared_with_heads_as_git_stores_it(library, repository):
+    from weft.versions import derive_versions, working_tree_configuration
+
+    directory, first, _ = repository
+    configuration = pump_configuration(directory, first)
+    head = commit_files(
+        directory,
+        {CONFIGURATION_FILE: (directory / CONFIGURATION_FILE).read_text("utf-8")},
+        "Configure main",
+    )
+    blob = git(directory, "rev-parse", f"HEAD:{CONFIGURATION_FILE}")
+    versions = derive_versions(directory, configuration, CONFIGURATION_FILE, ["*.sysml"], library)
+    by_name = {version.ref.name: version for version in versions}
+    assert by_name["main"].configured_at == head and by_name["main"].working_tree is None
+    assert by_name["v1"].configured_at is None
+    assert by_name["v1"].working_tree == WorkingTreeConfiguration(blob, head, False)
+    context = layer(
+        build_holons(configuration, versions, []),
+        version_holon(BASE, by_name["v1"].ref),
+        CGA.hasContext,
+    )
+    holon = URIRef(version_holon(BASE, by_name["v1"].ref))
+    assert context.value(holon, MODEL.configurationDiffersFromHead) == Literal(False)
+    assert context.value(holon, MODEL.configurationBlob) == Literal(blob)
+    assert context.value(holon, MODEL.workingTreeHead) == Literal(head)
+
+    text = (directory / CONFIGURATION_FILE).read_text("utf-8")
+    (directory / CONFIGURATION_FILE).write_bytes(text.replace("\n", "\r\n").encode("utf-8"))
+    git(directory, "config", "core.autocrlf", "true")
+    assert working_tree_configuration(directory, CONFIGURATION_FILE) == WorkingTreeConfiguration(
+        blob, head, False
+    )
+    git(directory, "config", "core.autocrlf", "false")
+    changed = working_tree_configuration(directory, CONFIGURATION_FILE)
+    hashed = git(directory, "hash-object", CONFIGURATION_FILE)
+    assert changed == WorkingTreeConfiguration(hashed, head, True)
+    assert changed.blob != blob
+
+
+def test_a_configuration_git_stores_with_crlf_is_unmodified_in_a_converting_checkout(
+    repository, tmp_path
+):
+    from weft.versions import working_tree_configuration
+
+    directory, _, _ = repository
+    git(directory, "config", "core.autocrlf", "false")
+    head = commit(directory, "a = 1\r\nb = 2\r\n", "Store CRLF", CONFIGURATION_FILE)
+    blob = git(directory, "rev-parse", f"HEAD:{CONFIGURATION_FILE}")
+    copy = tmp_path / "converting"
+    shutil.copytree(directory, copy, symlinks=True)
+    git(copy, "config", "core.autocrlf", "true")
+    for checkout in (directory, copy):
+        recorded = working_tree_configuration(checkout, CONFIGURATION_FILE)
+        assert recorded == WorkingTreeConfiguration(blob, head, False), checkout
+
+
+def git_directory_files(directory):
+    """Each file under ``directory``'s ``.git``, with its contents."""
+    return {path: path.read_bytes() for path in (directory / ".git").rglob("*") if path.is_file()}
+
+
+def test_a_modified_configuration_git_stores_with_crlf_has_one_id_in_both_checkouts(
+    repository, tmp_path
+):
+    from weft.versions import working_tree_configuration
+
+    directory, _, _ = repository
+    git(directory, "config", "core.autocrlf", "false")
+    head = commit(directory, "a = 1\r\nb = 2\r\n", "Store CRLF", CONFIGURATION_FILE)
+    (directory / CONFIGURATION_FILE).write_bytes(b"a = 1\r\nb = 3\r\n")
+    copy = tmp_path / "converting"
+    shutil.copytree(directory, copy, symlinks=True)
+    git(copy, "config", "core.autocrlf", "true")
+    edited = git(directory, "hash-object", CONFIGURATION_FILE)
+    for checkout in (directory, copy):
+        recorded = working_tree_configuration(checkout, CONFIGURATION_FILE)
+        assert recorded == WorkingTreeConfiguration(edited, head, True), checkout
+
+
+@pytest.mark.parametrize("bit", ["--skip-worktree", "--assume-unchanged"])
+def test_an_edit_the_index_hides_is_recorded_as_a_difference(repository, bit):
+    from weft.versions import working_tree_configuration
+
+    directory, _, _ = repository
+    head = commit(directory, f'[project]\nbase = "{BASE}"\n', "Configure", CONFIGURATION_FILE)
+    git(directory, "update-index", bit, CONFIGURATION_FILE)
+    (directory / CONFIGURATION_FILE).write_text('[project]\nbase = "https://example.org/x/"\n')
+    assert git(directory, "status", "--porcelain") == ""
+    edited = git(directory, "hash-object", CONFIGURATION_FILE)
+    assert working_tree_configuration(directory, CONFIGURATION_FILE) == (
+        WorkingTreeConfiguration(edited, head, True)
+    )
+
+
+def test_identifying_a_working_tree_configuration_writes_nothing_in_the_repository(repository):
+    from weft.versions import working_tree_configuration
+
+    directory, _, _ = repository
+    head = commit(directory, "a = 1\n", "Configure", CONFIGURATION_FILE)
+    git(directory, "config", "core.splitIndex", "true")
+    git(directory, "config", "core.untrackedCache", "true")
+    git(directory, "update-index", "--split-index", "--untracked-cache")
+    git(directory, "status", "--porcelain")
+    hook = directory / ".git" / "hooks" / "post-index-change"
+    hook.write_text('#!/bin/sh\ntouch "$(git rev-parse --git-dir)/hook-ran"\n', encoding="utf-8")
+    hook.chmod(0o755)
+    (directory / CONFIGURATION_FILE).write_bytes(b"a = 2\n")
+    before = git_directory_files(directory)
+    recorded = working_tree_configuration(directory, CONFIGURATION_FILE)
+    assert recorded == WorkingTreeConfiguration(
+        git(directory, "hash-object", CONFIGURATION_FILE), head, True
+    )
+    assert git_directory_files(directory) == before
+    missing = subprocess.run(
+        ["git", "-C", str(directory), "cat-file", "-e", recorded.blob], check=False
+    )
+    assert missing.returncode != 0
+
+
+def test_a_configuration_that_is_a_directory_at_head_differs_from_heads(repository):
+    from weft.versions import working_tree_configuration
+
+    directory, _, _ = repository
+    head = commit_files(directory, {f"{CONFIGURATION_FILE}/inner": "a = 1\n"}, "A directory")
+    git(directory, "rm", "-q", "-r", "--cached", CONFIGURATION_FILE)
+    shutil.rmtree(directory / CONFIGURATION_FILE)
+    (directory / CONFIGURATION_FILE).write_bytes(b"a = 1\n")
+    git(directory, "add", CONFIGURATION_FILE)
+    assert working_tree_configuration(directory, CONFIGURATION_FILE) == (
+        WorkingTreeConfiguration(git(directory, "hash-object", CONFIGURATION_FILE), head, True)
+    )
+
+
+@pytest.mark.parametrize(("symlinks", "differs"), [("true", True), ("false", False)])
+def test_a_configuration_that_is_a_symbolic_link_at_head_is_compared_as_git_adds_it(
+    repository, symlinks, differs
+):
+    from weft.versions import working_tree_configuration
+
+    directory, _, _ = repository
+    target = b"weft-other.toml"
+    link = subprocess.run(
+        ["git", "-C", str(directory), "hash-object", "-w", "--stdin"],
+        input=target,
+        capture_output=True,
+        check=True,
+    )
+    blob = link.stdout.decode("ascii").strip()
+    head = commit_entry(directory, "120000", blob, CONFIGURATION_FILE.encode(), "A link")
+    git(directory, "rm", "-q", "--cached", CONFIGURATION_FILE)
+    (directory / CONFIGURATION_FILE).write_bytes(target)
+    git(directory, "add", CONFIGURATION_FILE)
+    assert git(directory, "hash-object", CONFIGURATION_FILE) == blob
+    git(directory, "config", "core.symlinks", symlinks)
+    assert working_tree_configuration(directory, CONFIGURATION_FILE) == (
+        WorkingTreeConfiguration(blob, head, differs)
+    )
+
+
+def test_a_configuration_path_is_staged_and_listed_literally(repository):
+    from weft.versions import working_tree_configuration
+
+    directory, _, _ = repository
+    head = commit(directory, "a = 1\n", "A file a pattern matches", "weft1.toml")
+    (directory / "weft[1].toml").write_bytes(b"a = 2\n")
+    git(directory, "add", "--", ":(literal)weft[1].toml")
+    assert working_tree_configuration(directory, "weft[1].toml") == WorkingTreeConfiguration(
+        git(directory, "hash-object", "weft[1].toml"), head, True
+    )
+
+
+def test_a_working_tree_configuration_with_no_head_commit_records_no_head(repository):
+    from weft.versions import working_tree_configuration
+
+    directory, first, _ = repository
+    pump_configuration(directory, first)
+    git(directory, "checkout", "-q", "--orphan", "unborn")
+    recorded = working_tree_configuration(directory, CONFIGURATION_FILE)
+    hashed = git(directory, "hash-object", CONFIGURATION_FILE)
+    assert recorded == WorkingTreeConfiguration(hashed, None, True)
+    versions = [
+        synthetic_version("branch", "main", "a", current=True)._replace(working_tree=recorded),
+        synthetic_version("tag", "v1", "b"),
+    ]
+    dataset = build_holons(synthetic_configuration(versions), versions, [])
+    holon = URIRef(version_holon(BASE, versions[0].ref))
+    context = layer(dataset, holon, CGA.hasContext)
+    assert context.value(holon, MODEL.configurationDiffersFromHead) == Literal(True)
+    assert (holon, MODEL.workingTreeHead, None) not in context
+
+
+def test_a_version_gives_an_origin_of_its_configuration():
+    versions = [
+        synthetic_version("branch", "main", "a", current=True)._replace(working_tree=None),
+        synthetic_version("tag", "v1", "b"),
+    ]
+    with pytest.raises(ValueError, match=r"\['refs/heads/main'\] give neither"):
+        build_holons(synthetic_configuration(versions), versions, [])
+
+
+def test_a_version_whose_model_settings_came_from_the_working_tree_records_both_origins():
+    versions = [
+        synthetic_version("branch", "main", "a", current=True)._replace(configured_at="a" * 40),
+        synthetic_version("tag", "v1", "b"),
+    ]
+    dataset = build_holons(synthetic_configuration(versions), versions, [])
+    holon = URIRef(version_holon(BASE, versions[0].ref))
+    context = layer(dataset, holon, CGA.hasContext)
+    assert set(context.predicate_objects(holon)) >= {
+        (MODEL.configurationCommit, Literal("a" * 40)),
+        (MODEL.configuredFromWorkingTree, Literal(True)),
+        (MODEL.configurationBlob, Literal(WORKING_TREE.blob)),
+        (MODEL.configurationDiffersFromHead, Literal(WORKING_TREE.differs_from_head)),
+        (MODEL.workingTreeHead, Literal(WORKING_TREE.head)),
+    }
 
 
 def test_a_configuration_path_the_working_tree_holds_is_read_at_each_commit(library, reconfigured):
@@ -1733,7 +2126,9 @@ def test_the_sources_of_each_ref_come_from_the_configuration_it_is_derived_with(
     own = Configuration(BASE, sources=(configured("tests-v1", "refs/tags/v1"), main_source))
     versions = [
         synthetic_version("branch", "main", "a", current=True),
-        synthetic_version("tag", "v1", "b", configuration=own)._replace(configured_at="b" * 40),
+        synthetic_version("tag", "v1", "b", configuration=own)._replace(
+            configured_at="b" * 40, working_tree=None
+        ),
     ]
     configuration = synthetic_configuration(versions, [main_source, v1_source])
     versions[0] = versions[0]._replace(configuration=configuration)

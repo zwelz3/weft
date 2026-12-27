@@ -1,8 +1,8 @@
 """Probe the holonic behaviors decision 0010 depends on.
 
-Run with holonic installed from the commit decision 0003 pins:
+Run with the holonic release Weft requires (docs/VERSIONS.md):
 
-    pip install "git+https://github.com/zwelz3/holonic@4bb7e466aa7689faaa77a2462be4f12fb39ec578"
+    pip install "holonic==0.9.0"
     python spike/holons/model_holon_probe.py
 
 Uses the in-memory rdflib backend. Prints one labeled result per behavior;
@@ -17,6 +17,8 @@ from holonic import HolonicDataset, SealedPortalError
 E = "urn:probe:"
 CGA = "urn:holonic:ontology:"
 SUBCLASS_OF = "<http://www.w3.org/2000/01/rdf-schema#subClassOf>"
+REGISTRY = "urn:holarchy:registry"
+ONTOLOGY = "urn:holonic:ontology:cga"
 AGENT = f"{E}weft"
 ALL = "CONSTRUCT { ?s ?p ?o } WHERE { ?s ?p ?o }"
 SHAPES = f"""
@@ -251,6 +253,13 @@ def main():
                                             f"<{E}Closed> {SUBCLASS_OF} <{CGA}SealedPortal> ."},
         "chain across two graphs": {f"{E}vocab": f"<{E}Withheld> {SUBCLASS_OF} <{E}Closed> .",
                                     f"{E}vocab2": f"<{E}Closed> {SUBCLASS_OF} <{CGA}SealedPortal> ."},
+        "chain in the registry": {REGISTRY: f"<{E}Withheld> {SUBCLASS_OF} <{E}Closed> . "
+                                            f"<{E}Closed> {SUBCLASS_OF} <{CGA}SealedPortal> ."},
+        "chain in the ontology graph": {ONTOLOGY: f"<{E}Withheld> {SUBCLASS_OF} <{E}Closed> . "
+                                                  f"<{E}Closed> {SUBCLASS_OF} <{CGA}SealedPortal> ."},
+        "chain across the registry and the ontology graph": {
+            REGISTRY: f"<{E}Withheld> {SUBCLASS_OF} <{E}Closed> .",
+            ONTOLOGY: f"<{E}Closed> {SUBCLASS_OF} <{CGA}SealedPortal> ."},
     }
     for name, axioms in chains.items():
         ds, model = setup([("v1", 10)])

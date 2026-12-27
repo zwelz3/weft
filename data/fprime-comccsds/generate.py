@@ -46,6 +46,7 @@ SOURCES = [
     "Svc/ComQueue/ComQueueEvents.fppi",
     "Svc/ComQueue/ComQueueTelemetry.fppi",
     "Svc/ComQueue/test/ut/ComQueueTestMain.cpp",
+    "Svc/ComQueue/test/ut/ComQueueTester.cpp",
     "TestDeploymentsProject/Ref/Top/topology.fpp",
     "TestDeploymentsProject/Ref/Top/instances.fpp",
     "TestDeploymentsProject/Ref/Top/RefPackets.fppi",
