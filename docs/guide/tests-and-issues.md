@@ -96,3 +96,18 @@ $ git checkout -- weft.toml
 `git checkout -- weft.toml` removes the table again. Once committed, a table that pairs `main` with a snapshot the commit does not hold stops `weft report main` with a message that names the missing file.
 
 In a project whose `issue` base names a repository on github.com, the command writes the snapshot and prints the number of issues it read, the repository, and the synchronization time. The snapshot's first lines state the synchronization time and the base it was read from, and the snapshot is committed with the model. The command requests only URLs under `https://api.github.com/`, and sends the token of `GITHUB_TOKEN` or `GH_TOKEN` when one is set. It is one of the two commands that make network requests. `weft report` then shows the state of each issue a requirement is tracked by, lists the issue keys that name no synchronized issue, and states the synchronization time. It reads the committed snapshot and makes no request.
+
+A project whose issues are in another issue system writes the snapshot with its own synchronization step, and its `[source.<name>]` table names the key kind with `kind`. Such a snapshot can hold two parts `weft sync issues` does not write:
+
+```text
+# synchronized-at: 2026-12-20T09:00:00Z
+# synchronized-from: https://tracker.example.org/browse/
+# synchronized-scope: PROJ-; QA-
+key,state,state_reason,title,labels,pull_request,closed_at,status
+PROJ-7,open,,Weigh the motor on the bench,mass,false,,In Review
+```
+
+- The column `status` holds the issue system's own status name. The matrix shows it after the state, as `ticket:PROJ-7 (trackedBy, open, In Review)`. `state` still holds `open` or `closed`, because the gap analysis reads it.
+- The line `# synchronized-scope:` holds the key prefixes the synchronization step asked for, separated by `;`. A key that starts with one of them and is not in the snapshot is `not synchronized`, and the gap analysis lists it under "Issue keys that resolve to no synchronized issue". A key of the same kind that starts with none of them is `outside the snapshot's scope`, and the gap analysis lists it under "Issue keys outside the scope of the issue snapshot". Without the line, every key the snapshot does not hold is `not synchronized`. A row whose key starts with none of the prefixes stops the command.
+
+Weft 0.0.5 and earlier ignore the column. They refuse a snapshot with the scope line, and their error names the table's columns and not the line, so add the line when every Weft that reads the snapshot is later than 0.0.5. [The graph contract](../graph-contract.md) (Issue snapshots) states the whole form.

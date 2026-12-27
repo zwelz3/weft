@@ -29,7 +29,7 @@ package WeftArchitecture {
 		doc /* An intent's `intent.toml`, its shape graph, and its queries (decision 0010). An intent Weft ships is read from the installed package. A project's own intent is read from the working tree, from the directory that the `intents` key of `weft.toml` names, and states the version of the graph contract it was written against. */
 	}
 	item def IssueSnapshot {
-		doc /* A file that holds the state of the issues of one issue system, the time it was synchronized, and the base of the issues' IRIs (`docs/graph-contract.md`, Issue snapshots). */
+		doc /* A file that holds the state of the issues of one issue system, the status the system gives each issue when it states one, the time the file was synchronized, the base of the issues' IRIs, and, when a scope line states them, the key prefixes the file covers (`docs/graph-contract.md`, Issue snapshots). */
 	}
 	item def SourceGraph {
 		doc /* The graph an adapter gives for one source outside the model (`docs/graph-contract.md`, Adapters). */
@@ -460,7 +460,7 @@ package WeftArchitecture {
 
 	part def <'Weft.IssueAdapter'> IssueAdapter {
 		@Component { bearer = information; }
-		doc /* The function `read_issues` of the adapters module, which reads an issue snapshot from git into the graph of a source holon, and the issues module, which reads the issues of a repository from GitHub as a separate step. The adapter resolves a snapshot's keys under the key kind its source names, so a project can commit a snapshot of another issue system, whose keys need not be numbers. The issues module serves the key kind `issue` only. Its vocabulary is `src/weft/vocabularies/issue.ttl`. Validation and reports read snapshots and never call the issues module. */
+		doc /* The function `read_issues` of the adapters module, which reads an issue snapshot from git into the graph of a source holon, and the issues module, which reads the issues of a repository from GitHub as a separate step. The adapter resolves a snapshot's keys under the key kind its source names, so a project can commit a snapshot of another issue system, whose keys need not be numbers. The issue's status and the snapshot's scope reach the source holon's graphs (decision 0026). The issues module serves the key kind `issue` only. Its vocabulary is `src/weft/vocabularies/issue.ttl`. Validation and reports read snapshots and never call the issues module. */
 		ref part module : AdaptersModule;
 		part synchronization : IssuesModule;
 		port records : SourceGraphOutput;

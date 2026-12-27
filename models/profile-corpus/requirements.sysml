@@ -49,6 +49,7 @@ package PlantRequirements {
 	requirement <'SYS-004'> transferRateDetail {
 		doc /* The skid shall transfer at least 2 L/s. */
 		@VerificationMethod { kind = VerificationMethodKind::test; }
+		@TraceLinks { trackedBy = ("ticket:PROJ-20", "ticket:OPS-3"); }
 		@Implementation { status = ImplementationKind::'not-started'; }
 	}
 
