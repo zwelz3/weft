@@ -97,15 +97,15 @@ Every Python file under `src/weft/` outside `src/weft/test/`, and every file of 
 | `HandoffHook` | `.claude/hooks/handoff.py` |
 | `IdentityPatches` | None; `toolkit/patches/` holds no identity change |
 | `Profile` | `src/weft/profile.py`, `src/weft/library/WeftProfile.sysml`, `src/weft/shapes/weft-profile.ttl` |
-| `Derivation` | `src/weft/toolkit.py`, `src/weft/metamodel.py`, `src/weft/normative.py` |
-| `Projection` | `src/weft/projection.py`, `src/weft/construct/` |
-| `DictionaryAdapter`, `TestInventoryAdapter`, `TestResultAdapter`, `IssueAdapter` | One function each of `src/weft/adapters.py`, which each references. `TestInventoryAdapter` also consists of `src/weft/pytest_plugin.py`, which writes the inventory, and `IssueAdapter` of `src/weft/issues.py`, which reads the issues from GitHub and renders the issue snapshot |
-| `Holons` | `src/weft/refs.py`, `src/weft/versions.py`, `src/weft/sources.py`, `src/weft/holons.py`. `versions.py` is here because it gives what a version holon holds; it calls the modules of `Derivation` and `Projection` |
+| `Derivation` | `src/weft/toolkit.py`, which also renders the views of `weft docs`, `src/weft/metamodel.py`, `src/weft/normative.py`, `src/weft/data/sysml-metaclasses.json` |
+| `Projection` | `src/weft/projection.py`, `src/weft/construct/`, `src/weft/vocabularies/projection.ttl` |
+| `DictionaryAdapter`, `TestInventoryAdapter`, `TestResultAdapter`, `IssueAdapter` | One function each of `src/weft/adapters.py`, which each references, and the vocabulary of each in `src/weft/vocabularies/`: `dictionary.ttl`, `test.ttl` for both test adapters, and `issue.ttl`. `TestInventoryAdapter` also consists of `src/weft/pytest_plugin.py`, which writes the inventory, and `IssueAdapter` of `src/weft/issues.py`, which reads the issues from GitHub and renders the issue snapshot |
+| `Holons` | `src/weft/refs.py`, `src/weft/versions.py`, `src/weft/sources.py`, `src/weft/holons.py`. `versions.py` is here because it gives what a version holon holds; it calls the modules of `Derivation` and `Projection`. `src/weft/vocabularies/model.ttl` declares the terms of the model holon's description, and no module reads the file |
 | `Validation` | No module of its own. `weft.service.validate` calls holonic's membrane validation on a version holon with the profile's shapes and the project's policy shapes. `weft.runner.run_intent` validates its working holon against the intent's shape graph and applies no policy shape |
 | `IntentRunner` | `src/weft/intent.py`, `src/weft/runner.py`, `src/weft/intents/` |
 | `Reports` | `src/weft/report.py`, `src/weft/documentation.py`, `src/weft/queries/` |
 | `McpService` | `src/weft/service.py` |
-| `Cli` | `src/weft/cli.py`, `src/weft/settings.py`, `src/weft/standard_library.py`, `src/weft/reference.py` |
+| `Cli` | `src/weft/cli.py`, `src/weft/settings.py`, `src/weft/standard_library.py`, `src/weft/reference.py`, `src/weft/data/pins.toml` |
 | `OntologyExport` | `src/weft/ontology.py` |
 | `DerivedShapes` | None |
 | No component | `src/weft/configuration.py`, `src/weft/vocabulary.py`, `src/weft/markdown.py`, and `src/weft/junit.py`, which several components read, and `scripts/check_release_tag.py`, `scripts/measurement.py`, and `scripts/schema_table.py`. Each is a part usage of the package `Weft` |
@@ -136,7 +136,9 @@ The enumeration `Command` lists the subcommands of `weft.cli.COMMANDS`, and `Mcp
 - Two elements declare one short name ([zwelz3/weft#160](https://github.com/zwelz3/weft/issues/160)).
 - The report's matrix has no row that starts with a requirement's identifier and text, or a test of the requirement is not a link from its key in that row.
 - The gap analysis lists anything other than the requirements that are not built, by the components they constrain, those with no test, and those with no issue.
-- The documentation of `architecture.sysml` names, in backticks, a function or another attribute of a `weft` module that the module does not have.
+- The documentation of `architecture.sysml` names, in backticks and in the form `weft.module.name`, a function or another attribute that the module does not have.
+- A directory of `src/weft/` that holds files other than Python modules, or `src/weft/intents/`, is named in the documentation of no component.
+- A count this file states differs from the model or from its report: the counts of the table "What the model carries of `docs/SPEC.md`" from the headings to the agents, the rows of the matrix, the Warnings of `validate`, and the entries of the gap analysis.
 
 The tests do not check the following, which are checked by review.
 
@@ -148,7 +150,8 @@ The tests do not check the following, which are checked by review.
 - A second `verify` of one requirement in a case's objective. sysml-toolkit gives both one element identifier, so the export holds one.
 - A part usage typed by `Persona` or `Agent`, a definition that specializes `DesignConsideration`, and a part definition that specializes a persona or an agent of `docs/SPEC.md`.
 - An alias, and a second part usage of a module definition in the component or package that owns the first.
-- Whether the ports, interfaces, connections, flows, and documentation of `architecture.sysml` match the code, other than the names the documentation gives in backticks.
+- Whether the ports, interfaces, connections, flows, and documentation of `architecture.sysml` match the code, other than the names the documentation gives in the form `weft.module.name`.
+- The number of pages `weft docs` writes.
 - The files of code outside `src/weft/` and `scripts/`: `.claude/hooks/handoff.py`, which the documentation of `HandoffHook` names, and `docs/conf.py`.
 - That `IdentityPatches` and `DerivedShapes` are not built.
 
@@ -194,6 +197,6 @@ git checkout -- models/weft/weft.toml
 
 `main` does not hold `models/weft/` until the pull request merges. Both commands skip it and name it on standard error (`weft: refs/heads/main holds no model and was skipped`).
 
-The report's matrix has 69 rows. Its gap analysis lists 11 requirements with no verification case, the same 11 with the method test and no traced test, and 24 with no issue. It lists 16 requirements that are not built, in 23 entries, one for each component a requirement constrains. The other kinds have no entry. The report reads no source holon. `weft docs` writes 27 pages into `review/`, which stays untracked until the reviewer removes it.
+The report's matrix has 69 rows. Its gap analysis lists 11 requirements with no verification case, the same 11 with the method test and no traced test, and 24 with no issue. It lists 15 requirements that are not built, in 23 entries, one for each component a requirement constrains. The other kinds have no entry. The report reads no source holon. `weft docs` writes 27 pages into `review/`, which stays untracked until the reviewer removes it.
 
 The pull request has no base to compare the model with, because `main` holds no model, and `weft report --compare main` stops with a message that says so. The comparison applies from the first change to the model after the merge. A review of this pull request also covers the list under "What the tests check" of what the tests leave to review.
