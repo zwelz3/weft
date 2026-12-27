@@ -12,8 +12,9 @@ from collections import Counter
 import pytest
 from rdflib import OWL, RDF, RDFS, BNode, Graph, Literal, Namespace, URIRef
 from rdflib.compare import isomorphic
+from rdflib.term import Node
 
-from weft import __version__, intent, profile
+from weft import __version__, intent, profile, standard_library
 from weft.configuration import CONFIGURATION_FILE, ConfigurationError, read_configuration
 from weft.holons import CGA, build_holons, capability, model_holon, source_holon, version_holon
 from weft.intent import (
@@ -29,6 +30,7 @@ from weft.intent import (
 )
 from weft.normative import escape_name
 from weft.refs import RefError
+from weft.runner import run_in_working_tree
 from weft.test._checkout import ROOT, needs_checkout
 from weft.test._fprime import git
 from weft.test._model import CORPUS
@@ -1574,15 +1576,25 @@ DRAFT = PUMP.replace("P-1", "P-9").replace("Pump", "Draft")
 
 
 def ran_on_working_tree(capsys, top, library, *arguments, focus="P-1", name=REVIEW):
-    """The status, the output, and the lines on standard error of ``weft intent run`` without
-    a ref."""
+    """The status, the output, and the lines on standard error of ``weft intent run
+    --working-tree``."""
     status, written, errors = commanded(
-        capsys, top, library, "intent", "run", name, "--focus", focus, *arguments
+        capsys, top, library, "intent", "run", name, "--working-tree", "--focus", focus, *arguments
     )
     return status, json.loads(written), errors.splitlines()
 
 
-def test_a_run_without_a_ref_reads_the_edited_file_and_names_head_and_what_git_does_not_track(
+NO_TABLE = "weft: no source table is paired with refs/heads/main or with no ref"
+
+
+def stated_of(record):
+    """What ``record`` states of the working holon of the one run it records."""
+    (run,) = set(record.subjects(MODEL.filesDifferFromHead, None))
+    assert re.fullmatch(r".*/holon/working/[0-9a-f]{32}", run)
+    return {(term, value) for term, value in record.predicate_objects(run) if term in MODEL}
+
+
+def test_a_run_on_the_working_tree_reads_the_edited_file_and_names_head_and_what_git_does_not_track(
     pump, library, capsys
 ):
     pytest.importorskip("sysmlv2")
@@ -1601,18 +1613,22 @@ def test_a_run_without_a_ref_reads_the_edited_file_and_names_head_and_what_git_d
         "changed": ["pump.sysml"],
         "untracked": ["draft.sysml", "generated.sysml"],
         "paired_ref": "refs/heads/main",
+        "sources": [],
+        "branch": "refs/heads/main",
+        "left_out_sources": [],
     }
     record = provenance_of(ran)
-    assert set(record.predicate_objects(WORKING_TREE)) == {
+    assert stated_of(record) == {
         (MODEL.workingTreeHead, Literal(head)),
         (MODEL.filesDifferFromHead, Literal(True)),
-        (MODEL.configurationDiffersFromHead, Literal(False)),
+        (MODEL.definitionFilesDifferFromHead, Literal(False)),
     }
+    assert not list(record.predicate_objects(WORKING_TREE))
     assert not {MODEL.commit, MODEL.refName} & set(record.predicates())
     assert (None, None, URIRef(f"{BASE}holon/branch/main")) not in record
     assert errors == [
-        "weft: read the working tree with the sources paired with refs/heads/main; "
-        f"these files differ from HEAD ({head}): pump.sysml",
+        f"weft: read the working tree; these files differ from HEAD ({head}): pump.sysml",
+        NO_TABLE,
         "weft: draft.sysml is not tracked by git and was not read",
         "weft: generated.sysml is not tracked by git and was not read",
     ]
@@ -1620,12 +1636,17 @@ def test_a_run_without_a_ref_reads_the_edited_file_and_names_head_and_what_git_d
     assert (status, errors) == (0, [])
     assert without_identifiers(with_option) == without_identifiers(ran)
     assert git(pump, "status", "--porcelain") == before
-    status, errors = commanded(capsys, pump, library, "intent", "run", REVIEW, "--focus", "P-9")[
-        ::2
-    ]
+    status, errors = commanded(
+        capsys, pump, library, "intent", "run", REVIEW, "--working-tree", "--focus", "P-9"
+    )[::2]
     assert status == 1
-    assert "'P-9' is not the declared short name" in errors
-    assert "of the working tree" in errors
+    problem, *notes = errors.splitlines()
+    assert "'P-9' is not the declared short name" in problem
+    assert "of the working tree" in problem
+    assert notes == [
+        "weft: draft.sysml is not tracked by git and was not read",
+        "weft: generated.sysml is not tracked by git and was not read",
+    ]
 
 
 def test_a_run_on_a_clean_working_tree_states_that_the_files_are_those_of_head(
@@ -1641,11 +1662,14 @@ def test_a_run_on_a_clean_working_tree_states_that_the_files_are_those_of_head(
         "changed": [],
         "untracked": [],
         "paired_ref": "refs/heads/main",
+        "sources": [],
+        "branch": "refs/heads/main",
+        "left_out_sources": [],
     }
-    assert (WORKING_TREE, MODEL.filesDifferFromHead, Literal(False)) in provenance_of(ran)
+    assert (MODEL.filesDifferFromHead, Literal(False)) in stated_of(provenance_of(ran))
     assert errors == [
-        "weft: read the working tree with the sources paired with refs/heads/main; "
-        f"the files read are those of HEAD ({head})"
+        f"weft: read the working tree; the files read are those of HEAD ({head})",
+        NO_TABLE,
     ]
     _, recorded = ran_by_command(capsys, pump, library, REVIEW, "main", "--focus", "P-1")
     assert (ran["content"], ran["findings"]) == (recorded["content"], recorded["findings"])
@@ -1671,9 +1695,7 @@ def test_every_kind_of_difference_from_head_is_named(pump, library, capsys):
         "shapes/policy.ttl",
         CONFIGURATION_FILE,
     ]
-    assert set(provenance_of(ran).objects(WORKING_TREE, MODEL.configurationDiffersFromHead)) == {
-        Literal(True)
-    }
+    assert (MODEL.definitionFilesDifferFromHead, Literal(True)) in stated_of(provenance_of(ran))
 
 
 def test_a_run_on_the_working_tree_needs_no_commit_and_no_recorded_ref_that_holds_the_model(
@@ -1685,14 +1707,11 @@ def test_a_run_on_the_working_tree_needs_no_commit_and_no_recorded_ref_that_hold
     status, ran, errors = ran_on_working_tree(capsys, pump, library)
     assert (status, ran["working_tree"]["head"]) == (0, None)
     assert ran["working_tree"]["differs_from_head"] is True
-    assert set(provenance_of(ran).predicate_objects(WORKING_TREE)) == {
+    assert stated_of(provenance_of(ran)) == {
         (MODEL.filesDifferFromHead, Literal(True)),
-        (MODEL.configurationDiffersFromHead, Literal(True)),
+        (MODEL.definitionFilesDifferFromHead, Literal(True)),
     }
-    assert errors == [
-        "weft: read the working tree with the sources paired with refs/heads/main; "
-        "HEAD names no commit"
-    ]
+    assert errors == ["weft: read the working tree; HEAD names no commit", NO_TABLE]
 
 
 def test_a_run_on_a_recorded_ref_does_not_change_with_the_working_trees_model(
@@ -1725,13 +1744,96 @@ def test_a_run_on_the_working_tree_refuses_a_weft_toml_git_does_not_track(pump, 
     pytest.importorskip("sysmlv2")
     git(pump, "rm", "-q", "--cached", CONFIGURATION_FILE)
     status, written, errors = commanded(
-        capsys, pump, library, "intent", "run", REVIEW, "--focus", "P-1"
+        capsys, pump, library, "intent", "run", REVIEW, "--working-tree", "--focus", "P-1"
     )
     assert (status, written) == (1, "")
     assert "names no file git tracks in the working tree" in errors
+    write(pump, {CONFIGURATION_FILE: "not TOML"})
+    assert (
+        commanded(
+            capsys, pump, library, "intent", "run", REVIEW, "--working-tree", "--focus", "P-1"
+        )[2]
+        == errors
+    )
+    with pytest.raises(RefError, match="names no file git tracks in the working tree"):
+        run_in_working_tree(pump, REVIEW, "P-1", library=library)
+
+
+@pytest.mark.parametrize("imported", [False, True])
+def test_a_run_that_cannot_start_names_what_git_does_not_track(pump, library, capsys, imported):
+    pytest.importorskip("sysmlv2")
+    write(pump, {"generated.sysml": "package Lib { part def Motor; }\n"})
+    if imported:
+        edit = replaced("part pump;", "private import Lib::*;\n\tpart pump : Motor;")
+        write(pump, {"pump.sysml": edit(PUMP)})
+    status, written, errors = commanded(
+        capsys,
+        pump,
+        library,
+        "intent",
+        "run",
+        REVIEW,
+        "--working-tree",
+        "--json",
+        "--focus",
+        "P-1" if imported else "Lib",
+    )
+    problem, note = errors.splitlines()
+    assert (status, written) == (1, "")
+    assert ("unresolved reference" if imported else "is not the declared short name") in problem
+    assert note == "weft: generated.sysml is not tracked by git and was not read"
+
+
+def test_the_files_of_a_submodule_and_of_a_nested_repository_are_listed(pump, library, tmp_path):
+    pytest.importorskip("sysmlv2")
+    text = PROJECT_FILE.replace('sources = ["*.sysml"]', 'sources = ["*.sysml", "*/*.sysml"]')
+    assert text != PROJECT_FILE
+    write(pump, {CONFIGURATION_FILE: text})
+    other = repository(tmp_path.resolve() / "other", {"library.sysml": DRAFT})
+    git(pump, "clone", "-q", str(other), "nested")
+    git(pump, "clone", "-q", str(other), "module")
+    git(pump, "-c", "advice.addEmbeddedRepo=false", "add", "module")
+    write(pump, {"module/draft.sysml": DRAFT, "nested/readme.txt": ""})
+    ran = run_in_working_tree(pump, REVIEW, "P-1", library=library)
+    assert ran.working_tree is not None
+    assert ran.working_tree.untracked == (
+        "module/draft.sysml",
+        "module/library.sysml",
+        "nested/library.sysml",
+    )
+
+
+def test_the_paths_of_a_project_in_a_subdirectory_are_from_the_top_level(tmp_path, library):
+    pytest.importorskip("sysmlv2")
+    top = repository(
+        tmp_path.resolve() / "top", {f"model/{path}": data for path, data in FILES.items()}
+    )
+    text = PROJECT_FILE.replace('"own/intents"', '"model/own/intents"')
+    write(top, {f"model/{CONFIGURATION_FILE}": text})
+    git(top, "commit", "-q", "-a", "-m", "Name the directory from the top level")
+    write(top, {"model/pump.sysml": EDITED, "model/draft.sysml": DRAFT, "other.sysml": DRAFT})
+    ran = run_in_working_tree(top / "model", REVIEW, "P-1", library=library)
+    assert ran.working_tree is not None
+    assert ran.working_tree.changed == ("model/pump.sysml",)
+    assert ran.working_tree.untracked == ("model/draft.sysml",)
+
+
+def test_a_run_on_the_working_tree_reads_the_library_it_is_given(pump, tmp_path, monkeypatch):
+    monkeypatch.setenv(standard_library.VARIABLE, str(tmp_path / "from-environment"))
+    given = tmp_path / "given"
+    with pytest.raises(standard_library.LibraryError, match=re.escape(str(given))):
+        run_in_working_tree(pump, REVIEW, "P-1", library=given)
 
 
 CORPUS_TREE = URIRef(f"{CORPUS_BASE}holon/working-tree")
+CORPUS_TABLES = [
+    "issues-main",
+    "test-inventory-main",
+    "test-results-682ff15",
+    "test-results-794dd92",
+    "tickets-main",
+]
+"""The source tables of the corpus that name its current ref or no ref."""
 
 
 @pytest.fixture
@@ -1749,7 +1851,7 @@ def test_a_run_on_the_working_tree_reads_the_source_holons_files_from_it(
     title = "Write the Weft profile package and alignment file"
     issues = (corpus_copy / "issues.csv").read_text(encoding="utf-8")
     write(corpus_copy, {"issues.csv": replaced(title, "Edited title")(issues)})
-    status, ran, _ = ran_on_working_tree(
+    status, ran, errors = ran_on_working_tree(
         capsys, corpus_copy, library, focus="SYS-001", name=CORPUS_INTENT
     )
     assert (status, ran["findings"], ran["denial"]) == (0, [], None)
@@ -1761,16 +1863,96 @@ def test_a_run_on_the_working_tree_reads_the_source_holons_files_from_it(
     }
     assert ran["working_tree"]["changed"] == [f"{CORPUS_PATH}/issues.csv"]
     record = provenance_of(ran)
-    assert set(record.predicate_objects(CORPUS_TREE)) == {
+    assert stated_of(record) == {
         (MODEL.workingTreeHead, Literal(head)),
-        (MODEL.filesDifferFromHead, Literal(False)),
-        (MODEL.configurationDiffersFromHead, Literal(False)),
+        (MODEL.filesDifferFromHead, Literal(True)),
+        (MODEL.definitionFilesDifferFromHead, Literal(False)),
     }
-    for name in CORPUS_SOURCES:
-        read = URIRef(source_holon(CORPUS_BASE, name))
-        assert set(record.predicate_objects(read)) == {
-            (MODEL.filesDifferFromHead, Literal(name == "issues-main"))
-        }
+    for read in (CORPUS_TREE, *(source_holon(CORPUS_BASE, name) for name in CORPUS_SOURCES)):
+        assert not list(record.predicate_objects(URIRef(read)))
+    assert ran["working_tree"]["sources"] == CORPUS_TABLES
+    assert errors[1] == (
+        "weft: read the source tables paired with refs/heads/main or with no ref: "
+        f"{', '.join(CORPUS_TABLES)}"
+    )
+
+
+def values_of_model_terms(record):
+    """The values of each term of the model vocabulary for each subject of ``record``."""
+    values: dict[tuple[Node, Node], set[Node]] = {}
+    for subject, predicate, value in record:
+        if predicate in MODEL:
+            values.setdefault((subject, predicate), set()).add(value)
+    return values
+
+
+@needs_checkout
+def test_the_records_of_runs_on_the_working_tree_and_on_a_ref_merge_without_a_conflict(
+    corpus_copy, library, capsys
+):
+    pytest.importorskip("sysmlv2")
+
+    def on_the_working_tree():
+        _, ran, _ = ran_on_working_tree(
+            capsys, corpus_copy, library, focus="SYS-001", name=CORPUS_INTENT
+        )
+        return provenance_of(ran)
+
+    _, recorded = ran_by_command(
+        capsys, corpus_copy, library, CORPUS_INTENT, "main", "--focus", "SYS-001"
+    )
+    clean = on_the_working_tree()
+    git(corpus_copy, "commit", "-q", "--allow-empty", "-m", "Move HEAD")
+    issues = (corpus_copy / "issues.csv").read_text(encoding="utf-8")
+    write(corpus_copy, {"issues.csv": issues.replace("alignment file", "Edited title")})
+    dirty = on_the_working_tree()
+    merged = provenance_of(recorded) + clean + dirty
+    values = values_of_model_terms(merged)
+    assert {predicate for _, predicate in values} >= {
+        MODEL.commit,
+        MODEL.sourceCommit,
+        MODEL.workingTreeHead,
+        MODEL.filesDifferFromHead,
+        MODEL.definitionFilesDifferFromHead,
+        MODEL.definitionHead,
+    }
+    assert {len(found) for found in values.values()} == {1}
+    assert set(merged.objects(None, MODEL.filesDifferFromHead)) == {Literal(True), Literal(False)}
+    assert len(set(merged.objects(None, MODEL.workingTreeHead))) == 2
+
+
+@needs_checkout
+@pytest.mark.parametrize("detached", [False, True])
+def test_a_run_names_the_checked_out_branchs_source_tables_that_it_leaves_out(
+    corpus_copy, library, capsys, detached
+):
+    pytest.importorskip("sysmlv2")
+    git(corpus_copy, "checkout", "-q", "-b", "feature")
+    text = (corpus_copy / CONFIGURATION_FILE).read_text(encoding="utf-8")
+    table = """
+[branch.feature]
+
+[source.issues-feature]
+adapter = "issues"
+path = "models/profile-corpus/issues.csv"
+ref = "feature"
+"""
+    write(corpus_copy, {CONFIGURATION_FILE: text + table})
+    if detached:
+        git(corpus_copy, "checkout", "-q", "--detach")
+    _, ran, errors = ran_on_working_tree(
+        capsys, corpus_copy, library, focus="SYS-001", name=CORPUS_INTENT
+    )
+    state = ran["working_tree"]
+    assert (state["paired_ref"], state["sources"]) == ("refs/heads/main", CORPUS_TABLES)
+    assert (state["branch"], state["left_out_sources"]) == (
+        (None, []) if detached else ("refs/heads/feature", ["issues-feature"])
+    )
+    line = (
+        "weft: did not read the source tables paired with the checked-out branch "
+        "refs/heads/feature: issues-feature"
+    )
+    assert (line in errors) is not detached
 
 
 @needs_checkout
@@ -1806,11 +1988,32 @@ def test_a_run_on_the_working_tree_refuses_a_source_file_git_does_not_track(
     pytest.importorskip("sysmlv2")
     git(corpus_copy, "rm", "-q", "--cached", "issues.csv")
     status, written, errors = commanded(
-        capsys, corpus_copy, library, "intent", "run", CORPUS_INTENT, "--focus", "SYS-001"
+        capsys,
+        corpus_copy,
+        library,
+        "intent",
+        "run",
+        CORPUS_INTENT,
+        "--working-tree",
+        "--focus",
+        "SYS-001",
     )
     assert (status, written) == (1, "")
     path = f"{CORPUS_PATH}/issues.csv"
     assert f"source 'issues-main': git does not track {path}: run `git add -- {path}`" in errors
+
+
+@needs_checkout
+@pytest.mark.skipif(os.name == "nt", reason="needs symbolic links")
+def test_a_run_on_the_working_tree_refuses_a_source_file_replaced_by_a_symbolic_link(
+    corpus_copy, library, tmp_path
+):
+    pytest.importorskip("sysmlv2")
+    issues = corpus_copy / "issues.csv"
+    issues.rename(tmp_path / "outside.csv")
+    issues.symlink_to(tmp_path / "outside.csv")
+    with pytest.raises(RefError, match="symbolic link"):
+        run_in_working_tree(corpus_copy, CORPUS_INTENT, "SYS-001", library=library)
 
 
 @needs_checkout

@@ -448,6 +448,20 @@ def changed_files(root: Path, head: str | None, paths: Sequence[str]) -> list[st
     return [path for path in sorted(paths) if entry_at(root, head, path) != staged.get(path)]
 
 
+def head_branch(root: Path) -> str | None:
+    """Return the full name of the branch ``HEAD`` names, which may have no commit, or
+    ``None`` when ``HEAD`` is detached.
+
+    Raises:
+        RefError: ``root`` is not in a git working tree.
+    """
+    top = top_level(root)
+    try:
+        return git(top, "symbolic-ref", "--quiet", "HEAD").decode("utf-8", "replace").strip()
+    except RefError:
+        return None
+
+
 def tracked_file(root: Path, path: str) -> bytes:
     """Return the working tree's contents of the tracked file at ``path``.
 

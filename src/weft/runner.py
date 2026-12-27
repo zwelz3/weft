@@ -53,6 +53,7 @@ from weft.intent import (
     shipped_intents,
     unshipped_intents,
 )
+from weft.refs import head_branch
 from weft.settings import Selection, read_project
 from weft.sources import read_sources
 from weft.standard_library import resolve
@@ -124,7 +125,22 @@ class WorkingTreeState(NamedTuple):
     of a project intent's definition. A file the tree holds and git no longer tracks is one."""
     untracked: tuple[str, ...]
     """The paths, from the top level, of the files the model's source patterns match that git
-    does not track, the ones it ignores included. The run did not read them."""
+    does not track, the ones it ignores and those of a submodule or of another repository
+    inside the working tree included. The run did not read them."""
+    sources: tuple[str, ...]
+    """The names of the ``[source.<name>]`` tables whose files the run read."""
+    branch: str | None
+    """The full name of the branch ``HEAD`` names, or ``None`` when ``HEAD`` is detached."""
+    left_out_sources: tuple[str, ...]
+    """The names of the ``[source.<name>]`` tables that name :attr:`branch` and whose files the
+    run did not read, because :attr:`branch` is not :attr:`paired`."""
+
+    @property
+    def differs_from_head(self) -> bool:
+        """Whether a file the run read differs from the tree of the commit ``HEAD`` names,
+        which is true when ``HEAD`` names none.
+        """
+        return self.head is None or bool(self.changed)
 
 
 class IntentRun(NamedTuple):
@@ -333,15 +349,23 @@ def definition_state(definition: IntentDefinition) -> Graph:
     return state
 
 
-HOLON_STATE = (
-    MODEL.refName,
-    MODEL.commit,
-    MODEL.sourceCommit,
-    MODEL.workingTreeHead,
-    MODEL.configurationDiffersFromHead,
-    MODEL.filesDifferFromHead,
-)
-"""The terms of the model holon's description that state what a holon was read from."""
+def working_tree_state(
+    working: str, state: WorkingTreeState, definition: IntentDefinition
+) -> Graph:
+    """Return what a run's provenance records of the working tree the run read.
+
+    The subject of each triple is the run's working holon, whose IRI no other
+    run has, so the records of several runs can be merged.
+    """
+    run = URIRef(working)
+    recorded = Graph()
+    if state.head is not None:
+        recorded.add((run, MODEL.workingTreeHead, Literal(state.head)))
+    recorded.add((run, MODEL.filesDifferFromHead, Literal(state.differs_from_head)))
+    if definition.working_tree is not None:
+        differs = Literal(definition.working_tree.differs_from_head)
+        recorded.add((run, MODEL.definitionFilesDifferFromHead, differs))
+    return recorded
 
 
 def provenance(
@@ -350,22 +374,28 @@ def provenance(
     model: Graph,
     read: set[URIRef],
     definition: IntentDefinition,
+    working_tree: WorkingTreeState | None = None,
 ) -> Graph:
-    """Return the working holon's PROV-O record with what each holon in ``read`` was read from.
+    """Return the working holon's PROV-O record with the commit of each holon in ``read``.
 
     The record is the working holon's context graph without holonic's
-    ``cga:lastProjectionHash``, each holon read with the
-    :data:`HOLON_STATE` terms the model holon's description gives it, and the
-    triples :func:`definition_state` returns.
+    ``cga:lastProjectionHash``, each holon read with its ``mdl:refName``
+    and ``mdl:commit`` or its ``mdl:sourceCommit`` from the model holon's
+    description, and the triples :func:`definition_state` returns, or for a
+    run on the working tree those :func:`working_tree_state` returns.
     """
-    record = definition_state(definition)
+    record = (
+        definition_state(definition)
+        if working_tree is None
+        else working_tree_state(working, working_tree, definition)
+    )
     context = f"{working}/context"
     if dataset.backend.graph_exists(context):
         for triple in dataset.backend.get_graph(context):
             if triple[1] != CGA.lastProjectionHash:
                 record.add(triple)
     for holon in read:
-        for predicate in HOLON_STATE:
+        for predicate in (MODEL.refName, MODEL.commit, MODEL.sourceCommit):
             for value in model.objects(holon, predicate):
                 record.add((holon, predicate, value))
     return record
@@ -379,10 +409,12 @@ def run_on_version(
     label: str,
     focus: str,
     agent_name: str,
+    working_tree: WorkingTreeState | None = None,
 ) -> IntentRun:
     """Run an intent the model holon offers on the version holon ``version``.
 
-    ``label`` names the version in the working holon's label and in errors.
+    ``label`` names the version in the working holon's label and in errors, and
+    ``working_tree`` states what a run on the working tree read.
     The other arguments, the run, and the errors are those of
     :func:`run_intent`, except that the run has no ``ref``, and that its
     ``commit`` is ``None`` when the model holon records none for ``version``.
@@ -426,7 +458,7 @@ def run_on_version(
             if report.health != MembraneHealth.COMPROMISED:
                 interior = dataset.backend.get_graph(f"{working}/interior")
                 content = fragment(interior, definition.paths.values(), URIRef(focus))
-        record = provenance(dataset, working, model, traversed, definition)
+        record = provenance(dataset, working, model, traversed, definition, working_tree)
     finally:
         dataset.remove_holon(working)
     commit = model.value(version, MODEL.commit)
@@ -442,6 +474,7 @@ def run_on_version(
         [] if report is None else findings(definition, report),
         content,
         denial,
+        working_tree,
     )
 
 
@@ -710,6 +743,20 @@ def run_in_checkout(
     return ran
 
 
+def left_out_sources(
+    configuration: Configuration, branch: str | None, paired: RecordedRef
+) -> tuple[str, ...]:
+    """Return the names of the sources that name ``branch``, when it is not ``paired``."""
+    named = {source.name: configuration.recorded_ref(source) for source in configuration.sources}
+    return tuple(
+        sorted(
+            name
+            for name, ref in named.items()
+            if ref is not None and ref != paired and ref.full_name == branch
+        )
+    )
+
+
 def run_in_working_tree(
     root: Path,
     intent: str,
@@ -728,7 +775,7 @@ def run_in_working_tree(
     holons are those paired with the recorded ref marked current and those
     paired with no ref. The file of a source whose table names no commit is
     read from the working tree, and its keys resolve against the working
-    tree's model. ``weft intent run`` without a ref makes this call, and the
+    tree's model. ``weft intent run --working-tree`` makes this call, and the
     MCP service does not.
 
     Args:
@@ -749,7 +796,9 @@ def run_in_working_tree(
         weft.refs.RefError: git does not track ``weft.toml`` or the file of a
             source holon, or a file cannot be read.
         Exception: Every other error is raised as :func:`run_in_checkout`
-            states, except those of a recorded ref.
+            states, except those of a recorded ref. An error that the model, the
+            focus, or a source holon raises has a note for each file the source
+            patterns match that git does not track.
     """
     from weft.versions import (
         configuration_path,
@@ -757,16 +806,40 @@ def run_in_working_tree(
         untracked_sources,
     )
 
-    offered = offered_intent(root, intent, [focus], configuration, selection)
+    file = (root / CONFIGURATION_FILE if configuration is None else configuration).absolute()
+    configured_at = configuration_path(root, file)
+    offered = offered_intent(root, intent, [focus], file, selection)
     settled, definition = offered.configuration, offered.definition
     holding = resolve(library, deep=library is not None)
-    version = derive_working_tree_version(root, settled, offered.file, offered.model, holding)
-    element = focus_element(version, offered.foci[0])
-    sources = read_sources(root, settled, [version])
+    untracked = untracked_sources(root, offered.model.sources, every=True)
+    try:
+        version = derive_working_tree_version(root, settled, file, offered.model, holding)
+        element = focus_element(version, offered.foci[0])
+        sources = read_sources(root, settled, [version])
+    except Exception as error:
+        for path in untracked:
+            error.add_note(f"{path} is not tracked by git and was not read")
+        raise
     dataset = build_holons(
         settled, [version], sources, definitions=offered.definitions, left_out=offered.left_out
     )
-    ran = run_on_version(
+    changed = {*version.changed}
+    changed.update(source.configured.path for source in sources if source.differs_from_head)
+    if version.working_tree.differs_from_head:
+        changed.add(configured_at)
+    if definition.working_tree is not None:
+        changed.update(definition.working_tree.changed)
+    branch = head_branch(root)
+    state = WorkingTreeState(
+        version.working_tree.head,
+        version.paired,
+        tuple(sorted(changed)),
+        tuple(untracked),
+        tuple(sorted(source.configured.name for source in sources)),
+        branch,
+        left_out_sources(settled, branch, version.paired),
+    )
+    return run_on_version(
         dataset,
         settled,
         definition,
@@ -774,17 +847,5 @@ def run_in_working_tree(
         version_label(version),
         element,
         f"{AGENT_NAME}/{__version__}" if agent is None else agent,
+        state,
     )
-    changed = {*version.changed}
-    changed.update(source.configured.path for source in sources if source.differs_from_head)
-    if version.working_tree.differs_from_head:
-        changed.add(configuration_path(root, offered.file))
-    if definition.working_tree is not None:
-        changed.update(definition.working_tree.changed)
-    state = WorkingTreeState(
-        version.working_tree.head,
-        version.paired,
-        tuple(sorted(changed)),
-        tuple(untracked_sources(root, offered.model.sources, ignored=True)),
-    )
-    return ran._replace(working_tree=state)

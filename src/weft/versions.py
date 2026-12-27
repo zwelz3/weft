@@ -56,6 +56,9 @@ from weft.refs import (
 from weft.settings import Selection, library_configurations, packaged_sources
 from weft.toolkit import Export, RequirementCollisionError, export_texts
 
+SUBMODULE_MODE = "160000"
+"""The mode of a submodule's entry in the index."""
+
 
 def caseless(path: str) -> str:
     """Return ``path`` with its letter case and its Unicode normalization folded."""
@@ -245,14 +248,42 @@ def working_tree_files(root: Path, patterns: Sequence[str]) -> list[tuple[str, b
     return [(path, (top / path).read_bytes()) for path in paths]
 
 
-def untracked_sources(root: Path, patterns: Sequence[str], *, ignored: bool = False) -> list[str]:
+def nested_files(root: Path, repositories: Iterable[str]) -> list[str]:
+    """Return the files of the submodules and of the untracked ``repositories`` under the top
+    level, which ``git ls-files`` does not list.
+
+    Args:
+        root: A directory inside the git working tree.
+        repositories: The paths of untracked repositories from the top level.
+
+    Returns:
+        Each file's ``/``-separated path from the top level. A repository's own ``.git`` is
+        left out, and a symbolic link is a file.
+    """
+    top = top_level(root)
+    submodules = [path for path, mode in index_modes(root).items() if mode == SUBMODULE_MODE]
+    found: set[str] = set()
+    for repository in {*submodules, *repositories}:
+        for directory, below, files in os.walk(top / repository):
+            links = [name for name in below if os.path.islink(os.path.join(directory, name))]
+            below[:] = [name for name in below if name != ".git"]
+            found.update(
+                (Path(directory) / name).relative_to(top).as_posix()
+                for name in (*files, *links)
+                if name != ".git"
+            )
+    return sorted(found)
+
+
+def untracked_sources(root: Path, patterns: Sequence[str], *, every: bool = False) -> list[str]:
     """Return the files under ``root`` that git neither tracks nor ignores and
     that ``patterns`` select as :func:`working_tree_sources` selects tracked files.
 
     Args:
         root: The project's root directory, inside a git working tree.
         patterns: The patterns, relative to ``root``.
-        ignored: Whether the files git ignores are returned too.
+        every: Whether the files git ignores, and those of a submodule or of another
+            repository inside the working tree, are returned too.
 
     Returns:
         Each file's ``/``-separated path from the top level, in path order.
@@ -262,9 +293,12 @@ def untracked_sources(root: Path, patterns: Sequence[str], *, ignored: bool = Fa
             git working tree.
     """
     prefix = root_prefix(root)
-    excluded = () if ignored else ("--exclude-standard",)
+    excluded = () if every else ("--exclude-standard",)
     listing = git(root, "ls-files", "--others", *excluded, "-z", "--full-name", ":/")
     paths = [path.decode("utf-8", "surrogateescape") for path in listing.split(b"\0") if path]
+    if every:
+        files = [path for path in paths if not path.endswith("/")]
+        paths = files + nested_files(root, {*paths}.difference(files))
     return [
         f"{prefix}{name}".encode("utf-8", "surrogateescape").decode("utf-8", "replace")
         for name in source_names(paths, prefix, patterns)

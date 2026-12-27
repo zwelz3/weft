@@ -230,6 +230,42 @@ def add_sync_command(commands: Any) -> None:
     add_project_options(syncing)
 
 
+class RecordedRefArgument(argparse.Action):
+    """The positional ``ref`` of ``weft intent run``, refused after ``--working-tree``."""
+
+    def __call__(
+        self, parser: argparse.ArgumentParser, namespace: Any, values: Any, option: Any = None
+    ) -> None:
+        """Set the ref, or refuse it when ``--working-tree`` is given."""
+        if namespace.working_tree:
+            raise argparse.ArgumentError(self, "not allowed with argument --working-tree")
+        setattr(namespace, self.dest, values)
+
+
+class WorkingTreeOption(argparse.Action):
+    """The option ``--working-tree``, refused after a ref.
+
+    The option makes ``ref`` no longer required, so a parser reads one command line. A
+    positional with ``nargs="?"`` is not used, because ``argparse`` before Python 3.13 gives
+    it its default at the first option and refuses a ref that follows one.
+    """
+
+    def __init__(
+        self, option_strings: Sequence[str], dest: str, ref: argparse.Action, help: str
+    ) -> None:
+        super().__init__(option_strings, dest, nargs=0, default=False, help=help)
+        self.ref = ref
+
+    def __call__(
+        self, parser: argparse.ArgumentParser, namespace: Any, values: Any, option: Any = None
+    ) -> None:
+        """Select the working tree, or refuse to when a ref is given."""
+        if namespace.ref is not None:
+            raise argparse.ArgumentError(self, "not allowed with argument ref")
+        self.ref.required = False
+        setattr(namespace, self.dest, True)
+
+
 def add_intent_command(commands: Any) -> None:
     """Add the ``intent`` subcommand to the subparsers ``commands``."""
     intent = commands.add_parser(
@@ -245,7 +281,7 @@ def add_intent_command(commands: Any) -> None:
             "Run an intent the configuration offers, one Weft ships or one the project "
             "defines, on a recorded ref or the working tree and a focus element, and write one "
             "JSON object with the fields of the MCP service's run_intent. The model is read at "
-            "the ref's commit, or without a ref from the files of the working tree that git "
+            "the ref's commit, or with --working-tree from the files of the working tree that git "
             "tracks, and the object then gains the field working_tree. The definition of a "
             "project's intent is read from the working tree. Exit "
             "status: 0 when the run passes, and 1 when an input is closed, a result is at "
@@ -254,10 +290,18 @@ def add_intent_command(commands: Any) -> None:
         ),
     )
     running.add_argument("intent", help="the intent, by the name of its [intent.<name>] table")
-    running.add_argument(
+    ref = running.add_argument(
         "ref",
-        nargs="?",
-        help="the recorded ref, by its name or its full name (default: the working tree)",
+        action=RecordedRefArgument,
+        help="the recorded ref, by its name or its full name; required without --working-tree",
+    )
+    running.add_argument(
+        "--working-tree",
+        action=WorkingTreeOption,
+        ref=ref,
+        help=(
+            "in place of a ref, read the files git tracks, with the contents the working tree holds"
+        ),
     )
     running.add_argument(
         "--focus",
@@ -273,7 +317,7 @@ def add_intent_command(commands: Any) -> None:
         action="store_true",
         help=(
             "write JSON, which the command writes without the option too, and no line on "
-            "standard error about the working tree"
+            "standard error about the working tree a completed run read"
         ),
     )
     add_project_options(running)
@@ -764,22 +808,44 @@ class Outcome(NamedTuple):
     status: int = 0
 
 
-def served_project(arguments: argparse.Namespace) -> Project:
+def tracked_location(arguments: argparse.Namespace) -> Located:
+    """Return what :func:`locate` returns, without reading the configuration file.
+
+    Raises:
+        weft.configuration.ConfigurationError: As :func:`locate` states.
+        CommandError: The file is refused as ``weft.versions.configuration_path`` states.
+    """
+    from weft.versions import configuration_path
+
+    located = locate(arguments)
+    try:
+        configuration_path(located.root, located.configuration_file)
+    except RefError as error:
+        raise CommandError(str(error)) from error
+    return located
+
+
+def served_project(
+    arguments: argparse.Namespace,
+    locating: Callable[[argparse.Namespace], Located] = locate,
+) -> Project:
     """Return the project that ``weft check``, ``weft validate``, and ``weft intent run`` run on.
+
+    ``locating`` finds the configuration file and the root, and runs before the file is read.
 
     Raises:
         CommandError: The error holds each of: no standard library directory
             is found, or the one found does not hold the library, no
             configuration file is found, and, when the command line leaves a
             model setting to the configuration, the configuration is invalid
-            or names no source pattern.
+            or names no source pattern; or ``locating`` refuses the file.
     """
     from weft.service import Project
 
     checks = Preconditions()
     selected = selection(arguments)
     library = checks.attempt(lambda: library_directory(arguments))
-    located = checks.attempt(lambda: locate(arguments))
+    located = checks.attempt(lambda: locating(arguments))
     if located is not None and None in selected:
         file = located.configuration_file
         checks.attempt(lambda: selected.over(read_configuration(file).model, str(file)))
@@ -851,8 +917,8 @@ def unnamed_failure(error: Exception) -> str:
     return f"{type(error).__name__}: {error}"
 
 
-def problems_of(error: Exception) -> Sequence[str]:
-    """Return the problems :func:`main` writes for an exception a subcommand raises."""
+def named_problems(error: Exception) -> Sequence[str]:
+    """Return the problems :func:`main` writes for ``error`` itself."""
     if isinstance(error, OSError):
         return [f"{error.filename}: {error.strerror}" if error.filename else str(error)]
     if isinstance(error, CommandError | ConfigurationError):
@@ -865,6 +931,13 @@ def problems_of(error: Exception) -> Sequence[str]:
             return [f"{one_line(str(error))}; weft check lists each one in the working tree"]
         return [str(error)]
     return [unnamed_failure(error)]
+
+
+def problems_of(error: Exception) -> Sequence[str]:
+    """Return the problems :func:`main` writes for an exception a subcommand raises, and
+    the notes added to it (``BaseException.add_note``).
+    """
+    return [*named_problems(error), *getattr(error, "__notes__", ())]
 
 
 def run_check(arguments: argparse.Namespace) -> Outcome:
@@ -983,17 +1056,30 @@ def run_validate(arguments: argparse.Namespace) -> Outcome:
 
 
 def note_working_tree(state: WorkingTreeState) -> None:
-    """Write to standard error what a run on the working tree read: the ref its sources pair
-    with, the commit ``HEAD`` names, the files that differ from it, and those not read.
+    """Write to standard error what a run on the working tree read: the commit ``HEAD`` names,
+    the files that differ from it, the source tables read and those of the checked-out branch
+    that were not, and the files not read.
     """
-    read = f"read the working tree with the sources paired with {state.paired.full_name}"
     if state.head is None:
         against = "HEAD names no commit"
     elif state.changed:
         against = f"these files differ from HEAD ({state.head}): {', '.join(state.changed)}"
     else:
         against = f"the files read are those of HEAD ({state.head})"
-    print(escaped(f"weft: {one_line(f'{read}; {against}')}"), file=sys.stderr)
+    paired = f"with {state.paired.full_name} or with no ref"
+    tables = (
+        f"read the source tables paired {paired}: {', '.join(state.sources)}"
+        if state.sources
+        else f"no source table is paired {paired}"
+    )
+    lines = [f"read the working tree; {against}", tables]
+    if state.left_out_sources:
+        lines.append(
+            f"did not read the source tables paired with the checked-out branch {state.branch}: "
+            f"{', '.join(state.left_out_sources)}"
+        )
+    for line in lines:
+        print(escaped(f"weft: {one_line(line)}"), file=sys.stderr)
     note_untracked(state.untracked)
 
 
@@ -1010,10 +1096,13 @@ def working_tree_output(ran: IntentRun, name: str, version: str) -> dict[str, An
         **run_fields(ran, name, version),
         "working_tree": {
             "head": state.head,
-            "differs_from_head": state.head is None or bool(state.changed),
+            "differs_from_head": state.differs_from_head,
             "changed": list(state.changed),
             "untracked": list(state.untracked),
             "paired_ref": state.paired.full_name,
+            "sources": list(state.sources),
+            "branch": state.branch,
+            "left_out_sources": list(state.left_out_sources),
         },
     }
 
@@ -1022,7 +1111,7 @@ def run_intent(arguments: argparse.Namespace) -> Outcome:
     """Return the output and the exit status of ``weft intent run``.
 
     The run is the one ``weft.runner.run_in_checkout`` makes with its default
-    agent, or without a ref the one ``weft.runner.run_in_working_tree`` makes,
+    agent, or with ``--working-tree`` the one ``weft.runner.run_in_working_tree`` makes,
     which :func:`note_working_tree` describes on standard error unless
     ``--json`` is given. The status is 0 when the run passes and 1 when it is denied or
     has a result at Violation.
@@ -1037,8 +1126,8 @@ def run_intent(arguments: argparse.Namespace) -> Outcome:
     from weft import __version__, runner
     from weft.service import run_output
 
-    project = served_project(arguments)
-    if arguments.ref is None:
+    if arguments.working_tree:
+        project = served_project(arguments, tracked_location)
         ran = runner.run_in_working_tree(
             project.root,
             arguments.intent,
@@ -1051,6 +1140,7 @@ def run_intent(arguments: argparse.Namespace) -> Outcome:
             note_working_tree(ran.working_tree)
         read = working_tree_output(ran, runner.AGENT_NAME, __version__)
         return Outcome(json.dumps(read, indent=2), 0 if read["passed"] else FOUND)
+    project = served_project(arguments)
     ran = runner.run_in_checkout(
         project.root,
         arguments.intent,

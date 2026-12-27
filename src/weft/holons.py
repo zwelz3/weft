@@ -545,28 +545,12 @@ def checked_inputs(
         raise ValueError(f"the configured sources {missing} are not given once each")
 
 
-def version_description(version: AnyVersion, holon: URIRef) -> Graph:
-    """Return what the model holon's interior and the context of ``holon``, the version holon
-    of ``version``, both record: the ref and its commit, or the state of the working tree.
-    """
-    description = Graph()
-    if isinstance(version, Version):
-        description.add((holon, MODEL.refName, Literal(version.ref.full_name)))
-        description.add((holon, MODEL.commit, Literal(version.commit)))
-        return description
-    head = version.working_tree.head
-    if head is not None:
-        description.add((holon, MODEL.workingTreeHead, Literal(head)))
-    differs = Literal(head is None or bool(version.changed))
-    description.add((holon, MODEL.filesDifferFromHead, differs))
-    configured = Literal(version.working_tree.differs_from_head)
-    description.add((holon, MODEL.configurationDiffersFromHead, configured))
-    return description
-
-
 def version_context(version: AnyVersion, holon: URIRef) -> Graph:
     """Return the context graph of the version holon ``holon`` of ``version``."""
-    context = version_description(version, holon)
+    context = Graph()
+    if isinstance(version, Version):
+        context.add((holon, MODEL.refName, Literal(version.ref.full_name)))
+        context.add((holon, MODEL.commit, Literal(version.commit)))
     if version.working_tree is not None:
         context.add((holon, MODEL.configuredFromWorkingTree, Literal(True)))
         context.add((holon, MODEL.configurationBlob, Literal(version.working_tree.blob)))
@@ -613,7 +597,8 @@ def build_holons(
     Given the working tree's version alone, the model holon has that version's
     holon as its one member and offers its template in place of the recorded
     refs' templates. It holds no ``mdl:recordedRef``, no ``mdl:currentRef``,
-    and no portal to a version holon.
+    and no portal to a version holon, and its interior records nothing of what
+    the version holon was read from.
 
     Args:
         configuration: The project's configuration, read from the working
@@ -691,9 +676,10 @@ def build_holons(
             if version.policy is not None:
                 dataset.backend.put_graph(project_policy(iri), version.policy)
                 dataset.register_layer(iri, project_policy(iri), "boundary")
-            description += version_description(version, URIRef(iri))
             add_layer(dataset, iri, "context", version_context(version, URIRef(iri)))
             if isinstance(version, Version):
+                description.add((URIRef(iri), MODEL.refName, Literal(version.ref.full_name)))
+                description.add((URIRef(iri), MODEL.commit, Literal(version.commit)))
                 description.add((URIRef(model), MODEL.recordedRef, URIRef(iri)))
                 portal = model_portal(base, version.ref.kind, version.ref.name)
                 add_portal(dataset, portal, model, iri, label)
@@ -706,10 +692,7 @@ def build_holons(
             add_portal(dataset, model_portal(base, SOURCE, name), model, iri, name)
             description.add((URIRef(iri), MODEL.adapter, Literal(source.configured.adapter)))
             description.add((URIRef(iri), MODEL.sourcePath, Literal(source.configured.path)))
-            if source.read_at is None:
-                differs = Literal(source.differs_from_head)
-                description.add((URIRef(iri), MODEL.filesDifferFromHead, differs))
-            else:
+            if source.read_at is not None:
                 description.add((URIRef(iri), MODEL.sourceCommit, Literal(source.read_at)))
             if source.resolved_against is not None:
                 paired = (

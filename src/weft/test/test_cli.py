@@ -403,6 +403,51 @@ def subparsers(command):
                 yield from subparsers(below)
 
 
+@pytest.mark.parametrize(
+    ("arguments", "ref"),
+    [
+        (["main", "--focus", "P-1"], "main"),
+        (["--focus", "P-1", "main"], "main"),
+        (["--json", "main", "--focus", "P-1"], "main"),
+        (["--focus", "P-1", "--sources", "*.sysml", "--", "main"], "main"),
+        (["--working-tree", "--focus", "P-1"], None),
+        (["--focus", "P-1", "--working-tree"], None),
+    ],
+)
+def test_the_ref_of_a_run_is_read_before_between_and_after_the_options(arguments, ref):
+    parsed = cli.parser().parse_args(["intent", "run", "review", *arguments])
+    assert (parsed.intent, parsed.ref, parsed.focus) == ("review", ref, "P-1")
+    assert parsed.working_tree is (ref is None)
+
+
+@pytest.mark.parametrize(
+    ("arguments", "message"),
+    [
+        (["review", "main"], "--focus"),
+        (["review", "--focus", "P-1"], "arguments are required: ref"),
+        (
+            ["review", "--working-tree", "--focus", "P-1", "main"],
+            "argument ref: not allowed with argument --working-tree",
+        ),
+        (
+            ["review", "main", "--focus", "P-1", "--working-tree"],
+            "argument --working-tree: not allowed with argument ref",
+        ),
+        (["main", "--focus", "P-1"], "arguments are required: ref"),
+        (["--focus", "P-1"], "intent"),
+        (["review", "main", "other", "--focus", "P-1"], "unrecognized arguments: other"),
+        (["review", "main", "--focus", "P-1", "--absent"], "unrecognized arguments: --absent"),
+    ],
+)
+def test_a_command_line_of_a_run_that_argparse_refuses_says_what_it_lacks(
+    arguments, message, capsys
+):
+    with pytest.raises(SystemExit) as exited:
+        cli.parser().parse_args(["intent", "run", *arguments])
+    assert exited.value.code == 2
+    assert message in capsys.readouterr().err
+
+
 def test_every_command_that_takes_a_library_takes_the_deep_search():
     taking = {
         name
