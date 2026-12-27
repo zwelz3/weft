@@ -274,14 +274,19 @@ package WeftRequirements {
 					"test:src/weft/test/test_projection.py::test_the_thread_queries_count_a_concern_as_a_requirement",
 					"test:src/weft/test/test_projection.py::test_a_component_is_a_part_usage_with_the_component_stereotype_or_a_specialization_of_it",
 					"test:src/weft/test/test_projection.py::test_a_negated_claim_is_no_satisfy_claim_and_its_verdict_is_reported",
-					"test:src/weft/test/test_projection.py::test_each_projection_term_but_the_short_name_is_constructed_by_one_query",
+					"test:src/weft/test/test_projection.py::test_each_projection_term_but_names_and_definitions_is_constructed_by_one_query",
 					"test:src/weft/test/test_projection.py::test_the_thread_queries_answer_on_each_models_projection",
 					"test:src/weft/test/test_toolkit.py::test_export_gives_each_satisfy_claim_the_verdict_verify_gives_it",
 					"test:src/weft/test/test_projection.py::test_the_report_graph_of_the_corpus_and_the_report_fixtures_holds_their_report_terms",
 					"test:src/weft/test/test_projection.py::test_the_report_graph_restates_every_trace_link_of_the_normative_graph",
 					"test:src/weft/test/test_projection.py::test_a_dependency_the_profiles_trace_kind_annotates_is_a_trace_dependency_with_its_ends",
+					"test:src/weft/test/test_projection.py::test_each_trace_dependency_states_the_definitions_that_annotate_it_in_either_form",
 					"test:src/weft/test/test_projection.py::test_each_thread_requirement_carries_its_documentation_text",
-					"test:src/weft/test/test_projection.py::test_the_report_graph_labels_each_element_a_report_term_or_a_claim_names",
+					"test:src/weft/test/test_projection.py::test_the_report_graph_labels_each_element_a_term_other_than_definition_or_a_claim_names",
+					"test:src/weft/test/test_projection.py::test_an_element_that_nothing_links_to_has_its_names_and_its_definitions",
+					"test:src/weft/test/test_projection.py::test_the_report_graph_names_no_element_of_the_standard_library",
+					"test:src/weft/test/test_projection.py::test_a_definition_is_declared_or_inherited_and_is_named_only_in_the_stated_cases",
+					"test:src/weft/test/test_projection.py::test_the_report_graph_names_and_types_each_element_with_a_declared_short_name",
 					"test:src/weft/test/test_projection.py::test_the_report_graph_shares_only_the_short_name_with_the_projection_graph",
 					"test:src/weft/test/test_projection.py::test_a_verification_cases_subject_bound_to_a_feature_is_its_case_subject",
 					"test:src/weft/test/test_projection.py::test_comqueues_tests_are_reached_from_the_component_through_its_verification_case"
@@ -1040,6 +1045,8 @@ package WeftRequirements {
 			@TraceLinks {
 				validatedBy = (
 					"test:src/weft/test/test_project_intents.py::test_the_corpus_intent_runs_on_a_requirement_that_holds_what_it_requires",
+					"test:src/weft/test/test_project_intents.py::test_a_run_on_an_element_nothing_links_to_holds_its_names_and_its_definition",
+					"test:src/weft/test/test_project_intents.py::test_a_run_holds_the_trace_dependencies_of_the_kind_its_query_names_and_no_other",
 					"test:src/weft/test/test_project_intents.py::test_the_model_holon_of_a_run_offers_the_corpus_intent_and_that_of_a_report_does_not",
 					"test:src/weft/test/test_project_intents.py::test_a_projects_intent_is_read_with_its_iris_under_the_projects_base",
 					"test:src/weft/test/test_project_intents.py::test_a_projects_intent_the_rules_refuse_is_refused_naming_the_intent_and_the_file",
@@ -1212,6 +1219,8 @@ package WeftRequirements {
 					"test:src/weft/test/test_report.py::test_the_repositorys_models_use_every_column_and_every_gap_kind",
 					"test:src/weft/test/test_report.py::test_a_report_reads_the_projection_graphs_and_no_normative_graph_term",
 					"test:src/weft/test/test_report.py::test_weft_report_renders_a_ref_and_its_comparison",
+					"test:src/weft/test/test_report.py::test_an_element_of_another_kind_with_a_nodes_short_name_leaves_its_pairing",
+					"test:src/weft/test/test_report.py::test_a_report_labels_by_name_only_the_elements_labels_rq_names",
 					"test:src/weft/test/test_report.py::test_rows_values_and_gaps_are_in_natural_order_of_their_identifiers",
 					"test:src/weft/test/test_report.py::test_a_link_with_no_label_renders_as_its_key_linked_to_its_iri_and_json_keeps_the_iri",
 					"test:src/weft/test/test_report.py::test_weft_report_renders_the_models_trace_keys",
@@ -1494,6 +1503,8 @@ package WeftRequirements {
 			@TraceLinks {
 				validatedBy = (
 					"test:src/weft/test/test_report.py::test_weft_report_renders_a_ref_and_its_comparison",
+					"test:src/weft/test/test_report.py::test_an_element_of_another_kind_with_a_nodes_short_name_leaves_its_pairing",
+					"test:src/weft/test/test_report.py::test_a_report_labels_by_name_only_the_elements_labels_rq_names",
 					"test:src/weft/test/test_report.py::test_weft_report_fails_on_a_source_file_it_cannot_read",
 					"test:src/weft/test/test_report.py::test_weft_report_writes_a_toolkit_error_of_several_lines_as_one_line",
 					"test:src/weft/test/test_report.py::test_weft_report_reads_a_source_holon_paired_with_a_ref",

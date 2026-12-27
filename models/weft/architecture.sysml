@@ -503,7 +503,7 @@ package WeftArchitecture {
 
 	part def <'Weft.Reports'> Reports {
 		@Component { bearer = information; }
-		doc /* The traceability matrix, the gap analysis, and the documentation pages of a recorded ref, with the SELECT queries of `src/weft/queries/`. The report of a ref reads the interior of the model holon, the projection graphs and the context of the ref's version holon, the interior of each source holon paired with the ref, the context of a paired issue snapshot's source holon, and the interior of every test report's source holon, which pairs with no ref. It reads no normative graph. The documentation pages also read the ref's normative graph and the views of its sources. */
+		doc /* The traceability matrix, the gap analysis, and the documentation pages of a recorded ref, with the SELECT queries of `src/weft/queries/`. The report of a ref reads the interior of the model holon, the projection graphs and the context of the ref's version holon, the interior of each source holon paired with the ref, the context of a paired issue snapshot's source holon, and the interior of every test report's source holon, which pairs with no ref. It reads the ref's normative graph, the interior of the version holon, only for which elements `src/weft/construct/report/labels.rq` names (`weft.report.report_elements`). Provisional: zwelz3/weft#268 removes this reading, which departs from decision 0016. The documentation pages also read the ref's normative graph and the views of its sources. */
 		part module : ReportModule;
 		part documentation : DocumentationModule;
 		port normativeGraph : ~NormativeGraphOutput;
