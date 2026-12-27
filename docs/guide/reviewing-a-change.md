@@ -47,7 +47,7 @@ The base is the commit the change is merged into, and the head is the commit und
 
 The list of recorded refs is read from the working tree. Every other setting a ref is derived with is read from the `weft.toml` that the ref's commit holds. The source holons the ref pairs with are among those settings.
 
-`weft report` and `weft docs` derive every recorded ref, the one they render and the others. A recorded ref whose commit holds no model, such as `main` before a first model merges, therefore stops them with `no file at <commit> ... matches`. Until that merge, the reviewer records the head in place of the base. The head's table is then the one marked `current`. The review compares nothing.
+`weft report` and `weft docs` derive every recorded ref, the one they render and the others. They skip a recorded ref whose commit holds no model, such as `main` before a first model merges, and name it on standard error with `holds no model and was skipped`. A command that names such a ref stops with `holds no model`: `weft validate main`, and `weft report` with `--compare main`. Until that merge, the reviewer validates and reports the head alone, and the review compares nothing.
 
 ## 2. Well-formedness
 
@@ -107,6 +107,8 @@ The matrix has one row for each requirement, and the reviewer reads each row the
 | Satisfy claims verify reports as violated | Is the design wrong, or the requirement's constraint? |
 | Issue keys that resolve to no synchronized issue | Does the key name an issue that was renamed or removed? Listed only for a ref paired with an issue snapshot. |
 | Test keys that resolve to no inventoried test | Does the key name a test that was renamed or removed? Listed only for a ref paired with a test inventory. |
+| Requirements not built, by constrained usage | Is the requirement's status still right after the change? Listed only for a ref whose model states a status or a constrained usage. |
+| Built requirements with no traced test | Does the test exist under another name, or is the requirement not built yet? Listed as the kind above is. |
 | Requirements with another gap whose every issue is closed | Was the issue closed with its work undone? |
 
 ## 5. What the change does to the thread
@@ -119,20 +121,19 @@ $ weft report sensor-range --compare main
 From commit `<base-commit>` to commit `<head-commit>`.
 ...
 | new | REQ-2 | |
-| changed | REQ-1 | Text: +The thermostat shall hold the room within 0.5 K of the setpoint., -The thermostat shall hold the room within 1 K of the setpoint.<br>Tests: +test:tests.test_control.test_hold (validatedBy, passed at [<short-hash>](<https://example.org/thermostat/commits/<tested-commit>>)), -tests.test_control.test_hold (tag, passed at [<short-hash>](<https://example.org/thermostat/commits/<tested-commit>>)), -tests.test_control.test_hold (validatedBy, inventoried, passed at [<short-hash>](<https://example.org/thermostat/commits/<tested-commit>>)) |
+| changed | REQ-1 | Text: +The thermostat shall hold the room within 0.5 K of the setpoint.<br>-The thermostat shall hold the room within 1 K of the setpoint. |
 ...
 | changed | CMP-1 | Satisfies: +REQ-2 |
 ...
 | new | Requirements with no verification case | REQ-2 |
-| new | Requirements with the method test and no traced test | REQ-2 |
 | closed | Components no requirement concerns | CMP-1 |
 ```
 
 `--compare REF` appends the comparison to the report of the head. Requirements and components are `new`, `removed`, or `changed`, and a changed one lists each column whose values differ, with `+` for a value the head adds and `-` for one it drops. Gaps are `new` or `closed`. A changed Text is the line to read most closely, because it changes what every claim and test of the requirement answers to. `weft report sensor-range --compare main --json` holds the same comparison under `comparison`, with the rows of both refs.
 
-The Tests change of `REQ-1` comes from evidence and not from the model. The head's committed `weft.toml` pairs the test inventory with `main` only, so the head's report reads no inventory. The comparison then lists the inventoried tests as dropped and the bare key as added. A Tests change in a comparison is checked against the text diff before it counts as a finding. The behavior is a known defect (zwelz3/weft#188).
+The comparison leaves out evidence that only one ref reads. The head's committed `weft.toml` pairs the test inventory with `main` only, so the comparison states above its tables that test inventory evidence is not comparable, and it compares the Tests column without the inventory's state and tags. The gaps that depend on the inventory are not compared either: `REQ-2` has no traced test, which the gap analysis of the head lists and the comparison does not. The reviewer reads those gaps in the head's report.
 
-The comparison covers requirements, components, and gaps. A change to ports, interfaces, or connections, or to the documentation of an element that is not a requirement, shows only in the text diff, `git diff main sensor-range`, which the reviewer reads as well (zwelz3/weft#188).
+The comparison covers requirements, components, and gaps. A change to ports, interfaces, or connections, or to the documentation of an element that is not a requirement, shows only in the text diff, `git diff main sensor-range`, which the reviewer reads as well. The comparison states this limit in its output, and R8.5 requires the comparison of architecture elements (zwelz3/weft#215).
 
 ## 6. Pages of the head
 
