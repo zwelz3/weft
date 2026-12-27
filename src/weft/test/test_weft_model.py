@@ -120,6 +120,7 @@ MODULE_OWNERS = {
     "src/weft/projection.py": "Weft.Projection",
     "src/weft/pytest_plugin.py": "Weft.TestInventoryAdapter",
     "src/weft/reference.py": "Weft.Cli",
+    "src/weft/referenced_graphs.py": "Weft.Holons",
     "src/weft/refs.py": "Weft.Holons",
     "src/weft/report.py": "Weft.Reports",
     "src/weft/runner.py": "Weft.IntentRunner",

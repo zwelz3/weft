@@ -33,6 +33,7 @@ from weft.configuration import (
 from weft.intent import IntentDefinition, shipped_definitions
 from weft.normative import escape_name
 from weft.projection import Projection
+from weft.referenced_graphs import ReferencingBackend
 from weft.vocabulary import MODEL
 
 CGA = Namespace("urn:holonic:ontology:")
@@ -541,7 +542,11 @@ def build_holons(
             the caller does not read (decision 0010, Project intents).
 
     Returns:
-        A new dataset on holonic's in-memory backend holding the holons.
+        A new dataset on holonic's in-memory backend holding the holons. The
+        interior of each version holon is its version's ``normative`` graph
+        itself, not a copy: a write to it through the dataset raises
+        ``weft.referenced_graphs.ReadOnlyGraphError``, and a change to
+        ``normative`` changes the interior.
 
     Raises:
         weft.configuration.ConfigurationError: The project's base or
@@ -564,7 +569,8 @@ def build_holons(
         left_out,
     )
     policy = profile.shapes() if policy is None else policy
-    dataset = HolonicDataset()
+    backend = ReferencingBackend()
+    dataset = HolonicDataset(backend)
     model = model_holon(base)
     description = Graph()
     description.add((URIRef(model), MODEL.project, URIRef(project_node(base))))
@@ -578,7 +584,8 @@ def build_holons(
         for version in versions:
             iri = version_holon(base, version.ref)
             dataset.add_holon(iri, version.ref.full_name, member_of=model, holon_type=DATA_HOLON)
-            add_layer(dataset, iri, "interior", version.normative)
+            backend.reference_graph(f"{iri}/interior", version.normative)
+            dataset.register_layer(iri, f"{iri}/interior", "interior")
             add_layer(dataset, iri, "projection", version.projection.graph)
             add_layer(dataset, iri, "projection", version.projection.report, report_graph(iri))
             dataset.register_layer(iri, policy_boundary(base), "boundary")
