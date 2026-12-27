@@ -148,7 +148,8 @@ jobs:
       - name: Run the tests
         env:
           WEFT_SYSML_LIBRARY: ${{ github.workspace }}/build/sysml-v2-release/sysml.library
-        run: pixi run -e py${{ matrix.python }} test
+          COVERAGE_CORE: ${{ matrix.python != '311' && 'sysmon' || '' }}
+        run: pixi run -e py${{ matrix.python }} test -n 4 --dist loadfile
 
       - name: Upload test reports
         uses: actions/upload-artifact@v4
