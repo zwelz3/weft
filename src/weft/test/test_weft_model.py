@@ -1012,6 +1012,7 @@ def test_each_packaged_directory_is_named_in_the_documentation_of_a_component(mo
         for path in package.glob("*/*")
         if path.is_file()
         and path.suffix not in (".py", ".pyc")
+        and path.parent.name != "__pycache__"
         and path.parent != ROOT / TEST_DIRECTORY
     } | {"src/weft/intents/"}
     documentation = "\n".join(
