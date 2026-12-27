@@ -9,6 +9,7 @@ and ``scripts/``.
 """
 
 import ast
+import importlib
 import re
 from collections import Counter, defaultdict
 from typing import Any
@@ -24,7 +25,14 @@ from weft.configuration import CONFIGURATION_FILE, read_configuration
 from weft.markdown import cell, link, table_row
 from weft.normative import derive, element_iris, resolve_trace_key, string_values, value_expression
 from weft.projection import project
-from weft.report import GAP_KINDS, Report, analyze, render_report, trace_key
+from weft.report import (
+    GAP_KINDS,
+    IMPLEMENTATION_GAP_KINDS,
+    Report,
+    analyze,
+    render_report,
+    trace_key,
+)
 from weft.test._checkout import ROOT, needs_checkout
 from weft.test._model import WEFT, model_sources
 from weft.vocabulary import OSLC_QM, OSLC_RM, PROFILE_PROPERTY
@@ -91,6 +99,7 @@ EXCLUDED_MODULES = {
 MODULE_OWNERS = {
     "scripts/build_docs_pages.py": "Weft.Repository",
     "scripts/build_toolkit.py": "Weft.ToolkitBuild",
+    "scripts/check_release_tag.py": "Weft",
     "scripts/measurement.py": "Weft",
     "scripts/schema_table.py": "Weft",
     "src/weft/adapters.py": (
@@ -126,8 +135,9 @@ MODULE_OWNERS = {
 usages typed by each module's definition."""
 ENUMERATIONS = {
     "PriorityKind": {"MUST", "SHOULD"},
-    "ImplementationKind": {"not-started", "in-progress", "implemented", "verified"},
 }
+IMPLEMENTATION_KIND = {"not-started", "in-progress", "implemented", "verified"}
+CODE_NAME = re.compile(r"`(weft(?:\.\w+){2,})`")
 STANDARD_LIBRARY_DEFINITION = ""
 """The name ``Model.metadata_names`` gives a usage of ``VerificationMethod``, whose definition
 is in the standard library and not among the exported elements."""
@@ -483,8 +493,8 @@ def test_the_packages_of_the_specification_own_nothing_the_spec_does_not_hold(mo
             len(item.values("acceptance")),
         ), f"{identifier} in {REQUIREMENTS_FILE} owns other elements than docs/SPEC.md gives"
         assert model.metadata_names(requirement) in (
-            sorted(["SpecItem", STANDARD_LIBRARY_DEFINITION]),
-            sorted(["SpecItem", "TraceLinks", STANDARD_LIBRARY_DEFINITION]),
+            sorted(["Implementation", "SpecItem", STANDARD_LIBRARY_DEFINITION]),
+            sorted(["Implementation", "SpecItem", "TraceLinks", STANDARD_LIBRARY_DEFINITION]),
         ), identifier
     sections = {
         "Design Considerations": "ItemUsage",
@@ -612,6 +622,13 @@ def test_an_enumeration_of_the_specification_concepts_holds_the_values_of_the_no
     } == ENUMERATIONS[enumeration]
 
 
+def test_the_profiles_implementation_statuses_are_the_values_of_the_notation(model):
+    definition = model.named("WeftProfile::ImplementationKind")
+    assert {
+        usage["declaredName"] for usage in model.members(definition, "EnumerationUsage")
+    } == IMPLEMENTATION_KIND
+
+
 def test_the_specification_package_holds_the_front_matter_and_the_prose(model, spec):
     package = model.named("WeftSpecification")
     assert package["declaredShortName"] == spec.front["spec_id"]
@@ -637,11 +654,13 @@ def test_each_section_of_the_requirements_is_a_package_named_by_its_heading(mode
         assert owner["declaredShortName"] == identifier.split(".")[0], identifier
 
 
-def test_the_requirements_are_the_items_of_the_spec_with_their_text_and_annotations(model, spec):
+def test_the_requirements_are_the_items_of_the_spec_with_their_text_and_annotations(
+    model, analysis, spec
+):
     items = spec.requirements()
     requirements = model.short_named("RequirementUsage")
-    assert len(items) == 61
     assert set(requirements) == set(items)
+    rows = {row.requirement.label: row for row in analysis.rows}
     for identifier, item in items.items():
         requirement = requirements[identifier]
         assert model.documentation(requirement) == item.text, (
@@ -649,9 +668,12 @@ def test_the_requirements_are_the_items_of_the_spec_with_their_text_and_annotati
         )
         assert model.metadata(requirement, "SpecItem") == {
             "priority": item.values("priority"),
-            "implementation": item.values("implementation"),
-            "constrains": item.names("constrains"),
         }, f"@SpecItem of {identifier} in {REQUIREMENTS_FILE} differs from the item's annotations"
+        row = rows[identifier]
+        assert (list(row.status), {element.label for element in row.constrains}) == (
+            item.values("implementation"),
+            {part_of(name) for name in item.names("constrains")},
+        ), f"@Implementation of {identifier} in {REQUIREMENTS_FILE} differs from the annotations"
         assert model.acceptance(requirement) == item.values("acceptance"), (
             f"the acceptance texts of {identifier} in {REQUIREMENTS_FILE} differ from the item's"
         )
@@ -904,8 +926,9 @@ def test_each_components_verification_case_verifies_its_tested_requirements_with
     )
 
 
-def test_the_report_renders_a_row_for_each_of_the_61_requirements(analysis, configuration, spec):
-    assert len(analysis.rows) == 61
+def test_the_report_renders_a_row_for_each_requirement_of_the_spec(analysis, configuration, spec):
+    assert {row.requirement.label for row in analysis.rows} == set(spec.requirements())
+    assert len(analysis.rows) == len(spec.requirements())
     rendered = render_report(
         Report("refs/heads/main", "", (), *analysis), configuration.key_bases
     ).split("\n")
@@ -922,9 +945,14 @@ def test_the_report_renders_a_row_for_each_of_the_61_requirements(analysis, conf
 
 def test_the_gaps_follow_each_requirements_implementation_status_tests_and_issues(analysis, spec):
     items = spec.requirements()
-    gaps: dict[str, set[str]] = {kind.name: set() for kind in GAP_KINDS}
+    gaps: dict[str, set[str]] = {
+        kind.name: set() for kind in (*GAP_KINDS, *IMPLEMENTATION_GAP_KINDS)
+    }
+    unbuilt_components = set()
     for gap in analysis.gaps:
         gaps[gap.kind].add(gap.subject.label)
+        if gap.kind == "not-built":
+            unbuilt_components.add((gap.subject.label, gap.element.label))
     unbuilt = {
         identifier
         for identifier, item in items.items()
@@ -932,24 +960,47 @@ def test_the_gaps_follow_each_requirements_implementation_status_tests_and_issue
     }
     untested = {identifier for identifier, item in items.items() if not item.values("verifiedBy")}
     untracked = {row.requirement.label for row in analysis.rows if not row.issues}
-    satisfying = {
-        part_of(name)
-        for identifier, item in items.items()
-        if identifier not in unbuilt
-        for name in item.names("constrains")
-    }
+    constrained = {part_of(name) for item in items.values() for name in item.names("constrains")}
     components = {component.component.label for component in analysis.components}
     assert untracked
     assert unbuilt
+    assert unbuilt_components == {
+        (identifier, part_of(name))
+        for identifier in unbuilt
+        for name in items[identifier].names("constrains")
+    }
     assert gaps == {
-        "unsatisfied": unbuilt,
+        "unsatisfied": set(),
         "unverified": untested,
         "untested": untested,
         "untracked": untracked,
-        "unconcerned-component": components - satisfying,
+        "unconcerned-component": components - constrained,
         "derived-without-original": set(),
         "violated-claim": set(),
+        "not-built": unbuilt,
+        "built-untested": untested - unbuilt,
     }
+
+
+def test_each_function_the_architecture_names_is_in_the_code(model):
+    names = {
+        name
+        for element in model.elements
+        if element["@type"] == "Documentation"
+        and element.get("body")
+        and "WeftArchitecture" in (model.get(element["owner"]).get("qualifiedName") or "")
+        for name in CODE_NAME.findall(element["body"])
+    }
+    assert names
+    missing = []
+    for name in sorted(names):
+        package, module, *attributes = name.split(".")
+        found: Any = importlib.import_module(f"{package}.{module}")
+        for attribute in attributes:
+            found = getattr(found, attribute, None)
+        if found is None:
+            missing.append(name)
+    assert missing == [], f"names in the documentation of {ARCHITECTURE_FILE}"
 
 
 def literals(model, enumeration):
