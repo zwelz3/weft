@@ -1818,11 +1818,15 @@ def test_the_paths_of_a_project_in_a_subdirectory_are_from_the_top_level(tmp_pat
     assert ran.working_tree.untracked == ("model/draft.sysml",)
 
 
-def test_a_run_on_the_working_tree_reads_the_library_it_is_given(pump, tmp_path, monkeypatch):
+def test_a_run_on_the_working_tree_reads_the_library_it_is_given(
+    pump, library, tmp_path, monkeypatch
+):
+    pytest.importorskip("sysmlv2")
     monkeypatch.setenv(standard_library.VARIABLE, str(tmp_path / "from-environment"))
     given = tmp_path / "given"
     with pytest.raises(standard_library.LibraryError, match=re.escape(str(given))):
         run_in_working_tree(pump, REVIEW, "P-1", library=given)
+    assert run_in_working_tree(pump, REVIEW, "P-1", library=library).content is not None
 
 
 CORPUS_TREE = URIRef(f"{CORPUS_BASE}holon/working-tree")
@@ -1870,7 +1874,9 @@ def test_a_run_on_the_working_tree_reads_the_source_holons_files_from_it(
     }
     for read in (CORPUS_TREE, *(source_holon(CORPUS_BASE, name) for name in CORPUS_SOURCES)):
         assert not list(record.predicate_objects(URIRef(read)))
-    assert ran["working_tree"]["sources"] == CORPUS_TABLES
+    state = ran["working_tree"]
+    assert state["sources"] == CORPUS_TABLES
+    assert (state["branch"], state["left_out_sources"]) == ("refs/heads/main", [])
     assert errors[1] == (
         "weft: read the source tables paired with refs/heads/main or with no ref: "
         f"{', '.join(CORPUS_TABLES)}"
