@@ -478,7 +478,7 @@ This specification states what Weft builds, as requirements with acceptance crit
 
 ## R7 Intents
 
-- R7.1 The intent runner MUST run an intent on a recorded ref and a focus element in an ephemeral working holon: it registers a copy of the intent's shape graph as the holon's boundary, traverses the intent's portal template for each input into the holon with an agent IRI minted under the project's base, validates the holon's membrane, and removes the holon after the run, registering no portal (decision 0010, Intents). The run's result MUST carry the provenance record that names the agent and the commit the ref resolved to (`docs/plans/mcp-service.md`, Tools).
+- R7.1 The intent runner MUST run an intent on a recorded ref and a focus element in an ephemeral working holon: it registers a copy of the intent's shape graph as the holon's boundary, traverses the intent's portal template for each input into the holon with an agent IRI minted under the project's base, validates the holon's membrane, and removes the holon after the run, registering no portal (decision 0010, Intents). The run's result MUST carry the provenance record that names the agent and the commit the ref resolved to (`docs/plans/mcp-service.md`, Tools). R7.12 states what a run on the working tree does instead.
   - priority: MUST
   - implementation: verified
   - constrains: IntentRunner
@@ -526,7 +526,7 @@ This specification states what Weft builds, as requirements with acceptance crit
   - acceptance: Given the intents directory, when the coverage test runs, then it fails if an intent has no fixture run.
   - verifiedBy: src/weft/test/test_intent.py::test_every_intent_weft_ships_has_a_fixture_run_on_a_model_in_this_repository
 
-- R7.6 The model holon's boundary MUST offer, for each intent, one `cga:PortalTemplate` per source holon the intent names and one per recorded ref whose source is that ref's version holon, each carrying the intent's query for that input and serving the intent's `cga:Capability` through `cga:servesCapability` (decision 0010, Intents).
+- R7.6 The model holon's boundary MUST offer, for each intent, one `cga:PortalTemplate` per source holon the intent names and one per recorded ref whose source is that ref's version holon, each carrying the intent's query for that input and serving the intent's `cga:Capability` through `cga:servesCapability` (decision 0010, Intents). In a run on the working tree (R7.12), the working tree's version holon takes the place of the recorded refs' version holons.
   - priority: MUST
   - implementation: verified
   - constrains: Holons, IntentRunner
@@ -625,7 +625,7 @@ This specification states what Weft builds, as requirements with acceptance crit
   - verifiedBy: src/weft/test/test_project_intents.py::test_the_listing_and_each_run_state_the_same_origin
   - verifiedBy: src/weft/test/test_service.py::test_the_tools_and_their_schemas_are_the_contract
 
-- R7.12 A project MUST be able to run one of its intents on a recorded ref, or on the working tree, and a focus element of a project, such as a fixture project, from Python and with the command `weft intent run INTENT [REF] --focus FOCUS` without starting the MCP service, and receive the run's findings, content, denial, and provenance; the command MUST write them as one JSON object with the fields of the output of `run_intent`, and its runs MUST name the agent `weft/{package version}`. A run without a ref MUST read the files git tracks, with the contents the working tree holds, and MUST read no file git does not track; its result MUST name no commit as the model's version, and MUST name the commit `HEAD` names, or state that it names none, state whether a file the run read differs from that commit's, and list the files the model's source patterns match that git does not track. The command MUST end with status 0 when the run passes and with status 1 when the run is denied, its report has a Violation, or the run cannot start, and when the run cannot start it MUST write the error to standard error and nothing to standard output (decision 0010, Project intents, Runs on the working tree).
+- R7.12 A project MUST be able to run one of its intents on a recorded ref, or on the working tree, and a focus element of a project, such as a fixture project, from Python and with the command `weft intent run INTENT REF --focus FOCUS`, or `weft intent run INTENT --working-tree --focus FOCUS`, without starting the MCP service, and receive the run's findings, content, denial, and provenance; the command MUST write them as one JSON object with the fields of the output of `run_intent`, and its runs MUST name the agent `weft/{package version}`. A run on the working tree MUST read the files git tracks, with the contents the working tree holds, and MUST read no file git does not track; its result MUST name no commit as the model's version, and MUST name the commit `HEAD` names, or state that it names none, state whether a file the run read differs from that commit's, list the files the model's source patterns match that git does not track, name the source tables whose files the run read, and name those of the branch `HEAD` names that it did not read. The provenance record of such a run MUST state these facts about `HEAD` on a node no other run has. The command MUST refuse a command line that gives neither a ref nor `--working-tree`, or both, with status 2. It MUST end with status 0 when the run passes and with status 1 when the run is denied, its report has a Violation, or the run cannot start, and when the run cannot start it MUST write the error to standard error and nothing to standard output (decision 0010, Project intents, Runs on the working tree).
   - priority: MUST
   - implementation: verified
   - constrains: Cli, IntentRunner
@@ -633,9 +633,12 @@ This specification states what Weft builds, as requirements with acceptance crit
   - acceptance: Given a focus element that lacks a property the intent requires at Violation severity, when the Python function runs the intent, then the result holds a finding that names the property's path and no content, and when the command runs it, then it ends with status 1 and names the path.
   - acceptance: Given a configuration that marks a source-holon input of the intent closed, when the command runs the intent, then it ends with status 1 and names the template of the closed input.
   - acceptance: Given a project intent the reader refuses, or a ref the configuration does not record, when the command runs, then it ends with status 1, writes the error to standard error, and writes nothing to standard output.
-  - acceptance: Given a tracked source with an edit that is not committed, and files git does not track that a source pattern matches, one of which git ignores, when the command runs an intent without a ref, then the run reads the edit and none of the untracked files, and its output holds a null `ref` and a null `commit`, names the commit `HEAD` names, states that the files differ from it, and lists the untracked files.
-  - acceptance: Given a working tree whose files are those of the commit `HEAD` names, when the command runs an intent without a ref, then its output states that no file differs from that commit and still holds a null `commit`.
-  - acceptance: Given a source holon whose table names the ref marked current and no commit, when the command runs an intent without a ref, then the file is read from the working tree, and a file git does not track is refused with status 1 and an error that names it.
+  - acceptance: Given a tracked source with an edit that is not committed, and files git does not track that a source pattern matches, one of which git ignores and one of which is in another repository inside the working tree, when the command runs an intent with `--working-tree`, then the run reads the edit and none of the untracked files, and its output holds a null `ref` and a null `commit`, names the commit `HEAD` names, states that the files differ from it, and lists the untracked files.
+  - acceptance: Given a working tree whose files are those of the commit `HEAD` names, when the command runs an intent with `--working-tree`, then its output states that no file differs from that commit and still holds a null `commit`.
+  - acceptance: Given a source holon whose table names the ref marked current and no commit, when the command runs an intent with `--working-tree`, then the file is read from the working tree, and a file git does not track is refused with status 1 and an error that names it.
+  - acceptance: Given the provenance records of two runs on the working tree with different commits of `HEAD`, one with an edit and one without, and the record of a run on a recorded ref, when the three are merged, then no subject has two values of one term of the model vocabulary.
+  - acceptance: Given a command line that gives neither a ref nor `--working-tree`, or gives both, when the command runs, then it ends with status 2 and writes nothing to standard output, and a ref given after an option is read as the ref.
+  - acceptance: Given a checked-out branch that is not the ref marked current and a source table that names the branch, when the command runs an intent with `--working-tree`, then its output names the tables whose files the run read and names the branch's table as left out.
   - verifiedBy: src/weft/test/test_project_intents.py::test_the_command_runs_the_corpus_intent_and_passes
   - verifiedBy: src/weft/test/test_project_intents.py::test_a_requirement_without_a_property_fails_the_function_and_the_command_by_its_path
   - verifiedBy: src/weft/test/test_project_intents.py::test_a_closed_input_ends_the_command_with_a_denial_that_names_the_template
@@ -643,7 +646,7 @@ This specification states what Weft builds, as requirements with acceptance crit
   - verifiedBy: src/weft/test/test_project_intents.py::test_the_command_the_function_and_the_service_give_one_result
   - verifiedBy: src/weft/test/test_project_intents.py::test_the_function_names_the_agent_and_reads_the_files_its_caller_gives
   - verifiedBy: src/weft/test/test_project_intents.py::test_the_runs_on_several_foci_are_those_of_one_call_per_focus_over_one_derivation
-  - verifiedBy: src/weft/test/test_project_intents.py::test_a_run_without_a_ref_reads_the_edited_file_and_names_head_and_what_git_does_not_track
+  - verifiedBy: src/weft/test/test_project_intents.py::test_a_run_on_the_working_tree_reads_the_edited_file_and_names_head_and_what_git_does_not_track
   - verifiedBy: src/weft/test/test_project_intents.py::test_a_run_on_a_clean_working_tree_states_that_the_files_are_those_of_head
   - verifiedBy: src/weft/test/test_project_intents.py::test_every_kind_of_difference_from_head_is_named
   - verifiedBy: src/weft/test/test_project_intents.py::test_a_run_on_the_working_tree_needs_no_commit_and_no_recorded_ref_that_holds_the_model
@@ -657,6 +660,15 @@ This specification states what Weft builds, as requirements with acceptance crit
   - verifiedBy: src/weft/test/test_project_intents.py::test_the_service_runs_no_intent_on_the_working_tree
   - verifiedBy: src/weft/test/test_holons.py::test_the_model_holon_of_the_working_tree_names_no_ref_and_no_commit
   - verifiedBy: src/weft/test/test_holons.py::test_the_working_trees_version_is_not_built_with_a_recorded_refs
+  - verifiedBy: src/weft/test/test_project_intents.py::test_a_run_that_cannot_start_names_what_git_does_not_track
+  - verifiedBy: src/weft/test/test_project_intents.py::test_the_files_of_a_submodule_and_of_a_nested_repository_are_listed
+  - verifiedBy: src/weft/test/test_project_intents.py::test_the_paths_of_a_project_in_a_subdirectory_are_from_the_top_level
+  - verifiedBy: src/weft/test/test_project_intents.py::test_a_run_on_the_working_tree_reads_the_library_it_is_given
+  - verifiedBy: src/weft/test/test_project_intents.py::test_a_run_on_the_working_tree_refuses_a_source_file_replaced_by_a_symbolic_link
+  - verifiedBy: src/weft/test/test_project_intents.py::test_the_records_of_runs_on_the_working_tree_and_on_a_ref_merge_without_a_conflict
+  - verifiedBy: src/weft/test/test_project_intents.py::test_a_run_names_the_checked_out_branchs_source_tables_that_it_leaves_out
+  - verifiedBy: src/weft/test/test_cli.py::test_the_ref_of_a_run_is_read_before_between_and_after_the_options
+  - verifiedBy: src/weft/test/test_cli.py::test_a_command_line_of_a_run_that_argparse_refuses_says_what_it_lacks
 
 - R7.13 A project intent MUST state, in the key `contract` of its `intent.toml`, the version of the graph contract it was written against, and while the installed contract's major version is 0, Weft MUST read the intent only when that version has the installed contract's major and minor version and a patch version not later than the installed one; the rule for a contract at 1.0 or later is set with the 1.0 criteria. Weft MUST otherwise refuse the intent when it reads it, with a message that names the file, the stated version, and the installed contract's version, and MUST refuse a `contract` key in an intent Weft ships (decision 0010, Project intents; decision 0020).
   - priority: MUST
