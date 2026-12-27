@@ -780,7 +780,7 @@ A project intent reads only what Weft's adapters produce. A project adds no adap
 
 ### Testing a project intent
 
-`weft intent run` needs no running service, so a CI job can call it. It exits with 0 when the run passes and with 1 when the run has a Violation or is denied. When the run cannot start, the command exits with 1, writes nothing to standard output, and writes the reason to standard error:
+`weft intent run` needs no running service, so a CI job can call it. In a release after 0.0.5, the command without a ref reads the files git tracks, with the contents the working tree holds, and names no commit as the model's version ([Running the intent on the working tree](guide/project-intents.md#running-the-intent-on-the-working-tree)). It exits with 0 when the run passes and with 1 when the run has a Violation or is denied. When the run cannot start, the command exits with 1, writes nothing to standard output, and writes the reason to standard error:
 
 ```console
 $ weft intent run issue-status main --focus SYS-099

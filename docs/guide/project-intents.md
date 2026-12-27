@@ -1,6 +1,6 @@
 # Defining an intent
 
-An intent states the facts one task needs about one element, and a run collects them from a recorded ref and checks that none is missing. A project defines intents of its own as extensions of Weft for its own validation. They are not a part of Weft: `weft check`, `weft validate`, `weft report`, and `weft docs` do not run them, and the project tests them itself. [Holons and intents](../holons-and-intents.md) explains the concepts and the parts of a definition.
+An intent states the facts one task needs about one element, and a run collects them from a recorded ref or the working tree and checks that none is missing. A project defines intents of its own as extensions of Weft for its own validation. They are not a part of Weft: `weft check`, `weft validate`, `weft report`, and `weft docs` do not run them, and the project tests them itself. [Holons and intents](../holons-and-intents.md) explains the concepts and the parts of a definition.
 
 This page defines the intent `test-evidence`, which collects a requirement's text, the tests that validate it, and their outcomes.
 
@@ -65,7 +65,9 @@ $ git add weft.toml intents
 
 ## Running the intent
 
-`weft intent run` takes the intent, a recorded ref, and the focus element by its short name, its qualified name, or its IRI:
+`weft intent run` takes the intent, a recorded ref, and the focus element by its short name, its qualified name, or its IRI. [Without the ref](#running-the-intent-on-the-working-tree), it reads the working tree.
+
+This run reads `main`:
 
 ```console
 $ weft intent run test-evidence main --focus REQ-1
@@ -84,13 +86,13 @@ $ weft intent run test-evidence main --focus REQ-1
 $ git commit -m "Add the test evidence intent"
 ```
 
-The command writes one JSON object with the fields of the `run_intent` tool of `weft mcp`, with the option `--json` and without it. `content` holds the facts as Turtle: the requirement's text, the name of its test, and the outcome `passed`. `provenance` records what the run read: the commits of the ref and of each source, the agent, which is `weft/` followed by the package's version, and whether a file of the definition differs from the commit `HEAD` names. In this run the definition is staged and not committed, so it differs. The model is read at the commit `main` names, so the run does not see an edit of the model that is not committed.
+The command writes one JSON object with the fields of the `run_intent` tool of `weft mcp`, with the option `--json` and without it. `content` holds the facts as Turtle: the requirement's text, the name of its test, and the outcome `passed`. `provenance` records what the run read: the commits of the ref and of each source, the agent, which is `weft/` followed by the package's version, and whether a file of the definition differs from the commit `HEAD` names. In this run the definition is staged and not committed, so it differs. The model is read at the commit `main` names, so this run does not see an edit of the model that is not committed.
 
-The command takes the project options `weft report` takes. It derives every recorded ref, so a ref that holds no model or whose model does not derive stops every run ([zwelz3/weft#232](https://github.com/zwelz3/weft/issues/232)). `weft report` and `weft docs` skip a ref that holds no model.
+The command takes the project options `weft report` takes. Given a ref, it derives every recorded ref, so a ref that holds no model or whose model does not derive stops every such run ([zwelz3/weft#232](https://github.com/zwelz3/weft/issues/232)). `weft report` and `weft docs` skip a ref that holds no model.
 
-## Testing the intent
+## Running the intent on the working tree
 
-A run on an element that holds every required fact shows that the shape can be satisfied. A run on an element that lacks one shows that the message names the gap. A requirement that no test validates is added in a commit of its own, which is removed at the end of this section:
+Without a ref, `weft intent run` reads the files git tracks, with the contents the working tree holds, as `weft validate` does. An edit is therefore tested before it is committed. A second requirement is written in a file of its own, which git does not track yet:
 
 ```{literalinclude} example/6-intent/setpoint.sysml
 :language: sysml
@@ -98,7 +100,63 @@ A run on an element that holds every required fact shows that the shape can be s
 ```
 
 ```console
+$ weft intent run test-evidence --focus REQ-2
+weft: 'REQ-2' is not the declared short name or qualified name of an element of the working tree, nor the IRI of one
+$ echo $?
+1
+$ weft intent run test-evidence --focus REQ-1
+weft: read the working tree with the sources paired with refs/heads/main; the files read are those of HEAD (<head-commit>)
+weft: setpoint.sysml is not tracked by git and was not read
+{
+...
+  "ref": null,
+  "commit": null,
+...
+  "passed": true,
+...
+  "working_tree": {
+    "head": "<head-commit>",
+    "differs_from_head": false,
+    "changed": [],
+    "untracked": [
+      "setpoint.sysml"
+    ],
+    "paired_ref": "refs/heads/main"
+  }
+}
+```
+
+A run reads no file git does not track, and `untracked` lists each one the model's source patterns match, the files git ignores included. `git add` makes git track the file, and the run then reads it without a commit:
+
+```console
 $ git add setpoint.sysml
+$ weft intent run test-evidence --focus REQ-2
+weft: read the working tree with the sources paired with refs/heads/main; these files differ from HEAD (<head-commit>): setpoint.sysml
+{
+...
+  "passed": false,
+...
+      "message": "No inventoried test validates the requirement."
+...
+    "differs_from_head": true,
+    "changed": [
+      "setpoint.sysml"
+    ],
+    "untracked": [],
+...
+$ echo $?
+1
+```
+
+The result names no commit as the model's version. `head` is the commit `HEAD` names, and `changed` lists each file the run read that differs from it: the model's sources, `weft.toml`, the policy shapes, the files of the sources, and the files of the project's intent. The lines on standard error say the same, and `--json` leaves them out.
+
+The run reads the `[source.<name>]` tables that name the ref marked current, here `main`, and those that name no ref. A table that names a commit in `at` has its file read at that commit, and the file of any other table is read from the working tree. A run stops when git does not track that file. Inputs that `closed` names stay closed. The run derives no recorded ref, so it works on a branch whose model is not yet on `main`. The `run_intent` tool of `weft mcp` reads recorded refs only.
+
+## Testing the intent
+
+A run on an element that holds every required fact shows that the shape can be satisfied. A run on an element that lacks one shows that the message names the gap. The requirement REQ-2 of `setpoint.sysml`, which no test validates, is added in a commit of its own, which is removed at the end of this section:
+
+```console
 $ git commit -m "Add a requirement with no test"
 $ weft intent run test-evidence main --focus REQ-2
 {
@@ -153,6 +211,8 @@ $ git commit -m "Test the test evidence intent"
 ```
 
 `weft.runner.run_each_in_checkout` takes a sequence of focus elements in place of one, and derives the model once for all of them. It returns a list with one entry per focus, in the order given. A focus that `run_in_checkout` refuses, because it names no element of the ref or names several, has as its entry the `weft.runner.RunError` that `run_in_checkout` raises for it, and the other runs are made. `isinstance(entry, RunError)` separates those entries from the runs.
+
+`weft.runner.run_in_working_tree` makes the run without a ref. It takes the arguments of `run_in_checkout` other than the ref, and the field `working_tree` of the run it returns states what it read.
 
 A CI job that runs the test or the command needs the sysml-toolkit bindings, the standard library, and the commit of every ref `weft.toml` records.
 
