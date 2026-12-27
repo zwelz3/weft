@@ -106,6 +106,7 @@ The matrix has one row for each requirement, and the reviewer reads each row the
 | Derivations with no original end | Which requirement is the derived one derived from? |
 | Satisfy claims verify reports as violated | Is the design wrong, or the requirement's constraint? |
 | Issue keys that resolve to no synchronized issue | Does the key name an issue that was renamed or removed? Listed only for a ref paired with an issue snapshot. |
+| Issue keys outside the scope of the issue snapshot | Does the key name an issue the snapshot is not meant to hold, or is its prefix mistyped? Listed only for a ref paired with an issue snapshot that states a scope. |
 | Test keys that resolve to no inventoried test | Does the key name a test that was renamed or removed? Listed only for a ref paired with a test inventory. |
 | Requirements not built, by constrained usage | Is the requirement's status still right after the change? Listed only for a ref whose model states a status or a constrained usage. |
 | Built requirements with no traced test | Does the test exist under another name, or is the requirement not built yet? Listed as the kind above is. |
