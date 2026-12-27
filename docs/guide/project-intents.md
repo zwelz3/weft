@@ -65,7 +65,7 @@ $ git add weft.toml intents
 
 ## Running the intent
 
-`weft intent run` takes the intent, a recorded ref, and the focus element by its short name, its qualified name, or its IRI. [Without the ref](#running-the-intent-on-the-working-tree), it reads the working tree.
+`weft intent run` takes the intent, a recorded ref, and the focus element by its short name, its qualified name, or its IRI. [With `--working-tree`](#running-the-intent-on-the-working-tree) in place of the ref, it reads the working tree.
 
 This run reads `main`:
 
@@ -92,7 +92,7 @@ The command takes the project options `weft report` takes. Given a ref, it deriv
 
 ## Running the intent on the working tree
 
-Without a ref, `weft intent run` reads the files git tracks, with the contents the working tree holds, as `weft validate` does. An edit is therefore tested before it is committed. A second requirement is written in a file of its own, which git does not track yet:
+With `--working-tree` in place of a ref, `weft intent run` reads the files git tracks, with the contents the working tree holds, as `weft validate` does. An edit is therefore tested before it is committed. A second requirement is written in a file of its own, which git does not track yet:
 
 ```{literalinclude} example/6-intent/setpoint.sysml
 :language: sysml
@@ -100,12 +100,14 @@ Without a ref, `weft intent run` reads the files git tracks, with the contents t
 ```
 
 ```console
-$ weft intent run test-evidence --focus REQ-2
+$ weft intent run test-evidence --working-tree --focus REQ-2
 weft: 'REQ-2' is not the declared short name or qualified name of an element of the working tree, nor the IRI of one
+weft: setpoint.sysml is not tracked by git and was not read
 $ echo $?
 1
-$ weft intent run test-evidence --focus REQ-1
-weft: read the working tree with the sources paired with refs/heads/main; the files read are those of HEAD (<head-commit>)
+$ weft intent run test-evidence --working-tree --focus REQ-1
+weft: read the working tree; the files read are those of HEAD (<head-commit>)
+weft: read the source tables paired with refs/heads/main or with no ref: results-1, tests-main
 weft: setpoint.sysml is not tracked by git and was not read
 {
 ...
@@ -121,17 +123,24 @@ weft: setpoint.sysml is not tracked by git and was not read
     "untracked": [
       "setpoint.sysml"
     ],
-    "paired_ref": "refs/heads/main"
+    "paired_ref": "refs/heads/main",
+    "sources": [
+      "results-1",
+      "tests-main"
+    ],
+    "branch": "refs/heads/main",
+    "left_out_sources": []
   }
 }
 ```
 
-A run reads no file git does not track, and `untracked` lists each one the model's source patterns match, the files git ignores included. `git add` makes git track the file, and the run then reads it without a commit:
+A run reads no file git does not track, and `untracked` lists each one the model's source patterns match, the files git ignores and those of a repository inside the working tree included. The first run names it too, because the error can come from the file that was not read. An untracked file that a `shapes` pattern matches is not listed, because a run of an intent does not evaluate the policy shapes. `git add` makes git track the file, and the run then reads it without a commit:
 
 ```console
 $ git add setpoint.sysml
-$ weft intent run test-evidence --focus REQ-2
-weft: read the working tree with the sources paired with refs/heads/main; these files differ from HEAD (<head-commit>): setpoint.sysml
+$ weft intent run test-evidence --working-tree --focus REQ-2
+weft: read the working tree; these files differ from HEAD (<head-commit>): setpoint.sysml
+weft: read the source tables paired with refs/heads/main or with no ref: results-1, tests-main
 {
 ...
   "passed": false,
@@ -148,9 +157,11 @@ $ echo $?
 1
 ```
 
-The result names no commit as the model's version. `head` is the commit `HEAD` names, and `changed` lists each file the run read that differs from it: the model's sources, `weft.toml`, the policy shapes, the files of the sources, and the files of the project's intent. The lines on standard error say the same, and `--json` leaves them out.
+The result names no commit as the model's version. `head` is the commit `HEAD` names, and `changed` lists each file the run read that differs from it: the model's sources, `weft.toml`, the policy shapes, the files of the sources, and the files of the project's intent. The lines on standard error say the same, and `--json` leaves them out when the run completes. The object is then the only signal: `ref` and `commit` are null, and `working_tree` is present only in a run on the working tree. A command line with neither a ref nor `--working-tree`, or with both, is refused with status 2.
 
-The run reads the `[source.<name>]` tables that name the ref marked current, here `main`, and those that name no ref. A table that names a commit in `at` has its file read at that commit, and the file of any other table is read from the working tree. A run stops when git does not track that file. Inputs that `closed` names stay closed. The run derives no recorded ref, so it works on a branch whose model is not yet on `main`. The `run_intent` tool of `weft mcp` reads recorded refs only.
+`provenance` states the commit `HEAD` names and whether a file differs from it on a node of this run alone, so the records of several runs can be merged.
+
+The run reads the `[source.<name>]` tables that name the ref marked current, here `main`, and those that name no ref. A table that names a commit in `at` has its file read at that commit, and the file of any other table is read from the working tree. A run stops when git does not track that file. `sources` names the tables whose files the run read. On a branch other than `main`, `left_out_sources` names the tables of that branch, which the run did not read. Inputs that `closed` names stay closed. The run derives no recorded ref, so it works on a branch whose model is not yet on `main`. The `run_intent` tool of `weft mcp` reads recorded refs only.
 
 ## Testing the intent
 
@@ -212,7 +223,7 @@ $ git commit -m "Test the test evidence intent"
 
 `weft.runner.run_each_in_checkout` takes a sequence of focus elements in place of one, and derives the model once for all of them. It returns a list with one entry per focus, in the order given. A focus that `run_in_checkout` refuses, because it names no element of the ref or names several, has as its entry the `weft.runner.RunError` that `run_in_checkout` raises for it, and the other runs are made. `isinstance(entry, RunError)` separates those entries from the runs.
 
-`weft.runner.run_in_working_tree` makes the run without a ref. It takes the arguments of `run_in_checkout` other than the ref, and the field `working_tree` of the run it returns states what it read.
+`weft.runner.run_in_working_tree` makes the run on the working tree. It takes the arguments of `run_in_checkout` other than the ref, and the field `working_tree` of the run it returns states what it read.
 
 A CI job that runs the test or the command needs the sysml-toolkit bindings, the standard library, and the commit of every ref `weft.toml` records.
 
