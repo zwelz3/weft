@@ -10,6 +10,7 @@ A statement marked "observed" describes what GitHub did in the releases 0.0.3 an
 2. After the last pull request of the scope merges, write the release commit on a branch from `main`. It changes these together (AGENTS.md rules 10 and 16):
    - `__version__` in `src/weft/__init__.py`.
    - `version:` in the front matter of `docs/SPEC.md`.
+   - `version` of the `SpecificationRecord` metadata in `models/weft/specification.sysml`.
    - `CHANGELOG.md`, with the heading `## [0.0.5] - YYYY-MM-DD` below `## [Unreleased]` and above the previous release. The date is the date of the release commit. The entry is written now, from what merged since the previous tag.
    - Each sentence of `README.md` and `docs/` that the release makes false.
 3. Have the release commit reviewed by sessions or people with no part in it. Give each reviewer a question of its own, such as whether each changelog statement is true of the code, whether the entry omits a merged change, and whether `docs/installation.md` works as written.

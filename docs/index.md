@@ -19,6 +19,7 @@ guide/project-intents
 guide/agent
 holons-and-intents
 guide/publishing-model-documentation
+guide/reviewing-a-change
 guide/troubleshooting
 ```
 
