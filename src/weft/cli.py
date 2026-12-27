@@ -1360,5 +1360,31 @@ def main(argv: Sequence[str] | None = None) -> int:
         return outcome.status
 
 
+def entry_point() -> int:
+    """Run the ``weft`` command as the whole work of this process.
+
+    The cyclic garbage collector's thresholds are :data:`COLLECTOR_THRESHOLDS`
+    from here to the end of the process, so :func:`main` restores no lower
+    ones, which would start a collection when it returns. Every object
+    :func:`main` leaves is then moved out of the collector's reach
+    (``gc.freeze``), so the interpreter ends without collecting them. Exit
+    handlers and the flush of the standard streams run as they do without it.
+    A finalizer of an object that only a collection would free does not run.
+    A caller that goes on after the command calls :func:`main`.
+
+    Returns:
+        The status :func:`main` returns.
+
+    Raises:
+        Exception: As :func:`main` states.
+        SystemExit: As ``argparse`` raises it for the arguments.
+    """
+    gc.set_threshold(*COLLECTOR_THRESHOLDS)
+    try:
+        return main()
+    finally:
+        gc.freeze()
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(entry_point())

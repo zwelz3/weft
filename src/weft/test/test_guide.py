@@ -62,6 +62,7 @@ PAGES = (
     "project-intents.md",
     "agent.md",
     "publishing-model-documentation.md",
+    "reviewing-a-change.md",
     "troubleshooting.md",
 )
 RESET_AT_EACH_SECTION = "troubleshooting.md"
