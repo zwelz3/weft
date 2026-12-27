@@ -509,7 +509,21 @@ package WeftVerification {
 				"test:src/weft/test/test_project_intents.py::test_the_command_the_function_and_the_service_give_one_result",
 				"test:src/weft/test/test_project_intents.py::test_the_function_names_the_agent_and_reads_the_files_its_caller_gives",
 				"test:src/weft/test/test_project_intents.py::test_the_runs_on_several_foci_are_those_of_one_call_per_focus_over_one_derivation",
-				"test:src/weft/test/test_intent.py::test_the_package_holds_the_version_the_graph_contract_states"
+				"test:src/weft/test/test_intent.py::test_the_package_holds_the_version_the_graph_contract_states",
+				"test:src/weft/test/test_project_intents.py::test_a_run_without_a_ref_reads_the_edited_file_and_names_head_and_what_git_does_not_track",
+				"test:src/weft/test/test_project_intents.py::test_a_run_on_a_clean_working_tree_states_that_the_files_are_those_of_head",
+				"test:src/weft/test/test_project_intents.py::test_every_kind_of_difference_from_head_is_named",
+				"test:src/weft/test/test_project_intents.py::test_a_run_on_the_working_tree_needs_no_commit_and_no_recorded_ref_that_holds_the_model",
+				"test:src/weft/test/test_project_intents.py::test_a_run_on_a_recorded_ref_does_not_change_with_the_working_trees_model",
+				"test:src/weft/test/test_project_intents.py::test_a_run_on_the_working_tree_refuses_a_weft_toml_git_does_not_track",
+				"test:src/weft/test/test_project_intents.py::test_a_run_on_the_working_tree_reads_the_source_holons_files_from_it",
+				"test:src/weft/test/test_project_intents.py::test_a_run_on_the_working_tree_keeps_a_closed_input_closed",
+				"test:src/weft/test/test_project_intents.py::test_a_run_on_the_working_tree_reports_a_violation_by_its_path",
+				"test:src/weft/test/test_project_intents.py::test_a_run_on_the_working_tree_refuses_a_source_file_git_does_not_track",
+				"test:src/weft/test/test_project_intents.py::test_a_run_on_the_working_tree_reads_a_source_with_a_commit_at_that_commit",
+				"test:src/weft/test/test_project_intents.py::test_the_service_runs_no_intent_on_the_working_tree",
+				"test:src/weft/test/test_holons.py::test_the_model_holon_of_the_working_tree_names_no_ref_and_no_commit",
+				"test:src/weft/test/test_holons.py::test_the_working_trees_version_is_not_built_with_a_recorded_refs"
 			);
 		}
 	}
@@ -696,7 +710,8 @@ package WeftVerification {
 				"test:src/weft/test/test_service.py::test_a_source_swapped_for_a_symbolic_link_before_the_write_is_refused",
 				"test:src/weft/test/test_service.py::test_a_source_directory_swapped_for_a_symbolic_link_before_the_write_is_refused",
 				"test:src/weft/test/test_service.py::test_a_source_directory_swapped_after_the_first_check_is_refused_before_the_rename",
-				"test:src/weft/test/test_service.py::test_an_edit_of_a_packaged_source_is_refused"
+				"test:src/weft/test/test_service.py::test_an_edit_of_a_packaged_source_is_refused",
+				"test:src/weft/test/test_project_intents.py::test_the_service_runs_no_intent_on_the_working_tree"
 			);
 		}
 	}
@@ -846,7 +861,21 @@ package WeftVerification {
 				"test:src/weft/test/test_guide.py::test_the_guides_pages_are_the_pages_the_site_lists",
 				"test:src/weft/test/test_guide.py::test_every_example_file_is_shown_by_the_guide",
 				"test:src/weft/test/test_guide.py::test_the_agent_configuration_starts_the_service_on_the_guides_project",
-				"test:src/weft/test/test_guide.py::test_each_keyword_the_guide_names_is_refused_as_a_name"
+				"test:src/weft/test/test_guide.py::test_each_keyword_the_guide_names_is_refused_as_a_name",
+				"test:src/weft/test/test_project_intents.py::test_a_run_without_a_ref_reads_the_edited_file_and_names_head_and_what_git_does_not_track",
+				"test:src/weft/test/test_project_intents.py::test_a_run_on_a_clean_working_tree_states_that_the_files_are_those_of_head",
+				"test:src/weft/test/test_project_intents.py::test_every_kind_of_difference_from_head_is_named",
+				"test:src/weft/test/test_project_intents.py::test_a_run_on_the_working_tree_needs_no_commit_and_no_recorded_ref_that_holds_the_model",
+				"test:src/weft/test/test_project_intents.py::test_a_run_on_a_recorded_ref_does_not_change_with_the_working_trees_model",
+				"test:src/weft/test/test_project_intents.py::test_a_run_on_the_working_tree_refuses_a_weft_toml_git_does_not_track",
+				"test:src/weft/test/test_project_intents.py::test_a_run_on_the_working_tree_reads_the_source_holons_files_from_it",
+				"test:src/weft/test/test_project_intents.py::test_a_run_on_the_working_tree_keeps_a_closed_input_closed",
+				"test:src/weft/test/test_project_intents.py::test_a_run_on_the_working_tree_reports_a_violation_by_its_path",
+				"test:src/weft/test/test_project_intents.py::test_a_run_on_the_working_tree_refuses_a_source_file_git_does_not_track",
+				"test:src/weft/test/test_project_intents.py::test_a_run_on_the_working_tree_reads_a_source_with_a_commit_at_that_commit",
+				"test:src/weft/test/test_project_intents.py::test_the_service_runs_no_intent_on_the_working_tree",
+				"test:src/weft/test/test_holons.py::test_the_model_holon_of_the_working_tree_names_no_ref_and_no_commit",
+				"test:src/weft/test/test_holons.py::test_the_working_trees_version_is_not_built_with_a_recorded_refs"
 			);
 		}
 	}

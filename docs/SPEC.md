@@ -643,6 +643,20 @@ This specification states what Weft builds, as requirements with acceptance crit
   - verifiedBy: src/weft/test/test_project_intents.py::test_the_command_the_function_and_the_service_give_one_result
   - verifiedBy: src/weft/test/test_project_intents.py::test_the_function_names_the_agent_and_reads_the_files_its_caller_gives
   - verifiedBy: src/weft/test/test_project_intents.py::test_the_runs_on_several_foci_are_those_of_one_call_per_focus_over_one_derivation
+  - verifiedBy: src/weft/test/test_project_intents.py::test_a_run_without_a_ref_reads_the_edited_file_and_names_head_and_what_git_does_not_track
+  - verifiedBy: src/weft/test/test_project_intents.py::test_a_run_on_a_clean_working_tree_states_that_the_files_are_those_of_head
+  - verifiedBy: src/weft/test/test_project_intents.py::test_every_kind_of_difference_from_head_is_named
+  - verifiedBy: src/weft/test/test_project_intents.py::test_a_run_on_the_working_tree_needs_no_commit_and_no_recorded_ref_that_holds_the_model
+  - verifiedBy: src/weft/test/test_project_intents.py::test_a_run_on_a_recorded_ref_does_not_change_with_the_working_trees_model
+  - verifiedBy: src/weft/test/test_project_intents.py::test_a_run_on_the_working_tree_refuses_a_weft_toml_git_does_not_track
+  - verifiedBy: src/weft/test/test_project_intents.py::test_a_run_on_the_working_tree_reads_the_source_holons_files_from_it
+  - verifiedBy: src/weft/test/test_project_intents.py::test_a_run_on_the_working_tree_keeps_a_closed_input_closed
+  - verifiedBy: src/weft/test/test_project_intents.py::test_a_run_on_the_working_tree_reports_a_violation_by_its_path
+  - verifiedBy: src/weft/test/test_project_intents.py::test_a_run_on_the_working_tree_refuses_a_source_file_git_does_not_track
+  - verifiedBy: src/weft/test/test_project_intents.py::test_a_run_on_the_working_tree_reads_a_source_with_a_commit_at_that_commit
+  - verifiedBy: src/weft/test/test_project_intents.py::test_the_service_runs_no_intent_on_the_working_tree
+  - verifiedBy: src/weft/test/test_holons.py::test_the_model_holon_of_the_working_tree_names_no_ref_and_no_commit
+  - verifiedBy: src/weft/test/test_holons.py::test_the_working_trees_version_is_not_built_with_a_recorded_refs
 
 - R7.13 A project intent MUST state, in the key `contract` of its `intent.toml`, the version of the graph contract it was written against, and while the installed contract's major version is 0, Weft MUST read the intent only when that version has the installed contract's major and minor version and a patch version not later than the installed one; the rule for a contract at 1.0 or later is set with the 1.0 criteria. Weft MUST otherwise refuse the intent when it reads it, with a message that names the file, the stated version, and the installed contract's version, and MUST refuse a `contract` key in an intent Weft ships (decision 0010, Project intents; decision 0020).
   - priority: MUST
@@ -856,6 +870,7 @@ This specification states what Weft builds, as requirements with acceptance crit
   - verifiedBy: src/weft/test/test_service.py::test_a_run_from_a_client_the_sdk_names_by_default_is_refused
   - verifiedBy: src/weft/test/test_service.py::test_a_client_on_the_legacy_handshake_is_named_by_its_initialize_request
   - verifiedBy: src/weft/test/test_service.py::test_a_run_writes_no_file_in_the_checkout
+  - verifiedBy: src/weft/test/test_project_intents.py::test_the_service_runs_no_intent_on_the_working_tree
 
 - R9.4 The capture tools MUST write only inside the checkout the service was started in, and the service MUST NOT commit, push, or open pull requests.
   - priority: MUST
