@@ -12,7 +12,7 @@ An edit made in a graphical editor is an ordinary edit to the model, and a threa
 
 Each edit rewrote only the edited element and the references to it, and every resulting state passed `sysmlv2 check --strict` [3]. Every declared short name, metadata usage, and comment of the original model survived the four edits. The rename and the move replaced the identifiers of the edited element, of the elements it owns, and of the membership through which its package owns it, and left every other identifier unchanged. The declared short name therefore carried identity through those two edits, and the toolkit's identifier did not (OQ11 [2]).
 
-The result has three limits. It covers the STANDARD edition only. It covers a linked folder whose files the spike's driver copied into the checkout, and not a folder on disk chosen in the browser's directory picker. It did not test the ENTERPRISE edition's commit to GitLab, which is the adopter's path, so it says nothing about that path [2, 3].
+The result has three limits. It covers the STANDARD edition only. It covers a linked folder whose files the spike's driver copied into the checkout, and not a folder on disk chosen in the browser's directory picker. It did not test the ENTERPRISE edition's commit to GitLab, so it says nothing about that path [2, 3].
 
 ## Sources
 
