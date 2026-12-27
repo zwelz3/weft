@@ -137,6 +137,7 @@ ENUMERATIONS = {
     "PriorityKind": {"MUST", "SHOULD"},
 }
 IMPLEMENTATION_KIND = {"not-started", "in-progress", "implemented", "verified"}
+README = WEFT / "README.md"
 CODE_NAME = re.compile(r"`(weft(?:\.\w+){2,})`")
 STANDARD_LIBRARY_DEFINITION = ""
 """The name ``Model.metadata_names`` gives a usage of ``VerificationMethod``, whose definition
@@ -1001,6 +1002,66 @@ def test_each_function_the_architecture_names_is_in_the_code(model):
         if found is None:
             missing.append(name)
     assert missing == [], f"names in the documentation of {ARCHITECTURE_FILE}"
+
+
+def test_each_packaged_directory_is_named_in_the_documentation_of_a_component(model):
+    package = ROOT / "src" / "weft"
+    directories = {
+        f"{path.parent.relative_to(ROOT).as_posix()}/"
+        for path in package.glob("*/*")
+        if path.is_file()
+        and path.suffix not in (".py", ".pyc")
+        and path.parent != ROOT / TEST_DIRECTORY
+    } | {"src/weft/intents/"}
+    documentation = "\n".join(
+        model.documentation(definition)
+        for name, definition in model.short_named("PartDefinition").items()
+        if name.startswith("Weft.")
+    )
+    assert "src/weft/vocabularies/" in directories
+    assert {name for name in directories if name not in documentation} == set()
+
+
+def test_the_readme_states_the_counts_of_the_model(analysis, spec):
+    items = list(spec.requirements().values())
+    count = len(items)
+
+    def annotations(key):
+        return sum(len(item.values(key)) for item in items)
+
+    rows = {
+        "Headings under `# Requirements`": f"{len(spec.groups)}",
+        "Requirement identifier and text": f"{count}",
+        "`priority:`": f"{count}",
+        "`implementation:`": f"{count}",
+        "`constrains:`": (
+            f"{annotations('constrains')} annotations, "
+            f"{sum(len(item.names('constrains')) for item in items)} names"
+        ),
+        "`acceptance:` on a requirement": f"{annotations('acceptance')}",
+        "`verifiedBy:`": f"{annotations('verifiedBy')}",
+        "Design considerations: identifier and text": f"{len(spec.items['Design Considerations'])}",
+        "User stories: identifier, text, `role:`, `benefit:`, `acceptance:`": (
+            f"{len(spec.items['User Stories'])}"
+        ),
+        "Personas: identifier, text, `prefLabel:`, `altLabel:`": f"{len(spec.items['Personas'])}",
+        "Agents: identifier, text, `prefLabel:`": f"{len(spec.items['Agents'])}",
+    }
+    text = README.read_text(encoding="utf-8")
+    stated = dict(re.findall(r"^\| (.+?) \| (.*?) \| .* \| .* \|$", text, re.MULTILINE))
+    assert {content: stated.get(content) for content in rows} == rows
+
+    entries = Counter(gap.kind for gap in analysis.gaps)
+    unbuilt = {gap.subject.label for gap in analysis.gaps if gap.kind == "not-built"}
+    assert set(re.findall(r"matrix has (\d+) rows", text)) == {f"{count}"}
+    for sentence in (
+        f"and {entries['unverified']} Warnings, each from",
+        f"lists {entries['unverified']} requirements with no verification case, the same "
+        f"{entries['untested']} with the method test and no traced test, and "
+        f"{entries['untracked']} with no issue.",
+        f"lists {len(unbuilt)} requirements that are not built, in {entries['not-built']} entries,",
+    ):
+        assert sentence in text, f"models/weft/README.md does not state: {sentence}"
 
 
 def literals(model, enumeration):
