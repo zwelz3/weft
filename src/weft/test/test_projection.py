@@ -55,6 +55,15 @@ LABELS = {
     TOOLKIT_PROPERTY.qualifiedName: PROJECTION.qualifiedName,
     TOOLKIT_PROPERTY.declaredName: PROJECTION.declaredName,
 }
+VALUE_TERMS = {
+    PROJECTION.valueItem,
+    PROJECTION.position,
+    PROJECTION.value,
+    PROJECTION.valueElement,
+    PROJECTION.unreadValue,
+}
+"""The terms of the content graph that no query constructs, because an item's order, sign, and
+nesting are not a graph pattern."""
 REPORT_TERMS = {
     "profile-corpus": {
         "thread requirements": {"SYS-001", "SYS-002", "SYS-003", "SYS-004", "SYS-005", "SYS-007"},
@@ -1059,9 +1068,9 @@ def test_the_projection_uses_only_the_vocabularys_terms(projected_model):
 
 
 def test_the_models_use_every_projection_term(
-    model_projection, fprime_projection, corpus_projection
+    model_projection, fprime_projection, corpus_projection, corpus_graph
 ):
-    graph = Graph()
+    graph = projection.element_content(corpus_graph)
     for derived in (model_projection, fprime_projection, corpus_projection):
         graph += derived.graph
         graph += derived.report
@@ -1092,9 +1101,13 @@ def construct_template(path):
 def test_each_projection_term_but_names_and_definitions_is_constructed_by_one_query():
     templates = {
         path.relative_to(projection.CONSTRUCTS).as_posix(): construct_template(path)
-        for path in [*projection.construct_queries(), *projection.report_queries()]
+        for path in [
+            *projection.construct_queries(),
+            *projection.report_queries(),
+            *projection.content_queries(),
+        ]
     }
-    assert len(templates) == 4 + 13
+    assert len(templates) == 4 + 13 + 3
     terms = projection.vocabulary()
     enumerated = {
         PROJECTION.VerificationMethod,
@@ -1108,9 +1121,13 @@ def test_each_projection_term_but_names_and_definitions_is_constructed_by_one_qu
             continue
         shared = term in {PROJECTION.qualifiedName, PROJECTION.declaredName, PROJECTION.definition}
         expected = ["report/element-names.rq", "report/labels.rq"] if shared else [ANY]
+        if term in VALUE_TERMS:
+            expected = []
         constructing = [
             file for file, template in templates.items() if re.search(rf"proj:{name}\b", template)
         ]
+        if term == PROJECTION.qualifiedName:
+            expected += [file for file in templates if file.startswith("content/")]
         assert constructing == expected, (term, constructing)
     assert not any("proj:verdict" in template for template in templates.values())
 

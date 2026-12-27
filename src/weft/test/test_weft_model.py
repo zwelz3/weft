@@ -16,7 +16,7 @@ from typing import Any
 
 import pytest
 from pyshacl import validate
-from rdflib import RDF, URIRef
+from rdflib import RDF, Literal, URIRef
 from rdflib.namespace import SH
 
 from weft import profile
@@ -24,7 +24,7 @@ from weft.cli import COMMANDS
 from weft.configuration import CONFIGURATION_FILE, read_configuration
 from weft.markdown import cell, link, table_row
 from weft.normative import derive, element_iris, resolve_trace_key, string_values, value_expression
-from weft.projection import project
+from weft.projection import element_content, project
 from weft.report import (
     GAP_KINDS,
     IMPLEMENTATION_GAP_KINDS,
@@ -35,7 +35,7 @@ from weft.report import (
 )
 from weft.test._checkout import ROOT, needs_checkout
 from weft.test._model import WEFT, model_sources
-from weft.vocabulary import OSLC_QM, OSLC_RM, PROFILE_PROPERTY
+from weft.vocabulary import OSLC_QM, OSLC_RM, PROFILE_PROPERTY, PROJECTION
 
 pytestmark = needs_checkout
 
@@ -702,6 +702,15 @@ def test_a_text_that_holds_a_comment_delimiter_is_carried_unchanged(model, spec)
             for attribute in model.members(requirements[identifier], "AttributeUsage")
         ]
         assert [value] in attributes, identifier
+
+
+def test_the_content_graph_holds_the_text_of_each_requirement(graph, configuration, spec):
+    content = element_content(graph)
+    for identifier, item in spec.requirements().items():
+        requirement = URIRef(requirement_iri(configuration, identifier))
+        (text,) = content.objects(requirement, PROJECTION.documentation)
+        assert isinstance(text, Literal)
+        assert " ".join(text.split()) == item.text, identifier
 
 
 def test_each_requirements_tests_and_decisions_are_those_the_spec_names(graph, configuration, spec):

@@ -56,4 +56,6 @@ tested-commit = "794dd92495eda5ecfe7b0a0754f0aa39e3721d3e"
 
 [intent.issue-status]
 
+[intent.maintenance]
+
 [intent.prerequisites]

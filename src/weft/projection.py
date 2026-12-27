@@ -1,8 +1,9 @@
-"""Derive the projection, the normative graph restated in the thread's vocabulary.
+"""Derive the projections, the normative graph restated in the thread's vocabulary.
 
 ``docs/graph-contract.md`` (Projection vocabulary) states the terms, their
-ranges, and the normative-graph pattern each derives from, and which terms the
-report graph holds (decision 0016).
+ranges, and the normative-graph pattern each derives from, which terms the
+report graph holds (decision 0016), and which the content graph holds
+(decision 0010, Element content).
 """
 
 from __future__ import annotations
@@ -13,11 +14,15 @@ from functools import cache
 from pathlib import Path
 from typing import NamedTuple
 
-from rdflib import Graph, Literal, URIRef, Variable
+from rdflib import RDF, Graph, Literal, Namespace, URIRef, Variable
+from rdflib.collection import Collection
 from rdflib.plugins.sparql import prepareQuery
 from rdflib.plugins.sparql.sparql import Query
+from rdflib.term import Node
 
-from weft.vocabulary import OSLC_QM, OSLC_RM, PROFILE_PROPERTY, PROJECTION
+from weft.vocabulary import OSLC_QM, OSLC_RM, PROFILE_PROPERTY, PROJECTION, TOOLKIT_PROPERTY
+
+SYSML = Namespace("https://www.omg.org/spec/SysML/20250201/")
 
 CONSTRUCTS = Path(__file__).with_name("construct")
 """The directory of CONSTRUCT queries, one ``.rq`` file per term group."""
@@ -25,11 +30,17 @@ CONSTRUCTS = Path(__file__).with_name("construct")
 REPORT_CONSTRUCTS = CONSTRUCTS / "report"
 """The directory of the report graph's CONSTRUCT queries, one ``.rq`` file per term group."""
 
+CONTENT_CONSTRUCTS = CONSTRUCTS / "content"
+"""The directory of the content graph's CONSTRUCT queries, one ``.rq`` file per term group."""
+
 CLAIMS = CONSTRUCTS / "satisfy.rq"
 """The query that mints each ``proj:SatisfyClaim`` from a ``satisfy`` usage."""
 
 TEMPLATE = re.compile(r"CONSTRUCT\s*\{[^{}]*\}\s*WHERE")
 """A CONSTRUCT query's template, up to its WHERE keyword."""
+
+NUMBERS = (SYSML.LiteralInteger, SYSML.LiteralRational)
+PLAIN_LITERALS = (SYSML.LiteralString, SYSML.LiteralBoolean)
 
 VOCABULARY = Path(__file__).with_name("vocabularies") / "projection.ttl"
 """The projection vocabulary, every term labeled draft."""
@@ -65,6 +76,11 @@ def construct_queries() -> list[Path]:
 def report_queries() -> list[Path]:
     """Return the CONSTRUCT query files of the report graph in name order."""
     return sorted(REPORT_CONSTRUCTS.glob("*.rq"))
+
+
+def content_queries() -> list[Path]:
+    """Return the CONSTRUCT query files of the content graph in name order."""
+    return sorted(CONTENT_CONSTRUCTS.glob("*.rq"))
 
 
 def vocabulary() -> Graph:
@@ -112,20 +128,19 @@ def claims_by_usage(normative: Graph, base: str) -> dict[URIRef, URIRef]:
     return claims
 
 
-def constructed(normative: Graph, queries: Iterable[Path], base: str) -> Graph:
+def constructed(normative: Graph, queries: Iterable[Path], base: str | None = None) -> Graph:
     """Return the union of the graphs ``queries`` construct from ``normative``.
 
-    Each query runs with ``?base`` bound to ``base``.
+    Each query runs with ``?base`` bound to ``base`` when it is given.
 
     Not safe to call from more than one thread at a time, because the parsed
     queries are shared within the process.
     """
     graph = Graph()
     graph.bind("proj", PROJECTION)
+    bindings = {} if base is None else {"base": Literal(base)}
     for path in queries:
-        graph += (
-            normative.query(prepared(path), initBindings={"base": Literal(base)}).graph or Graph()
-        )
+        graph += normative.query(prepared(path), initBindings=bindings).graph or Graph()
     return graph
 
 
@@ -173,3 +188,133 @@ def project(
         else:
             unattached.extend(given)
     return Projection(graph, report, unattached)
+
+
+class ValueItem(NamedTuple):
+    """One item of a feature's value."""
+
+    expression: Node
+    """The expression that states the item."""
+    value: Node
+    """The item: a literal, or the IRI of the element the expression references."""
+
+
+def feature_value(normative: Graph, feature: Node) -> Node | None:
+    """Return the expression the ``FeatureValue`` of ``feature`` holds, if it has one."""
+    membership = normative.value(None, TOOLKIT_PROPERTY.featureWithValue, feature)
+    return None if membership is None else normative.value(membership, TOOLKIT_PROPERTY.value)
+
+
+def argument_values(normative: Graph, expression: Node) -> list[Node]:
+    """Return the expressions given as the arguments of an operator expression, in order."""
+    arguments = []
+    owned = normative.value(expression, TOOLKIT_PROPERTY.ownedRelationship)
+    for relationship in [] if owned is None else Collection(normative, owned):
+        if (relationship, RDF.type, SYSML.ParameterMembership) not in normative:
+            continue
+        parameter = normative.value(relationship, TOOLKIT_PROPERTY.ownedMemberElement)
+        value = None if parameter is None else feature_value(normative, parameter)
+        if value is not None:
+            arguments.append(value)
+    return arguments
+
+
+def number_value(normative: Graph, expression: Node) -> int | float | None:
+    """Return the number the literal ``expression`` states, or ``None`` when it is no literal
+    of a number or its value in the normative graph is a string, as that of an integer the
+    toolkit's JSON cannot hold as a number is.
+    """
+    if normative.value(expression, RDF.type) not in NUMBERS:
+        return None
+    stated = normative.value(expression, TOOLKIT_PROPERTY.value)
+    number = stated.value if isinstance(stated, Literal) else None
+    return number if isinstance(number, int | float) else None
+
+
+def value_items(normative: Graph, expression: Node) -> list[ValueItem] | None:
+    """Return the items the value ``expression`` states, in order.
+
+    The forms read are a string, a number with or without a sign, a boolean, a
+    reference to an element by its name, ``null``, ``()``, and a list of
+    these. A list inside a list is replaced by its items.
+
+    Returns:
+        The items, empty for ``null`` and ``()``, or ``None`` when
+        ``expression`` or an expression in its list has another form, such as
+        a quantity with a unit, a computation, or a feature chain.
+    """
+    kind = normative.value(expression, RDF.type)
+    if kind == SYSML.NullExpression:
+        return []
+    number = number_value(normative, expression)
+    if number is not None:
+        return [ValueItem(expression, Literal(number))]
+    if kind in PLAIN_LITERALS:
+        value = normative.value(expression, TOOLKIT_PROPERTY.value)
+        return None if value is None else [ValueItem(expression, value)]
+    if kind == SYSML.FeatureReferenceExpression:
+        referent = normative.value(expression, TOOLKIT_PROPERTY.referent)
+        if referent is None or (referent, TOOLKIT_PROPERTY.owner, expression) in normative:
+            return None
+        return [ValueItem(expression, referent)]
+    if kind != SYSML.OperatorExpression:
+        return None
+    operator = str(normative.value(expression, TOOLKIT_PROPERTY.operator))
+    arguments = argument_values(normative, expression)
+    if operator == ",":
+        items: list[ValueItem] = []
+        for argument in arguments:
+            read = value_items(normative, argument)
+            if read is None:
+                return None
+            items += read
+        return items
+    if operator in ("+", "-") and len(arguments) == 1:
+        number = number_value(normative, arguments[0])
+        if number is not None:
+            signed = -number if operator == "-" else number
+            return [ValueItem(expression, Literal(signed))]
+    return None
+
+
+def value_triples(normative: Graph, feature: Node) -> Graph:
+    """Return the triples of the content graph that state the value of ``feature``."""
+    stated = Graph()
+    expression = feature_value(normative, feature)
+    if expression is None:
+        return stated
+    items = value_items(normative, expression)
+    if items is None:
+        stated.add((feature, PROJECTION.unreadValue, expression))
+        return stated
+    for position, item in enumerate(items, start=1):
+        stated.add((feature, PROJECTION.valueItem, item.expression))
+        stated.add((item.expression, PROJECTION.position, Literal(position)))
+        if isinstance(item.value, Literal):
+            stated.add((item.expression, PROJECTION.value, item.value))
+            continue
+        stated.add((item.expression, PROJECTION.valueElement, item.value))
+        for name in normative.objects(item.value, TOOLKIT_PROPERTY.qualifiedName):
+            stated.add((item.value, PROJECTION.qualifiedName, name))
+        for name in normative.objects(item.value, TOOLKIT_PROPERTY.declaredShortName):
+            stated.add((item.value, PROJECTION.shortName, name))
+    return stated
+
+
+def element_content(normative: Graph) -> Graph:
+    """Derive the content graph of one project's normative graph.
+
+    It holds the documentation text of the model's elements, the values of
+    their features, and their annotations by the project's own metadata
+    (``docs/graph-contract.md``, Content graph).
+
+    Args:
+        normative: The normative graph ``weft.normative.derive`` returns.
+
+    Not safe to call from more than one thread at a time, because the parsed
+    queries are shared within the process.
+    """
+    graph = constructed(normative, content_queries())
+    for feature in list(graph.objects(None, PROJECTION.valuedFeature)):
+        graph += value_triples(normative, feature)
+    return graph

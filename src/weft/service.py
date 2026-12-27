@@ -62,7 +62,7 @@ from weft.intent import (
 from weft.metamodel import load_metamodel
 from weft.normative import DerivationError, derive, element_iris, standard_library_iri
 from weft.refs import NoSources, resolve, root_prefix, source_text, top_level
-from weft.runner import IntentRun
+from weft.runner import Denial, IntentRun
 from weft.settings import Selection, library_configurations, packaged_sources
 from weft.toolkit import (
     PARSE,
@@ -378,10 +378,13 @@ class RunFinding(TypedDict):
 
 
 class RunDenial(TypedDict):
-    """The template of a closed input that ended a run, and the holon it reads."""
+    """The template of a closed input that ended a run, the holon it reads, and, when the
+    input is a projection the intent names, the projection.
+    """
 
     template: str
     source: str
+    projection: NotRequired[str]
 
 
 class RunOutput(TypedDict):
@@ -1683,6 +1686,14 @@ def turtle(graph: Graph) -> str:
     return bound.serialize(format="turtle")
 
 
+def denial_fields(denial: Denial) -> RunDenial:
+    """Return the denial that ended a run as the run's output states it."""
+    stated: RunDenial = {"template": denial.template, "source": denial.source}
+    if denial.projection is not None:
+        stated["projection"] = denial.projection
+    return stated
+
+
 def run_fields(run: IntentRun, name: str, version: str) -> dict[str, Any]:
     """Return the fields of :class:`RunOutput` for ``run``, whose ``ref`` and ``commit`` are
     ``None`` for a run on the working tree.
@@ -1708,9 +1719,7 @@ def run_fields(run: IntentRun, name: str, version: str) -> dict[str, Any]:
         ],
         "content": None if run.content is None else turtle(run.content),
         "provenance": turtle(run.provenance),
-        "denial": None
-        if run.denial is None
-        else {"template": run.denial.template, "source": run.denial.source},
+        "denial": None if run.denial is None else denial_fields(run.denial),
     }
 
 

@@ -467,6 +467,8 @@ def test_a_version_holons_context_names_its_ref_commit_configuration_and_weft(sy
     for version in versions:
         holon = URIRef(version_holon(BASE, version.ref))
         assert set(layer(dataset, holon, CGA.hasContext)) == {
+            (URIRef(f"{holon}/projection"), MODEL.projectionUse, MODEL.summary),
+            (URIRef(report_graph(holon)), MODEL.projectionUse, MODEL.summary),
             (holon, MODEL.refName, Literal(version.ref.full_name)),
             (holon, MODEL.commit, Literal(version.commit)),
             (holon, MODEL.configuredFromWorkingTree, Literal(True)),
