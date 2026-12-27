@@ -9,17 +9,27 @@ snapshot from that source holon's context (R5.4). It reads the interior of
 each test report's source holon, which pairs with no ref, for the latest
 result of each test a row lists (decision 0022). It reads no normative graph.
 A report reads graphs and emits no triple. ``COLUMNS``, ``COMPONENT_COLUMNS``,
-``GAP_KINDS``, ``ISSUE_GAP_KINDS``, and ``TEST_GAP_KINDS`` name each column,
-each component column, and each gap kind, and the header of each query file
-states what the query selects.
+``GAP_KINDS``, ``IMPLEMENTATION_GAP_KINDS``, ``ISSUE_GAP_KINDS``, and
+``TEST_GAP_KINDS`` name each column, each component column, and each gap kind,
+and the header of each query file states what the query selects.
 
 The gaps about requirements and components are computed from the rows and
 the component sections, so a gap and the row or section it is about agree.
 
-The comparison matches rows and components by IRI and gaps by their kind and
-the IRIs they name. A requirement with a short name is minted from it, so its
-IRI is the same on every ref; an element whose toolkit identifier changes
-between two refs is reported as one removed and one added.
+The comparison pairs the nodes of two refs in two passes. The first pass
+pairs each node with the node of the other ref that has its IRI. The second
+pass pairs a node that the first pass leaves unpaired with an unpaired node of
+the other ref that holds the same short name, when exactly one unpaired node
+of each ref holds that short name. A node neither pass pairs matches no node
+of the other ref. Rows, components, and the nodes gaps name are matched by
+this one pairing, so an element whose toolkit identifier changes between two
+refs, as every element of a renamed source file does, is matched by its short
+name, and an element whose short name changes or is removed, and whose IRI
+stays the same, is matched by its IRI. A comparison states what it covers
+(``COMPARISON_SCOPE``). The issue
+states, and the inventory states and tags of tests, are not compared when
+only one of the two refs has an issue snapshot, or a test inventory, paired
+with it, and the comparison states so.
 """
 
 from __future__ import annotations
@@ -101,6 +111,21 @@ GAP_KINDS = (
 )
 """The gap kinds the gap analysis computes for every ref, in the order it lists them."""
 
+NOT_BUILT = "not-built"
+BUILT_UNTESTED = "built-untested"
+IMPLEMENTATION_GAP_KINDS = (
+    GapKind(NOT_BUILT, "Requirements not built, by constrained usage", "constrains"),
+    GapKind(BUILT_UNTESTED, "Built requirements with no traced test"),
+)
+"""The gap kinds the gap analysis lists only for a ref whose model states an implementation
+status or a constrained element of a requirement (decision 0024), in the order it lists them
+after :data:`GAP_KINDS`."""
+
+BUILT_STATUSES = frozenset({"implemented", "verified"})
+"""The implementation statuses of a requirement that is built."""
+NOT_BUILT_STATUSES = frozenset({"not-started", "in-progress"})
+"""The implementation statuses of a requirement that is not built."""
+
 UNSYNCHRONIZED_ISSUE = "unsynchronized-issue"
 CLOSED_ISSUES = "closed-issues"
 ISSUE_GAP_KINDS = (
@@ -125,7 +150,7 @@ TEST_GAP_KINDS = (
 """The gap kinds the gap analysis computes only for a ref paired with a test inventory,
 in the order it lists them after :data:`ISSUE_GAP_KINDS`."""
 
-EVERY_GAP_KIND = (*GAP_KINDS, *ISSUE_GAP_KINDS, *TEST_GAP_KINDS)
+EVERY_GAP_KIND = (*GAP_KINDS, *IMPLEMENTATION_GAP_KINDS, *ISSUE_GAP_KINDS, *TEST_GAP_KINDS)
 
 INVENTORIED = "inventoried"
 NOT_INVENTORIED = "not inventoried"
@@ -194,9 +219,8 @@ class Link(NamedTuple):
     """``trackedBy``, ``implementedBy``, or ``validatedBy`` for a trace link of the
     model, or ``tag`` for a test a test inventory tags with the requirement."""
     state: str | None = None
-    """An issue's state in the ref's issue snapshot: ``open`` or ``closed``, followed by
-    its state reason when the snapshot gives one (``closed: completed``,
-    ``open: reopened``), or ``not synchronized`` for an issue it does not hold. A
+    """An issue's state in the ref's issue snapshot: ``open`` or ``closed``, or ``not
+    synchronized`` for an issue the snapshot does not hold. A
     test's state, its parts separated by ``, ``: ``inventoried`` or ``not inventoried``
     for a test a ``validatedBy`` key names on a ref paired with a test inventory, and
     then, when the model has a test report, each latest result of the test as
@@ -205,6 +229,9 @@ class Link(NamedTuple):
     parts: tuple[str | Result, ...] = ()
     """A test's state as its parts, in order, each result as a :class:`Result`; empty for
     an issue, a commit, and a test with no state. :func:`as_data` does not write it."""
+    state_reason: str | None = None
+    """The state reason the snapshot gives an issue, such as ``completed``, ``not_planned``,
+    or ``reopened``; ``None`` when it gives none, and for a commit or a test."""
 
 
 class Entry(NamedTuple):
@@ -243,12 +270,19 @@ class Row(NamedTuple):
     """The commits that implement it."""
     tests: tuple[Link, ...]
     """The tests that validate it or are tagged with it."""
+    status: tuple[str, ...] = ()
+    """The implementation statuses the model states for it (``implementation-statuses.rq``):
+    ``not-started``, ``in-progress``, ``implemented``, or ``verified``."""
+    constrains: tuple[Labeled, ...] = ()
+    """The elements it constrains (``constrained-elements.rq``)."""
 
 
 COLUMNS: Mapping[str, str] = {
     "name": "Name",
     "text": "Text",
     "methods": "Method",
+    "status": "Status",
+    "constrains": "Constrains",
     "parents": "Parent",
     "derived": "Derived",
     "satisfied_by": "Satisfied by (verdict)",
@@ -258,6 +292,9 @@ COLUMNS: Mapping[str, str] = {
     "tests": "Tests",
 }
 """The heading of each column of a row after the requirement, in rendering order."""
+
+OPTIONAL_COLUMNS = ("name", "status", "constrains")
+"""The columns the Markdown matrix leaves out when no row has a value in them."""
 
 UNDECIDED = "undecided"
 """The ``proj:verdict`` of a satisfy claim sysml-toolkit's ``verify`` does not decide."""
@@ -278,13 +315,26 @@ class Component(NamedTuple):
     """The requirements its satisfy claims name."""
     dictionary: tuple[Entry, ...]
     """The entries of the paired dictionaries that it defines by ``dict:definedBy``."""
+    constrained_by: tuple[Labeled, ...] = ()
+    """The requirements that constrain it (``constrained-elements.rq``)."""
 
 
 COMPONENT_COLUMNS: Mapping[str, str] = {
     "requirements": "Satisfies",
+    "constrained_by": "Constrained by",
     "dictionary": "Dictionary rows",
 }
 """The heading of each column of a component after the component, in rendering order."""
+
+OPTIONAL_COMPONENT_COLUMNS = ("constrained_by", "dictionary")
+"""The component columns the Markdown rendering leaves out when no component has a value in
+them."""
+
+OMITTED_WHEN_EMPTY: Mapping[type, tuple[str, ...]] = {
+    Row: ("status", "constrains"),
+    Component: ("constrained_by",),
+}
+"""The fields :func:`as_data` does not write when they hold no value, by the type that has them."""
 
 
 class Gap(NamedTuple):
@@ -296,8 +346,9 @@ class Gap(NamedTuple):
     """The requirement or component the entry is about, or the element whose trace
     metadata holds an unsynchronized issue key or a test key no inventory holds."""
     element: Labeled | None = None
-    """The satisfying element of a violated claim, the issue of an unsynchronized issue
-    key, the test of a test key no inventory holds, and ``None`` for every other kind."""
+    """The satisfying element of a violated claim, an element a requirement that is not
+    built constrains, the issue of an unsynchronized issue key, the test of a test key no
+    inventory holds, and ``None`` for every other entry."""
 
 
 class Analysis(NamedTuple):
@@ -348,6 +399,9 @@ class Report(NamedTuple):
     """The names of the test inventory source holons paired with the ref, sorted."""
     results: tuple[str, ...] = ()
     """The names of the test report source holons of the model, sorted."""
+    short_names: tuple[tuple[str, str], ...] = ()
+    """Each node of the ref's graphs with a ``proj:shortName``, as its IRI and that short
+    name, sorted. :func:`as_data` does not write it."""
 
 
 class Change(NamedTuple):
@@ -368,6 +422,37 @@ class Changed(NamedTuple):
     """The requirement or the component."""
     changes: tuple[Change, ...]
     """One change per column that differs, in column order."""
+
+
+COMPARISON_SCOPE = (
+    "The comparison covers requirements, components, and gaps. It does not cover other "
+    "architecture elements, such as ports, interfaces, and connections."
+)
+"""The sentence that states what a comparison covers, in its Markdown and its JSON."""
+
+TAG = "tag"
+"""The basis of a test link that a test inventory tags with the requirement."""
+
+
+class Incomparable(NamedTuple):
+    """Evidence a comparison does not compare, because one of its two refs has no source of it."""
+
+    column: str
+    """``issues`` for the issue states an issue snapshot gives, and ``tests`` for the
+    inventory state and the tags a test inventory gives."""
+    ref: str
+    """The full name of the ref no such source holon is paired with."""
+    gaps: tuple[str, ...]
+    """The gap kinds the comparison does not compare, by name, in ``EVERY_GAP_KIND`` order."""
+
+
+INCOMPARABLE_GAPS: Mapping[str, tuple[str, ...]] = {
+    "issues": tuple(kind.name for kind in ISSUE_GAP_KINDS),
+    "tests": ("untested", BUILT_UNTESTED, *(kind.name for kind in TEST_GAP_KINDS), CLOSED_ISSUES),
+}
+"""The gap kinds a comparison does not compare when one ref has no source of a column's
+evidence, by the column: each kind computed from that evidence, and ``closed-issues``,
+which is computed from every other gap."""
 
 
 class Comparison(NamedTuple):
@@ -393,6 +478,10 @@ class Comparison(NamedTuple):
     """The gaps only ``other`` has."""
     closed: tuple[Gap, ...]
     """The gaps only ``base`` has."""
+    incomparable: tuple[Incomparable, ...] = ()
+    """The evidence not compared, in the order ``issues``, ``tests``."""
+    scope: str = COMPARISON_SCOPE
+    """What the comparison covers."""
 
 
 def select(graph: Graph, query: str) -> list[dict[str, Node]]:
@@ -476,6 +565,16 @@ def gap_text(gap: Gap) -> str:
     return f"{gap.subject.label} {relation} {gap.element.label}"
 
 
+def link_basis(value: Link) -> str:
+    """Return the text of a link's basis and then its state, with an issue's state reason
+    after its state (``trackedBy, closed: completed``).
+    """
+    if value.state is None:
+        return value.basis
+    reason = "" if value.state_reason is None else f": {value.state_reason}"
+    return f"{value.basis}, {value.state}{reason}"
+
+
 def cell_value(value: Any) -> str:
     """Return the text one value of a row's or a component's column is rendered as."""
     if isinstance(value, Labeled):
@@ -486,9 +585,7 @@ def cell_value(value: Any) -> str:
             return f"{value.element.label} ({verdict})"
         return f"{value.element.label} ({verdict}, through {value.through.label})"
     if isinstance(value, Link):
-        if value.state is None:
-            return f"{value.target.label} ({value.basis})"
-        return f"{value.target.label} ({value.basis}, {value.state})"
+        return f"{value.target.label} ({link_basis(value)})"
     if isinstance(value, Entry):
         return f"{value.entry.label} ({value.kind})"
     if isinstance(value, Gap):
@@ -560,18 +657,16 @@ def ancestors(covering: Mapping[str, set[Node]], iri: str) -> set[Node]:
     return found
 
 
-def issue_states(graph: Graph) -> dict[str, str]:
+def issue_states(graph: Graph) -> dict[str, tuple[str, str | None]]:
     """Return the state of each issue of ``graph``'s issue snapshots, by its IRI.
 
-    A state is ``open`` or ``closed``, followed by the state reason when the
-    snapshot gives one (``closed: completed``).
+    A state is ``open`` or ``closed``, with the state reason, or ``None`` when
+    the snapshot gives none.
     """
-    states = {}
-    for solution in select(graph, "issue-states.rq"):
-        reason = text(solution.get("reason"))
-        state = str(solution["state"])
-        states[str(solution["issue"])] = f"{state}: {reason}" if reason else state
-    return states
+    return {
+        str(solution["issue"]): (str(solution["state"]), text(solution.get("reason")) or None)
+        for solution in select(graph, "issue-states.rq")
+    }
 
 
 def latest_results(results: Graph) -> dict[str, tuple[Result, ...]]:
@@ -639,6 +734,13 @@ def analyze(
             columns[iri]["text"].add(" ".join(str(solution["text"]).split()))
     for iri, methods in pairs(graph, "verification-methods.rq", "requirement", "method").items():
         columns[iri]["methods"].update(str(method) for method in methods)
+    for iri, statuses in pairs(
+        graph, "implementation-statuses.rq", "requirement", "status"
+    ).items():
+        columns[iri]["status"].update(str(status) for status in statuses)
+    constrained = pairs(graph, "constrained-elements.rq", "requirement", "element")
+    for iri, elements in constrained.items():
+        columns[iri]["constrains"].update(label(graph, element) for element in elements)
     owners = pairs(graph, "requirement-owners.rq", "requirement", "owner")
     for iri, found_owners in owners.items():
         columns[iri]["parents"].update(label(graph, owner) for owner in found_owners)
@@ -674,10 +776,10 @@ def analyze(
     uninventoried: set[tuple[Node, Node]] = set()
     for solution in select(graph, "requirement-links.rq"):
         target, column, basis = solution["target"], str(solution["column"]), str(solution["basis"])
-        state = None
+        state = reason = None
         parts: list[str | Result] = []
         if states is not None and column == "issues":
-            state = states.get(str(target), NOT_SYNCHRONIZED)
+            state, reason = states.get(str(target), (NOT_SYNCHRONIZED, None))
             if str(target) not in states:
                 unsynchronized.add((solution["requirement"], target))
         if column == "tests":
@@ -689,7 +791,7 @@ def analyze(
                 parts += latest.get(str(target), (NO_RESULT,))
             rendered = (part if isinstance(part, str) else result_text(part) for part in parts)
             state = ", ".join(rendered) or None
-        link = Link(link_target(graph, target, key_bases or {}), basis, state, tuple(parts))
+        link = Link(link_target(graph, target, key_bases or {}), basis, state, tuple(parts), reason)
         columns[str(solution["requirement"])][column].add(link)
     rows = tuple(
         sorted(
@@ -709,6 +811,11 @@ def analyze(
     for requirement, claimed in claims.items():
         for element, _ in claimed:
             satisfies[str(element)].add(label(graph, URIRef(requirement)))
+    constrainers: dict[str, set[Labeled]] = defaultdict(set)
+    for requirement, elements in constrained.items():
+        if requirement in requirements:
+            for element in elements:
+                constrainers[str(element)].add(requirements[requirement])
     entries: dict[str, set[Entry]] = defaultdict(set)
     for solution in select(graph, "dictionary-entries.rq"):
         entry = Entry(Labeled(str(solution["entry"]), str(solution["name"])), str(solution["kind"]))
@@ -720,24 +827,35 @@ def analyze(
                     label(graph, URIRef(iri)),
                     ordered(satisfies.get(iri, ())),
                     ordered(entries.get(iri, ())),
+                    ordered(constrainers.get(iri, ())),
                 )
-                for iri in stereotyped | set(satisfies)
+                for iri in stereotyped | set(satisfies) | set(constrainers)
             ),
             key=lambda component: sort_key(component.component),
         )
     )
     by_kind: dict[str, set[Gap]] = defaultdict(set)
     for row in rows:
+        built = bool(BUILT_STATUSES.intersection(row.status))
+        not_built = bool(NOT_BUILT_STATUSES.intersection(row.status)) and not built
         for kind, missing in (
-            ("unsatisfied", not row.satisfied_by),
+            ("unsatisfied", not row.satisfied_by and not not_built),
             ("unverified", not row.verification_cases),
             ("untested", "test" in row.methods and not row.tests),
             ("untracked", not row.issues),
+            (BUILT_UNTESTED, built and not row.tests),
         ):
             if missing:
                 by_kind[kind].add(Gap(kind, row.requirement))
+        if not_built:
+            by_kind[NOT_BUILT].update(
+                Gap(NOT_BUILT, row.requirement, element) for element in row.constrains
+            )
+            if not row.constrains:
+                by_kind[NOT_BUILT].add(Gap(NOT_BUILT, row.requirement))
     for component in components:
-        if component.component.iri in stereotyped and not component.requirements:
+        concerned = component.requirements or component.constrained_by
+        if component.component.iri in stereotyped and not concerned:
             by_kind["unconcerned-component"].add(Gap("unconcerned-component", component.component))
     for solution in select(graph, "derivations-without-original.rq"):
         iri = str(solution["requirement"])
@@ -758,7 +876,7 @@ def analyze(
     if states is not None:
         with_gap = {gap.subject.iri for found in by_kind.values() for gap in found}
         for row in rows:
-            closed = all((link.state or "").startswith("closed") for link in row.issues)
+            closed = all(link.state == "closed" for link in row.issues)
             if row.issues and closed and row.requirement.iri in with_gap:
                 by_kind[CLOSED_ISSUES].add(Gap(CLOSED_ISSUES, row.requirement))
         for element, issue in unsynchronized:
@@ -974,6 +1092,12 @@ def report(
     errors are those of :func:`ref_graph`.
     """
     graph, commit, sources = ref_graph(dataset, base, ref)
+    short_names = tuple(
+        sorted(
+            (str(node), str(short_name))
+            for node, short_name in graph.subject_objects(PROJECTION.shortName)
+        )
+    )
     synchronized = synchronizations(dataset, base, ref)
     inventoried = inventories(dataset, base, ref)
     results, reports = result_graph(dataset, base)
@@ -986,6 +1110,7 @@ def report(
         *configuration_origin(dataset, base, ref),
         inventoried,
         reports,
+        short_names,
     )
 
 
@@ -1028,55 +1153,214 @@ def differences(
 ) -> tuple[tuple[Any, ...], tuple[Any, ...], tuple[Changed, ...]]:
     """Return the items only ``after`` has, those only ``before`` has, and how shared ones differ.
 
-    Items are matched by their IRI, the key of each mapping.
+    Items are matched by the key of each mapping.
     """
     changed = []
-    for iri, item in after.items():
-        if iri in before:
-            found = changes(rendered(before[iri]), rendered(item))
+    for key, item in after.items():
+        if key in before:
+            found = changes(rendered(before[key]), rendered(item))
             if found:
                 changed.append(Changed(subject(item), found))
     return (
-        tuple(item for iri, item in after.items() if iri not in before),
-        tuple(item for iri, item in before.items() if iri not in after),
+        tuple(item for key, item in after.items() if key not in before),
+        tuple(item for key, item in before.items() if key not in after),
         tuple(changed),
     )
 
 
-def gap_key(gap: Gap) -> tuple[str, str, str | None]:
-    """Return what identifies a gap across refs: its kind and the IRIs it names."""
-    return gap.kind, gap.subject.iri, None if gap.element is None else gap.element.iri
+def nodes(report: Report) -> set[str]:
+    """Return the IRIs of the nodes of ``report``: each node with a short name, the
+    requirement of each row, each component, and each node a gap names.
+    """
+    return (
+        {iri for iri, _ in report.short_names}
+        | {row.requirement.iri for row in report.rows}
+        | {component.component.iri for component in report.components}
+        | {gap.subject.iri for gap in report.gaps}
+        | {gap.element.iri for gap in report.gaps if gap.element is not None}
+    )
+
+
+def unpaired(report: Report, other: set[str]) -> dict[str, list[str]]:
+    """Return the IRIs of the nodes of ``report`` that hold a short name and are not in
+    ``other``, by short name.
+    """
+    found: dict[str, list[str]] = defaultdict(list)
+    for iri, name in report.short_names:
+        if iri not in other:
+            found[name].append(iri)
+    return found
+
+
+def pairing(base: Report, other: Report) -> Callable[[str], str]:
+    """Return the function that gives the IRI of a node of ``other`` as the IRI of the node
+    of ``base`` it is paired with, and as itself when it is paired with none.
+
+    A node of ``other`` is paired with the node of ``base`` that has its IRI.
+    A node of either ref that no node of the other ref has the IRI of is
+    unpaired. An unpaired node of ``other`` is paired with an unpaired node of
+    ``base`` that holds its short name, when no other unpaired node of either
+    ref holds that short name.
+    """
+    base_names, other_names = unpaired(base, nodes(other)), unpaired(other, nodes(base))
+    paired = {
+        iris[0]: base_names[name][0]
+        for name, iris in other_names.items()
+        if len(iris) == 1 and len(base_names.get(name, ())) == 1
+    }
+    return lambda iri: paired.get(iri, iri)
+
+
+def keyed_rows(report: Report, paired: Callable[[str], str]) -> dict[str, Row]:
+    """Return the rows of ``report`` by the IRI ``paired`` gives their requirements."""
+    return {paired(row.requirement.iri): row for row in report.rows}
+
+
+def gap_key(gap: Gap, paired: Callable[[str], str]) -> tuple[str, str, str | None]:
+    """Return what identifies a gap across refs: its kind and the IRIs ``paired`` gives
+    the nodes it names.
+    """
+    element = None if gap.element is None else paired(gap.element.iri)
+    return gap.kind, paired(gap.subject.iri), element
+
+
+def incomparable(base: Report, other: Report) -> tuple[Incomparable, ...]:
+    """Return the evidence that one of ``base`` and ``other`` has no source holon of.
+
+    The issue states are not comparable when exactly one of the two refs has
+    an issue snapshot paired with it, and the inventory states and tags when
+    exactly one has a test inventory paired with it.
+    """
+    found = []
+    for column, held in (("issues", "synchronized"), ("tests", "inventories")):
+        lacking = [report.ref for report in (base, other) if not getattr(report, held)]
+        if len(lacking) == 1:
+            found.append(Incomparable(column, lacking[0], INCOMPARABLE_GAPS[column]))
+    return tuple(found)
+
+
+def model_link(link: Link, labels: Mapping[str, Labeled]) -> Link:
+    """Return the test link ``link`` without its inventory state, its target labeled as
+    ``labels`` labels it by IRI, else as ``link`` labels it.
+    """
+    parts = tuple(part for part in link.parts if part not in (INVENTORIED, NOT_INVENTORIED))
+    state = ", ".join(part if isinstance(part, str) else result_text(part) for part in parts)
+    target = labels.get(link.target.iri, link.target)
+    return Link(target, link.basis, state or None, parts)
+
+
+def comparable(
+    base: Report, other: Report, left_out: Iterable[Incomparable]
+) -> Callable[[Row], Row]:
+    """Return the function that gives a row of ``base`` or ``other`` as the comparison
+    compares it, without the evidence ``left_out`` names.
+
+    Without the issue states, each issue link has no state. Without the
+    inventory's evidence, the Tests column holds only the model's links, each
+    without its inventory state and labeled as the ref with no test inventory
+    labels it.
+    """
+    columns = {item.column: item.ref for item in left_out}
+    lacking = next((report for report in (base, other) if report.ref == columns.get("tests")), None)
+    labels = (
+        {}
+        if lacking is None
+        else {link.target.iri: link.target for row in lacking.rows for link in row.tests}
+    )
+
+    def compared(row: Row) -> Row:
+        issues, tests = row.issues, row.tests
+        if "issues" in columns:
+            issues = tuple(link._replace(state=None, state_reason=None) for link in issues)
+        if "tests" in columns:
+            tests = ordered(model_link(link, labels) for link in tests if link.basis != TAG)
+        return row._replace(issues=issues, tests=tests)
+
+    return compared
 
 
 def compare(base: Report, other: Report) -> Comparison:
     """Return what differs between the reports of two refs.
 
-    Rows are matched by the requirement's IRI, components by the component's
-    IRI, and gaps by their kind and the IRIs they name. A column differs when
-    its rendered values differ.
+    Rows are matched by their requirements, components by themselves, and
+    gaps by their kind and the nodes they name, each node of ``other`` by the
+    node of ``base`` it is paired with (:func:`pairing`). A column differs
+    when its rendered values differ. The evidence :func:`incomparable` names
+    is left out of the rows as :func:`comparable` leaves it out, and the gaps
+    of its kinds are not compared.
     """
+    left_out = incomparable(base, other)
+    compared = comparable(base, other, left_out)
+    paired = pairing(base, other)
     rows = differences(
-        {row.requirement.iri: row for row in base.rows},
-        {row.requirement.iri: row for row in other.rows},
+        keyed_rows(base, str),
+        keyed_rows(other, paired),
         lambda row: row.requirement,
-        cells,
+        lambda row: cells(compared(row)),
     )
     components = differences(
         {component.component.iri: component for component in base.components},
-        {component.component.iri: component for component in other.components},
+        {paired(component.component.iri): component for component in other.components},
         lambda component: component.component,
         component_cells,
     )
-    base_gaps = {gap_key(gap) for gap in base.gaps}
-    other_gaps = {gap_key(gap) for gap in other.gaps}
+    skipped = {kind for item in left_out for kind in item.gaps}
+    base_gaps = {gap_key(gap, str) for gap in base.gaps}
+    other_gaps = {gap_key(gap, paired) for gap in other.gaps}
     return Comparison(
         base,
         other,
         *rows,
         *components,
-        tuple(gap for gap in other.gaps if gap_key(gap) not in base_gaps),
-        tuple(gap for gap in base.gaps if gap_key(gap) not in other_gaps),
+        tuple(
+            gap
+            for gap in other.gaps
+            if gap.kind not in skipped and gap_key(gap, paired) not in base_gaps
+        ),
+        tuple(
+            gap
+            for gap in base.gaps
+            if gap.kind not in skipped and gap_key(gap, str) not in other_gaps
+        ),
+        left_out,
     )
+
+
+def listed(items: list[str]) -> str:
+    """Return ``items`` as an English list: ``a``, ``a and b``, or ``a, b, and c``."""
+    if len(items) < 3:
+        return " and ".join(items)
+    return f"{', '.join(items[:-1])}, and {items[-1]}"
+
+
+def incomparable_lines(comparison: Comparison) -> list[Markup]:
+    """Return one line per item of ``comparison.incomparable``, stating what is not compared."""
+    titles = {kind.name: kind.title for kind in EVERY_GAP_KIND}
+    lines = []
+    for item in comparison.incomparable:
+        gaps = listed([titles[kind] for kind in item.gaps])
+        if item.column == "issues":
+            lines.append(
+                markup(
+                    "Issue state is not comparable, because no issue snapshot is paired with "
+                    "{}: the Issues column is compared without the state of each issue, and "
+                    "the gaps {} are not compared.",
+                    item.ref,
+                    gaps,
+                )
+            )
+        else:
+            lines.append(
+                markup(
+                    "Test inventory evidence is not comparable, because no test inventory is "
+                    "paired with {}: the Tests column is compared on the model's trace links "
+                    "and the test results, without the inventory's state and tags, and the "
+                    "gaps {} are not compared.",
+                    item.ref,
+                    gaps,
+                )
+            )
+    return lines
 
 
 def working_tree_note(report: Report, of: str | None = None) -> Markup:
@@ -1175,7 +1459,7 @@ def state_markup(value: Link, commits: Mapping[str, str]) -> Markup:
     none, to its IRI, written by ``weft.markdown.link``. Every other part is text.
     """
     if not value.parts:
-        return markup("{}", value.basis if value.state is None else f"{value.basis}, {value.state}")
+        return markup("{}", link_basis(value))
     parts = [
         markup("{} at {}", part.outcome, link(commits.get(part.commit, part.commit), part.commit))
         if isinstance(part, Result)
@@ -1213,10 +1497,16 @@ def matrix_value(
     return cell_value(value)
 
 
+def states_implementation(rows: Iterable[Row]) -> bool:
+    """Return whether a row of ``rows`` has an implementation status or a constrained element."""
+    return any(row.status or row.constrains for row in rows)
+
+
 def gap_kinds(report: Report) -> tuple[GapKind, ...]:
     """Return the gap kinds the gap analysis of ``report`` lists, in order."""
     return (
         *GAP_KINDS,
+        *(IMPLEMENTATION_GAP_KINDS if states_implementation(report.rows) else ()),
         *(ISSUE_GAP_KINDS if report.synchronized else ()),
         *(TEST_GAP_KINDS if report.inventories else ()),
     )
@@ -1229,10 +1519,10 @@ def render_report(
 
     Every value of the report is written as ``weft.markdown.text`` writes it,
     except in the links :func:`matrix_value` writes, whose commit labels are
-    those :func:`commit_labels` gives the report's results. The matrix has no
-    Name column when no requirement has a declared name, and the component
-    sections no Dictionary rows column when no component defines a dictionary
-    entry. When every claim's verdict is ``undecided``, the
+    those :func:`commit_labels` gives the report's results. The matrix leaves
+    out each column of ``OPTIONAL_COLUMNS`` that no row has a value in, and the
+    component sections each column of ``OPTIONAL_COMPONENT_COLUMNS`` that no
+    component has a value in. When every claim's verdict is ``undecided``, the
     matrix states the verdict once, in ``ALL_UNDECIDED`` below its table, and
     not on each claim.
 
@@ -1259,7 +1549,8 @@ def render_report(
     columns = [
         column
         for column in COLUMNS
-        if column != "name" or any(row.name is not None for row in report.rows)
+        if column not in OPTIONAL_COLUMNS
+        or any(getattr(row, column) not in (None, ()) for row in report.rows)
     ]
     claims = [claim for row in report.rows for claim in row.satisfied_by]
     verdicts = not claims or any(claim.verdict != UNDECIDED for claim in claims)
@@ -1285,7 +1576,8 @@ def render_report(
     component_columns = [
         column
         for column in COMPONENT_COLUMNS
-        if column != "dictionary" or any(component.dictionary for component in report.components)
+        if column not in OPTIONAL_COMPONENT_COLUMNS
+        or any(getattr(component, column) for component in report.components)
     ]
     headings = (COMPONENT_COLUMNS[column] for column in component_columns)
     lines += [BLANK, markup("## Components"), BLANK, *table(["Component", *headings])]
@@ -1324,7 +1616,8 @@ def result_links(rows: Iterable[Row], commits: Mapping[str, str]) -> dict[str, M
 def described(
     changed: Changed, headings: Mapping[str, str], tests: Mapping[str, Markup] | None = None
 ) -> Markup:
-    """Return the changes of one requirement or component as one Markdown table cell.
+    """Return the changes of one requirement or component as one Markdown table cell, with
+    each value on a line of its own.
 
     A value of the ``tests`` column that ``tests`` has is written as it holds
     it, and every other value as text.
@@ -1334,7 +1627,8 @@ def described(
         written = (tests or {}) if change.column == "tests" else {}
         values = [markup("+{}", written.get(value, value)) for value in change.added]
         values += [markup("-{}", written.get(value, value)) for value in change.removed]
-        lines.append(markup("{}: {}", headings[change.column], joined(", ", values)))
+        first, *rest = values or [BLANK]
+        lines += [markup("{}: {}", headings[change.column], first), *rest]
     return cell(lines)
 
 
@@ -1350,8 +1644,9 @@ def render_comparison(comparison: Comparison, key_bases: Mapping[str, str] | Non
     """
     base, other = comparison.base, comparison.other
     commits = commit_labels(result_commits((*base.rows, *other.rows)), key_bases or {})
-    base_rows = {row.requirement.iri: row for row in base.rows}
-    other_rows = {row.requirement.iri: row for row in other.rows}
+    paired = pairing(base, other)
+    base_rows, other_rows = keyed_rows(base, str), keyed_rows(other, paired)
+    compared = comparable(base, other, comparison.incomparable)
     lines = [
         markup("# Comparison of {} with {}", base.ref, other.ref),
         BLANK,
@@ -1365,6 +1660,9 @@ def render_comparison(comparison: Comparison, key_bases: Mapping[str, str] | Non
         *synchronization_lines(base, base.ref),
         *synchronization_lines(other, other.ref),
         BLANK,
+        markup("{}", comparison.scope),
+        BLANK,
+        *(written for line in incomparable_lines(comparison) for written in (line, BLANK)),
         markup("## Requirements"),
         BLANK,
         *table(["Change", "Requirement", "Columns"]),
@@ -1373,8 +1671,8 @@ def render_comparison(comparison: Comparison, key_bases: Mapping[str, str] | Non
         for item in rows:
             lines.append(table_row([change, item.requirement.label, BLANK]))
     for changed in comparison.changed:
-        iri = changed.subject.iri
-        tests = result_links((base_rows[iri], other_rows[iri]), commits)
+        key = paired(changed.subject.iri)
+        tests = result_links((compared(base_rows[key]), compared(other_rows[key])), commits)
         lines.append(
             table_row(["changed", changed.subject.label, described(changed, COLUMNS, tests)])
         )
@@ -1407,11 +1705,22 @@ def as_data(value: Any) -> Any:
     """Return a report, a comparison, or any value they hold as JSON-serializable data.
 
     A named tuple becomes an object keyed by its field names, except a
-    :class:`Link`'s ``parts``, and any other tuple a list.
+    :class:`Link`'s ``parts`` and a ``state_reason`` that is ``None``, a
+    :class:`Report`'s ``short_names``, and each field
+    of :data:`OMITTED_WHEN_EMPTY` that holds no value, and any other tuple a list.
     """
     if isinstance(value, tuple) and hasattr(value, "_asdict"):
-        omitted = "parts" if isinstance(value, Link) else None
-        return {key: as_data(item) for key, item in value._asdict().items() if key != omitted}
+        omitted = set()
+        if isinstance(value, Link):
+            omitted.add("parts")
+            if value.state_reason is None:
+                omitted.add("state_reason")
+        if isinstance(value, Report):
+            omitted.add("short_names")
+        for kind, fields in OMITTED_WHEN_EMPTY.items():
+            if isinstance(value, kind):
+                omitted.update(field for field in fields if getattr(value, field) == ())
+        return {key: as_data(item) for key, item in value._asdict().items() if key not in omitted}
     if isinstance(value, tuple):
         return [as_data(item) for item in value]
     return value

@@ -77,6 +77,12 @@ WORKING_TREE = WorkingTreeConfiguration("f" * 40, "e" * 40, True)
 SYNCHRONIZED_AT = "2026-12-13T08:30:00Z"
 ISSUE_SYSTEM = "https://github.com/example/pump/issues/"
 SYNCHRONIZATION_TERMS = {MODEL.synchronizedAt, MODEL.synchronizedFrom}
+DEFINITION_TERMS = {
+    MODEL.definitionHead,
+    MODEL.definitionHeadNamesCommit,
+    MODEL.definitionDiffersFromHead,
+}
+"""The terms of the provenance of a run of a project's intent, which no holon holds."""
 
 EXTRACTIONS_COMMIT = "94234847af70b7c414e083cb8ff85dd139d48e5a"
 FPRIME_BUILD_SECONDS_PER_HOLON = 2
@@ -203,6 +209,7 @@ def review_intent():
         EVERY_TRIPLE,
         {"test-results": EVERY_TRIPLE, "test-inventory": EVERY_TRIPLE},
         {},
+        shape_graph(REVIEW),
     )
 
 
@@ -1013,6 +1020,14 @@ def test_a_configuration_or_shapes_file_at_a_commit_that_is_invalid_is_named(rep
     assert policy_at(directory, shaped, Configuration(BASE)) is None
 
 
+def test_a_configuration_at_a_commit_is_read_past_a_byte_order_mark(repository):
+    from weft.versions import configuration_at
+
+    directory, _, _ = repository
+    marked = commit(directory, f'\ufeff[project]\nbase = "{BASE}"\n', "Mark", "weft.toml")
+    assert configuration_at(directory, marked, CONFIGURATION_FILE) == Configuration(BASE)
+
+
 def test_a_file_committed_as_a_symbolic_link_is_not_read(repository):
     directory, _, _ = repository
     link = subprocess.run(
@@ -1132,8 +1147,10 @@ def test_the_fprime_holons_use_every_model_term_and_each_holon_kind(fprime_holon
         layer(dataset, version_holon(base, version.ref), CGA.hasContext) for version in versions
     ]
     used = {predicate for graph in graphs for _, predicate, _ in graph}
-    assert terms and terms - WORKING_TREE_TERMS - SYNCHRONIZATION_TERMS <= used
-    assert not (WORKING_TREE_TERMS | SYNCHRONIZATION_TERMS) & used
+    unused = WORKING_TREE_TERMS | SYNCHRONIZATION_TERMS | DEFINITION_TERMS
+    assert unused <= terms
+    assert terms - unused <= used
+    assert not unused & used
     for graph in graphs:
         for _, predicate, value in graph:
             if predicate in terms:
@@ -1161,6 +1178,17 @@ def test_the_fprime_holons_use_every_model_term_and_each_holon_kind(fprime_holon
         for ref in configuration.refs
     } | {(holons.template(base, TASK, "source", name), source_holon(base, name)) for name in read}
     assert (None, RDF.type, CGA.PortalTemplate) in kinds
+
+
+FPRIME_BOUNDARY = Path(__file__).with_name("data") / "fprime-model-boundary-0.15.2.nt"
+
+
+@needs_checkout
+def test_the_fprime_models_boundary_holds_the_triples_contract_0_15_2_gave_it(fprime_holons):
+    configuration, _, dataset, _ = fprime_holons
+    assert configuration.intents_directory is None
+    boundary = dataset.backend.get_graph(f"{model_holon(configuration.project_base())}/boundary")
+    assert set(boundary) == set(Graph().parse(FPRIME_BOUNDARY, format="nt"))
 
 
 @needs_checkout

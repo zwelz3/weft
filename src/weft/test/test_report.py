@@ -22,8 +22,10 @@ from weft.report import (
     COLUMNS,
     COMPONENT_COLUMNS,
     GAP_KINDS,
+    IMPLEMENTATION_GAP_KINDS,
     ISSUE_GAP_KINDS,
     NOT_COMPUTED,
+    OPTIONAL_COLUMNS,
     TEST_GAP_KINDS,
     Report,
     Synchronization,
@@ -78,6 +80,7 @@ FIXTURE_BASE = "https://example.org/weft/gap-fixture/"
 TEST_FLOW = f"{FIXTURE_BASE}test/pump%2Etest_flow"
 TEST_FLOW_KEY = "test:pump.test_flow"
 FIXTURE_TEST_GAPS = {"uninventoried-test": {f"GAP-6 validated by {TEST_FLOW}"}}
+UNSYNCHRONIZED = "unsynchronized-issue"
 FIRST_COMMIT = "0123456789abcdef0123456789abcdef01234567"
 SECOND_COMMIT = "89abcdef0123456789abcdef0123456789abcdef"
 FIRST_RUN = f"failed at {FIXTURE_BASE}commit/{FIRST_COMMIT}"
@@ -117,6 +120,16 @@ CAPTURE_GAP_COUNTS = {
     "derived-without-original": 0,
     "violated-claim": 0,
 }
+UNMATCHED = (
+    "added",
+    "removed",
+    "changed",
+    "added_components",
+    "removed_components",
+    "changed_components",
+    "opened",
+    "closed",
+)
 SVC_COMQUEUE_013_GAPS = {
     ("unverified", SVC_COMQUEUE_013),
     ("untested", SVC_COMQUEUE_013),
@@ -320,7 +333,7 @@ def test_svc_comqueue_013_is_removed_between_the_captured_and_the_base_ref(fprim
 def test_a_ref_compared_with_itself_has_no_difference(fprime_reports):
     captured = fprime_reports["fprime-capture"]
     comparison = compare(captured, captured)
-    assert comparison[2:] == ((),) * 8
+    assert comparison[2:] == (*((),) * 9, report.COMPARISON_SCOPE)
 
 
 @needs_checkout
@@ -345,12 +358,39 @@ def test_a_report_reads_the_projection_graphs_and_no_normative_graph_term(fprime
     assert not {kind for kind in types if kind.startswith(SYSML)}
 
 
-def test_each_gap_of_the_fixture_appears_under_its_kind_and_no_other_entry(fixture_analysis):
-    assert by_kind(fixture_analysis.gaps) == FIXTURE_GAPS
-    lines = render_report(fixture_report(fixture_analysis)).splitlines()
-    for kind in GAP_KINDS:
-        (expected,) = FIXTURE_GAPS[kind.name]
-        assert f"| {kind.title} | 1 | {expected} |" in lines
+def test_each_gap_of_the_eight_kinds_appears_under_its_kind_and_every_other_kind_is_empty(
+    fixture_graph, fixture_analysis
+):
+    eight = {**FIXTURE_GAPS, UNSYNCHRONIZED: FIXTURE_ISSUE_GAPS[UNSYNCHRONIZED]}
+    assert len(eight) == 8
+    configuration = read_configuration(GAPS / CONFIGURATION_FILE)
+    closed = "3,closed,completed,Find an element that satisfies GAP-3,,false,2026-12-01T09:00:00Z"
+    text = (GAPS / "issues.csv").read_text(encoding="utf-8")
+    assert closed in text
+    snapshot = text.replace(closed, "3,open,,Find an element that satisfies GAP-3,,false,")
+    inventory = b"test,requirements\npump.test_flow,\npump.test_mass,\n"
+    graph = (
+        fixture_graph
+        + read_issues(Document("issues.csv", snapshot.encode()), configuration).graph
+        + read_test_inventory(Document("tests.csv", inventory), Graph(), configuration).graph
+    )
+    first = URIRef(row_of(fixture_analysis.rows, "GAP-1").requirement.iri)
+    graph.add((first, PROJECTION.implementationStatus, PROJECTION.verified))
+    analysis = analyze(graph, issues_synchronized=True, tests_inventoried=True)
+    rendered = fixture_report(analysis)._replace(
+        synchronized=(Synchronization("issues-main", SYNCHRONIZED_AT),), inventories=("tests",)
+    )
+    assert report.gap_kinds(rendered) == report.EVERY_GAP_KIND
+    lines = render_report(rendered).splitlines()
+    found = by_kind(analysis.gaps)
+    for kind in report.EVERY_GAP_KIND:
+        if kind.name in eight:
+            (expected,) = eight[kind.name]
+            assert found[kind.name] == {expected}
+            assert f"| {kind.title} | 1 | {expected} |" in lines
+        else:
+            assert not found.get(kind.name), kind.name
+            assert f"| {kind.title} | 0 | none |" in lines
 
 
 def test_an_issue_snapshot_gives_each_linked_issue_its_state_and_the_issue_gaps(
@@ -359,7 +399,12 @@ def test_an_issue_snapshot_gives_each_linked_issue_its_state_and_the_issue_gaps(
     assert by_kind(synchronized_analysis.gaps) == {**FIXTURE_GAPS, **FIXTURE_ISSUE_GAPS}
     assert set(FIXTURE_ISSUE_GAPS) == {kind.name for kind in ISSUE_GAP_KINDS}
     rows = synchronized_analysis.rows
-    states = {row.requirement.label: [link.state for link in row.issues] for row in rows}
+    states = {
+        row.requirement.label: [
+            report.link_basis(link).removeprefix("trackedBy, ") for link in row.issues
+        ]
+        for row in rows
+    }
     assert states == FIXTURE_ISSUE_STATES
     first = row_of(rows, "GAP-1")
     assert [report.cell_value(link) for link in first.issues] == [f"{ISSUE}1 (trackedBy, open)"]
@@ -382,8 +427,8 @@ def test_every_issue_of_a_requirement_is_closed_for_it_to_be_listed_whatever_the
     third = URIRef(row_of(synchronized_analysis.rows, "GAP-3").requirement.iri)
     graph.add((third, TRACKED_BY, URIRef(f"{ISSUE}1")))
     analysis = analyze(graph, issues_synchronized=True)
-    states = [link.state for link in row_of(analysis.rows, "GAP-3").issues]
-    assert states == ["open", "closed: not_planned"]
+    states = [(link.state, link.state_reason) for link in row_of(analysis.rows, "GAP-3").issues]
+    assert states == [("open", None), ("closed", "not_planned")]
     assert "closed-issues" not in by_kind(analysis.gaps)
 
 
@@ -414,8 +459,9 @@ def test_a_report_states_the_synchronization_time_or_that_no_issue_is_synchroniz
         assert f"| {kind.title} | 1 | {expected} |" in lines
         assert kind.title not in plain
     compared = render_comparison(compare(fixture_report(fixture_analysis), synchronized))
-    assert f"| new | {ISSUE_GAP_KINDS[1].title} | GAP-3 |" in compared.splitlines()
-    assert f"Issues: +{ISSUE}3 (trackedBy, closed: completed), -{ISSUE}3 (trackedBy)" in compared
+    assert f"| new | {ISSUE_GAP_KINDS[1].title} | GAP-3 |" not in compared.splitlines()
+    assert "Issues: +" not in compared
+    assert "Issue state is not comparable, because no issue snapshot is paired with " in compared
 
 
 def fixture_report_xml(outcome, timestamp):
@@ -675,11 +721,12 @@ def test_a_row_that_loses_a_value_and_a_gap_that_closes_are_reported(fixture_gra
 
 @needs_checkout
 def test_the_repositorys_models_use_every_column_and_every_gap_kind(
-    fixture_analysis, cases_analysis, fprime_reports
+    fixture_analysis, cases_analysis, fprime_reports, corpus_projection
 ):
     reports = [fprime_reports["main"], fprime_reports["fprime-capture"]]
-    rows = [*fixture_analysis.rows, *cases_analysis.rows]
-    components = [*fixture_analysis.components]
+    corpus = analyze(corpus_projection.graph + corpus_projection.report)
+    rows = [*fixture_analysis.rows, *cases_analysis.rows, *corpus.rows]
+    components = [*fixture_analysis.components, *corpus.components]
     for found in reports:
         rows += found.rows
         components += found.components
@@ -694,6 +741,7 @@ def test_the_repositorys_models_use_every_column_and_every_gap_kind(
     assert bases == {"trackedBy", "implementedBy", "validatedBy", "tag"}
     assert any(claim.through for row in rows for claim in row.satisfied_by)
     assert {gap.kind for gap in fixture_analysis.gaps} == {kind.name for kind in GAP_KINDS}
+    assert {kind.name for kind in IMPLEMENTATION_GAP_KINDS} <= {gap.kind for gap in corpus.gaps}
 
 
 def test_every_report_query_selects_the_columns_its_header_states(fixture_graph):
@@ -895,6 +943,219 @@ def test_weft_report_renders_a_ref_and_its_comparison(library, tmp_path, capsys)
         assert f"| {kind.title} | {len(entries)} | {'<br>'.join(entries)} |" in lines
 
 
+def test_a_renamed_source_file_gives_no_entry_in_a_comparison(library, tmp_path, capsys):
+    directory = gap_repository(tmp_path)
+    commit = git(directory, "rev-parse", "HEAD")
+    git(directory, "tag", "v1")
+    with (directory / CONFIGURATION_FILE).open("a", encoding="utf-8") as configuration:
+        configuration.write(f'\n[tag.v1]\ncommit = "{commit}"\n')
+    git(directory, "mv", "gaps.sysml", "renamed.sysml")
+    git(directory, "add", ".")
+    git(directory, "commit", "-q", "-m", "Rename the source file")
+    assert main(report_arguments(directory, library, "--compare", "v1")) == 0
+    lines = capsys.readouterr().out.splitlines()
+    compared = lines[lines.index("# Comparison of refs/tags/v1 with refs/heads/main") :]
+    assert [
+        line for line in compared if re.match(r"\| (new|removed|changed|closed) \|", line)
+    ] == []
+    assert main(report_arguments(directory, library, "--compare", "v1", "--json")) == 0
+    comparison = json.loads(capsys.readouterr().out)["comparison"]
+    assert {key: comparison[key] for key in UNMATCHED} == dict.fromkeys(UNMATCHED, [])
+
+
+def test_a_short_name_the_other_ref_holds_twice_matches_by_iri(library, tmp_path, capsys):
+    directory = gap_repository(tmp_path)
+    commit = git(directory, "rev-parse", "HEAD")
+    git(directory, "tag", "v1")
+    with (directory / CONFIGURATION_FILE).open("a", encoding="utf-8") as configuration:
+        configuration.write(f'\n[tag.v1]\ncommit = "{commit}"\n')
+    (directory / "added.sysml").write_text(
+        "package Added {\n\trequirement <'CMP-1'> r2;\n}\n", encoding="utf-8"
+    )
+    git(directory, "add", ".")
+    git(directory, "commit", "-q", "-m", "Add a requirement with the short name of a component")
+    assert main(report_arguments(directory, library, "--compare", "v1", "--json")) == 0
+    comparison = json.loads(capsys.readouterr().out)["comparison"]
+    assert [row["requirement"]["label"] for row in comparison["added"]] == ["CMP-1"]
+    unchanged = set(UNMATCHED) - {"added", "opened"}
+    assert {key: comparison[key] for key in unchanged} == dict.fromkeys(unchanged, [])
+    assert {gap["subject"]["iri"] for gap in comparison["opened"]} == {
+        comparison["added"][0]["requirement"]["iri"]
+    }
+
+
+def paired_inventory(directory, path="tests.csv"):
+    """Name a test inventory at ``path`` paired with ``main`` in the configuration."""
+    with (directory / CONFIGURATION_FILE).open("a", encoding="utf-8") as configuration:
+        configuration.write(
+            f'\n[source.inventory]\nadapter = "test-inventory"\npath = "{path}"\nref = "main"\n'
+        )
+
+
+def test_a_closed_issue_gap_from_a_gap_that_is_not_compared_is_not_compared(
+    library, tmp_path, capsys
+):
+    directory = gap_repository(tmp_path)
+    with (directory / "issues.csv").open("a", encoding="utf-8", newline="") as snapshot:
+        snapshot.write("8,closed,completed,Test GAP-8,,false,2026-12-04T12:00:00Z\n")
+    with (directory / CONFIGURATION_FILE).open("a", encoding="utf-8") as configuration:
+        configuration.write(
+            "\n[branch.old]\n"
+            '\n[source.issues-main]\nadapter = "issues"\npath = "issues.csv"\nref = "main"\n'
+            '\n[source.issues-old]\nadapter = "issues"\npath = "issues.csv"\nref = "old"\n'
+        )
+    git(directory, "add", ".")
+    git(directory, "commit", "-q", "-m", "Pair the issue snapshot with both branches")
+    git(directory, "branch", "old")
+    (directory / "tests.csv").write_text(
+        "test,requirements\npump.test_untested,GAP-8\n", encoding="utf-8"
+    )
+    paired_inventory(directory)
+    git(directory, "add", ".")
+    git(directory, "commit", "-q", "-m", "Pair a test inventory with main")
+    assert main(report_arguments(directory, library, "--compare", "old", "--json")) == 0
+    comparison = json.loads(capsys.readouterr().out)["comparison"]
+    assert [item["column"] for item in comparison["incomparable"]] == ["tests"]
+    assert (comparison["opened"], comparison["closed"]) == ([], [])
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        ("part <'CMP-3'> sparePump", "part sparePump"),
+        ("part <'CMP-1'> mainPump", "part <'CMP-9'> mainPump"),
+    ],
+)
+def test_a_component_whose_short_name_changes_is_matched_by_its_iri(
+    library, tmp_path, capsys, before, after
+):
+    directory = gap_repository(tmp_path)
+    commit = git(directory, "rev-parse", "HEAD")
+    git(directory, "tag", "v1")
+    with (directory / CONFIGURATION_FILE).open("a", encoding="utf-8") as configuration:
+        configuration.write(f'\n[tag.v1]\ncommit = "{commit}"\n')
+    source = directory / "gaps.sysml"
+    source.write_text(source.read_text(encoding="utf-8").replace(before, after), encoding="utf-8")
+    git(directory, "add", ".")
+    git(directory, "commit", "-q", "-m", "Change the short name of a component")
+    assert main(report_arguments(directory, library, "--compare", "v1", "--json")) == 0
+    comparison = json.loads(capsys.readouterr().out)["comparison"]
+    unmatched = set(UNMATCHED) - {"changed"}
+    assert {key: comparison[key] for key in unmatched} == dict.fromkeys(unmatched, [])
+
+
+def component(iri, label):
+    return report.Component(report.Labeled(iri, label), (), ())
+
+
+def compared_components(base_components, base_names, other_components, other_names):
+    """Compare a ref holding ``base_components`` and the short names ``base_names`` with a
+    ref holding ``other_components`` and ``other_names``."""
+    base = Report("refs/tags/v1", "a" * 40, (), (), base_components, (), short_names=base_names)
+    other = Report(
+        "refs/heads/main", "b" * 40, (), (), other_components, (), short_names=other_names
+    )
+    return compare(base, other)
+
+
+def test_a_node_is_paired_by_its_iri_before_its_short_name():
+    kept, taken = component("urn:x:kept", "CMP-9"), component("urn:x:taken", "CMP-1")
+    comparison = compared_components(
+        (component("urn:x:kept", "CMP-1"),),
+        (("urn:x:kept", "CMP-1"),),
+        (kept, taken),
+        (("urn:x:kept", "CMP-9"), ("urn:x:taken", "CMP-1")),
+    )
+    assert comparison.added_components == (taken,)
+    assert comparison.removed_components == ()
+
+
+def test_an_unpaired_node_is_paired_by_a_short_name_one_unpaired_node_of_each_ref_holds():
+    named, moved = component("urn:x:a/named", "CMP-9"), component("urn:x:b/named", "CMP-9")
+    unnamed, renamed = component("urn:x:a/unnamed", "U"), component("urn:x:b/unnamed", "U")
+    twice = component("urn:x:b/twice", "CMP-8")
+    comparison = compared_components(
+        (named, unnamed),
+        (("urn:x:a/named", "CMP-9"), ("urn:x:a/twice", "CMP-8")),
+        (moved, renamed, twice),
+        (("urn:x:b/also-twice", "CMP-8"), ("urn:x:b/named", "CMP-9"), ("urn:x:b/twice", "CMP-8")),
+    )
+    assert comparison.added_components == (renamed, twice)
+    assert comparison.removed_components == (unnamed,)
+    assert comparison.changed_components == ()
+
+
+def test_a_changed_row_paired_by_its_short_name_is_rendered_with_its_changes():
+    def requirement_row(iri, text):
+        unset = [()] * (len(report.Row._fields) - 3)
+        return report.Row(report.Labeled(iri, "R-1"), None, (text,), *unset)
+
+    old, new = "urn:x:a/requirement/R-1", "urn:x:b/requirement/R-1"
+    base = Report(
+        "refs/tags/v1",
+        "a" * 40,
+        (),
+        (requirement_row(old, "old, wet"),),
+        (),
+        (),
+        short_names=((old, "R-1"),),
+    )
+    other = Report(
+        "refs/heads/main",
+        "b" * 40,
+        (),
+        (requirement_row(new, "new, dry"),),
+        (),
+        (),
+        short_names=((new, "R-1"),),
+    )
+    lines = render_comparison(compare(base, other)).splitlines()
+    assert "| changed | R-1 | Text: +new, dry<br>-old, wet |" in lines
+
+
+def test_a_column_that_loses_one_of_two_equal_values_is_named_without_a_value():
+    def satisfying(iri, *requirements):
+        return report.Component(
+            report.Labeled(iri, "CMP-1"),
+            tuple(report.Labeled(requirement, "R-1") for requirement in requirements),
+            (),
+        )
+
+    comparison = compared_components(
+        (satisfying("urn:x:c", "urn:x:r1", "urn:x:r2"),),
+        (),
+        (satisfying("urn:x:c", "urn:x:r1"),),
+        (),
+    )
+    assert "| changed | CMP-1 | Satisfies:  |" in render_comparison(comparison).splitlines()
+
+
+def test_only_the_unpaired_nodes_that_hold_a_short_name_are_counted():
+    first, second = component("urn:x:a/first", "CMP-1"), component("urn:x:b/second", "CMP-1")
+    comparison = compared_components(
+        (first, component("urn:x:kept", "CMP-1")),
+        (("urn:x:a/first", "CMP-1"), ("urn:x:kept", "CMP-1")),
+        (second, component("urn:x:kept", "CMP-1")),
+        (("urn:x:b/second", "CMP-1"), ("urn:x:kept", "CMP-1")),
+    )
+    assert (comparison.added_components, comparison.removed_components) == ((), ())
+
+
+def test_a_gap_on_a_node_paired_by_its_short_name_is_neither_opened_nor_closed():
+    base_gap = report.Gap(
+        "violated-claim", report.Labeled("urn:x:GAP-1", "GAP-1"), report.Labeled("urn:x:a", "C")
+    )
+    other_gap = base_gap._replace(element=report.Labeled("urn:x:b", "C"))
+    base = Report(
+        "refs/tags/v1", "a" * 40, (), (), (), (base_gap,), short_names=(("urn:x:a", "C"),)
+    )
+    other = Report(
+        "refs/heads/main", "b" * 40, (), (), (), (other_gap,), short_names=(("urn:x:b", "C"),)
+    )
+    comparison = compare(base, other)
+    assert (comparison.opened, comparison.closed) == ((), ())
+
+
 def test_weft_report_writes_json(library, tmp_path, capsys):
     directory = gap_repository(tmp_path)
     assert main(report_arguments(directory, library, "--json")) == 0
@@ -909,14 +1170,6 @@ def test_weft_report_fails_on_a_ref_that_is_not_recorded(library, tmp_path, caps
     arguments[1] = "unrecorded"
     assert main(arguments) == 1
     assert "'unrecorded' is not a recorded ref" in capsys.readouterr().err
-
-
-def paired_inventory(directory, path="tests.csv"):
-    """Name a test inventory at ``path`` paired with ``main`` in the configuration."""
-    with (directory / CONFIGURATION_FILE).open("a", encoding="utf-8") as configuration:
-        configuration.write(
-            f'\n[source.inventory]\nadapter = "test-inventory"\npath = "{path}"\nref = "main"\n'
-        )
 
 
 def write_inventory(directory):
@@ -978,7 +1231,8 @@ def test_weft_report_shows_each_linked_issues_state_without_a_network_request(
         {
             "target": {"iri": f"{ISSUE}3", "label": "issue:3"},
             "basis": "trackedBy",
-            "state": "closed: completed",
+            "state": "closed",
+            "state_reason": "completed",
         }
     ]
     assert {gap["kind"] for gap in data["gaps"]} == {*FIXTURE_GAPS, *FIXTURE_ISSUE_GAPS}
@@ -1117,7 +1371,16 @@ def test_an_issue_snapshot_is_minted_with_the_bases_of_its_refs_configuration(
     assert f"{ISSUE}1 (trackedBy, open)" in capsys.readouterr().out
 
 
-def test_weft_report_refuses_two_issue_snapshots_paired_with_one_ref(library, tmp_path, capsys):
+@pytest.mark.parametrize(
+    ("kind", "table"),
+    [
+        ("issue", 'kind = "issue"\n'),
+        ("gh", f'kind = "gh"\n\n[key-kind.gh]\nbase = "{ISSUE}"\n'),
+    ],
+)
+def test_weft_report_refuses_two_issue_snapshots_of_one_base_paired_with_one_ref(
+    library, tmp_path, capsys, kind, table
+):
     directory = gap_repository(tmp_path)
     older = (GAPS / "issues.csv").read_text(encoding="utf-8")
     older = older.replace(SYNCHRONIZED_AT, "2026-12-01T00:00:00Z")
@@ -1129,7 +1392,7 @@ def test_weft_report_refuses_two_issue_snapshots_paired_with_one_ref(library, tm
         configuration.write(
             '\n[source.issues-main]\nadapter = "issues"\npath = "issues.csv"\nref = "main"\n'
             '\n[source.issues-older]\nadapter = "issues"\npath = "older.csv"\n'
-            'ref = "refs/heads/main"\n'
+            f'ref = "refs/heads/main"\n{table}'
         )
     git(directory, "add", ".")
     git(directory, "commit", "-q", "-m", "Pair two issue snapshots with main")
@@ -1138,9 +1401,66 @@ def test_weft_report_refuses_two_issue_snapshots_paired_with_one_ref(library, tm
     assert captured.out == ""
     assert captured.err == (
         "weft: the sources 'issues-main' and 'issues-older' are issue snapshots paired with "
-        "refs/heads/main; a ref pairs with one issue snapshot, so that a report shows one "
-        "state of an issue\n"
+        f"refs/heads/main whose key kinds 'issue' and {kind!r} resolve to one base, {ISSUE}; "
+        "a ref pairs with one issue snapshot of each base, so that a report shows one state "
+        "of an issue\n"
     )
+    committed = (directory / CONFIGURATION_FILE).read_text(encoding="utf-8")
+    uncommitted = committed.replace(
+        f'[key-kind.gh]\nbase = "{ISSUE}"', f'[key-kind.gh]\nbase = "{ISSUE}gh/"'
+    )
+    (directory / CONFIGURATION_FILE).write_text(uncommitted, encoding="utf-8")
+    assert main(report_arguments(directory, library)) == 1
+    assert "resolve to one base" in capsys.readouterr().err
+
+
+TICKET = "https://example.org/weft/gap-fixture/ticket/"
+TICKETS = f"""# synchronized-at: 2026-12-20T09:00:00Z
+# synchronized-from: {TICKET}
+key,state,state_reason,title,labels,pull_request,closed_at
+PROJ-3,closed,done,,,false,2026-12-19T16:00:00Z
+"""
+
+
+def test_weft_report_reads_issue_snapshots_of_two_key_kinds_paired_with_one_ref(
+    library, tmp_path, capsys
+):
+    directory = gap_repository(tmp_path)
+    model = directory / "gaps.sysml"
+    text = model.read_text(encoding="utf-8")
+    for number in (3, 8):
+        text = text.replace(
+            f'trackedBy = "issue:{number}";', f'trackedBy = "ticket:PROJ-{number}";'
+        )
+    model.write_text(text, encoding="utf-8")
+    (directory / "tickets.csv").write_text(TICKETS, encoding="utf-8", newline="")
+    with (directory / CONFIGURATION_FILE).open("a", encoding="utf-8") as configuration:
+        configuration.write(
+            f'\n[key-kind.ticket]\nbase = "{TICKET}"\n'
+            '\n[source.issues-main]\nadapter = "issues"\npath = "issues.csv"\nref = "main"\n'
+            '\n[source.tickets-main]\nadapter = "issues"\npath = "tickets.csv"\nref = "main"\n'
+            'kind = "ticket"\n'
+        )
+    git(directory, "add", ".")
+    git(directory, "commit", "-q", "-m", "Track two requirements in a second issue system")
+    assert main(report_arguments(directory, library)) == 0
+    output = capsys.readouterr().out
+    lines = output.splitlines()
+    assert lines[2].endswith("Source holons: issues-main, tickets-main.")
+    assert lines[3:5] == [
+        f"Issue state as synchronized at {SYNCHRONIZED_AT} (source holon issues-main).",
+        "Issue state as synchronized at 2026-12-20T09:00:00Z (source holon tickets-main).",
+    ]
+    assert f"| [ticket:PROJ-3](<{TICKET}PROJ-3>) (trackedBy, closed: done) |" in matrix_line(
+        output, "GAP-3"
+    )
+    assert "(trackedBy, not synchronized)" in matrix_line(output, "GAP-8")
+    expected = {
+        "unsynchronized-issue": "GAP-8 tracked by ticket:PROJ-8",
+        "closed-issues": "GAP-3",
+    }
+    for kind in ISSUE_GAP_KINDS:
+        assert f"| {kind.title} | 1 | {expected[kind.name]} |" in lines
 
 
 def test_weft_report_fails_on_a_source_file_it_cannot_read(library, tmp_path, capsys):
@@ -1381,17 +1701,20 @@ def headings(rendered, first):
     return [heading.strip() for heading in line.strip("|").split("|")]
 
 
-def test_the_name_and_dictionary_columns_are_rendered_only_when_a_report_has_values_for_them():
+def test_the_optional_columns_are_rendered_only_when_a_report_has_values_for_them():
     graph = numbered_graph("R1")
     part = NUMBERED["part"]
     graph.add((part, RDF.type, PROJECTION.StereotypedPart))
     graph.add((part, PROJECTION.shortName, Literal("part")))
     bare = render_report(fixture_report(analyze(graph)))
-    assert "Name" not in headings(bare, "Requirement")
+    for heading in ("Name", "Status", "Constrains"):
+        assert heading not in headings(bare, "Requirement")
     assert headings(bare, "Component") == ["Component", "Satisfies"]
-    assert matrix_line(bare, "R1").count("|") == len(COLUMNS) + 1
+    assert matrix_line(bare, "R1").count("|") == len(COLUMNS) + 2 - len(OPTIONAL_COLUMNS)
     assert matrix_line(bare, "part") == "| part | none |"
     graph.add((NUMBERED["requirement/R1"], PROJECTION.declaredName, Literal("first")))
+    graph.add((NUMBERED["requirement/R1"], PROJECTION.implementationStatus, PROJECTION.verified))
+    graph.add((NUMBERED["requirement/R1"], PROJECTION.constrains, part))
     entry = NUMBERED["command/part.RESET"]
     graph.add((entry, RDF.type, DICTIONARY.Command))
     graph.add((entry, DICTIONARY.name, Literal("part.RESET")))
@@ -1400,7 +1723,7 @@ def test_the_name_and_dictionary_columns_are_rendered_only_when_a_report_has_val
     assert headings(full, "Requirement") == ["Requirement", *COLUMNS.values()]
     assert headings(full, "Component") == ["Component", *COMPONENT_COLUMNS.values()]
     assert matrix_line(full, "R1").startswith("| R1 | first |")
-    assert matrix_line(full, "part") == "| part | none | part.RESET (command) |"
+    assert matrix_line(full, "part") == "| part | none | R1 | part.RESET (command) |"
 
 
 def claimed_graph(*verdicts):
@@ -1454,11 +1777,11 @@ def test_a_synchronized_issue_is_its_key_linked_to_its_iri_with_its_state_in_num
     analysis = analyze(graph, KEY_BASES, issues_synchronized=True)
     (row,) = analysis.rows
     base = KEY_BASES["issue"]
-    assert [(link.target.label, link.state) for link in row.issues] == [
-        ("issue:9", "closed: not_planned"),
-        ("issue:10", "open"),
-        ("issue:20", "not synchronized"),
-        ("issue:100", "not synchronized"),
+    assert [(link.target.label, link.state, link.state_reason) for link in row.issues] == [
+        ("issue:9", "closed", "not_planned"),
+        ("issue:10", "open", None),
+        ("issue:20", "not synchronized", None),
+        ("issue:100", "not synchronized", None),
     ]
     line = matrix_line(render_report(fixture_report(analysis), KEY_BASES), "R1")
     assert (
@@ -1477,7 +1800,13 @@ def test_a_synchronized_issue_is_its_key_linked_to_its_iri_with_its_state_in_num
     assert data["rows"][0]["issues"][0] == {
         "target": {"iri": f"{base}9", "label": "issue:9"},
         "basis": "trackedBy",
-        "state": "closed: not_planned",
+        "state": "closed",
+        "state_reason": "not_planned",
+    }
+    assert data["rows"][0]["issues"][1] == {
+        "target": {"iri": f"{base}10", "label": "issue:10"},
+        "basis": "trackedBy",
+        "state": "open",
     }
     unlabeled = analyze(graph, issues_synchronized=True).rows[0].issues
     assert [link.target.label for link in unlabeled] == [f"{base}{n}" for n in (9, 10, 20, 100)]
@@ -1507,7 +1836,7 @@ def test_a_comparison_states_an_issues_key_and_its_state_on_each_side():
     comparison = compare(base, other)
     rendered = render_comparison(comparison)
     assert (
-        "| changed | R1 | Issues: +issue:9 (trackedBy, closed: completed), "
+        "| changed | R1 | Issues: +issue:9 (trackedBy, closed: completed)<br>"
         "-issue:9 (trackedBy, open) |"
     ) in rendered.splitlines()
     assert "issue:10" not in rendered
@@ -1645,8 +1974,12 @@ def test_one_report_states_issue_state_and_test_results_without_a_network_reques
     assert data["inventories"] == ["inventory"]
     assert data["results"] == ["results"]
     (sixth,) = [row for row in data["rows"] if row["requirement"]["label"] == "GAP-6"]
-    assert sixth["issues"][0]["state"] == "closed: completed"
+    assert (sixth["issues"][0]["state"], sixth["issues"][0]["state_reason"]) == (
+        "closed",
+        "completed",
+    )
     assert sixth["tests"][0]["target"] == {"iri": TEST_FLOW, "label": TEST_FLOW_KEY}
+    assert "state_reason" not in sixth["tests"][0]
     assert {gap["kind"] for gap in data["gaps"]} == {
         *FIXTURE_GAPS,
         *FIXTURE_ISSUE_GAPS,
@@ -1672,9 +2005,10 @@ def test_a_comparison_states_issue_state_test_results_and_the_test_gap_on_each_s
     comparison = compare(base, other)
     rendered = render_comparison(comparison, KEY_BASES).splitlines()
     assert (
-        "| changed | R1 | Issues: +issue:9 (trackedBy, closed: completed), "
+        "| changed | R1 | Issues: +issue:9 (trackedBy, closed: completed)<br>"
         "-issue:9 (trackedBy, open)<br>"
-        f"Tests: +suite.case10 (validatedBy, inventoried, passed at [c2](<{NUMBERED}commit/c2>)), "
+        f"Tests: +suite.case10 (validatedBy, inventoried, passed at [c2](<{NUMBERED}commit/c2>))"
+        "<br>"
         "-test:suite.case10 (validatedBy, not inventoried, "
         f"failed at [c1](<{NUMBERED}commit/c1>)) |"
     ) in rendered
@@ -1688,6 +2022,81 @@ def test_a_comparison_states_issue_state_test_results_and_the_test_gap_on_each_s
         "iri": str(numbered_test("suite.case10")),
         "label": "test:suite.case10",
     }
+
+
+def test_a_comparison_states_its_scope():
+    rows, components, found = analyze(tracked_graph(9), KEY_BASES)
+    first = Report("refs/tags/v1", "a" * 40, (), rows, components, found)
+    comparison = compare(first, first._replace(ref="refs/heads/main"))
+    assert report.COMPARISON_SCOPE in render_comparison(comparison).splitlines()
+    assert as_data(comparison)["scope"] == report.COMPARISON_SCOPE
+    assert as_data(comparison)["incomparable"] == []
+    assert report.COMPARISON_SCOPE == (
+        "The comparison covers requirements, components, and gaps. It does not cover other "
+        "architecture elements, such as ports, interfaces, and connections."
+    )
+
+
+def test_evidence_one_ref_has_no_source_for_is_not_compared():
+    before = tracked_graph(9) + validated_graph("suite.case10")
+    after = tracked_graph(9) + validated_graph("suite.case10")
+    synchronized_issue(after, 9, "closed", "completed")
+    inventoried_test(after, "suite.case11")
+    after.add((numbered_test("suite.case11"), TEST.taggedWith, NUMBERED["requirement/R1"]))
+    results = Graph()
+    add_result(results, "suite.case10", "passed", "c1")
+    base = Report(
+        "refs/tags/v1",
+        "a" * 40,
+        (),
+        *analyze(before, KEY_BASES, results=results),
+    )
+    other = Report(
+        "refs/heads/main",
+        "b" * 40,
+        ("issues-main", "inventory-main"),
+        *analyze(after, KEY_BASES, True, True, results),
+        synchronized=(Synchronization("issues-main", SYNCHRONIZED_AT),),
+        inventories=("inventory-main",),
+    )
+    assert {gap.kind for gap in other.gaps} >= {"uninventoried-test"}
+    comparison = compare(base, other)
+    assert (comparison.changed, comparison.opened, comparison.closed) == ((), (), ())
+    assert comparison.incomparable == (
+        report.Incomparable("issues", "refs/tags/v1", ("unsynchronized-issue", "closed-issues")),
+        report.Incomparable(
+            "tests",
+            "refs/tags/v1",
+            ("untested", "built-untested", "uninventoried-test", "closed-issues"),
+        ),
+    )
+    lines = render_comparison(comparison, KEY_BASES).splitlines()
+    assert (
+        "Issue state is not comparable, because no issue snapshot is paired with "
+        "refs/tags/v1: the Issues column is compared without the state of each issue, "
+        "and the gaps Issue keys that resolve to no synchronized issue and Requirements "
+        "with another gap whose every issue is closed are not compared."
+    ) in lines
+    assert (
+        "Test inventory evidence is not comparable, because no test inventory is paired "
+        "with refs/tags/v1: the Tests column is compared on the model's trace links and "
+        "the test results, without the inventory's state and tags, and the gaps "
+        "Requirements with the method test and no traced test, Built requirements with no "
+        "traced test, Test keys that resolve to no inventoried test, and Requirements with "
+        "another gap whose every issue is closed are not compared."
+    ) in lines
+    assert not [line for line in lines if line.startswith(("| changed ", "| new ", "| closed "))]
+    assert as_data(comparison)["incomparable"][0] == {
+        "column": "issues",
+        "ref": "refs/tags/v1",
+        "gaps": ["unsynchronized-issue", "closed-issues"],
+    }
+    after.add((NUMBERED["requirement/R1"], OSLC_RM.validatedBy, numbered_test("suite.case12")))
+    changed = compare(
+        base,
+        other._replace(rows=analyze(after, KEY_BASES, True, True, results).rows),
+    ).changed
+    assert [change.column for item in changed for change in item.changes] == ["tests"]
 
 
 def numbered_commit(identifier):

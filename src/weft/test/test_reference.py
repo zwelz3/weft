@@ -21,6 +21,7 @@ EVERY_KEY = f"""
 base = "https://example.org/reference/"
 repository = "https://example.org/reference.git"
 shapes = ["policy/*.ttl"]
+intents = "intents"
 
 [model]
 sources = ["*.sysml"]
@@ -45,6 +46,12 @@ adapter = "dictionary"
 path = "data/dictionary.csv"
 ref = "main"
 at = "{COMMIT}"
+
+[source.issues]
+adapter = "issues"
+path = "data/issues.csv"
+ref = "main"
+kind = "issue"
 
 [source.results]
 adapter = "test-results"

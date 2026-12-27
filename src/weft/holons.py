@@ -10,7 +10,7 @@ triples it writes.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from typing import NamedTuple
 
 from holonic import HolonicDataset
@@ -20,6 +20,7 @@ from weft import __version__, profile
 from weft.adapters import SourceGraph
 from weft.configuration import (
     CLOSED_KEY,
+    ISSUE_KIND,
     ISSUES_ADAPTER,
     REF_KEY,
     Configuration,
@@ -277,27 +278,36 @@ def add_layer(
     return dataset.register_layer(holon, graph_iri, layer)
 
 
-def refuse_two_issue_snapshots(paired: Iterable[tuple[ConfiguredSource, RecordedRef]]) -> None:
-    """Refuse two issue snapshots paired with one ref.
+def refuse_two_issue_snapshots(
+    paired: Iterable[tuple[ConfiguredSource, RecordedRef, Configuration]],
+) -> None:
+    """Refuse two issue snapshots paired with one ref whose key kinds resolve to one base.
 
     Args:
-        paired: Source holons, each with the recorded ref it pairs with.
+        paired: Source holons, each with the recorded ref it pairs with and the
+            configuration that ref is derived with, which gives each key kind's base.
 
     Raises:
         weft.configuration.ConfigurationError: Two sources whose adapter is
-            ``issues`` pair with one ref.
+            ``issues`` pair with one ref, and their key kinds have one base in
+            that ref's configuration, or are one key kind that has no base there.
     """
-    snapshots: dict[RecordedRef, str] = {}
-    for source, ref in sorted(paired, key=lambda pair: pair[0].name):
+    snapshots: dict[tuple[RecordedRef, str | None, str | None], ConfiguredSource] = {}
+    for source, ref, configuration in sorted(paired, key=lambda pair: pair[0].name):
         if source.adapter != ISSUES_ADAPTER:
             continue
-        earlier = snapshots.setdefault(ref, source.name)
-        if earlier != source.name:
-            raise ConfigurationError(
-                f"the sources {earlier!r} and {source.name!r} are issue snapshots paired with "
-                f"{ref.full_name}; a ref pairs with one issue snapshot, so that a report shows "
-                "one state of an issue"
-            )
+        kind = source.kind or ISSUE_KIND
+        base = configuration.key_bases.get(kind)
+        earlier = snapshots.setdefault((ref, base, None if base else kind), source)
+        if earlier.name == source.name:
+            continue
+        kinds = f"key kinds {earlier.kind or ISSUE_KIND!r} and {kind!r}"
+        shared = f"resolve to one base, {base}" if base else "have no base"
+        raise ConfigurationError(
+            f"the sources {earlier.name!r} and {source.name!r} are issue snapshots paired with "
+            f"{ref.full_name} whose {kinds} {shared}; a ref pairs with one issue snapshot "
+            "of each base, so that a report shows one state of an issue"
+        )
 
 
 def configured_sources(
@@ -323,7 +333,8 @@ def configured_sources(
         weft.configuration.ConfigurationError: ``configuration`` pairs a source
             with a ref it does not record; a source names a branch and a tag
             that are both recorded; two refs' configurations name different
-            sources with one name; or two issue snapshots pair with one ref.
+            sources with one name; or two issue snapshots pair with one ref
+            as :func:`refuse_two_issue_snapshots` refuses.
     """
     found: dict[str, tuple[ConfiguredSource, Version | None]] = {}
     for source in configuration.sources:
@@ -347,7 +358,9 @@ def configured_sources(
                     "in the model"
                 )
     refuse_two_issue_snapshots(
-        (source, version.ref) for source, version in found.values() if version is not None
+        (source, version.ref, version.configuration)
+        for source, version in found.values()
+        if version is not None
     )
     return [found[name] for name in sorted(found)]
 
@@ -368,6 +381,7 @@ def offered_intents(
     configuration: Configuration,
     sources: Sequence[ConfiguredSource],
     definitions: Mapping[str, IntentDefinition],
+    left_out: Collection[str] = (),
 ) -> list[OfferedIntent]:
     """Return the intents ``configuration`` names, each with the source holons it names.
 
@@ -376,9 +390,11 @@ def offered_intents(
         sources: The project's source holons, as :func:`configured_sources`
             returns them.
         definitions: The intent definitions, by name.
+        left_out: The names of the tables that give no offered intent.
 
     Returns:
-        One offered intent per ``[intent.<name>]`` table, in name order.
+        One offered intent per ``[intent.<name>]`` table whose name is not in
+        ``left_out``, in name order.
 
     Raises:
         weft.configuration.ConfigurationError: An intent has no definition, or
@@ -387,6 +403,8 @@ def offered_intents(
     """
     offered = []
     for configured in configuration.intents:
+        if configured.name in left_out:
+            continue
         definition = definitions.get(configured.name)
         if definition is None:
             raise ConfigurationError(
@@ -408,18 +426,23 @@ def checked_inputs(
     configuration: Configuration,
     versions: Sequence[Version],
     sources: Sequence[Source],
+    skipped: Sequence[RecordedRef] = (),
 ) -> None:
     """Refuse versions and sources that do not describe one model.
 
     Raises:
         weft.configuration.ConfigurationError: The sources the configurations
             name are malformed as :func:`configured_sources` states.
-        ValueError: The versions are not one per recorded ref, a version gives
+        ValueError: The versions are not one per recorded ref that ``skipped``
+            does not hold, a version gives
             neither ``configured_at`` nor ``working_tree``, or the
             sources are not exactly those :func:`configured_sources` returns,
             each resolved against the ref it names.
     """
-    recorded = sorted((ref.kind, ref.name) for ref in configuration.refs)
+    left_out = {(ref.kind, ref.name) for ref in skipped}
+    recorded = sorted(
+        (ref.kind, ref.name) for ref in configuration.refs if (ref.kind, ref.name) not in left_out
+    )
     given = sorted((version.ref.kind, version.ref.name) for version in versions)
     if recorded != given:
         raise ValueError(f"the versions {given} are not one per recorded ref {recorded}")
@@ -484,22 +507,24 @@ def build_holons(
     sources: Sequence[Source],
     policy: Graph | None = None,
     definitions: Mapping[str, IntentDefinition] | None = None,
+    skipped: Sequence[RecordedRef] = (),
+    left_out: Collection[str] = (),
 ) -> HolonicDataset:
     """Build the version holons, the source holons, and the model holon of one project.
 
-    The model holon offers each intent the configuration names as one
-    capability and, in its boundary, one portal template per recorded ref and
-    one per source holon the intent names (:func:`offered_intents`). A
-    template whose source holon the configuration closes for the intent is
-    suspended.
+    The model holon offers each intent the configuration names, except those
+    ``left_out`` names, as one capability and, in its boundary, one portal
+    template per recorded ref and one per source holon the intent names
+    (:func:`offered_intents`). A template whose source holon the
+    configuration closes for the intent is suspended.
 
     Args:
         configuration: The project's configuration, read from the working
             tree, which names the project's base and repository, records the
             refs, names the source holons that pair with no ref, and names
             the intents the model offers.
-        versions: One derived version per recorded ref, such as
-            ``weft.versions.derive_versions`` returns.
+        versions: One derived version per recorded ref that ``skipped`` does
+            not hold, such as ``weft.versions.derive_versions`` returns.
         sources: The source holons :func:`configured_sources` names, each
             once, such as ``weft.sources.read_sources`` returns.
         policy: The policy shapes of the boundary graph every version holon
@@ -507,6 +532,13 @@ def build_holons(
             default.
         definitions: The intent definitions the configuration's intents are
             read from, by name; the intents Weft ships by default.
+        skipped: Recorded refs that have no version. The model holon holds no
+            version holon, portal, template, ``mdl:recordedRef``, or
+            ``mdl:currentRef`` for such a ref, and no source holon is paired
+            with it.
+        left_out: The names of the configured intents the model holon does not
+            offer, such as those of the project's intents whose definitions
+            the caller does not read (decision 0010, Project intents).
 
     Returns:
         A new dataset on holonic's in-memory backend holding the holons.
@@ -524,11 +556,12 @@ def build_holons(
     base = configuration.project_base()
     repository = configuration.repository_iri()
     current = configuration.current_ref()
-    checked_inputs(configuration, versions, sources)
+    checked_inputs(configuration, versions, sources, skipped)
     intents = offered_intents(
         configuration,
         sorted((source.configured for source in sources), key=lambda source: source.name),
         shipped_definitions() if definitions is None else definitions,
+        left_out,
     )
     policy = profile.shapes() if policy is None else policy
     dataset = HolonicDataset()
@@ -536,7 +569,8 @@ def build_holons(
     description = Graph()
     description.add((URIRef(model), MODEL.project, URIRef(project_node(base))))
     description.add((URIRef(model), MODEL.repository, URIRef(repository)))
-    description.add((URIRef(model), MODEL.currentRef, URIRef(version_holon(base, current))))
+    if current not in skipped:
+        description.add((URIRef(model), MODEL.currentRef, URIRef(version_holon(base, current))))
     with dataset.batch():
         for holon_type in MODEL_HOLON_TYPES:
             dataset.add_holon(model, f"Model of {base}", holon_type=holon_type)

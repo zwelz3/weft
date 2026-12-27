@@ -90,7 +90,23 @@ $ echo $?
 1
 ```
 
-`weft report` and `weft docs` build the model holon, which names the project's repository. `weft init` writes the key from `--repository`. A `weft.toml` written by hand needs `repository` in its `[project]` table. `weft check` and `weft validate` run without it.
+`weft report`, `weft docs`, and `weft intent run` build the model holon, which names the project's repository. `weft init` writes the key from `--repository`. A `weft.toml` written by hand needs `repository` in its `[project]` table. `weft check` and `weft validate` run without it.
+
+## A `closed` list names no source table
+
+```{literalinclude} example/troubleshooting/unknown-closed.toml
+:language: toml
+:caption: weft.toml (append)
+```
+
+```console
+$ weft check
+weft: <path>: intent."verification-task".closed names 'unit-tests', which no source table of this file names; the source tables of this file are ['results-1', 'tests-main']
+$ echo $?
+2
+```
+
+An intent's `closed` key lists names of `[source.<name>]` tables of the same file. A list that names no such table makes `weft.toml` invalid, so every command that takes its settings from the file stops, `weft check` and `weft validate` included. `weft check` given both `--sources` and `--profile` or `--no-profile` takes no setting from the file, so it still checks the sources, and it writes the message as the reason it checked short-name collisions within each library package only. The message ends with the names the list can hold.
 
 ## `A Component metadata usage gives no bearer value.`
 
@@ -105,7 +121,7 @@ $ weft check
 $ weft validate
 working tree: failed (health compromised, conforms false)
 Violation (1)
-  <iri>: A Component metadata usage gives no bearer value.
+  Component metadata of CMP-3: A Component metadata usage gives no bearer value.
     shape: https://example.org/weft/shapes#ComponentBearerShape
 ...
 $ echo $?
@@ -151,7 +167,7 @@ $ weft report main
 
 The edit removes the verification case, and `weft validate` on the working tree reports the Warning. `weft report main` still counts no requirement without a verification case, because it reads the commit `main` names and not the working tree ([zwelz3/weft#161](https://github.com/zwelz3/weft/issues/161)). `weft report` and `weft docs` show an edit after it is committed on a recorded ref.
 
-## A satisfying element appears as an IRI, and its component as unconcerned
+## `A feature reference expression must name a feature` at a `satisfy` claim
 
 ```{literalinclude} example/troubleshooting/shared-short-name.sysml
 :language: sysml
@@ -161,14 +177,29 @@ The edit removes the verification case, and `weft validate` on the working tree 
 ```console
 $ git add valves.sysml
 $ weft check
-$ git commit -m "Add the valve"
-$ weft report main
-...
-| Components no requirement concerns | 2 | CMP-1<br>valve |
-...
+valves.sysml:14:20: error: A feature reference expression must name a feature [validateFeatureReferenceExpressionReferentIsFeature]
+$ echo $?
+1
 ```
 
-The part definition and the part usage share the short name `valve`, which is also the usage's name. The name `valve` in `satisfy closes by valve;` then does not reach the part usage. The claim's satisfying element is an unnamed element, which the matrix lists by its IRI, and the part usage is listed as a component no requirement concerns. `weft check` reports nothing ([zwelz3/weft#160](https://github.com/zwelz3/weft/issues/160)). A short name is given to one element only, and a definition and its usage get different short names.
+The part definition and the part usage share the short name `valve`, which is also the usage's name. SysML permits the shared name, because neither element's metaclass conforms to the other's. The name `valve` in `satisfy closes by valve;` resolves to the element declared first, the part definition. The target of `satisfy … by` names a feature, and a part definition is not one, so `weft check` reports the name ([zwelz3/weft#160](https://github.com/zwelz3/weft/issues/160)). Resolving the name to the part usage, the element the claim expects, is [zwelz3/weft#198](https://github.com/zwelz3/weft/issues/198). A short name is given to one element only, and a definition and its usage get different short names.
+
+## A requirement short name is declared twice
+
+```{literalinclude} example/troubleshooting/repeated-short-name.sysml
+:language: sysml
+:caption: valves.sysml
+```
+
+```console
+$ git add valves.sysml
+$ weft check
+valves.sysml:2:24: error: the requirement short name 'REQ-1' of Valves::closeValve is declared by ThermostatRequirements::holdTemperature at requirements.sysml:6:24 too, and both would be minted as requirement/REQ-1
+$ echo $?
+1
+```
+
+The IRI of a requirement is minted from its short name, so two requirements with one short name under one base would share an IRI. A requirement definition, a concern, and a concern definition are minted the same way, so a requirement also collides with its own definition when both have one short name. `weft validate` stops on the same finding. `weft report main` and `weft docs main` read the commit and not the working tree, so they stop on it once the file is committed. `weft check` of Weft 0.0.3 did not report it, so a model that passed that version can fail a later one. Each requirement and each definition is given a short name of its own.
 
 ## `expected a name` after a `doc` comment
 
@@ -185,7 +216,7 @@ $ echo $?
 1
 ```
 
-The characters `*/` end a `doc` comment, and the notation has no escape for them, so the text `data/*/index.json` ends the comment early. The finding is at a later token and does not name the cause. The characters `/*` inside a `doc` body are removed from the text without a finding ([zwelz3/weft#159](https://github.com/zwelz3/weft/issues/159)). A `doc` body is written without either sequence.
+The characters `*/` end a `doc` comment, so the text `data/*/index.json` ends the comment early. The grammar excludes `*/` from a comment's text and defines no escape for it, so no `doc` or `comment` body holds `*/`. The finding is at a later token and does not name the cause. A body is written without `*/`, for example as `data/<name>/index.json`. The characters `/*` do not open a comment inside one, and a body keeps them ([zwelz3/weft#159](https://github.com/zwelz3/weft/issues/159)).
 
 ## ``expected `;` or `{` `` at a name
 

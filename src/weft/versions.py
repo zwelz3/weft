@@ -13,7 +13,7 @@ from __future__ import annotations
 import os
 import shlex
 import unicodedata
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Sequence
 from pathlib import Path
 from typing import NamedTuple
 
@@ -24,6 +24,7 @@ from weft.configuration import (
     ConfigurationError,
     ModelSettings,
     RecordedRef,
+    configuration_text,
     parse_configuration,
     shapes_setting,
 )
@@ -31,8 +32,9 @@ from weft.holons import Version, WorkingTreeConfiguration
 from weft.normative import derive, element_iris
 from weft.projection import project
 from weft.refs import (
-    FILE_MODES,
+    NoSources,
     RefError,
+    check_tracked_file,
     commit_named,
     entry_at,
     file_at,
@@ -50,38 +52,12 @@ from weft.refs import (
     utf8,
 )
 from weft.settings import Selection, library_configurations, packaged_sources
-from weft.toolkit import export_texts
+from weft.toolkit import Export, RequirementCollisionError, export_texts
 
 
 def caseless(path: str) -> str:
     """Return ``path`` with its letter case and its Unicode normalization folded."""
     return unicodedata.normalize("NFC", unicodedata.normalize("NFD", path).casefold())
-
-
-def check_tracked_file(top: Path, modes: Mapping[str, str], path: str) -> None:
-    """Refuse a tracked path that is not a regular file in the index and in the working tree.
-
-    Args:
-        top: The top level of the working tree, resolved.
-        modes: The index's modes, as ``weft.refs.index_modes`` returns them.
-        path: A path ``modes`` holds.
-
-    Raises:
-        weft.refs.RefError: ``path`` is not a regular file in the index, is a
-            symbolic link or lies under one in the working tree, is missing
-            from the working tree, or is not a regular file there.
-    """
-    located = top / path
-    if modes[path] not in FILE_MODES:
-        raise RefError(
-            f"{path} in the working tree at {top} is not a regular file (index mode {modes[path]})"
-        )
-    if Path(os.path.realpath(located)) != located:
-        raise RefError(f"{path} in the working tree at {top} is a symbolic link or lies under one")
-    if not os.path.lexists(located):
-        raise RefError(f"{path} is tracked but missing from the working tree at {top}")
-    if not located.is_file():
-        raise RefError(f"{path} in the working tree at {top} is not a regular file")
 
 
 def configuration_path(root: Path, configuration_file: str | Path) -> str:
@@ -111,7 +87,7 @@ def configuration_path(root: Path, configuration_file: str | Path) -> str:
             index holds; the index holds the path only in another letter
             case or Unicode normalization, and the message names the
             index's spelling; or the file is refused as
-            :func:`check_tracked_file` states; or the path names a directory
+            ``weft.refs.check_tracked_file`` states; or the path names a directory
             inside the working tree through a symbolic link. Each message
             names ``configuration_file``.
     """
@@ -192,8 +168,8 @@ def configuration_at(
         return None
     name = f"{commit}:{path}"
     return parse_configuration(
-        (name, utf8(data, name)),
-        *((str(path), path.read_text(encoding="utf-8")) for path in libraries),
+        (name, utf8(data, name).removeprefix("\ufeff")),
+        *[(str(path), configuration_text(path)) for path in libraries],
     )
 
 
@@ -310,7 +286,7 @@ def working_tree_sources(root: Path, patterns: Sequence[str]) -> list[tuple[str,
             pattern selects a tracked file, in which case the message gives
             the ``git add`` that tracks the untracked files the patterns
             select; or a selected file is refused as
-            :func:`check_tracked_file` states.
+            ``weft.refs.check_tracked_file`` states.
     """
     top = top_level(root).resolve()
     prefix = root_prefix(root)
@@ -355,6 +331,68 @@ def policy_at(root: Path, commit: str | None, configuration: Configuration) -> G
     if commit is None:
         return parsed_shapes(working_tree_files(root, configuration.shapes))
     return parsed_shapes(files_at(root, commit, configuration.shapes))
+
+
+class Derivation(NamedTuple):
+    """The project's sources at a commit, derived and not projected."""
+
+    exported: Export
+    """What the toolkit gives for the sources."""
+    normative: Graph
+    """The normative graph."""
+    configuration: Configuration
+    """The configuration the sources were derived with."""
+    configured_at: str | None
+    """As :attr:`weft.holons.Version.configured_at`."""
+    policy: Graph | None
+    """As :attr:`weft.holons.Version.policy`."""
+    working_tree: WorkingTreeConfiguration | None
+    """As :attr:`weft.holons.Version.working_tree`."""
+
+
+def derive_at(
+    root: Path,
+    commit: str,
+    patterns: Sequence[str],
+    library: Path,
+    configuration: Configuration,
+    configuration_file: str | Path,
+    packaged: Iterable[tuple[str, str]] = (),
+    libraries: Sequence[Path] = (),
+) -> Derivation:
+    """Derive the normative graph of the project's sources at ``commit`` as
+    :func:`derive_version` derives it, without the projection.
+
+    The arguments and the errors are those of :func:`derive_version`.
+    """
+    own = configuration_at(root, commit, configuration_file, libraries)
+    used = configuration if own is None else own
+    configured_at = None if own is None else commit
+    working_tree = working_tree_configuration(root, configuration_file) if own is None else None
+    texts = sources_at(root, commit, patterns)
+    policy = policy_at(root, configured_at, used)
+    exported = export_texts(texts, library, packaged, used)
+    normative = derive(exported.elements, used)
+    return Derivation(exported, normative, used, configured_at, policy, working_tree)
+
+
+def projected(ref: RecordedRef, commit: str, derivation: Derivation) -> Version:
+    """Return the version of ``ref`` at ``commit`` with the projection of ``derivation``."""
+    used = derivation.configuration
+    iris = element_iris(derivation.exported.elements, used)
+    projection = project(
+        derivation.normative, derivation.exported.verdicts, iris, used.project_base()
+    )
+    return Version(
+        ref,
+        commit,
+        derivation.normative,
+        projection,
+        used,
+        derivation.configured_at,
+        derivation.policy,
+        derivation.working_tree,
+    )
 
 
 def derive_version(
@@ -409,16 +447,13 @@ def derive_version(
             shapes file is not Turtle.
         weft.normative.DerivationError: The derivation fails.
     """
-    own = configuration_at(root, commit, configuration_file, libraries)
-    used = configuration if own is None else own
-    configured_at = None if own is None else commit
-    working_tree = working_tree_configuration(root, configuration_file) if own is None else None
-    policy = policy_at(root, configured_at, used)
-    exported = export_texts(sources_at(root, commit, patterns), library, packaged)
-    normative = derive(exported.elements, used)
-    iris = element_iris(exported.elements, used)
-    projection = project(normative, exported.verdicts, iris, used.project_base())
-    return Version(ref, commit, normative, projection, used, configured_at, policy, working_tree)
+    return projected(
+        ref,
+        commit,
+        derive_at(
+            root, commit, patterns, library, configuration, configuration_file, packaged, libraries
+        ),
+    )
 
 
 class WorkingTreeDerivation(NamedTuple):
@@ -471,7 +506,7 @@ def derive_working_tree(
     """
     texts = [(name, source_text(data, name)) for name, data in working_tree_sources(root, patterns)]
     policy = policy_at(root, None, configuration)
-    exported = export_texts(texts, library, packaged)
+    exported = export_texts(texts, library, packaged, configuration)
     return WorkingTreeDerivation(derive(exported.elements, configuration), policy)
 
 
@@ -577,6 +612,42 @@ def model_at(
     return settled_model(own, root, commit, selection, configuration, configuration_file)
 
 
+def derive_ref_at(
+    root: Path,
+    commit: str,
+    selection: Selection,
+    library: Path,
+    configuration: Configuration,
+    configuration_file: str | Path,
+) -> Derivation:
+    """Derive the normative graph of a ref at ``commit`` as :func:`derive_ref` derives it,
+    without the projection.
+
+    The arguments and the errors are those of :func:`derive_ref`.
+    """
+    own = configuration_at(root, commit, configuration_file)
+    model = settled_model(own, root, commit, selection, configuration, configuration_file)
+    derivation = derive_at(
+        root,
+        commit,
+        model.sources,
+        library,
+        configuration,
+        configuration_file,
+        packaged_sources(model),
+        library_configurations(model),
+    )
+    reads_working_tree_table = (
+        own is not None
+        and own.model is None
+        and configuration.model is not None
+        and (selection.sources is None or selection.profile is None)
+    )
+    if not reads_working_tree_table:
+        return derivation
+    return derivation._replace(working_tree=working_tree_configuration(root, configuration_file))
+
+
 def derive_ref(
     root: Path,
     ref: RecordedRef,
@@ -616,28 +687,39 @@ def derive_ref(
         weft.toolkit.ToolkitError: As :func:`derive_version` states.
         weft.normative.DerivationError: As :func:`derive_version` states.
     """
-    own = configuration_at(root, commit, configuration_file)
-    model = settled_model(own, root, commit, selection, configuration, configuration_file)
-    version = derive_version(
-        root,
-        ref,
-        commit,
-        model.sources,
-        library,
-        configuration,
-        configuration_file,
-        packaged_sources(model),
-        library_configurations(model),
-    )
-    reads_working_tree_table = (
-        own is not None
-        and own.model is None
-        and configuration.model is not None
-        and (selection.sources is None or selection.profile is None)
-    )
-    if not reads_working_tree_table:
-        return version
-    return version._replace(working_tree=working_tree_configuration(root, configuration_file))
+    try:
+        derivation = derive_ref_at(
+            root, commit, selection, library, configuration, configuration_file
+        )
+    except RequirementCollisionError as error:
+        error.read_at = f"{ref.full_name} at {commit}"
+        raise
+    return projected(ref, commit, derivation)
+
+
+def derive_commit(
+    root: Path,
+    ref: RecordedRef,
+    commit: str,
+    selection: Selection,
+    library: Path,
+    configuration: Configuration,
+    configuration_file: str | Path,
+    derived: dict[str, Version],
+) -> Version:
+    """Return the version :func:`derive_ref` derives, taken from ``derived`` when it holds one.
+
+    ``derived`` holds versions by commit, and a version this call derives is
+    added to it. A version taken from it has ``ref`` as its ref and shares
+    its graphs. The versions of one ``derived`` are derived with the same
+    arguments other than ``ref`` and ``commit``. The other arguments and the
+    errors are those of :func:`derive_ref`.
+    """
+    if commit not in derived:
+        derived[commit] = derive_ref(
+            root, ref, commit, selection, library, configuration, configuration_file
+        )
+    return derived[commit]._replace(ref=ref)
 
 
 def derive_refs(
@@ -649,9 +731,10 @@ def derive_refs(
 ) -> list[Version]:
     """Derive every ref the configuration records as :func:`derive_ref` derives one.
 
-    Every ref is resolved before any is derived, as :func:`derive_versions`
-    resolves them. The arguments and the other errors are those of
-    :func:`derive_ref`.
+    A commit that several refs resolve to is derived once, and their versions
+    share its graphs. Every ref is resolved before any is derived, as
+    :func:`derive_versions` resolves them. The arguments and the other errors
+    are those of :func:`derive_ref`.
 
     Returns:
         One version per recorded ref, in the configuration's order.
@@ -664,7 +747,55 @@ def derive_refs(
     """
     path = configuration_path(root, configuration_file)
     commits = [(ref, resolve(root, ref)) for ref in configuration.refs]
+    derived: dict[str, Version] = {}
     return [
-        derive_ref(root, ref, commit, selection, library, configuration, path)
+        derive_commit(root, ref, commit, selection, library, configuration, path, derived)
         for ref, commit in commits
     ]
+
+
+class Skipped(NamedTuple):
+    """A recorded ref whose commit holds no model."""
+
+    ref: RecordedRef
+    """The ref."""
+    commit: str
+    """The full hash of the commit the ref resolved to."""
+    reason: str
+    """Why the commit holds no model: the message of the ``weft.refs.NoSources`` error."""
+
+
+class RecordedVersions(NamedTuple):
+    """The recorded refs that hold a model, derived, and those that hold none."""
+
+    versions: list[Version]
+    """One version per recorded ref whose commit holds a model, in the configuration's order."""
+    skipped: list[Skipped]
+    """The recorded refs whose commits hold none, in the configuration's order."""
+
+
+def derive_models(
+    root: Path,
+    configuration: Configuration,
+    configuration_file: str | Path,
+    selection: Selection,
+    library: Path,
+) -> RecordedVersions:
+    """Derive every ref the configuration records as :func:`derive_refs` does, and skip each
+    ref at whose commit the model settings select no source file.
+
+    The arguments and the errors are those of :func:`derive_refs`, except
+    that ``weft.refs.NoSources`` is not raised.
+    """
+    path = configuration_path(root, configuration_file)
+    commits = [(ref, resolve(root, ref)) for ref in configuration.refs]
+    versions, skipped = [], []
+    derived: dict[str, Version] = {}
+    for ref, commit in commits:
+        try:
+            versions.append(
+                derive_commit(root, ref, commit, selection, library, configuration, path, derived)
+            )
+        except NoSources as error:
+            skipped.append(Skipped(ref, commit, str(error)))
+    return RecordedVersions(versions, skipped)

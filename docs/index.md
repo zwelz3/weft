@@ -15,7 +15,9 @@ guide/index
 guide/first-model
 guide/reporting
 guide/tests-and-issues
+guide/project-intents
 guide/agent
+holons-and-intents
 guide/publishing-model-documentation
 guide/reviewing-a-change
 guide/troubleshooting

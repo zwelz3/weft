@@ -33,36 +33,56 @@ import sysmlv2
 from holonic import ShapeTargetError
 from rdflib import BNode, Graph, URIRef
 from rdflib.collection import Collection
-from rdflib.namespace import PROV, SH
+from rdflib.namespace import PROV, RDF, SH
 from rdflib.term import Node
 
 from weft import __version__, profile, runner
+from weft.adapters import SYSML
 from weft.configuration import (
     Configuration,
     ConfigurationError,
     ModelSettings,
-    RecordedRef,
-    intent_setting,
     is_absolute_iri,
     read_configuration,
 )
-from weft.holons import CGA, Version, build_holons, build_version_holon, version_holon
-from weft.intent import IntentDefinition, shipped_definitions
+from weft.holons import CGA, build_version_holon, version_holon
+from weft.intent import (
+    IntentDefinition,
+    Origin,
+    project_intents,
+    read_project_intent,
+    shipped_definitions,
+)
 from weft.metamodel import load_metamodel
 from weft.normative import DerivationError, derive, element_iris, standard_library_iri
-from weft.refs import resolve, root_prefix, source_text, top_level
+from weft.refs import NoSources, resolve, root_prefix, source_text, top_level
 from weft.runner import IntentRun
 from weft.settings import Selection, library_configurations, packaged_sources
-from weft.sources import read_sources
-from weft.toolkit import ToolkitError, export_texts
+from weft.toolkit import (
+    PARSE,
+    Collision,
+    RequirementCollisionError,
+    ToolkitError,
+    character_column,
+    export_texts,
+    requirement_collisions,
+)
 from weft.versions import (
-    derive_ref,
-    derive_refs,
+    derive_ref_at,
     derive_working_tree,
     untracked_sources,
     working_tree_sources,
 )
-from weft.vocabulary import DICTIONARY, MODEL, OSLC_QM, PROJECTION, TEST, TOOLKIT_PROPERTY
+from weft.vocabulary import (
+    DICTIONARY,
+    ISSUE,
+    MODEL,
+    OSLC_QM,
+    OSLC_RM,
+    PROJECTION,
+    TEST,
+    TOOLKIT_PROPERTY,
+)
 
 if TYPE_CHECKING:
     from mcp.server.mcpserver import Context, MCPServer
@@ -131,26 +151,13 @@ CLIENT_INFO_KEY = "io.modelcontextprotocol/clientInfo"
 DEFAULT_CLIENT_NAMES = frozenset({"mcp"})
 """The client names an MCP SDK sends when its caller gives none (decision 0017, choice 13)."""
 
-QUALIFIED_NAME_SEGMENT = re.compile(r"((?:'(?:[^'\\]|\\.)*'|[^':])+)::")
-"""A segment of a qualified name and the ``::`` after it, a quoted segment kept whole."""
-NAME_ESCAPES = {
-    "b": "\b",
-    "t": "\t",
-    "n": "\n",
-    "f": "\f",
-    "r": "\r",
-    '"': '"',
-    "'": "'",
-    "\\": "\\",
-}
-"""The escape sequences of a quoted name as the pinned toolkit's lexer reads them and its
-``escape_name`` writes them, by the character after the backslash."""
-
 PREFIXES = {
     "proj": PROJECTION,
     "dict": DICTIONARY,
     "tst": TEST,
+    "iss": ISSUE,
     "oslc_qm": OSLC_QM,
+    "oslc_rm": OSLC_RM,
     "mdl": MODEL,
     "cga": CGA,
     "prov": PROV,
@@ -217,6 +224,7 @@ class CheckOutput(TypedDict):
     passed: bool
     findings: list[CheckFinding]
     untracked: list[str]
+    notes: list[str]
 
 
 class TraceLink(TypedDict):
@@ -332,6 +340,7 @@ class IntentSummary(TypedDict):
     """An intent the model offers."""
 
     name: str
+    origin: Origin
     label: str
     shape_graph: str
     focus_shape: str
@@ -374,6 +383,7 @@ class RunOutput(TypedDict):
     """The output of ``run_intent``."""
 
     intent: str
+    origin: Origin
     ref: str
     commit: str
     focus: str
@@ -539,9 +549,7 @@ def open_model(project: Project, tree: WorkingTree) -> Model:
 
 def point(source: Source, line: int, byte_column: int) -> Point:
     """Return the point at a 1-based line and a 1-based column counted in UTF-8 bytes."""
-    text = source.lines[line - 1] if 0 < line <= len(source.lines) else ""
-    preceding = text.encode("utf-8")[: max(byte_column - 1, 0)]
-    return {"line": line, "column": len(preceding.decode("utf-8", "replace")) + 1}
+    return {"line": line, "column": character_column(source.lines, line, byte_column)}
 
 
 def offset_point(source: Source, offset: int) -> Point:
@@ -704,6 +712,58 @@ class Check(NamedTuple):
     """The paths of the project's sources that hold a finding ``paths`` leaves out, sorted."""
 
 
+SHORT_NAME_RULE = "weft-requirement-short-name"
+"""The rule of the finding :func:`checking` adds for a requirement short name two
+requirements declare (``weft.toolkit.requirement_collisions``)."""
+
+
+PER_PACKAGE = (
+    "requirement short-name collisions were checked within each library package only, "
+    "because the configuration could not be read: "
+)
+"""The start of the note :func:`checking` gives before the reason the configuration could
+not be read."""
+
+
+def unread_reason(error: ConfigurationError | OSError) -> str:
+    """Return the problems ``error`` states, joined by ``; ``, and an unreadable file's
+    problem as ``path: reason``.
+    """
+    if isinstance(error, OSError):
+        return f"{error.filename}: {error.strerror}" if error.filename else str(error)
+    return "; ".join(error.problems)
+
+
+def project_configuration(project: Project) -> Configuration:
+    """Read the project's configuration, with the profile's when the profile is added.
+
+    Raises:
+        weft.configuration.ConfigurationError: The configuration is invalid.
+        OSError: The configuration cannot be read.
+    """
+    libraries = library_configurations(working_model(project))
+    return read_configuration(project.configuration_file, *libraries)
+
+
+def collided(tree: WorkingTree, project: Project) -> tuple[list[Collision], str | None]:
+    """Return the requirements of ``tree`` whose short names collide, as
+    ``weft.toolkit.requirement_collisions`` returns them under the project's
+    configuration, or under none when the configuration is invalid or cannot be
+    read, with the reason it could not be read (:func:`unread_reason`), or ``None``.
+
+    Raises:
+        sysmlv2.Error: The standard library cannot be loaded.
+    """
+    unread: str | None = None
+    try:
+        configuration: Configuration | None = project_configuration(project)
+    except (ConfigurationError, OSError) as error:
+        configuration, unread = None, unread_reason(error)
+    session = sysmlv2.Session.from_sources(tree.texts())
+    session.load_library(str(project.library))
+    return requirement_collisions(session, configuration), unread
+
+
 def checking(project: Project, paths: Sequence[str] | None = None) -> Check:
     """Return the output of :func:`check` with the sources whose findings it leaves out.
 
@@ -736,10 +796,33 @@ def checking(project: Project, paths: Sequence[str] | None = None) -> Check:
                 "span": span(source, at, at),
             }
         )
+    collisions, unread = (
+        ([], None)
+        if any(finding.stage == PARSE for finding in findings)
+        else collided(tree, project)
+    )
+    for collision in collisions:
+        source = tree.by_name.get(collision.second.unit)
+        if source is None:
+            continue
+        if paths and source.path not in paths:
+            elsewhere.add(source.path)
+            continue
+        at = point(source, collision.second.line, collision.second.column)
+        reported.append(
+            {
+                "severity": "error",
+                "stage": "context",
+                "rule": SHORT_NAME_RULE,
+                "message": collision.message(),
+                "span": span(source, at, at),
+            }
+        )
     output: CheckOutput = {
-        "passed": not findings,
+        "passed": not findings and not collisions,
         "findings": reported,
         "untracked": untracked_sources(project.root, working_model(project).sources),
+        "notes": [] if unread is None else [PER_PACKAGE + unread],
     }
     return Check(output, tuple(sorted(elsewhere)))
 
@@ -749,7 +832,17 @@ def check(project: Project, paths: Sequence[str] | None = None) -> CheckOutput:
 
     The check resolves every project source; ``paths``, relative to the
     checkout's top level, limits the findings reported to those sources.
+    When no source fails to parse, the findings also hold one of stage
+    ``context`` and rule :data:`SHORT_NAME_RULE` for each requirement whose
+    short name an earlier requirement declares
+    (``weft.toolkit.requirement_collisions``), at the later one.
     ``passed`` is true when the project has no finding at all.
+    ``notes`` holds statements about how the check ran, which are not
+    findings and do not change ``passed``. It is empty unless every source
+    parses and the configuration is invalid or cannot be read; it then holds
+    one note, :data:`PER_PACKAGE` followed by the problems of the
+    configuration, because each library package groups only its own
+    requirements.
 
     Raises:
         ServiceError: A path in ``paths`` names no source.
@@ -764,17 +857,6 @@ DERIVATION_FAILURES = (ToolkitError, DerivationError, ConfigurationError)
 """The exceptions :func:`trace_links` raises when the derivation of the working tree fails."""
 
 
-def project_configuration(project: Project) -> Configuration:
-    """Read the project's configuration, with the profile's when the profile is added.
-
-    Raises:
-        weft.configuration.ConfigurationError: The configuration is invalid.
-        OSError: The configuration cannot be read.
-    """
-    libraries = library_configurations(working_model(project))
-    return read_configuration(project.configuration_file, *libraries)
-
-
 def trace_links(
     configuration: Configuration, tree: WorkingTree, library: Path, identifier: str
 ) -> tuple[str | None, list[TraceLink]]:
@@ -786,7 +868,9 @@ def trace_links(
             example because a reference does not resolve.
         DerivationError: The derivation fails.
     """
-    exported = export_texts(tree.texts(packaged=False), library, tree.texts(packaged=True))
+    exported = export_texts(
+        tree.texts(packaged=False), library, tree.texts(packaged=True), configuration
+    )
     iri = element_iris(exported.elements, configuration).get(identifier)
     if iri is None:
         return None, []
@@ -1171,21 +1255,6 @@ def working_tree_holon(base: str) -> str:
     return f"{base}holon/working-tree"
 
 
-def recorded_ref(configuration: Configuration, name: str) -> RecordedRef:
-    """Return the ref ``configuration`` records under the name or full name ``name``.
-
-    Raises:
-        ServiceError: No recorded ref, or more than one, has that name.
-    """
-    found = [ref for ref in configuration.refs if name in (ref.name, ref.full_name)]
-    if not found:
-        names = sorted(ref.full_name for ref in configuration.refs)
-        raise ServiceError(f"{name!r} is not a recorded ref; the recorded refs are {names}")
-    if len(found) > 1:
-        raise ServiceError(f"{name!r} names more than one recorded ref; give its full name")
-    return found[0]
-
-
 def or_members(shapes: Graph) -> set[str]:
     """Return the shapes that are members of an ``sh:or`` list in ``shapes``."""
     return {
@@ -1324,20 +1393,25 @@ def validation(project: Project, ref: str | None = None) -> Validation:
         commit = configured_at = None
         untracked = untracked_sources(project.root, model.sources)
     else:
-        found = recorded_ref(configuration, ref)
+        found = runner.selected_ref(configuration, ref)
         commit = resolve(project.root, found)
-        version = derive_ref(
-            project.root,
-            found,
-            commit,
-            project.selection,
-            project.library,
-            configuration,
-            project.configuration_file,
-        )
+        try:
+            derivation = derive_ref_at(
+                project.root,
+                commit,
+                project.selection,
+                project.library,
+                configuration,
+                project.configuration_file,
+            )
+        except NoSources as error:
+            raise NoSources(f"{found.full_name} holds no model: {error}") from error
+        except RequirementCollisionError as error:
+            error.read_at = f"{found.full_name} at {commit}"
+            raise
         holon = version_holon(base, found)
-        label, normative, project_policy = found.full_name, version.normative, version.policy
-        configured_at = version.configured_at
+        label, normative, project_policy = found.full_name, derivation.normative, derivation.policy
+        configured_at = derivation.configured_at
         untracked = []
     shapes = profile.shapes()
     dataset = build_version_holon(base, holon, label, normative, project_policy, shapes)
@@ -1389,8 +1463,8 @@ def validation(project: Project, ref: str | None = None) -> Validation:
 
 
 def validate(project: Project, ref: str | None = None) -> ValidationOutput:
-    """Run the project's policy shapes over the version holon of a recorded ref, or
-    of the working tree when no ref is given.
+    """Run the profile's shapes and the project's policy shapes over the version holon
+    of a recorded ref, or of the working tree when no ref is given.
 
     ``ref`` names a recorded ref by its name or its full name, and only that
     ref is derived. Without it, the working tree's sources are derived with
@@ -1404,12 +1478,14 @@ def validate(project: Project, ref: str | None = None) -> ValidationOutput:
     gives. ``focus_node_counts`` gives no count to a member of an ``sh:or`` list.
 
     Raises:
-        ServiceError: ``ref`` is not a recorded ref; a shape's targets cannot
-            be evaluated, and the message names the shape; or applying the
-            shapes raises another exception, whose type and text the message
-            gives and whose traceback is logged at warning level.
+        ServiceError: A shape's targets cannot be evaluated, and the message
+            names the shape; or applying the shapes raises another exception,
+            whose type and text the message gives and whose traceback is
+            logged at warning level.
+        weft.runner.RunError: ``ref`` is not a recorded ref.
         weft.refs.RefError: The ref, the sources, the configuration, or the
-            policy shapes cannot be read.
+            policy shapes cannot be read; or the ref holds no model, and the
+            message names it by its full name.
         weft.configuration.ConfigurationError: A configuration is invalid, or
             a base the derivation needs is not set.
         weft.toolkit.ToolkitError: The toolkit cannot export the sources.
@@ -1419,24 +1495,26 @@ def validate(project: Project, ref: str | None = None) -> ValidationOutput:
     return validation(project, ref).output
 
 
-def offered_definitions(configuration: Configuration) -> dict[str, IntentDefinition]:
-    """Return the intents ``configuration`` offers, by name, in the order it names them.
+def offered_definitions(project: Project, configuration: Configuration) -> list[IntentDefinition]:
+    """Return the intents ``configuration`` offers, in the order it names them.
 
     Raises:
-        ServiceError: An ``[intent.<name>]`` table names no intent Weft ships.
-        weft.intent.IntentError: A shipped intent's definition is malformed.
+        weft.configuration.ConfigurationError: The intents are refused as
+            ``weft.intent.project_intents`` states.
+        weft.intent.IntentError: A project's intent is refused as
+            ``weft.intent.read_project_intent`` states.
+        weft.refs.RefError: The project's root is not in a git working tree.
+        OSError: A definition cannot be read.
     """
-    definitions = shipped_definitions()
-    offered = {}
-    for configured in configuration.intents:
-        definition = definitions.get(configured.name)
-        if definition is None:
-            raise ServiceError(
-                f"{intent_setting(configured.name)} names no intent Weft ships; the intents "
-                f"are {sorted(definitions)}"
-            )
-        offered[configured.name] = definition
-    return offered
+    named = str(project.configuration_file)
+    own = project_intents(project.root, configuration, named)
+    shipped = shipped_definitions()
+    return [
+        read_project_intent(project.root, configuration, intent.name, named)
+        if intent.name in own
+        else shipped[intent.name]
+        for intent in configuration.intents
+    ]
 
 
 def intent_properties(definition: IntentDefinition) -> list[IntentProperty]:
@@ -1464,13 +1542,19 @@ def list_intents(project: Project) -> IntentsOutput:
 
     The intents are those the working tree's configuration names, each with
     the property shapes of the focus shape a run targets at its focus
-    element. ``refs`` gives the full name of each recorded ref, which
+    element. ``origin`` is ``shipped`` for an intent Weft ships and
+    ``project`` for one the project defines, whose definition is read from
+    the working tree. ``refs`` gives the full name of each recorded ref, which
     ``run_intent`` takes.
 
     Raises:
-        ServiceError: The configuration names an intent Weft does not ship.
-        weft.configuration.ConfigurationError: The configuration is invalid.
-        OSError: The configuration cannot be read.
+        weft.configuration.ConfigurationError: The configuration is invalid,
+            or the intents it names are refused as
+            ``weft.intent.project_intents`` states.
+        weft.intent.IntentError: A project's intent is refused as
+            ``weft.intent.read_project_intent`` states.
+        weft.refs.RefError: The project's root is not in a git working tree.
+        OSError: The configuration or a definition cannot be read.
     """
     configuration = project_configuration(project)
     return {
@@ -1478,12 +1562,13 @@ def list_intents(project: Project) -> IntentsOutput:
         "intents": [
             {
                 "name": definition.name,
+                "origin": definition.origin,
                 "label": definition.label,
                 "shape_graph": definition.iri,
                 "focus_shape": str(definition.focus),
                 "properties": intent_properties(definition),
             }
-            for definition in offered_definitions(configuration).values()
+            for definition in offered_definitions(project, configuration)
         ],
     }
 
@@ -1529,110 +1614,66 @@ def client_agent(
     return client
 
 
-def unescaped(segment: str) -> str:
-    """Return a qualified name's segment, unquoted and unescaped when written as ``'...'``.
-
-    Raises:
-        ServiceError: A quoted segment holds an escape :data:`NAME_ESCAPES` does not
-            define.
+def element_name(normative: Graph, element: Node) -> str | None:
+    """Return the declared short name of ``element`` in ``normative``, else its qualified
+    name, else ``None``; the first in code point order when the element has several.
     """
-    if not (len(segment) > 1 and segment[0] == segment[-1] == "'"):
-        return segment
-
-    def character(escape: re.Match[str]) -> str:
-        if escape[1] not in NAME_ESCAPES:
-            defined = " ".join(f"\\{key}" for key in NAME_ESCAPES)
-            raise ServiceError(
-                f"the quoted name {segment} holds the escape {escape[0]}, which the SysML "
-                f"toolkit does not accept in a name; the escapes it accepts are {defined}"
-            )
-        return NAME_ESCAPES[escape[1]]
-
-    return re.sub(r"\\(.)", character, segment[1:-1])
+    for named_by in (TOOLKIT_PROPERTY.declaredShortName, TOOLKIT_PROPERTY.qualifiedName):
+        names = sorted(str(name) for name in normative.objects(element, named_by))
+        if names:
+            return names[0]
+    return None
 
 
-def name_segments(name: str) -> tuple[str, ...]:
-    """Return the segments of a qualified name, each as :func:`unescaped` returns it, or
-    ``name`` alone when it is not a qualified name.
-
-    Raises:
-        ServiceError: A quoted segment holds an escape :data:`NAME_ESCAPES` does not
-            define.
+def element_names(normative: Graph, elements: Iterable[Node]) -> str:
+    """Return the names (:func:`element_name`) of ``elements`` in code point order, separated
+    by commas; an element without a name is left out.
     """
-    written = f"{name}::"
-    found = QUALIFIED_NAME_SEGMENT.findall(written)
-    if "::".join(found) + "::" != written:
-        return (name,)
-    return tuple(unescaped(segment) for segment in found)
+    names = {element_name(normative, element) for element in elements} - {None}
+    return ", ".join(sorted(map(str, names)))
 
 
-def focus_element(version: Version, focus: str) -> str:
-    """Return the IRI of the element of ``version`` that ``focus`` names.
+def element_kind(normative: Graph, element: Node) -> str | None:
+    """Return what the element ``element`` of ``normative`` is.
 
-    ``focus`` is resolved against the ref's normative graph as an element's
-    declared short name, or as its qualified name, each of whose segments may
-    be the declared short name of the element that segment names. A
-    ``focus`` that holds ``::`` is only a name. Any other ``focus`` that
-    names no element is returned when it is the IRI of a subject of the
-    normative graph.
-
-    Raises:
-        ServiceError: ``focus`` holds a quoted segment with an escape
-            :data:`NAME_ESCAPES` does not define, names more than one
-            element, or names none and is not the IRI of a subject of the
-            normative graph.
+    Returns:
+        ``{name} metadata`` for a metadata usage whose definition declares a
+        name in ``normative``, else the name of the element's metaclass, else
+        ``None``.
     """
-    given = name_segments(focus)
-    graph = version.normative
-    short_names: dict[str, set[str]] = {}
-    for element, short_name in graph.subject_objects(TOOLKIT_PROPERTY.declaredShortName):
-        short_names.setdefault(str(element), set()).add(str(short_name))
-    qualified = {
-        str(element): name_segments(str(name))
-        for element, name in graph.subject_objects(TOOLKIT_PROPERTY.qualifiedName)
-    }
-    by_name: dict[tuple[str, ...], set[str]] = {}
-    for named, segments in qualified.items():
-        by_name.setdefault(segments, set()).update(short_names.get(named, set()))
-    found = sorted(
-        element
-        for element in short_names.keys() | qualified.keys()
-        if (len(given) == 1 and given[0] in short_names.get(element, ()))
-        or (
-            len(qualified.get(element, ())) == len(given)
-            and all(
-                segment in {declared} | by_name.get(qualified[element][: index + 1], set())
-                for index, (segment, declared) in enumerate(zip(given, qualified[element]))
-            )
-        )
-    )
-    if len(found) > 1:
-        raise ServiceError(
-            f"{focus!r} names {len(found)} elements of {version.ref.full_name}: {found}; "
-            "give the element's IRI"
-        )
-    if found:
-        return found[0]
-    if "::" not in focus and is_absolute_iri(focus) and (URIRef(focus), None, None) in graph:
-        return focus
-    raise ServiceError(
-        f"{focus!r} is not the declared short name or qualified name of an element of "
-        f"{version.ref.full_name}, nor the IRI of one"
-    )
+    for definition in normative.objects(element, TOOLKIT_PROPERTY.metadataDefinition):
+        name = normative.value(definition, TOOLKIT_PROPERTY.declaredName)
+        if name is not None:
+            return f"{name} metadata"
+    for metaclass in normative.objects(element, RDF.type):
+        if str(metaclass).startswith(str(SYSML)):
+            return str(metaclass).removeprefix(str(SYSML))
+    return None
 
 
 def element_label(normative: Graph, iri: str) -> str:
-    """Return the name a person reads for the element ``iri`` of ``normative``.
+    """Return the text by which a person finds the element ``iri`` of ``normative``.
 
     Returns:
-        The element's declared short name, else its qualified name, else
-        ``iri``; the first in code point order when the element has several.
+        The element's name (:func:`element_name`). For an element without
+        one, ``{kind} of {names}``: its :func:`element_kind`, and the names
+        of the elements it annotates, or of its owner when it annotates none,
+        in code point order. `` (in {owner})`` follows when its owner has a
+        name and is not among the elements it annotates. ``iri`` when none
+        of the elements ``{names}`` gives has a name.
     """
-    for named_by in (TOOLKIT_PROPERTY.declaredShortName, TOOLKIT_PROPERTY.qualifiedName):
-        names = sorted(str(name) for name in normative.objects(URIRef(iri), named_by))
-        if names:
-            return names[0]
-    return iri
+    element = URIRef(iri)
+    name = element_name(normative, element)
+    if name is not None:
+        return name
+    owners = set(normative.objects(element, TOOLKIT_PROPERTY.owner))
+    annotated = set(normative.objects(element, TOOLKIT_PROPERTY.annotatedElement))
+    kind = element_kind(normative, element)
+    names = element_names(normative, annotated or owners)
+    if kind is None or not names:
+        return iri
+    holder = element_names(normative, owners - annotated) if annotated else ""
+    return f"{kind} of {names}" + (f" (in {holder})" if holder else "")
 
 
 def turtle(graph: Graph) -> str:
@@ -1650,6 +1691,7 @@ def run_output(run: IntentRun, name: str, version: str) -> RunOutput:
     """
     return {
         "intent": run.intent,
+        "origin": run.origin,
         "ref": run.ref.full_name,
         "commit": run.commit,
         "focus": run.focus,
@@ -1688,19 +1730,24 @@ def run_intent(
     ``ref`` names a recorded ref by its name or its full name. Every recorded
     ref is derived from its commit and every configured source holon is read,
     as ``weft report`` builds the holons; the working tree's sources are not
-    read. ``focus`` names the focus element as :func:`focus_element` reads it
+    read. ``focus`` names the focus element as :func:`weft.runner.focus_element` reads it
     in the selected ref. The run's agent is minted, as ``{name}/{version}``,
     from the client name and version :func:`client_agent` reads from
     ``meta``, the request's ``_meta``, and ``handshake``, the client's
     ``initialize`` request's ``clientInfo``. ``passed`` is true when the run was not denied and
     its report has no Violation, and ``content`` is ``null`` otherwise.
-    ``content`` and ``provenance`` are Turtle.
+    ``content`` and ``provenance`` are Turtle. ``origin`` states whether Weft
+    ships the intent or the project defines it, as ``list_intents`` does. The
+    definition of a project's intent is read from the working tree, and no
+    other project intent's is.
 
     Raises:
-        ServiceError: The client is refused as :func:`client_agent` states; the
-            configuration does not offer ``intent`` or names an intent Weft
-            does not ship; ``focus`` is not given; ``ref`` is not a recorded
-            ref; or ``focus`` is refused as :func:`focus_element` states.
+        ServiceError: The client is refused as :func:`client_agent` states.
+        weft.runner.RunError: The configuration does not offer ``intent``;
+            ``focus`` is not given; ``ref`` is not a recorded ref; or ``focus``
+            is refused as :func:`weft.runner.focus_element` states.
+        weft.intent.IntentError: ``intent`` is the project's and is refused as
+            ``weft.intent.read_project_intent`` states.
         weft.refs.RefError: A ref, a configuration, a source, or a source
             holon's file cannot be read.
         weft.configuration.ConfigurationError: A configuration is invalid, or
@@ -1712,35 +1759,15 @@ def run_intent(
         OSError: The configuration cannot be read.
     """
     client_name, client_version = client_agent(meta, handshake)
-    configuration = project_configuration(project)
-    offered = offered_definitions(configuration)
-    definition = offered.get(intent)
-    if definition is None:
-        raise ServiceError(f"the model offers no intent {intent!r}; it offers {sorted(offered)}")
-    if focus is None:
-        raise ServiceError(
-            f"the intent {intent!r} targets its focus shape {definition.focus} at a focus "
-            "element, and no focus was given; give focus, the element's declared short name, "
-            "qualified name, or IRI"
-        )
-    selected = recorded_ref(configuration, ref)
-    versions = derive_refs(
+    run = runner.run_in_checkout(
         project.root,
-        configuration,
-        project.configuration_file,
-        project.selection,
-        project.library,
-    )
-    (version,) = [derived for derived in versions if derived.ref == selected]
-    element = focus_element(version, focus)
-    sources = read_sources(project.root, configuration, versions)
-    run = runner.run_intent(
-        build_holons(configuration, versions, sources),
-        configuration,
-        definition,
-        selected.full_name,
-        element,
-        f"{client_name}/{client_version}",
+        intent,
+        ref,
+        focus,
+        configuration=project.configuration_file,
+        selection=project.selection,
+        library=project.library,
+        agent=f"{client_name}/{client_version}",
     )
     return run_output(run, client_name, client_version)
 

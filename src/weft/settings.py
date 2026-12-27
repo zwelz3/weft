@@ -26,10 +26,11 @@ from weft.configuration import (
     Configuration,
     ConfigurationError,
     ModelSettings,
+    configuration_text,
     model_setting,
     parse_configuration,
 )
-from weft.refs import RefError, top_level
+from weft.refs import RefError, in_no_repository, top_level
 
 
 class Selection(NamedTuple):
@@ -92,7 +93,7 @@ def parse_project(
     if not libraries:
         return own, model
     combined = parse_configuration(
-        (name, text), *((str(path), path.read_text(encoding="utf-8")) for path in libraries)
+        (name, text), *[(str(path), configuration_text(path)) for path in libraries]
     )
     return combined, model
 
@@ -103,10 +104,11 @@ def read_project(
     """Read a project's ``weft.toml`` as :func:`parse_project` parses it.
 
     Raises:
-        weft.configuration.ConfigurationError: As :func:`parse_project` states.
+        weft.configuration.ConfigurationError: As :func:`parse_project` states,
+            or the file is not valid UTF-8.
         OSError: The file cannot be read.
     """
-    return parse_project(str(path), path.read_text(encoding="utf-8"), selection)
+    return parse_project(str(path), configuration_text(path), selection)
 
 
 def discover(start: Path) -> Path:
@@ -117,7 +119,8 @@ def discover(start: Path) -> Path:
 
     Raises:
         weft.configuration.ConfigurationError: No such file exists; the message
-            names ``weft init`` and ``--configuration``.
+            names ``weft init`` and ``--configuration``, and ``git init`` when
+            ``weft.refs.in_no_repository`` holds of ``start``.
     """
     start = start.resolve()
     try:
@@ -129,6 +132,11 @@ def discover(start: Path) -> Path:
             return directory / CONFIGURATION_FILE
         if directory == top:
             break
+    if in_no_repository(start):
+        raise ConfigurationError(
+            f"no {CONFIGURATION_FILE} in {start}, which is not in a git working tree; run git "
+            "init and then weft init to write one, or give --configuration"
+        )
     raise ConfigurationError(
         f"no {CONFIGURATION_FILE} in {start} or a directory above it in its git working "
         f"tree; run weft init to write one, or give --configuration"

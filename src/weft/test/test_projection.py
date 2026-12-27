@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 from rdflib import OWL, RDF, Graph, Literal, URIRef
 from rdflib.namespace import Namespace
+from rdflib.term import Node
 
 from weft import profile, projection, report, vocabulary
 from weft.configuration import CONFIGURATION_FILE, Configuration, read_configuration
@@ -91,6 +92,7 @@ REPORT_TERMS = {
             ("SYS-001", "implementedBy"),
             ("SYS-001", "validatedBy"),
             ("SYS-001", "decidedBy"),
+            ("SYS-002", "trackedBy"),
         },
         "trace dependencies": {(("SYS-005",), ("SYS-003",))},
         "case subjects": set(),
@@ -429,6 +431,14 @@ package Subjects {
 }
 """
 FPRIME_PROJECTION_SECONDS = 10
+VERIFICATION_METHOD = URIRef("urn:uuid:0066c1c7-55af-52b8-8197-37c386a91db1")
+TEST_METHOD = URIRef("urn:uuid:9724fb7d-1635-5bc8-af13-098b3f879a1c")
+CROWDED_QUERY_SECONDS = 12
+CROWDED_QUERIES = {
+    "case-subjects.rq": (200, 1),
+    "verification-cases.rq": (600, 2),
+    "verification-methods.rq": (200, 3),
+}
 COMPONENT_TESTS = """
 PREFIX proj: <https://example.org/weft/projection-vocab#>
 PREFIX oslc_qm: <http://open-services.net/ns/qm#>
@@ -974,6 +984,10 @@ def test_the_projection_uses_only_the_vocabularys_terms(projected_model):
     assert reported - {RDF.type} <= terms | LINK_PROPERTIES
     methods = set(derived.report.objects(None, PROJECTION.verificationMethod))
     assert methods <= set(projection.vocabulary().subjects(RDF.type, PROJECTION.VerificationMethod))
+    statuses = set(derived.report.objects(None, PROJECTION.implementationStatus))
+    assert statuses <= set(
+        projection.vocabulary().subjects(RDF.type, PROJECTION.ImplementationStatus)
+    )
 
 
 def test_the_models_use_every_projection_term(
@@ -984,10 +998,14 @@ def test_the_models_use_every_projection_term(
         graph += derived.graph
         graph += derived.report
     terms = projection.vocabulary()
+    enumerations: dict[Node, URIRef] = {
+        PROJECTION.VerificationMethod: PROJECTION.verificationMethod,
+        PROJECTION.ImplementationStatus: PROJECTION.implementationStatus,
+    }
     for term in terms.subjects(RDF.type, OWL.Class):
         individuals = set(terms.subjects(RDF.type, term))
         if individuals:
-            assert individuals == set(graph.objects(None, PROJECTION.verificationMethod)), term
+            assert individuals == set(graph.objects(None, enumerations[term])), term
         else:
             assert (None, RDF.type, term) in graph, term
     for kind in (OWL.ObjectProperty, OWL.DatatypeProperty):
@@ -1008,11 +1026,13 @@ def test_each_projection_term_but_the_short_name_is_constructed_by_one_query():
         str(path.relative_to(projection.CONSTRUCTS)): construct_template(path)
         for path in [*projection.construct_queries(), *projection.report_queries()]
     }
-    assert len(templates) == 4 + 11
+    assert len(templates) == 4 + 12
     terms = projection.vocabulary()
     enumerated = {
         PROJECTION.VerificationMethod,
         *terms.subjects(RDF.type, PROJECTION.VerificationMethod),
+        PROJECTION.ImplementationStatus,
+        *terms.subjects(RDF.type, PROJECTION.ImplementationStatus),
     }
     for term in terms.subjects(VOCABULARY_STATUS, None):
         name = str(term).removeprefix(str(PROJECTION))
@@ -1191,6 +1211,90 @@ def test_projecting_the_fprime_model_takes_a_bounded_time(
         fprime_graph, fprime_export.verdicts, iris, fprime_configuration.project_base()
     )
     assert time.process_time() - start < FPRIME_PROJECTION_SECONDS
+
+
+def crowded_graph(instances):
+    """Return a graph of ``instances`` verification cases and three methods per instance.
+
+    Each instance adds a verification case usage whose subject parameter has a
+    feature reference as its value, whose definition is a verification case
+    definition, and whose objective verifies a requirement; and
+    ``VerificationMethod`` metadata on a requirement, on a concern's definition,
+    and on a verifier whose objective verifies a requirement.
+    """
+    tk = TOOLKIT_PROPERTY
+    node = Namespace("https://example.org/test/crowded/")
+    graph = Graph()
+
+    def method_metadata(name, annotated):
+        metadata, kind, value, expression = (node[f"{name}-{part}"] for part in "mkve")
+        graph.add((metadata, tk.metadataDefinition, VERIFICATION_METHOD))
+        graph.add((metadata, tk.annotatedElement, annotated))
+        graph.add((metadata, tk.ownedFeature, kind))
+        graph.add((kind, tk.name, Literal("kind")))
+        graph.add((value, tk.featureWithValue, kind))
+        graph.add((value, tk.value, expression))
+        graph.add((expression, tk.referent, TEST_METHOD))
+
+    for index in range(instances):
+        case, parameter, value, expression, subject = (
+            node[f"{part}{index}"]
+            for part in ("case", "parameter", "value", "expression", "subject")
+        )
+        graph.add((case, RDF.type, SYSML.VerificationCaseUsage))
+        graph.add((case, tk.subjectParameter, parameter))
+        graph.add((parameter, tk.owningType, case))
+        graph.add((value, RDF.type, SYSML.FeatureValue))
+        graph.add((value, tk.featureWithValue, parameter))
+        graph.add((value, tk.value, expression))
+        graph.add((expression, RDF.type, SYSML.FeatureReferenceExpression))
+        graph.add((expression, tk.referent, subject))
+        case_definition, case_objective, case_membership = (
+            node[f"{part}{index}"]
+            for part in ("case-definition", "case-objective", "case-membership")
+        )
+        graph.add((case, tk.definition, case_definition))
+        graph.add((case_definition, RDF.type, SYSML.VerificationCaseDefinition))
+        graph.add((case_objective, tk.owner, case))
+        graph.add((case_membership, RDF.type, SYSML.RequirementVerificationMembership))
+        graph.add((case_membership, tk.owningType, case_objective))
+        graph.add((case_membership, tk.verifiedRequirement, node[f"requirement{index}"]))
+        requirement, concern, definition, verifier, objective, membership, verified = (
+            node[f"{part}{index}"]
+            for part in (
+                "requirement",
+                "concern",
+                "definition",
+                "verifier",
+                "objective",
+                "membership",
+                "verified",
+            )
+        )
+        graph.add((requirement, RDF.type, SYSML.RequirementUsage))
+        method_metadata(f"direct{index}", requirement)
+        graph.add((concern, RDF.type, SYSML.ConcernUsage))
+        graph.add((concern, tk.definition, definition))
+        method_metadata(f"definition{index}", definition)
+        graph.add((verified, RDF.type, SYSML.RequirementUsage))
+        graph.add((objective, tk.owningNamespace, verifier))
+        graph.add((membership, tk.membershipOwningNamespace, objective))
+        graph.add((membership, tk.verifiedRequirement, verified))
+        method_metadata(f"verifier{index}", verifier)
+    return graph
+
+
+@pytest.mark.parametrize("name", sorted(CROWDED_QUERIES))
+def test_a_report_query_over_many_instances_of_the_classes_it_tests_takes_a_bounded_time(name):
+    instances, results = CROWDED_QUERIES[name]
+    graph = crowded_graph(instances)
+    query = projection.prepared(projection.REPORT_CONSTRUCTS / name)
+    start = time.process_time()
+    constructed = graph.query(query, initBindings={"base": Literal(BASE)}).graph
+    elapsed = time.process_time() - start
+    assert constructed is not None
+    assert len(constructed) == results * instances
+    assert elapsed < CROWDED_QUERY_SECONDS
 
 
 @pytest.mark.parametrize("model", sorted(REPORT_TERMS))

@@ -16,11 +16,31 @@ permissions:
 env:
   # The maintainer's decisions on redistributing the patched bindings (decision
   # 0011): whether a release carries their wheels, and the local version label
-  # their version takes (`weft.4` gives `0.13.0+weft.4`; empty gives none).
+  # their version takes (`weft.8` gives `0.13.0+weft.8`; empty gives none).
   RELEASE_BINDINGS: "true"
-  BINDINGS_LOCAL_VERSION: "weft.4"
+  BINDINGS_LOCAL_VERSION: "weft.8"
+  # The glibc version, as a manylinux tag writes it, that the Linux bindings
+  # wheel is linked against and installs on or later.
+  BINDINGS_MANYLINUX: "2_28"
 
 jobs:
+  release-tag:
+    # Reports a wrong tag at the start of its run. The condition is on the
+    # steps and not on the job, because GitHub skips the jobs that need a
+    # skipped job, and `release-assets` needs this one in every run. The other
+    # jobs of a wrong tag's run go on until the run is cancelled.
+    name: Release tag
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        if: github.ref_type == 'tag'
+        with:
+          fetch-depth: 0
+
+      - name: Check the tag against the version, the changelog, and main
+        if: github.ref_type == 'tag'
+        run: python3 scripts/check_release_tag.py "${GITHUB_REF_NAME}" "${GITHUB_SHA}"
+
   lint:
     name: Lint
     runs-on: ubuntu-latest
@@ -45,9 +65,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    steps:
+    steps: &toolkit-wheel-steps
       - uses: actions/checkout@v4
 
       - name: Restore the cached wheel
@@ -56,7 +76,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: wheelhouse
-          key: sysmlv2-wheel-${{ runner.os }}-${{ hashFiles('toolkit/pins.toml', 'toolkit/patches/*.patch', 'toolkit/licenses.toml', 'toolkit/licenses/*.txt', 'scripts/build_toolkit.py') }}-${{ env.BINDINGS_LOCAL_VERSION }}
+          key: sysmlv2-wheel-${{ runner.os }}-${{ hashFiles('toolkit/pins.toml', 'toolkit/patches/*.patch', 'toolkit/licenses.toml', 'toolkit/licenses/*.txt', 'scripts/build_toolkit.py') }}-${{ env.BINDINGS_LOCAL_VERSION }}-${{ env.BINDINGS_MANYLINUX }}
 
       - name: Install Rust
         if: steps.cache.outputs.cache-hit != 'true'
@@ -69,9 +89,11 @@ jobs:
       - name: Build the patched bindings
         if: steps.cache.outputs.cache-hit != 'true'
         shell: bash
+        env:
+          MANYLINUX: ${{ runner.os == 'Linux' && env.BINDINGS_MANYLINUX || '' }}
         run: |
-          python -m pip install "maturin>=1.5,<2"
-          python scripts/build_toolkit.py --out wheelhouse ${BINDINGS_LOCAL_VERSION:+--local-version "${BINDINGS_LOCAL_VERSION}"}
+          python -m pip install "maturin>=1.5,<2" ${MANYLINUX:+"ziglang==0.15.2"}
+          python scripts/build_toolkit.py --out wheelhouse ${BINDINGS_LOCAL_VERSION:+--local-version "${BINDINGS_LOCAL_VERSION}"} ${MANYLINUX:+--manylinux "${MANYLINUX}"}
           cd build/toolkit/sysml-toolkit
           channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
           rustc --version | grep -F "rustc ${channel} "
@@ -86,6 +108,11 @@ jobs:
         with:
           name: sysmlv2-wheel-${{ runner.os }}
           path: wheelhouse/*.whl
+
+  toolkit-wheel-macos:
+    name: Toolkit wheel (macos-latest)
+    runs-on: macos-latest
+    steps: *toolkit-wheel-steps
 
   test:
     name: Test (Python ${{ matrix.python }}, ${{ matrix.os }})
@@ -314,7 +341,7 @@ jobs:
     # followed by `weft.__version__` and the tagged commit is on `main`. It
     # runs after every other check and holds no write permission.
     name: Release assets
-    needs: [toolkit-wheel, test, pip-install, spec, docs, build]
+    needs: [release-tag, toolkit-wheel, toolkit-wheel-macos, test, pip-install, spec, docs, build]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -363,7 +390,7 @@ jobs:
           expected=("^mdd_weft-${version}-py3-none-any\\.whl\$" "^mdd_weft-${version}\\.tar\\.gz\$")
           if [[ "${RELEASE_BINDINGS}" == "true" ]]; then
             expected+=(
-              "${wheel}manylinux_[0-9]+_[0-9]+_x86_64(\\.manylinux[0-9_]*_x86_64)*\\.whl\$"
+              "${wheel}manylinux_${BINDINGS_MANYLINUX}_x86_64\\.whl\$"
               "${wheel}win_amd64\\.whl\$"
               "${wheel}macosx_[0-9]+_[0-9]+_arm64\\.whl\$"
             )

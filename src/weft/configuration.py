@@ -49,6 +49,12 @@ and the source holons the model draws on (decision 0010)::
     path = "data/issues.csv"
     ref = "main"
 
+    [source.tickets-main]
+    adapter = "issues"
+    path = "data/tickets.csv"
+    ref = "main"
+    kind = "ticket"
+
     [source.results-ci-42]
     adapter = "test-results"
     path = "data/results.xml"
@@ -56,11 +62,20 @@ and the source holons the model draws on (decision 0010)::
     tested-commit = "89abcdef0123456789abcdef0123456789abcdef"
 
 A project's file can also name the intents the model offers, each an intent
-Weft ships, and close an intent's input from a source holon the file names
-(decision 0010, Intents; Guidance, not enforcement)::
+Weft ships or one of the project's own, and close an intent's input from a
+source holon the file names (decision 0010, Intents; Guidance, not
+enforcement)::
 
     [intent.verification-task]
     closed = ["tests-v1"]
+
+The project table can also name the directory that holds the project's own
+intents (decision 0010, Project intents). The reader checks only that the
+value is a string; :func:`weft.intent.intent_directories` checks it as a path::
+
+    [project]
+    base = "https://example.org/pump-system/"
+    intents = "intents"
 
 A library package is keyed by its qualified name, a key kind by the prefix a
 trace key carries in the model (``issue:42``), a recorded ref by its name
@@ -115,11 +130,13 @@ REPOSITORY_KEY = "repository"
 CURRENT_KEY = "current"
 COMMIT_KEY = "commit"
 SHAPES_KEY = "shapes"
+INTENTS_KEY = "intents"
 ADAPTER_KEY = "adapter"
 PATH_KEY = "path"
 REF_KEY = "ref"
 AT_KEY = "at"
 TESTED_COMMIT_KEY = "tested-commit"
+KIND_KEY = "kind"
 CLOSED_KEY = "closed"
 SOURCES_KEY = "sources"
 PROFILE_KEY = "profile"
@@ -135,6 +152,18 @@ PAIRED_ADAPTERS = (DICTIONARY_ADAPTER, TEST_INVENTORY_ADAPTER, ISSUES_ADAPTER)
 against the ref's normative graph, and the issue adapter, whose snapshot is read at
 the ref's commit."""
 ADAPTERS = (*PAIRED_ADAPTERS, TEST_RESULTS_ADAPTER)
+ISSUE_KIND = "issue"
+"""The key kind an issue snapshot's keys resolve under when its source states no ``kind``."""
+TEST_KIND = "test"
+"""The key kind a test is minted under."""
+COMMIT_KIND = "commit"
+"""The key kind a commit is minted under."""
+MINTED_KINDS: Mapping[str, tuple[str, ...]] = {
+    DICTIONARY_ADAPTER: ("command", "event", "telemetry"),
+    TEST_INVENTORY_ADAPTER: (TEST_KIND,),
+    TEST_RESULTS_ADAPTER: (TEST_KIND, COMMIT_KIND),
+}
+"""The key kinds each adapter other than ``issues`` mints its records under."""
 EXCLUDED_IRI_CHARACTERS = frozenset('<>"{}|\\^`')
 REF_NAME_EXCLUDED_CHARACTERS = frozenset("~^:?*[\\ \x7f") | {chr(code) for code in range(0x20)}
 REF_NAME_EXCLUDED_SEQUENCES = ("..", "@{", "//")
@@ -212,13 +241,24 @@ SCHEMA = (
                 REPOSITORY_KEY,
                 "absolute IRI",
                 "The project's repository, which the model holon names and a report needs.",
-                required="for `weft report`, `weft docs`, and the service's `run_intent`",
+                required=(
+                    "for `weft report`, `weft docs`, `weft intent run`, and the service's "
+                    "`run_intent`"
+                ),
             ),
             Key(
                 SHAPES_KEY,
                 f"list of patterns relative to {REPOSITORY_TOP}",
                 "The Turtle files that hold the project's policy shapes.",
                 default=[],
+            ),
+            Key(
+                INTENTS_KEY,
+                f"path relative to {REPOSITORY_TOP}",
+                (
+                    "The directory that holds the directories of the project's own intents "
+                    "(decision 0010), read from the working tree's file only."
+                ),
             ),
         ),
     ),
@@ -338,12 +378,19 @@ SCHEMA = (
                 "The commit the test run tested.",
                 required=f"for `{TEST_RESULTS_ADAPTER}`; refused for the other adapters",
             ),
+            Key(
+                KIND_KEY,
+                "name of a configured key kind",
+                "The key kind the keys of an issue snapshot resolve under.",
+                required=f"no; refused for adapters other than `{ISSUES_ADAPTER}`",
+                default=ISSUE_KIND,
+            ),
         ),
         entry="the source holon's name",
     ),
     Table(
         INTENT_TABLE,
-        "An intent Weft ships that the model offers (decision 0010).",
+        "An intent the model offers, which Weft ships or the project defines (decision 0010).",
         (
             Key(
                 CLOSED_KEY,
@@ -412,6 +459,10 @@ class Problems:
             yield
         except ConfigurationError as error:
             self.found.extend(error.problems)
+            # The traceback holds the frame that threw the error into this
+            # generator, and that frame holds the error: a cycle that keeps
+            # every calling frame's locals until a collection.
+            error.__traceback__ = None
 
     def check(self) -> None:
         """Raise the problems recorded.
@@ -467,6 +518,11 @@ def intent_setting(name: str, key: str | None = None) -> str:
 def shapes_setting() -> str:
     """Return the dotted TOML key of the patterns that select the project's policy shapes."""
     return f"{PROJECT_TABLE}.{SHAPES_KEY}"
+
+
+def intents_setting() -> str:
+    """Return the dotted TOML key of the directory that holds the project's intents."""
+    return f"{PROJECT_TABLE}.{INTENTS_KEY}"
 
 
 def model_setting(key: str) -> str:
@@ -533,6 +589,9 @@ class ConfiguredSource:
     tested_commit: str | None = None
     """The full hash of the commit a test report's run tested; ``None`` for the other
     adapters."""
+    kind: str | None = None
+    """The key kind an issue snapshot's keys resolve under; ``None`` for the other
+    adapters."""
 
     def names(self, ref: RecordedRef) -> bool:
         """Return whether :attr:`ref` names ``ref``, by its name or its full name."""
@@ -593,6 +652,10 @@ class Configuration:
     key_identifiers: Mapping[str, str] = field(default_factory=dict)
     """The identifier form of each key kind that states one, keyed by the kind's
     name, each one of :data:`IDENTIFIER_FORMS`."""
+
+    intents_directory: str | None = None
+    """What the project table's ``intents`` key states, not checked as a path, or
+    ``None`` when no file sets it. :func:`weft.intent.intent_directories` checks it."""
 
     def project_base(self) -> str:
         """Return the project's base.
@@ -778,15 +841,17 @@ def checked_patterns(value: Any, setting: str, path: str, relative_to: str) -> t
     return tuple(value)
 
 
-def project_table(table: Any, path: str) -> tuple[str, str | None, tuple[str, ...]]:
-    """Return the base, the repository, and the shape patterns the ``[project]`` table holds.
+def project_table(table: Any, path: str) -> tuple[str, str | None, tuple[str, ...], str | None]:
+    """Return the base, the repository, the shape patterns, and the intents directory the
+    ``[project]`` table holds.
 
     Raises:
         ConfigurationError: The table is not a table, holds a key other than
-            ``base``, ``repository``, and ``shapes``, holds no valid base,
-            holds a repository that is not an absolute IRI, or holds a
-            ``shapes`` value that is not a list of patterns
-            :func:`checked_path` accepts.
+            ``base``, ``repository``, ``shapes``, and ``intents``, holds no
+            valid base, holds a repository that is not an absolute IRI, holds
+            a ``shapes`` value that is not a list of patterns
+            :func:`checked_path` accepts, or holds an ``intents`` value that
+            is not a string.
     """
     if not isinstance(table, dict):
         raise ConfigurationError(f"{path}: {PROJECT_TABLE} must be a table")
@@ -810,8 +875,11 @@ def project_table(table: Any, path: str) -> tuple[str, str | None, tuple[str, ..
             path,
             REPOSITORY_TOP,
         )
+    intents = table.get(INTENTS_KEY)
+    if intents is not None and not isinstance(intents, str):
+        problems.add(f"{path}: {intents_setting()} must be a string, not {intents!r}")
     problems.check()
-    return table[BASE_KEY], repository, shapes
+    return table[BASE_KEY], repository, shapes, intents
 
 
 def model_table(table: Any, path: str) -> ModelSettings:
@@ -950,14 +1018,16 @@ def configured_source(name: str, entry: Any, path: str) -> ConfiguredSource:
 
     Raises:
         ConfigurationError: The name is empty; the entry is not a table, holds
-            a key other than ``adapter``, ``path``, ``ref``, ``at``, and
-            ``tested-commit``, or names an adapter outside :data:`ADAPTERS`; its
+            a key other than ``adapter``, ``path``, ``ref``, ``at``,
+            ``tested-commit``, and ``kind``, or names an adapter outside :data:`ADAPTERS`; its
             path is not one :func:`checked_path` accepts; a dictionary, test
             inventory, or issue snapshot names no ref, or a ref
             :func:`is_ref_reference` refuses;
             a test report names a ref, or has no ``at`` or ``tested-commit``;
-            another adapter has a ``tested-commit``; or an ``at`` or
-            ``tested-commit`` is not the full lowercase hash of a commit.
+            another adapter has a ``tested-commit``; an ``at`` or
+            ``tested-commit`` is not the full lowercase hash of a commit; or a
+            source whose adapter is not ``issues`` has a ``kind``, or an issue
+            snapshot's ``kind`` is not a string that matches ``KEY_KIND``.
     """
     prefix = f'{SOURCE_TABLE}."{name}"'
     if not name:
@@ -1000,8 +1070,21 @@ def configured_source(name: str, entry: Any, path: str) -> ConfiguredSource:
     if at is not None:
         with problems.collecting():
             checked_commit(at, source_setting(name, AT_KEY), path)
+    kind = entry.get(KIND_KEY)
+    if adapter == ISSUES_ADAPTER:
+        kind = ISSUE_KIND if kind is None else kind
+        if not isinstance(kind, str) or not KEY_KIND.fullmatch(kind):
+            problems.add(
+                f"{path}: {source_setting(name, KIND_KEY)} must name a key kind, which "
+                f"matches {KEY_KIND.pattern}, not {kind!r}"
+            )
+    elif kind is not None and adapter in ADAPTERS:
+        problems.add(
+            f"{path}: {source_setting(name, KIND_KEY)} is set for a {adapter}; only an "
+            f"{ISSUES_ADAPTER} source names the key kind of its keys"
+        )
     problems.check()
-    return ConfiguredSource(name, entry[ADAPTER_KEY], entry[PATH_KEY], ref, at, tested)
+    return ConfiguredSource(name, entry[ADAPTER_KEY], entry[PATH_KEY], ref, at, tested, kind)
 
 
 def configured_sources(document: Mapping[str, Any], path: str) -> list[ConfiguredSource]:
@@ -1059,18 +1142,23 @@ def configured_intent(
     if not isinstance(closed, list) or not all(isinstance(item, str) for item in closed):
         problems.add(f"{path}: {setting} must be a list of source holon names")
         problems.check()
+    choices = (
+        f"the {SOURCE_TABLE} tables of this file are {sorted(sources)}"
+        if sources
+        else f"this file has no {SOURCE_TABLE} table"
+    )
     for item in closed:
         if sources is None or item in sources:
             continue
         if short_ref_name(item) in refs:
             problems.add(
                 f"{path}: {setting} names the recorded ref {item!r}; the input that reads "
-                "the selected ref's version holon cannot be closed"
+                f"the selected ref's version holon cannot be closed; {choices}"
             )
         else:
             problems.add(
                 f"{path}: {setting} names {item!r}, which no {SOURCE_TABLE} table of this "
-                "file names"
+                f"file names; {choices}"
             )
     problems.check()
     return ConfiguredIntent(name, tuple(sorted(set(closed))))
@@ -1154,6 +1242,56 @@ def merge_identifier_forms(forms: dict[str, str | None], kinds: Any, path: str) 
     problems.check()
 
 
+def checked_issue_kind(
+    source: ConfiguredSource,
+    sources: list[ConfiguredSource],
+    bases: Mapping[str, str],
+    forms: Mapping[str, str | None],
+    path: str,
+) -> None:
+    """Refuse an issue snapshot's key kind that its keys cannot resolve under as the
+    model's keys of that kind do, or under which another source mints its records.
+
+    Args:
+        source: A source holon; one whose ``kind`` is ``None`` or
+            :data:`ISSUE_KIND` is not checked.
+        sources: Every source holon of the configuration.
+        bases: The base of each key kind.
+        forms: The identifier form of each key kind, ``None`` for one without.
+        path: The name of the file that names ``source``.
+
+    Raises:
+        ConfigurationError: The kind has no base; its identifier form is
+            ``pytest-node-id``; or its base is the base
+            of a key kind of :data:`MINTED_KINDS` that another source's adapter
+            mints its records under.
+    """
+    kind = source.kind
+    if kind in (None, ISSUE_KIND):
+        return
+    setting = source_setting(source.name, KIND_KEY)
+    base = bases.get(kind)
+    if base is None:
+        raise ConfigurationError(
+            f"{path}: {setting} names the key kind {kind!r}, and "
+            f"{key_kind_setting(kind)} is not set"
+        )
+    if forms.get(kind) == PYTEST_NODE_ID:
+        raise ConfigurationError(
+            f"{path}: {setting} names the key kind {kind!r}, whose identifier is "
+            f"{PYTEST_NODE_ID}; an issue snapshot's keys resolve as written, and the model's "
+            "keys of that kind do not"
+        )
+    for other in sources:
+        for minted in MINTED_KINDS.get(other.adapter, ()):
+            if bases.get(minted) == base:
+                raise ConfigurationError(
+                    f"{path}: {setting} names the key kind {kind!r}, whose base {base} is the "
+                    f"base of the key kind {minted!r}, under which the {other.adapter} source "
+                    f"{other.name!r} mints its records"
+                )
+
+
 TABLES = frozenset(table.name for table in SCHEMA)
 PROJECT_FILE_TABLES = (*REF_TABLES, SOURCE_TABLE, INTENT_TABLE)
 
@@ -1172,7 +1310,8 @@ def parse_configuration(*documents: tuple[str, str]) -> Configuration:
     Raises:
         ConfigurationError: A document is not valid TOML, holds a table or
             key this format does not define, holds an invalid base,
-            repository, or shape pattern, names a key kind outside
+            repository, or shape pattern, holds an ``intents`` value that is
+            not a string, names a key kind outside
             ``[A-Za-z][A-Za-z0-9_-]*``, records a ref malformed as
             :func:`recorded_refs` states, names a source holon malformed as
             :func:`configured_source` states, names an intent malformed as
@@ -1182,19 +1321,23 @@ def parse_configuration(*documents: tuple[str, str]) -> Configuration:
             ``[project]`` table, or records refs of which not
             exactly one is marked current; more than one document sets the
             project's base; two documents set different bases for one
-            library package or one key kind; or a key kind's ``identifier`` is
-            not one of :data:`IDENTIFIER_FORMS` or differs between two documents.
+            library package or one key kind; a key kind's ``identifier`` is
+            not one of :data:`IDENTIFIER_FORMS` or differs between two documents;
+            or an issue snapshot's ``kind`` names a key kind other than
+            :data:`ISSUE_KIND` that :func:`checked_issue_kind` refuses.
             The error holds every such problem of every document.
     """
     base: str | None = None
     repository: str | None = None
     shapes: tuple[str, ...] = ()
+    intents_directory: str | None = None
     model: ModelSettings | None = None
     libraries: dict[str, str] = {}
     keys: dict[str, str] = {}
     forms: dict[str, str | None] = {}
     refs: list[RecordedRef] = []
     sources: list[ConfiguredSource] = []
+    sourced_from: dict[str, str] = {}
     intents: list[ConfiguredIntent] = []
     project_seen = False
     problems = Problems()
@@ -1213,7 +1356,9 @@ def parse_configuration(*documents: tuple[str, str]) -> Configuration:
             else:
                 project_seen = True
                 with problems.collecting():
-                    base, repository, shapes = project_table(document[PROJECT_TABLE], path)
+                    base, repository, shapes, intents_directory = project_table(
+                        document[PROJECT_TABLE], path
+                    )
         else:
             if any(document.get(table) for table in PROJECT_FILE_TABLES):
                 problems.add(
@@ -1233,7 +1378,9 @@ def parse_configuration(*documents: tuple[str, str]) -> Configuration:
             checked_current(file_refs, path)
             refs.extend(file_refs)
         with problems.collecting():
-            sources.extend(configured_sources(document, path))
+            file_sources = configured_sources(document, path)
+            sources.extend(file_sources)
+            sourced_from.update((source.name, path) for source in file_sources)
         with problems.collecting():
             intents.extend(configured_intents(document, path))
         with problems.collecting():
@@ -1250,6 +1397,9 @@ def parse_configuration(*documents: tuple[str, str]) -> Configuration:
         )
         if invalid:
             problems.add(f"{path}: key kinds {invalid} do not match {KEY_KIND.pattern}")
+    for source in sources:
+        with problems.collecting():
+            checked_issue_kind(source, sources, keys, forms, sourced_from[source.name])
     problems.check()
     return Configuration(
         base,
@@ -1262,7 +1412,30 @@ def parse_configuration(*documents: tuple[str, str]) -> Configuration:
         tuple(intents),
         model,
         {kind: form for kind, form in forms.items() if form is not None},
+        intents_directory,
     )
+
+
+UTF16_MARKS = (b"\xff\xfe", b"\xfe\xff")
+"""The byte order marks a UTF-16 file begins with."""
+
+
+def configuration_text(path: Path) -> str:
+    """Return the text of a configuration file, without a leading byte order mark.
+
+    Raises:
+        ConfigurationError: The file is not valid UTF-8. The message names the
+            file's path, and says so when the file begins with a UTF-16 byte
+            order mark.
+        OSError: The file cannot be read.
+    """
+    try:
+        return path.read_text(encoding="utf-8-sig")
+    except UnicodeDecodeError as error:
+        with path.open("rb") as file:
+            utf16 = file.read(2) in UTF16_MARKS
+        hint = "; it begins with a UTF-16 byte order mark, so save it as UTF-8" if utf16 else ""
+        raise ConfigurationError(f"{path}: not valid UTF-8{hint}") from error
 
 
 def read_configuration(*paths: Path) -> Configuration:
@@ -1277,8 +1450,9 @@ def read_configuration(*paths: Path) -> Configuration:
         The combined configuration.
 
     Raises:
-        ConfigurationError: As :func:`parse_configuration` states, each error
-            message naming the file's path.
+        ConfigurationError: A file is not valid UTF-8, as :func:`configuration_text`
+            states, or its contents are invalid as :func:`parse_configuration`
+            states. Each message names the file's path.
         OSError: A file cannot be read.
     """
-    return parse_configuration(*((str(path), path.read_text(encoding="utf-8")) for path in paths))
+    return parse_configuration(*[(str(path), configuration_text(path)) for path in paths])

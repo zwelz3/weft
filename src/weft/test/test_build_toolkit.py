@@ -78,9 +78,10 @@ def test_ci_and_the_pixi_task_build_the_bindings_with_the_script():
     _, _, step = workflow.partition("      - name: Build the patched bindings\n")
     commands, _, _ = step.partition("        run: |\n")[2].partition("\n\n")
     assert [line.strip() for line in commands.splitlines()] == [
-        'python -m pip install "maturin>=1.5,<2"',
+        'python -m pip install "maturin>=1.5,<2" ${MANYLINUX:+"ziglang==0.15.2"}',
         "python scripts/build_toolkit.py --out wheelhouse"
-        ' ${BINDINGS_LOCAL_VERSION:+--local-version "${BINDINGS_LOCAL_VERSION}"}',
+        ' ${BINDINGS_LOCAL_VERSION:+--local-version "${BINDINGS_LOCAL_VERSION}"}'
+        ' ${MANYLINUX:+--manylinux "${MANYLINUX}"}',
         "cd build/toolkit/sysml-toolkit",
         "channel=$(sed -n 's/^channel = \"\\(.*\\)\"/\\1/p' rust-toolchain.toml)",
         'rustc --version | grep -F "rustc ${channel} "',
@@ -91,6 +92,82 @@ def test_ci_and_the_pixi_task_build_the_bindings_with_the_script():
     pixi = tomllib.loads((ROOT / "pixi.toml").read_text(encoding="utf-8"))
     task = pixi["feature"]["tasks-toolkit"]["tasks"]["toolkit"]
     assert task["cmd"] == "python scripts/build_toolkit.py --install"
+
+
+def test_the_linux_bindings_wheel_is_built_and_released_for_glibc_2_28_or_older():
+    workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    (version,) = re.findall(r'^  BINDINGS_MANYLINUX: "(.*)"$', workflow, re.MULTILINE)
+    major, minor = map(int, version.split("_"))
+    assert (major, minor) <= (2, 28)
+    _, _, step = workflow.partition("      - name: Build the patched bindings\n")
+    assert (
+        "          MANYLINUX: ${{ runner.os == 'Linux' && env.BINDINGS_MANYLINUX || '' }}\n"
+        in step.partition("        run: |\n")[0]
+    )
+    assert '"${wheel}manylinux_${BINDINGS_MANYLINUX}_x86_64\\\\.whl\\$"' in workflow
+    assert "manylinux_[0-9]" not in workflow
+    installation = (ROOT / "docs" / "installation.md").read_text(encoding="utf-8")
+    assert set(re.findall(r"-cp39-abi3-(manylinux\S*?)\.whl`", installation)) == {
+        f"manylinux_{version}_x86_64"
+    }
+
+
+def workflow_jobs():
+    workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    jobs = workflow.partition("\njobs:\n")[2]
+    blocks = dict(re.findall(r"^  ([\w-]+):\n((?:(?: {4}.*)?\n)*)", jobs, re.MULTILINE))
+    anchors = {
+        anchor: text
+        for text in blocks.values()
+        for anchor in re.findall(r": &([\w-]+)$", text, re.MULTILINE)
+    }
+    return {
+        name: text
+        + "".join(anchors[alias] for alias in re.findall(r": \*([\w-]+)$", text, re.MULTILINE))
+        for name, text in blocks.items()
+    }
+
+
+def needed(jobs, name):
+    found = re.search(r"^ {4}needs: (\[.*\]|\S+)$", jobs[name], re.MULTILINE)
+    direct = set(re.findall(r"[\w-]+", found[1])) if found else set()
+    return direct.union(*(needed(jobs, job) for job in direct))
+
+
+def test_only_the_release_assets_wait_on_a_macos_runner():
+    jobs = workflow_jobs()
+    macos = {name for name, text in jobs.items() if re.search(r"\bmacos-", text)}
+    builders = {
+        name
+        for name, text in jobs.items()
+        if "--out wheelhouse" in text or "python -m build" in text
+    }
+    assert macos and macos <= builders
+    for name in ("test", "docs", "pip-install"):
+        assert not needed(jobs, name) & macos, name
+    assert builders <= needed(jobs, "release-assets")
+
+
+def test_only_the_release_waits_on_the_release_tag_job_which_checks_on_a_tag_alone():
+    jobs = workflow_jobs()
+    job = jobs["release-tag"]
+    assert not re.search(r"^ {4}(if|needs):", job, re.MULTILINE)
+    steps = re.split(r"^ {6}- ", job.partition("    steps:\n")[2], flags=re.MULTILINE)[1:]
+    assert all("        if: github.ref_type == 'tag'\n" in step for step in steps)
+    checkout, check = steps
+    assert "          fetch-depth: 0\n" in checkout
+    assert (
+        'run: python3 scripts/check_release_tag.py "${GITHUB_REF_NAME}" "${GITHUB_SHA}"\n' in check
+    )
+    waiting = {name for name in jobs if "release-tag" in needed(jobs, name)}
+    assert waiting == {"release-assets", "release"}
+
+
+def test_a_failure_of_any_job_of_a_tags_run_skips_the_release():
+    jobs = workflow_jobs()
+    assert needed(jobs, "release") == jobs.keys() - {"release", "deploy-docs"}
+    assert not re.search(r"^ {4}if:", jobs["release-assets"], re.MULTILINE)
+    assert not re.search(r"always\(\)|failure\(\)|cancelled\(\)", jobs["release"])
 
 
 def test_library_checks_out_only_the_pinned_standard_library(build_toolkit, tmp_path, monkeypatch):
@@ -458,6 +535,35 @@ def test_maturin_builds_the_bindings_crate_in_the_toolkit_checkout(build):
     manifest = build.source / "crates" / "sysmlv2-py" / "Cargo.toml"
     assert command[:5] == ["maturin", "build", "--release", "--manifest-path", str(manifest)]
     assert cwd == build.source
+
+
+def test_manylinux_links_with_zig_and_tags_the_wheel_for_that_glibc(
+    build, build_toolkit, monkeypatch
+):
+    monkeypatch.setattr(build_toolkit, "ON_LINUX", True)
+    assert build.main("--manylinux", "2_28") == 0
+    command, _ = build.commands[build.position("maturin")]
+    assert command[7:] == ["--zig", "--compatibility", "manylinux_2_28"]
+
+
+def test_without_manylinux_maturin_takes_the_build_machines_glibc(build):
+    assert build.main() == 0
+    command, _ = build.commands[build.position("maturin")]
+    assert "--zig" not in command
+    assert "--compatibility" not in command
+
+
+def test_manylinux_is_refused_on_a_system_other_than_linux(build, build_toolkit, monkeypatch):
+    monkeypatch.setattr(build_toolkit, "ON_LINUX", False)
+    with pytest.raises(SystemExit):
+        build.main("--manylinux", "2_28")
+    assert build.commands == []
+
+
+def test_a_manylinux_version_not_written_as_in_a_tag_is_refused(build):
+    with pytest.raises(SystemExit):
+        build.main("--manylinux", "2.28")
+    assert build.commands == []
 
 
 def test_the_notices_go_into_the_wheel_the_build_wrote_and_not_an_older_one(build):

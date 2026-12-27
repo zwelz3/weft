@@ -9,7 +9,7 @@ from __future__ import annotations
 import os
 import subprocess
 import tempfile
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from fnmatch import fnmatchcase
 from pathlib import Path
 
@@ -27,7 +27,24 @@ class RefError(ValueError):
     """
 
 
-def git(root: Path, *arguments: str, index: Path | None = None) -> bytes:
+class GitError(RefError):
+    """git exits with a nonzero status."""
+
+    stderr: str
+    """What git wrote to its standard error, without the whitespace at its ends."""
+
+    def __init__(self, message: str, stderr: str) -> None:
+        super().__init__(message)
+        self.stderr = stderr
+
+
+class NoSources(RefError):
+    """No source pattern selects a file at a commit."""
+
+
+def git(
+    root: Path, *arguments: str, index: Path | None = None, untranslated: bool = False
+) -> bytes:
     """Return the standard output of ``git -C root <arguments>``.
 
     Args:
@@ -35,12 +52,19 @@ def git(root: Path, *arguments: str, index: Path | None = None) -> bytes:
         arguments: The arguments after ``git -C root``.
         index: The index file git reads and writes in place of the
             repository's, or ``None`` for the repository's.
+        untranslated: Whether git writes its messages in English whatever the
+            process's locale is.
 
     Raises:
-        RefError: ``git`` is not on the path, or exits with a nonzero status;
-            the message holds its standard error.
+        GitError: ``git`` exits with a nonzero status; the message holds its
+            standard error.
+        RefError: ``git`` is not on the path.
     """
-    environment = None if index is None else {**os.environ, "GIT_INDEX_FILE": str(index)}
+    environment = dict(os.environ)
+    if index is not None:
+        environment["GIT_INDEX_FILE"] = str(index)
+    if untranslated:
+        environment["LC_ALL"] = "C"
     try:
         completed = subprocess.run(
             ["git", "-C", str(root), *arguments],
@@ -52,7 +76,7 @@ def git(root: Path, *arguments: str, index: Path | None = None) -> bytes:
         raise RefError("git is not on the path") from error
     if completed.returncode != 0:
         stderr = completed.stderr.decode("utf-8", errors="replace").strip()
-        raise RefError(f"git {' '.join(arguments)} failed in {root}: {stderr}")
+        raise GitError(f"git {' '.join(arguments)} failed in {root}: {stderr}", stderr)
     return completed.stdout
 
 
@@ -180,6 +204,32 @@ def index_modes(root: Path) -> dict[str, str]:
     return modes
 
 
+def check_tracked_file(top: Path, modes: Mapping[str, str], path: str) -> None:
+    """Refuse a tracked path that is not a regular file in the index and in the working tree.
+
+    Args:
+        top: The top level of the working tree, resolved.
+        modes: The index's modes, as :func:`index_modes` returns them.
+        path: A path ``modes`` holds.
+
+    Raises:
+        RefError: ``path`` is not a regular file in the index, is a
+            symbolic link or lies under one in the working tree, is missing
+            from the working tree, or is not a regular file there.
+    """
+    located = top / path
+    if modes[path] not in FILE_MODES:
+        raise RefError(
+            f"{path} in the working tree at {top} is not a regular file (index mode {modes[path]})"
+        )
+    if Path(os.path.realpath(located)) != located:
+        raise RefError(f"{path} in the working tree at {top} is a symbolic link or lies under one")
+    if not os.path.lexists(located):
+        raise RefError(f"{path} is tracked but missing from the working tree at {top}")
+    if not located.is_file():
+        raise RefError(f"{path} in the working tree at {top} is not a regular file")
+
+
 def root_prefix(root: Path) -> str:
     """Return the path of ``root`` from the top level of its git working tree.
 
@@ -235,14 +285,14 @@ def sources_at(root: Path, commit: str, patterns: Sequence[str]) -> list[tuple[s
     Raises:
         RefError: A pattern contains ``**``; ``root`` is not in a git working
             tree; the commit cannot be read; the path or the contents of a
-            selected file is not UTF-8; a selected file is a symbolic link;
-            or no pattern selects a file.
+            selected file is not UTF-8; or a selected file is a symbolic link.
+        NoSources: No pattern selects a file.
     """
     prefix = root_prefix(root)
     modes = tree_modes(root, commit)
     names = source_names(modes, prefix, patterns)
     if not names:
-        raise RefError(f"no file at {commit} under {root} matches {list(patterns)}")
+        raise NoSources(f"no file at {commit} under {root} matches {list(patterns)}")
     for name in names:
         utf8(name.encode("utf-8", "surrogateescape"), f"the path {name!r} at {commit}")
         if modes[f"{prefix}{name}"] == SYMBOLIC_LINK_MODE:
@@ -303,11 +353,13 @@ def writes_only_the_index_file(hooks: Path) -> tuple[str, ...]:
     )
 
 
-def staged_entry(top: Path, commit: str | None, path: str) -> tuple[str, str]:
+def staged_entries(
+    top: Path, commit: str | None, paths: Sequence[str]
+) -> dict[str, tuple[str, str]]:
     """Return the mode and object id ``git add`` would give the working tree's file at
-    ``path`` in an index read from the tree of ``commit``.
+    each of ``paths`` in an index read from the tree of ``commit``.
 
-    The index is a temporary file outside the repository, the file is added
+    The index is a temporary file outside the repository, the files are added
     with ``git update-index --info-only``, and the repository's hooks do not
     run, so neither the repository's index nor its object store is written.
 
@@ -315,13 +367,13 @@ def staged_entry(top: Path, commit: str | None, path: str) -> tuple[str, str]:
         top: The top level of the git working tree.
         commit: The commit whose tree the index is read from, or ``None`` for
             an empty index.
-        path: The file's ``/``-separated path from ``top``.
+        paths: Each file's ``/``-separated path from ``top``, at least one.
 
     Returns:
-        ``(mode, object id)``.
+        ``(mode, object id)`` by path.
 
     Raises:
-        RefError: ``git`` cannot read the tree of ``commit`` or add the file.
+        RefError: ``git`` cannot read the tree of ``commit`` or add a file.
     """
     with tempfile.TemporaryDirectory() as directory:
         index = Path(directory) / "index"
@@ -338,7 +390,7 @@ def staged_entry(top: Path, commit: str | None, path: str) -> tuple[str, str]:
             "--replace",
             "--info-only",
             "--",
-            path,
+            *paths,
             index=index,
         )
         listing = git(
@@ -348,12 +400,26 @@ def staged_entry(top: Path, commit: str | None, path: str) -> tuple[str, str]:
             "ls-files",
             "--stage",
             "-z",
+            "--full-name",
             "--",
-            path,
+            *paths,
             index=index,
         )
-    mode, object_id, _ = listing.split(b"\t", 1)[0].decode("ascii").split(" ")
-    return mode, object_id
+    entries = {}
+    for entry in filter(None, listing.split(b"\0")):
+        header, path = entry.split(b"\t", 1)
+        mode, object_id, _ = header.decode("ascii").split(" ")
+        entries[path.decode("utf-8", "surrogateescape")] = (mode, object_id)
+    return entries
+
+
+def staged_entry(top: Path, commit: str | None, path: str) -> tuple[str, str]:
+    """Return the mode and object id :func:`staged_entries` gives the file at ``path``.
+
+    Raises:
+        RefError: As :func:`staged_entries` states.
+    """
+    return staged_entries(top, commit, [path])[path]
 
 
 def file_at(root: Path, commit: str, path: str) -> bytes | None:
@@ -404,6 +470,24 @@ def files_at(root: Path, commit: str, patterns: Sequence[str]) -> list[tuple[str
         if modes[path] not in FILE_MODES:
             raise RefError(f"{path} at {commit} is not a regular file (mode {modes[path]})")
     return [(path, blob(root, commit, path)) for path in paths]
+
+
+def in_no_repository(directory: Path) -> bool:
+    """Return whether ``directory`` is in no git repository.
+
+    The answer is false when ``directory`` or a directory above it holds an
+    entry ``.git``, a file that names a missing repository included, and when
+    git fails for any reason but finding no repository.
+    """
+    if any(os.path.lexists(holder / ".git") for holder in (directory, *directory.parents)):
+        return False
+    try:
+        git(directory, "rev-parse", "--git-dir", untranslated=True)
+    except GitError as error:
+        return error.stderr.startswith("fatal: not a git repository")
+    except RefError:
+        return False
+    return False
 
 
 def top_level(root: Path) -> Path:
