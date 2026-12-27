@@ -22,6 +22,15 @@ package WeftArchitecture {
 	item def ReportGraph {
 		doc /* The terms a report or an intent reads over the projection (decision 0016). */
 	}
+	item def StandardLibrary {
+		doc /* The `sysml.library` directory of SysML-v2-Release, which a derivation resolves the model against. `weft library install` checks it out at the commit the package pins. */
+	}
+	item def IntentDefinition {
+		doc /* An intent's `intent.toml`, its shape graph, and its queries (decision 0010). An intent Weft ships is read from the installed package. A project's own intent is read from the working tree, from the directory that the `intents` key of `weft.toml` names, and states the version of the graph contract it was written against. */
+	}
+	item def IssueSnapshot {
+		doc /* A file that holds the state of the issues of one issue system, the time it was synchronized, and the base of the issues' IRIs (`docs/graph-contract.md`, Issue snapshots). */
+	}
 	item def SourceGraph {
 		doc /* The graph an adapter gives for one source outside the model (`docs/graph-contract.md`, Adapters). */
 	}
@@ -37,17 +46,21 @@ package WeftArchitecture {
 	item def ThreadReport {
 		doc /* The traceability matrix, the component sections, and the gap analysis of one ref. */
 	}
+	item def DocumentationPages {
+		doc /* The Markdown pages `weft docs` writes for one ref: an index, one page for each package, the views, and the report. */
+	}
 	item def IntentResult {
-		doc /* The content an intent's shape reaches from the focus element, the findings, and the provenance record of the run. */
+		doc /* The result of one run of an intent: the content the intent's shape reaches from the focus element, the findings, the denial when an input is closed, the provenance record, and whether Weft ships the intent or the project defines it. */
 	}
 
 	enum def Command {
-		doc /* The subcommands of the `weft` command (`weft.cli.COMMANDS`). */
+		doc /* The subcommands of the `weft` command (`weft.cli.COMMANDS`). Three take an action or a system: `intent run`, `library install` and `library path`, and `sync issues`. */
 		enum report;
 		enum docs;
 		enum mcp;
 		enum check;
 		enum validate;
+		enum intent;
 		enum init;
 		enum 'library';
 		enum sync;
@@ -67,8 +80,14 @@ package WeftArchitecture {
 
 	port def <'Weft.ConfigurationFile'> ConfigurationFile {
 		@Interface;
-		doc /* A project's `weft.toml`: the IRI bases, the key kinds, the recorded refs, the sources, the intents, and the policy shapes. */
+		doc /* A project's `weft.toml`: the IRI bases, the model settings, the key kinds, the recorded refs, the sources, the offered intents, the directory of the project's own intents, and the policy shapes. */
 		in item configuration : ProjectConfiguration;
+	}
+
+	port def <'Weft.IntentDefinitions'> IntentDefinitions {
+		@Interface;
+		doc /* The definitions of the intents a project's `weft.toml` offers. */
+		in item definitions : IntentDefinition[0..*];
 	}
 
 	port def <'Weft.CommandLine'> CommandLine {
@@ -87,6 +106,7 @@ package WeftArchitecture {
 		@Interface;
 		doc /* The Python bindings of sysml-toolkit, import name `sysmlv2`, at the commit of `toolkit/pins.toml` with the patch series of `toolkit/patches/` (decisions 0002 and 0011). */
 		in item sources : ModelSources;
+		in item standardLibrary : StandardLibrary;
 		out item elements : ToolkitJson;
 		out item verdicts : ClaimVerdicts;
 	}
@@ -136,6 +156,12 @@ package WeftArchitecture {
 	port def <'Weft.ReportOutput'> ReportOutput {
 		@Interface;
 		out item result : ThreadReport;
+		out item pages : DocumentationPages;
+	}
+
+	port def <'Weft.IssueSnapshotOutput'> IssueSnapshotOutput {
+		@Interface;
+		out item issueSnapshot : IssueSnapshot;
 	}
 
 	interface def <'Weft.ToolkitUse'> ToolkitUse {
@@ -198,6 +224,12 @@ package WeftArchitecture {
 		end consumer : ~ReportOutput;
 	}
 
+	interface def <'Weft.IssueSnapshotContract'> IssueSnapshotContract {
+		@Interface;
+		end producer : IssueSnapshotOutput;
+		end consumer : ~IssueSnapshotOutput;
+	}
+
 	part def SysmlToolkit {
 		doc /* sysml-toolkit, a dependency built from source (decision 0002). Not a component of Weft. */
 		port bindings : ToolkitBindings;
@@ -245,7 +277,7 @@ package WeftArchitecture {
 	}
 
 	part def <'src/weft/issues.py'> IssuesModule {
-		doc /* Writes a snapshot of the state of a project's issues, read from GitHub, for `weft sync issues`. */
+		doc /* Reads the state of a repository's issues from GitHub's REST API and renders it as an issue snapshot, for `weft sync issues`. */
 	}
 
 	part def <'src/weft/pytest_plugin.py'> PytestPluginModule {
@@ -257,7 +289,7 @@ package WeftArchitecture {
 	}
 
 	part def <'src/weft/intent.py'> IntentModule {
-		doc /* Reads the intents Weft ships: a shape graph and one CONSTRUCT query per input. */
+		doc /* Reads the intents Weft ships and those a project defines, each a shape graph and one CONSTRUCT query per input, and refuses a definition that does not meet the rules of decision 0010. */
 	}
 
 	part def <'src/weft/metamodel.py'> MetamodelModule {
@@ -289,7 +321,7 @@ package WeftArchitecture {
 	}
 
 	part def <'src/weft/runner.py'> RunnerModule {
-		doc /* Runs an intent on a recorded ref and a focus element. */
+		doc /* Runs an intent on a recorded ref and a focus element, or on several focus elements over one derivation. */
 	}
 
 	part def <'src/weft/service.py'> ServiceModule {
@@ -301,11 +333,11 @@ package WeftArchitecture {
 	}
 
 	part def <'src/weft/toolkit.py'> ToolkitModule {
-		doc /* Runs sysml-toolkit's Python bindings over a project's sources. */
+		doc /* Runs sysml-toolkit's Python bindings over a project's sources, and finds the requirement short names that two requirements of one base declare. */
 	}
 
 	part def <'src/weft/versions.py'> VersionsModule {
-		doc /* Derives the version of each recorded ref from the commit it resolves to. */
+		doc /* Derives the version of each recorded ref from the commit it resolves to, and the working tree, and names each recorded ref whose commit holds no model. */
 	}
 
 	part def <'src/weft/vocabulary.py'> VocabularyModule {
@@ -318,6 +350,10 @@ package WeftArchitecture {
 
 	part def <'scripts/build_toolkit.py'> BuildToolkitScript {
 		doc /* Builds the sysml-toolkit bindings at the pinned commit with the patch series applied. */
+	}
+
+	part def <'scripts/check_release_tag.py'> CheckReleaseTagScript {
+		doc /* Checks that a release tag is on the commit that puts its version on `main`. CI runs it on a tag, and `RELEASING.md` runs it before the tag is made. */
 	}
 
 	part def <'scripts/measurement.py'> MeasurementScript {
@@ -404,15 +440,16 @@ package WeftArchitecture {
 
 	part def <'Weft.IssueAdapter'> IssueAdapter {
 		@Component { bearer = information; }
-		doc /* The function `read_issues` of the adapters module, which reads an issue snapshot from git, and the issues module, which writes the snapshot from GitHub as a separate step. Validation and reports call neither. */
+		doc /* The function `read_issues` of the adapters module, which reads an issue snapshot from git into the graph of a source holon, and the issues module, which reads the issues of a repository from GitHub as a separate step. The adapter resolves a snapshot's keys under the key kind its source names, so a project can commit a snapshot of another issue system, whose keys need not be numbers. The issues module serves the key kind `issue` only. Validation and reports read snapshots and never call the issues module. */
 		ref part module : AdaptersModule;
 		part synchronization : IssuesModule;
 		port records : SourceGraphOutput;
+		port issueSnapshot : IssueSnapshotOutput;
 	}
 
 	part def <'Weft.Holons'> Holons {
 		@Component { bearer = information; }
-		doc /* The version holons, the source holons, and the model holon of a project. The versions module is a part of this component because it gives what a version holon holds (`weft.holons.Version`); it calls the modules of Derivation and Projection to derive it. */
+		doc /* The version holons, the source holons, and the model holon of a project. The versions module is a part of this component because it gives what a version holon holds (`weft.holons.Version`); it calls the modules of Derivation and Projection to derive it. The model holon offers the intents its caller gives the definitions of, and holds no version holon for a recorded ref that holds no model. */
 		part refs : RefsModule;
 		part versions : VersionsModule;
 		part sources : SourcesModule;
@@ -438,9 +475,11 @@ package WeftArchitecture {
 
 	part def <'Weft.IntentRunner'> IntentRunner {
 		@Component { bearer = information; }
-		doc /* The run of an intent in a working holon, with the intents of `src/weft/intents/`. */
+		doc /* The run of an intent in a working holon, with the intents of `src/weft/intents/` and those a project defines. `weft.runner.run_in_checkout` starts from a git checkout: it reads the configuration and the definition of the intent, derives every recorded ref, reads the sources, and builds the holons with the modules of Holons, and then runs the intent. The command `weft intent run` and the service's `run_intent` both call it. A run reads no other project intent's definition, and a run of an intent Weft ships reads none. */
 		part intents : IntentModule;
 		part runner : RunnerModule;
+		port configuration : ConfigurationFile;
+		port definitions : IntentDefinitions;
 		port dataset : ~HolonsOutput;
 		port holonic : ~HolonicApi;
 		port result : IntentResultOutput;
@@ -448,9 +487,10 @@ package WeftArchitecture {
 
 	part def <'Weft.Reports'> Reports {
 		@Component { bearer = information; }
-		doc /* The traceability matrix, the gap analysis, and the documentation pages of a recorded ref, with the SELECT queries of `src/weft/queries/`. */
+		doc /* The traceability matrix, the gap analysis, and the documentation pages of a recorded ref, with the SELECT queries of `src/weft/queries/`. The report reads the projection graphs of a version holon, and the documentation pages also read the ref's normative graph. */
 		part module : ReportModule;
 		part documentation : DocumentationModule;
+		port normativeGraph : ~NormativeGraphOutput;
 		port dataset : ~HolonsOutput;
 		port holonic : ~HolonicApi;
 		port result : ReportOutput;
@@ -458,20 +498,20 @@ package WeftArchitecture {
 
 	part def <'Weft.McpService'> McpService {
 		@Component { bearer = information; }
-		doc /* The local MCP service (decision 0017). Its tools call sysml-toolkit and the derivation, and take the holons, the validation report of Validation, and the result of the intent runner. Its module also holds `weft.service.validate`, the call of Validation, which has no module of its own. */
+		doc /* The local MCP service (decision 0017). Its capture tools call sysml-toolkit and the derivation. `validate` gives the validation report of Validation, `run_intent` the result of the intent runner, and `list_intents` the definitions of the offered intents. The service builds no model holon: the intent runner builds the holons a run reads. Its module also holds `weft.service.validate`, the call of Validation, which has no module of its own. */
 		part module : ServiceModule;
 		port tools : McpTools;
 		port configuration : ConfigurationFile;
 		port toolkit : ~ToolkitBindings;
 		port normativeGraph : ~NormativeGraphOutput;
-		port dataset : ~HolonsOutput;
+		port definitions : IntentDefinitions;
 		port validation : ~ValidationOutput;
 		port intentResult : ~IntentResultOutput;
 	}
 
 	part def <'Weft.Cli'> Cli {
 		@Component { bearer = information; }
-		doc /* The `weft` command. `report` derives the versions, reads the sources, builds the holons, and renders the report. `docs` does the same and writes the pages with the documentation module of Reports. `check` and `validate` call `weft.service.checking` and `weft.service.validation`, the functions the tools of McpService call, in the same process. `init` writes a first `weft.toml`, and `library` finds or installs the standard library. `sync issues` writes an issue snapshot with the issues module of IssueAdapter. `mcp` passes the paths and options of the command line to `weft.service.serve`, which serves the tools of McpService in the same process. McpService reads the configuration and the sources itself, so no item crosses from Cli to McpService and the model has no connection between them. */
+		doc /* The `weft` command. `report` derives the versions, reads the sources, builds the holons, and renders the report. `docs` does the same and writes the pages with the documentation module of Reports. Both skip a recorded ref that holds no model and name it on standard error, and both read the names of a project's intents and none of their definitions. `check` and `validate` call `weft.service.checking` and `weft.service.validation`, the functions the tools of McpService call, in the same process. `intent run` calls `weft.runner.run_in_checkout` and writes the run as JSON with the fields of the service's `run_intent`. `init` writes a first `weft.toml`, and `library` finds or installs the standard library. `sync issues` writes the issue snapshot that the issues module of IssueAdapter renders to each path the configuration names. `mcp` passes the paths and options of the command line to `weft.service.serve`, which serves the tools of McpService in the same process. McpService reads the configuration and the sources itself, so no item crosses from Cli to McpService and the model has no connection between them. */
 		part module : CliModule;
 		part settings : SettingsModule;
 		part standardLibrary : StandardLibraryModule;
@@ -481,6 +521,8 @@ package WeftArchitecture {
 		port dataset : ~HolonsOutput;
 		port report : ~ReportOutput;
 		port validation : ~ValidationOutput;
+		port intentResult : ~IntentResultOutput;
+		port issueSnapshot : ~IssueSnapshotOutput;
 	}
 
 	part def <'Weft.OntologyExport'> OntologyExport {
@@ -495,7 +537,7 @@ package WeftArchitecture {
 	}
 
 	#Process action def <'Weft.DeriveThread'> DeriveThread {
-		doc /* What `weft report` and the service's `run_intent` run for a recorded ref, in the order `weft.cli.run_report` calls it. The service's `validate` derives one ref and runs `buildVersionHolon` and `validatePolicy`; it reads no source and builds no model holon. */
+		doc /* What `weft report`, `weft docs`, `weft intent run`, and the service's `run_intent` run for a recorded ref. `weft.cli.derived_project` calls the first steps for the first two commands, and `weft.runner.run_each_in_checkout` for the other two. A recorded ref that holds no model is skipped for a report and fails a run of an intent. The service's `validate` derives one ref and runs `buildVersionHolon` and `validatePolicy`; it reads no source and builds no model holon. */
 		in item sources : ModelSources;
 		in item configuration : ProjectConfiguration;
 
@@ -525,6 +567,11 @@ package WeftArchitecture {
 			in item configuration : ProjectConfiguration = DeriveThread::configuration;
 			out item graphs : SourceGraph[0..*];
 		}
+		action readIntents {
+			doc /* `weft.intent.shipped_definitions` and, for a run of a project's own intent, `weft.intent.read_project_intent` */
+			in item configuration : ProjectConfiguration = DeriveThread::configuration;
+			out item definitions : IntentDefinition[0..*];
+		}
 		action buildHolons {
 			doc /* `weft.holons.build_holons` */
 			in item configuration : ProjectConfiguration = DeriveThread::configuration;
@@ -532,6 +579,7 @@ package WeftArchitecture {
 			in item projection : ProjectionGraph;
 			in item reportGraph : ReportGraph;
 			in item sourceGraphs : SourceGraph[0..*];
+			in item definitions : IntentDefinition[0..*];
 			out item dataset : HolonDataset;
 		}
 		action buildVersionHolon {
@@ -548,12 +596,19 @@ package WeftArchitecture {
 		action runIntent {
 			doc /* `weft.runner.run_intent` */
 			in item dataset : HolonDataset;
+			in item definition : IntentDefinition;
 			out item result : IntentResult;
 		}
 		action renderReport {
 			doc /* `weft.report.report` and `weft.report.render_report` */
 			in item dataset : HolonDataset;
 			out item result : ThreadReport;
+		}
+		action writePages {
+			doc /* `weft.documentation.pages` */
+			in item graph : NormativeGraph;
+			in item report : ThreadReport;
+			out item pages : DocumentationPages;
 		}
 
 		flow from exportModel.elements to deriveNormativeGraph.elements;
@@ -564,10 +619,14 @@ package WeftArchitecture {
 		flow from deriveNormativeGraph.graph to buildVersionHolon.graph;
 		flow from deriveProjection.projection to buildHolons.projection;
 		flow from deriveProjection.reportGraph to buildHolons.reportGraph;
+		flow from readIntents.definitions to buildHolons.definitions;
+		flow from readIntents.definitions to runIntent.definition;
 		flow from readSources.graphs to buildHolons.sourceGraphs;
 		flow from buildVersionHolon.dataset to validatePolicy.dataset;
 		flow from buildHolons.dataset to runIntent.dataset;
 		flow from buildHolons.dataset to renderReport.dataset;
+		flow from deriveNormativeGraph.graph to writePages.graph;
+		flow from renderReport.result to writePages.report;
 	}
 }
 
@@ -581,6 +640,7 @@ package Weft {
 	part vocabulary : VocabularyModule;
 	part markdown : MarkdownModule;
 	part junit : JunitModule;
+	part checkReleaseTag : CheckReleaseTagScript;
 	part measurement : MeasurementScript;
 	part schemaTable : SchemaTableScript;
 
@@ -615,6 +675,7 @@ package Weft {
 	interface : NormativeGraphContract connect derivation.normativeGraph to dictionaryAdapter.normativeGraph;
 	interface : NormativeGraphContract connect derivation.normativeGraph to testInventoryAdapter.normativeGraph;
 	interface : NormativeGraphContract connect derivation.normativeGraph to mcpService.normativeGraph;
+	interface : NormativeGraphContract connect derivation.normativeGraph to reports.normativeGraph;
 	interface : ClaimVerdictsContract connect derivation.verdicts to projection.verdicts;
 	interface : ProjectionContract connect projection.projectionGraphs to holons.projectionGraphs;
 	interface : SourceGraphContract connect dictionaryAdapter.records to holons.dictionary;
@@ -624,10 +685,11 @@ package Weft {
 	interface : HolonsContract connect holons.dataset to validation.dataset;
 	interface : HolonsContract connect holons.dataset to intentRunner.dataset;
 	interface : HolonsContract connect holons.dataset to reports.dataset;
-	interface : HolonsContract connect holons.dataset to mcpService.dataset;
 	interface : HolonsContract connect holons.dataset to cli.dataset;
 	interface : ValidationContract connect validation.result to mcpService.validation;
 	interface : ValidationContract connect validation.result to cli.validation;
 	interface : IntentResultContract connect intentRunner.result to mcpService.intentResult;
+	interface : IntentResultContract connect intentRunner.result to cli.intentResult;
 	interface : ReportContract connect reports.result to cli.report;
+	interface : IssueSnapshotContract connect issueAdapter.issueSnapshot to cli.issueSnapshot;
 }
