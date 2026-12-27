@@ -350,8 +350,15 @@ def test_a_report_reads_the_projection_graphs_and_no_normative_graph_term(fprime
     configuration, versions, dataset, _ = fprime_holons
     (capture,) = [version for version in versions if version.ref.name == "fprime-capture"]
     graph, _, _ = report.ref_graph(dataset, configuration.project_base(), capture.ref)
-    for triple in capture.projection.graph + capture.projection.report:
-        assert triple in graph
+    elements = report.report_elements(capture.normative, configuration.project_base())
+    left_out = {
+        triple
+        for triple in capture.projection.graph + capture.projection.report
+        if triple not in graph
+    }
+    assert left_out
+    assert {predicate for _, predicate, _ in left_out} <= set(report.NAMES)
+    assert not {subject for subject, _, _ in left_out} & elements
     predicates = {str(predicate) for predicate in graph.predicates()}
     types = {str(kind) for kind in graph.objects(None, RDF.type)}
     assert not {predicate for predicate in predicates if predicate.startswith(TOOLKIT_PROPERTY)}
@@ -961,6 +968,63 @@ def test_a_renamed_source_file_gives_no_entry_in_a_comparison(library, tmp_path,
     assert main(report_arguments(directory, library, "--compare", "v1", "--json")) == 0
     comparison = json.loads(capsys.readouterr().out)["comparison"]
     assert {key: comparison[key] for key in UNMATCHED} == dict.fromkeys(UNMATCHED, [])
+
+
+SHARED_SHORT_NAMES = """
+package Shared {
+	part def <'CMP-1'> SharedByAComponent;
+	item <'GAP-1'> sharedByARequirement;
+	action <'CMP-3'> sharedByAnUnconcernedComponent;
+}
+"""
+SATISFIED_VIEWPOINT = """
+package Satisfied {
+	viewpoint <'VP-1'> framing { frame concern <'CON-1'> framed; }
+	satisfy framing by GapFixture::mainPump;
+}
+"""
+
+
+def test_an_element_of_another_kind_with_a_nodes_short_name_leaves_its_pairing(
+    library, tmp_path, capsys
+):
+    directory = gap_repository(tmp_path)
+    source = directory / "gaps.sysml"
+    source.write_text(source.read_text(encoding="utf-8") + SHARED_SHORT_NAMES, encoding="utf-8")
+    git(directory, "commit", "-q", "-a", "-m", "Share short names")
+    commit = git(directory, "rev-parse", "HEAD")
+    git(directory, "tag", "v1")
+    with (directory / CONFIGURATION_FILE).open("a", encoding="utf-8") as configuration:
+        configuration.write(f'\n[tag.v1]\ncommit = "{commit}"\n')
+    git(directory, "mv", "gaps.sysml", "renamed.sysml")
+    git(directory, "add", ".")
+    git(directory, "commit", "-q", "-m", "Rename the source file")
+    assert main(report_arguments(directory, library, "--compare", "v1", "--json")) == 0
+    comparison = json.loads(capsys.readouterr().out)["comparison"]
+    assert {key: comparison[key] for key in UNMATCHED} == dict.fromkeys(UNMATCHED, [])
+
+
+def test_a_report_labels_by_name_only_the_elements_labels_rq_names(library, tmp_path, capsys):
+    directory = gap_repository(tmp_path)
+    source = directory / "gaps.sysml"
+    source.write_text(source.read_text(encoding="utf-8") + SATISFIED_VIEWPOINT, encoding="utf-8")
+    git(directory, "commit", "-q", "-a", "-m", "Satisfy a viewpoint")
+    assert main(report_arguments(directory, library, "--json")) == 0
+    (pump,) = [
+        section
+        for section in json.loads(capsys.readouterr().out)["report"]["components"]
+        if section["component"]["label"] == "CMP-1"
+    ]
+    unnamed = [item for item in pump["requirements"] if item["label"] == item["iri"]]
+    assert len(unnamed) == 1
+    assert {item["label"] for item in pump["requirements"] if item not in unnamed} == {
+        "GAP-1",
+        "GAP-4",
+        "GAP-5",
+        "GAP-6",
+        "GAP-7",
+        "GAP-8",
+    }
 
 
 def test_a_short_name_the_other_ref_holds_twice_matches_by_iri(library, tmp_path, capsys):
