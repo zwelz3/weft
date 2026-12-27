@@ -196,7 +196,7 @@ The stand-in pump model projects to 53 triples, the F Prime model to 158, and th
 
 ### Report graph
 
-The report graph restates the facts the traceability matrix and the gap analysis read (R8.1, R8.2, DN7), so that a report reads the projection and the source holons and no normative-graph term (decision 0016). `weft.projection.project` returns it as `Projection.report`, derived by the CONSTRUCT queries in `src/weft/construct/report/`, one file per term group, from the normative graph alone. The graph shares no term with the projection graph except `proj:shortName`. No query mints an IRI: each node is the normative graph's IRI for the element, an individual of the projection vocabulary, or a trace link's target.
+The report graph restates the facts the traceability matrix and the gap analysis read (R8.1, R8.2, DN7), so that a report reads the projection and the source holons and no normative-graph term (decision 0016). Provisional: a report also reads from the normative graph which elements `labels.rq` names (decision 0025, item 5), until zwelz3/weft#268 removes that reading. `weft.projection.project` returns it as `Projection.report`, derived by the CONSTRUCT queries in `src/weft/construct/report/`, one file per term group, from the normative graph alone. The graph shares no term with the projection graph except `proj:shortName`. No query mints an IRI: each node is the normative graph's IRI for the element, an individual of the projection vocabulary, or a trace link's target.
 
 | Term | Kind | Range | Derived from | Query |
 |---|---|---|---|---|
