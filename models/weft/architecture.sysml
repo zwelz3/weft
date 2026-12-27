@@ -117,7 +117,7 @@ package WeftArchitecture {
 
 	port def <'Weft.HolonicApi'> HolonicApi {
 		@Interface;
-		doc /* `holonic.HolonicDataset`: holons, layers, portals, portal templates, and membrane validation (decision 0003). */
+		doc /* `holonic.HolonicDataset`: holons, layers, portals, portal templates, and membrane validation (decision 0003). Provisional: also `holonic.RdflibBackend`, which `weft.referenced_graphs.ReferencingBackend` extends, until zwelz3/weft#270 removes that module. */
 	}
 
 	port def <'Weft.NormativeGraphOutput'> NormativeGraphOutput {
