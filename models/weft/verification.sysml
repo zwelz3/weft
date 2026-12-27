@@ -154,6 +154,8 @@ package WeftVerification {
 			verify WeftRequirements::R3::'R3.1';
 			verify WeftRequirements::R3::'R3.2';
 			verify WeftRequirements::R3::'R3.3';
+			verify WeftRequirements::R4::'R4.7';
+			verify WeftRequirements::R4::'R4.8';
 		}
 		@TraceLinks {
 			validatedBy = (
@@ -185,7 +187,17 @@ package WeftVerification {
 				"test:src/weft/test/test_projection.py::test_the_thread_queries_take_weft_namespaces_from_one_definition",
 				"test:src/weft/test/test_projection.py::test_a_requirement_verified_in_an_objective_is_verified_by_the_case",
 				"test:src/weft/test/test_projection.py::test_every_verification_case_is_typed",
-				"test:src/weft/test/test_projection.py::test_a_verify_in_an_objective_of_a_case_that_verifies_nothing_links_no_verification_case"
+				"test:src/weft/test/test_projection.py::test_a_verify_in_an_objective_of_a_case_that_verifies_nothing_links_no_verification_case",
+				"test:src/weft/test/test_implementation.py::test_the_toolkit_accepts_the_terms_and_rejects_them_on_another_metaclass",
+				"test:src/weft/test/test_implementation.py::test_the_report_graph_states_each_status_and_each_constrained_usage",
+				"test:src/weft/test/test_implementation.py::test_a_specialization_is_read_and_a_definitions_value_is_not",
+				"test:src/weft/test/test_implementation.py::test_the_shape_reports_malformed_values_and_requires_neither_feature",
+				"test:src/weft/test/test_implementation.py::test_the_corpus_uses_every_status_and_constrains_a_usage_and_a_feature_chain",
+				"test:src/weft/test/test_implementation.py::test_a_chain_gives_the_feature_it_ends_at_and_not_its_first_step",
+				"test:src/weft/test/test_implementation.py::test_a_models_own_implementation_kind_is_ambiguous_under_the_profiles_wildcard_import",
+				"test:src/weft/test/test_implementation.py::test_the_terms_state_no_satisfy_claim",
+				"test:src/weft/test/test_implementation.py::test_the_gap_analysis_tells_not_built_from_unsatisfied_from_untested",
+				"test:src/weft/test/test_implementation.py::test_a_report_without_the_terms_writes_neither_column_nor_field"
 			);
 		}
 	}
@@ -199,6 +211,8 @@ package WeftVerification {
 			verify WeftRequirements::R4::'R4.4';
 			verify WeftRequirements::R4::'R4.5';
 			verify WeftRequirements::R4::'R4.6';
+			verify WeftRequirements::R4::'R4.7';
+			verify WeftRequirements::R4::'R4.8';
 		}
 		@TraceLinks {
 			validatedBy = (
@@ -233,7 +247,17 @@ package WeftVerification {
 				"test:src/weft/test/test_profile.py::test_a_method_on_the_definition_the_objective_or_a_case_usage_counts",
 				"test:src/weft/test/test_profile.py::test_a_requirement_no_case_verifies_is_named",
 				"test:src/weft/test/test_profile.py::test_a_requirement_without_a_short_name_is_warned_of",
-				"test:src/weft/test/test_profile.py::test_a_nested_requirement_without_a_short_name_is_part_of_its_owners_statement"
+				"test:src/weft/test/test_profile.py::test_a_nested_requirement_without_a_short_name_is_part_of_its_owners_statement",
+				"test:src/weft/test/test_implementation.py::test_the_toolkit_accepts_the_terms_and_rejects_them_on_another_metaclass",
+				"test:src/weft/test/test_implementation.py::test_the_report_graph_states_each_status_and_each_constrained_usage",
+				"test:src/weft/test/test_implementation.py::test_a_specialization_is_read_and_a_definitions_value_is_not",
+				"test:src/weft/test/test_implementation.py::test_the_shape_reports_malformed_values_and_requires_neither_feature",
+				"test:src/weft/test/test_implementation.py::test_the_corpus_uses_every_status_and_constrains_a_usage_and_a_feature_chain",
+				"test:src/weft/test/test_implementation.py::test_a_chain_gives_the_feature_it_ends_at_and_not_its_first_step",
+				"test:src/weft/test/test_implementation.py::test_a_models_own_implementation_kind_is_ambiguous_under_the_profiles_wildcard_import",
+				"test:src/weft/test/test_implementation.py::test_the_terms_state_no_satisfy_claim",
+				"test:src/weft/test/test_implementation.py::test_the_gap_analysis_tells_not_built_from_unsatisfied_from_untested",
+				"test:src/weft/test/test_implementation.py::test_a_report_without_the_terms_writes_neither_column_nor_field"
 			);
 		}
 	}
@@ -323,6 +347,7 @@ package WeftVerification {
 			verify WeftRequirements::R6::'R6.6';
 			verify WeftRequirements::R7::'R7.6';
 			verify WeftRequirements::R7::'R7.7';
+			verify WeftRequirements::R7::'R7.9';
 		}
 		@TraceLinks {
 			validatedBy = (
@@ -341,6 +366,9 @@ package WeftVerification {
 				"test:src/weft/test/test_holons.py::test_a_commit_without_a_configuration_uses_the_working_trees_and_records_it",
 				"test:src/weft/test/test_holons.py::test_a_version_holons_context_names_its_ref_commit_configuration_and_weft",
 				"test:src/weft/test/test_holons.py::test_a_configuration_or_shapes_file_at_a_commit_that_is_invalid_is_named",
+				"test:src/weft/test/test_cli.py::test_a_recorded_ref_that_holds_no_model_is_skipped_and_named",
+				"test:src/weft/test/test_cli.py::test_a_named_ref_that_holds_no_model_fails_report_and_docs",
+				"test:src/weft/test/test_cli.py::test_the_model_holon_holds_no_version_holon_for_a_skipped_ref",
 				"test:src/weft/test/test_holons.py::test_a_portal_query_from_the_model_holon_reaches_every_version_and_source_holon",
 				"test:src/weft/test/test_holons.py::test_a_version_holons_portal_is_labeled_with_its_ref",
 				"test:src/weft/test/test_holons.py::test_the_model_and_version_holons_carry_the_holon_types_of_decision_0010",
@@ -375,7 +403,21 @@ package WeftVerification {
 				"test:src/weft/test/test_holons.py::test_an_intent_is_offered_one_template_per_recorded_ref_and_per_source_holon_it_names",
 				"test:src/weft/test/test_holons.py::test_a_ref_removed_from_the_configuration_leaves_no_template_reading_its_version_holon",
 				"test:src/weft/test/test_configuration.py::test_a_malformed_intent_or_a_closed_version_input_is_refused",
-				"test:src/weft/test/test_configuration.py::test_a_project_names_the_intents_it_offers_and_closes_a_source_holons_input"
+				"test:src/weft/test/test_configuration.py::test_a_project_names_the_intents_it_offers_and_closes_a_source_holons_input",
+				"test:src/weft/test/test_project_intents.py::test_the_corpus_intent_runs_on_a_requirement_that_holds_what_it_requires",
+				"test:src/weft/test/test_project_intents.py::test_the_model_holon_of_a_run_offers_the_corpus_intent_and_that_of_a_report_does_not",
+				"test:src/weft/test/test_project_intents.py::test_a_projects_intent_is_read_with_its_iris_under_the_projects_base",
+				"test:src/weft/test/test_project_intents.py::test_a_projects_intent_the_rules_refuse_is_refused_naming_the_intent_and_the_file",
+				"test:src/weft/test/test_project_intents.py::test_the_listing_and_a_projects_run_refuse_a_table_or_a_value_that_names_no_one_intent",
+				"test:src/weft/test/test_project_intents.py::test_no_problem_with_a_projects_intents_stops_a_run_of_a_shipped_intent",
+				"test:src/weft/test/test_project_intents.py::test_a_malformed_intent_fails_its_own_run_and_the_listing_and_no_other_run",
+				"test:src/weft/test/test_project_intents.py::test_a_string_names_the_projects_query_and_the_table_a_shipped_one_of_the_same_name",
+				"test:src/weft/test/test_project_intents.py::test_a_run_reads_the_working_trees_definition_and_its_provenance_states_the_difference",
+				"test:src/weft/test/test_project_intents.py::test_a_file_of_the_definition_that_git_does_not_track_is_refused",
+				"test:src/weft/test/test_project_intents.py::test_a_link_that_leads_outside_the_repository_is_refused",
+				"test:src/weft/test/test_project_intents.py::test_a_closed_input_of_the_corpus_intent_ends_the_run_with_a_denial",
+				"test:src/weft/test/test_project_intents.py::test_a_model_of_this_repository_defines_an_intent_with_its_own_and_a_shipped_query",
+				"test:src/weft/test/test_project_intents.py::test_the_command_runs_the_corpus_intent_and_passes"
 			);
 		}
 	}
@@ -391,6 +433,11 @@ package WeftVerification {
 			verify WeftRequirements::R7::'R7.6';
 			verify WeftRequirements::R7::'R7.7';
 			verify WeftRequirements::R7::'R7.8';
+			verify WeftRequirements::R7::'R7.9';
+			verify WeftRequirements::R7::'R7.10';
+			verify WeftRequirements::R7::'R7.11';
+			verify WeftRequirements::R7::'R7.12';
+			verify WeftRequirements::R7::'R7.13';
 		}
 		@TraceLinks {
 			validatedBy = (
@@ -419,7 +466,40 @@ package WeftVerification {
 				"test:src/weft/test/test_configuration.py::test_a_project_names_the_intents_it_offers_and_closes_a_source_holons_input",
 				"test:src/weft/test/test_intent.py::test_a_closed_input_ends_the_run_with_a_denial_and_no_content",
 				"test:src/weft/test/test_intent.py::test_a_run_stops_at_the_first_closed_input_and_traverses_no_other",
-				"test:src/weft/test/test_intent.py::test_a_template_sealed_by_its_type_is_raised_not_reported_as_a_closed_input"
+				"test:src/weft/test/test_intent.py::test_a_template_sealed_by_its_type_is_raised_not_reported_as_a_closed_input",
+				"test:src/weft/test/test_project_intents.py::test_the_corpus_intent_runs_on_a_requirement_that_holds_what_it_requires",
+				"test:src/weft/test/test_project_intents.py::test_the_model_holon_of_a_run_offers_the_corpus_intent_and_that_of_a_report_does_not",
+				"test:src/weft/test/test_project_intents.py::test_a_projects_intent_is_read_with_its_iris_under_the_projects_base",
+				"test:src/weft/test/test_project_intents.py::test_a_projects_intent_the_rules_refuse_is_refused_naming_the_intent_and_the_file",
+				"test:src/weft/test/test_project_intents.py::test_the_listing_and_a_projects_run_refuse_a_table_or_a_value_that_names_no_one_intent",
+				"test:src/weft/test/test_project_intents.py::test_no_problem_with_a_projects_intents_stops_a_run_of_a_shipped_intent",
+				"test:src/weft/test/test_project_intents.py::test_a_malformed_intent_fails_its_own_run_and_the_listing_and_no_other_run",
+				"test:src/weft/test/test_project_intents.py::test_a_string_names_the_projects_query_and_the_table_a_shipped_one_of_the_same_name",
+				"test:src/weft/test/test_project_intents.py::test_a_run_reads_the_working_trees_definition_and_its_provenance_states_the_difference",
+				"test:src/weft/test/test_project_intents.py::test_a_file_of_the_definition_that_git_does_not_track_is_refused",
+				"test:src/weft/test/test_project_intents.py::test_a_link_that_leads_outside_the_repository_is_refused",
+				"test:src/weft/test/test_project_intents.py::test_a_closed_input_of_the_corpus_intent_ends_the_run_with_a_denial",
+				"test:src/weft/test/test_project_intents.py::test_a_model_of_this_repository_defines_an_intent_with_its_own_and_a_shipped_query",
+				"test:src/weft/test/test_project_intents.py::test_the_command_runs_the_corpus_intent_and_passes",
+				"test:src/weft/test/test_intent.py::test_every_shipped_query_and_intent_is_read_and_a_copy_with_a_from_clause_is_refused",
+				"test:src/weft/test/test_project_intents.py::test_an_unproduced_warning_and_an_earlier_patch_version_are_read",
+				"test:src/weft/test/test_project_intents.py::test_no_core_command_changes_with_a_malformed_project_intent",
+				"test:src/weft/test/test_project_intents.py::test_every_holon_graph_holds_the_triples_it_held_without_the_projects_intent",
+				"test:src/weft/test/test_project_intents.py::test_no_core_command_changes_with_the_corpus_intent",
+				"test:src/weft/test/test_project_intents.py::test_check_and_validate_do_not_read_the_intents_value",
+				"test:src/weft/test/test_project_intents.py::test_report_and_docs_refuse_a_table_that_names_no_intent_and_name_it",
+				"test:src/weft/test/test_project_intents.py::test_a_run_of_a_shipped_intent_reads_no_project_intent",
+				"test:src/weft/test/test_project_intents.py::test_no_core_command_changes_with_a_shared_name_or_an_unused_intents_value",
+				"test:src/weft/test/test_project_intents.py::test_a_table_that_names_no_shipped_intent_stops_every_run_without_the_intents_key",
+				"test:src/weft/test/test_project_intents.py::test_the_listing_and_each_run_state_the_same_origin",
+				"test:src/weft/test/test_service.py::test_the_tools_and_their_schemas_are_the_contract",
+				"test:src/weft/test/test_project_intents.py::test_a_requirement_without_a_property_fails_the_function_and_the_command_by_its_path",
+				"test:src/weft/test/test_project_intents.py::test_a_closed_input_ends_the_command_with_a_denial_that_names_the_template",
+				"test:src/weft/test/test_project_intents.py::test_a_run_that_cannot_start_writes_the_error_the_function_raises_and_no_output",
+				"test:src/weft/test/test_project_intents.py::test_the_command_the_function_and_the_service_give_one_result",
+				"test:src/weft/test/test_project_intents.py::test_the_function_names_the_agent_and_reads_the_files_its_caller_gives",
+				"test:src/weft/test/test_project_intents.py::test_the_runs_on_several_foci_are_those_of_one_call_per_focus_over_one_derivation",
+				"test:src/weft/test/test_intent.py::test_the_package_holds_the_version_the_graph_contract_states"
 			);
 		}
 	}
@@ -427,12 +507,20 @@ package WeftVerification {
 	verification <'VER-012'> reportsTests {
 		subject tested : Reports = Weft::reports;
 		objective {
+			verify WeftRequirements::R4::'R4.8';
 			verify WeftRequirements::R8::'R8.1';
 			verify WeftRequirements::R8::'R8.2';
 			verify WeftRequirements::R8::'R8.4';
 		}
 		@TraceLinks {
 			validatedBy = (
+				"test:src/weft/test/test_implementation.py::test_the_report_graph_states_each_status_and_each_constrained_usage",
+				"test:src/weft/test/test_implementation.py::test_a_chain_gives_the_feature_it_ends_at_and_not_its_first_step",
+				"test:src/weft/test/test_implementation.py::test_a_models_own_implementation_kind_is_ambiguous_under_the_profiles_wildcard_import",
+				"test:src/weft/test/test_implementation.py::test_the_terms_state_no_satisfy_claim",
+				"test:src/weft/test/test_implementation.py::test_the_gap_analysis_tells_not_built_from_unsatisfied_from_untested",
+				"test:src/weft/test/test_implementation.py::test_a_report_without_the_terms_writes_neither_column_nor_field",
+				"test:src/weft/test/test_implementation.py::test_the_corpus_uses_every_status_and_constrains_a_usage_and_a_feature_chain",
 				"test:src/weft/test/test_report.py::test_svc_comqueue_013s_row_lists_its_satisfying_component_and_its_five_tests",
 				"test:src/weft/test/test_report.py::test_the_captured_ref_shows_svc_comqueue_013_with_method_test_and_no_traced_test",
 				"test:src/weft/test/test_report.py::test_svc_comqueue_013_is_new_between_the_base_and_the_captured_ref",
@@ -452,7 +540,7 @@ package WeftVerification {
 				"test:src/weft/test/test_report.py::test_rows_values_and_gaps_are_in_natural_order_of_their_identifiers",
 				"test:src/weft/test/test_report.py::test_a_link_with_no_label_renders_as_its_key_linked_to_its_iri_and_json_keeps_the_iri",
 				"test:src/weft/test/test_report.py::test_weft_report_renders_the_models_trace_keys",
-				"test:src/weft/test/test_report.py::test_the_name_and_dictionary_columns_are_rendered_only_when_a_report_has_values_for_them",
+				"test:src/weft/test/test_report.py::test_the_optional_columns_are_rendered_only_when_a_report_has_values_for_them",
 				"test:src/weft/test/test_report.py::test_the_matrix_states_the_verdict_once_when_every_claim_is_undecided",
 				"test:src/weft/test/test_report.py::test_texts_that_differ_only_in_leading_zeros_have_one_order",
 				"test:src/weft/test/test_report.py::test_a_run_of_digits_of_any_length_is_ordered_as_a_number",
@@ -461,7 +549,7 @@ package WeftVerification {
 				"test:src/weft/test/test_report.py::test_a_linked_test_is_its_key_linked_to_its_iri_with_its_inventory_state_and_results",
 				"test:src/weft/test/test_report.py::test_one_report_states_issue_state_and_test_results_without_a_network_request",
 				"test:src/weft/test/test_report.py::test_a_comparison_states_issue_state_test_results_and_the_test_gap_on_each_side",
-				"test:src/weft/test/test_report.py::test_each_gap_of_the_fixture_appears_under_its_kind_and_no_other_entry",
+				"test:src/weft/test/test_report.py::test_each_gap_of_the_eight_kinds_appears_under_its_kind_and_every_other_kind_is_empty",
 				"test:src/weft/test/test_report.py::test_an_issue_snapshot_gives_each_linked_issue_its_state_and_the_issue_gaps",
 				"test:src/weft/test/test_report.py::test_the_verification_case_of_comqueues_tests_verifies_and_tests_no_requirement",
 				"test:src/weft/test/test_report.py::test_subrequirements_and_framed_concerns_are_satisfied_at_any_depth",
@@ -512,6 +600,8 @@ package WeftVerification {
 	verification <'VER-013'> mcpServiceTests {
 		subject tested : McpService = Weft::mcpService;
 		objective {
+			verify WeftRequirements::R7::'R7.9';
+			verify WeftRequirements::R7::'R7.11';
 			verify WeftRequirements::R9::'R9.1';
 			verify WeftRequirements::R9::'R9.2';
 			verify WeftRequirements::R9::'R9.3';
@@ -519,9 +609,33 @@ package WeftVerification {
 		}
 		@TraceLinks {
 			validatedBy = (
+				"test:src/weft/test/test_project_intents.py::test_the_corpus_intent_runs_on_a_requirement_that_holds_what_it_requires",
+				"test:src/weft/test/test_project_intents.py::test_the_model_holon_of_a_run_offers_the_corpus_intent_and_that_of_a_report_does_not",
+				"test:src/weft/test/test_project_intents.py::test_a_projects_intent_is_read_with_its_iris_under_the_projects_base",
+				"test:src/weft/test/test_project_intents.py::test_a_projects_intent_the_rules_refuse_is_refused_naming_the_intent_and_the_file",
+				"test:src/weft/test/test_project_intents.py::test_the_listing_and_a_projects_run_refuse_a_table_or_a_value_that_names_no_one_intent",
+				"test:src/weft/test/test_project_intents.py::test_no_problem_with_a_projects_intents_stops_a_run_of_a_shipped_intent",
+				"test:src/weft/test/test_project_intents.py::test_a_malformed_intent_fails_its_own_run_and_the_listing_and_no_other_run",
+				"test:src/weft/test/test_project_intents.py::test_a_string_names_the_projects_query_and_the_table_a_shipped_one_of_the_same_name",
+				"test:src/weft/test/test_project_intents.py::test_a_run_reads_the_working_trees_definition_and_its_provenance_states_the_difference",
+				"test:src/weft/test/test_project_intents.py::test_a_file_of_the_definition_that_git_does_not_track_is_refused",
+				"test:src/weft/test/test_project_intents.py::test_a_link_that_leads_outside_the_repository_is_refused",
+				"test:src/weft/test/test_project_intents.py::test_a_closed_input_of_the_corpus_intent_ends_the_run_with_a_denial",
+				"test:src/weft/test/test_project_intents.py::test_a_model_of_this_repository_defines_an_intent_with_its_own_and_a_shipped_query",
+				"test:src/weft/test/test_project_intents.py::test_the_command_runs_the_corpus_intent_and_passes",
+				"test:src/weft/test/test_project_intents.py::test_no_core_command_changes_with_a_malformed_project_intent",
+				"test:src/weft/test/test_project_intents.py::test_every_holon_graph_holds_the_triples_it_held_without_the_projects_intent",
+				"test:src/weft/test/test_project_intents.py::test_no_core_command_changes_with_the_corpus_intent",
+				"test:src/weft/test/test_project_intents.py::test_check_and_validate_do_not_read_the_intents_value",
+				"test:src/weft/test/test_project_intents.py::test_report_and_docs_refuse_a_table_that_names_no_intent_and_name_it",
+				"test:src/weft/test/test_project_intents.py::test_a_run_of_a_shipped_intent_reads_no_project_intent",
+				"test:src/weft/test/test_project_intents.py::test_no_core_command_changes_with_a_shared_name_or_an_unused_intents_value",
+				"test:src/weft/test/test_project_intents.py::test_a_table_that_names_no_shipped_intent_stops_every_run_without_the_intents_key",
+				"test:src/weft/test/test_project_intents.py::test_the_listing_and_each_run_state_the_same_origin",
 				"test:src/weft/test/test_service.py::test_the_tools_and_their_schemas_are_the_contract",
 				"test:src/weft/test/test_service.py::test_check_finds_nothing_in_the_stand_in_model",
 				"test:src/weft/test/test_service.py::test_check_reports_a_known_error_with_its_span",
+				"test:src/weft/test/test_service.py::test_check_notes_that_collisions_were_checked_per_package_without_a_configuration",
 				"test:src/weft/test/test_service.py::test_a_rename_changes_only_the_element_and_its_references",
 				"test:src/weft/test/test_service.py::test_weft_mcp_serves_the_tools_over_standard_input_and_output",
 				"test:src/weft/test/test_service.py::test_every_tool_runs_on_a_model_in_this_repository",
@@ -571,6 +685,8 @@ package WeftVerification {
 	verification <'VER-014'> cliTests {
 		subject tested : Cli = Weft::cli;
 		objective {
+			verify WeftRequirements::R7::'R7.11';
+			verify WeftRequirements::R7::'R7.12';
 			verify WeftRequirements::R8::'R8.4';
 			verify WeftRequirements::R10::'R10.1';
 			verify WeftRequirements::R10::'R10.2';
@@ -583,6 +699,25 @@ package WeftVerification {
 		}
 		@TraceLinks {
 			validatedBy = (
+				"test:src/weft/test/test_project_intents.py::test_no_core_command_changes_with_a_malformed_project_intent",
+				"test:src/weft/test/test_project_intents.py::test_every_holon_graph_holds_the_triples_it_held_without_the_projects_intent",
+				"test:src/weft/test/test_project_intents.py::test_no_core_command_changes_with_the_corpus_intent",
+				"test:src/weft/test/test_project_intents.py::test_check_and_validate_do_not_read_the_intents_value",
+				"test:src/weft/test/test_project_intents.py::test_report_and_docs_refuse_a_table_that_names_no_intent_and_name_it",
+				"test:src/weft/test/test_project_intents.py::test_a_malformed_intent_fails_its_own_run_and_the_listing_and_no_other_run",
+				"test:src/weft/test/test_project_intents.py::test_a_run_of_a_shipped_intent_reads_no_project_intent",
+				"test:src/weft/test/test_project_intents.py::test_no_problem_with_a_projects_intents_stops_a_run_of_a_shipped_intent",
+				"test:src/weft/test/test_project_intents.py::test_no_core_command_changes_with_a_shared_name_or_an_unused_intents_value",
+				"test:src/weft/test/test_project_intents.py::test_a_table_that_names_no_shipped_intent_stops_every_run_without_the_intents_key",
+				"test:src/weft/test/test_project_intents.py::test_the_listing_and_each_run_state_the_same_origin",
+				"test:src/weft/test/test_service.py::test_the_tools_and_their_schemas_are_the_contract",
+				"test:src/weft/test/test_project_intents.py::test_the_command_runs_the_corpus_intent_and_passes",
+				"test:src/weft/test/test_project_intents.py::test_a_requirement_without_a_property_fails_the_function_and_the_command_by_its_path",
+				"test:src/weft/test/test_project_intents.py::test_a_closed_input_ends_the_command_with_a_denial_that_names_the_template",
+				"test:src/weft/test/test_project_intents.py::test_a_run_that_cannot_start_writes_the_error_the_function_raises_and_no_output",
+				"test:src/weft/test/test_project_intents.py::test_the_command_the_function_and_the_service_give_one_result",
+				"test:src/weft/test/test_project_intents.py::test_the_function_names_the_agent_and_reads_the_files_its_caller_gives",
+				"test:src/weft/test/test_project_intents.py::test_the_runs_on_several_foci_are_those_of_one_call_per_focus_over_one_derivation",
 				"test:src/weft/test/test_documentation.py::test_the_corpus_has_an_index_the_report_the_views_and_a_page_per_package",
 				"test:src/weft/test/test_documentation.py::test_a_configuration_read_from_the_working_tree_is_stated_without_an_object_id",
 				"test:src/weft/test/test_documentation.py::test_a_package_page_lists_each_named_element_with_its_kind_and_metadata",
@@ -726,10 +861,17 @@ package WeftVerification {
 				"test:src/weft/test/test_issues.py::test_weft_sync_issues_reads_the_repository_whose_issues_the_issue_base_names",
 				"test:src/weft/test/test_issues.py::test_a_snapshot_is_refused_under_the_base_of_another_issue_system",
 				"test:src/weft/test/test_issues.py::test_the_corpus_source_holons_load_and_a_report_shows_the_tracked_issues_state",
-				"test:src/weft/test/test_report.py::test_weft_report_refuses_two_issue_snapshots_paired_with_one_ref",
-				"test:src/weft/test/test_issues.py::test_the_corpus_snapshot_holds_the_issue_the_model_tracks_and_uses_every_issue_term",
+				"test:src/weft/test/test_report.py::test_weft_report_refuses_two_issue_snapshots_of_one_base_paired_with_one_ref",
+				"test:src/weft/test/test_issues.py::test_the_corpus_snapshots_hold_the_issues_the_model_tracks_and_use_every_issue_term",
+				"test:src/weft/test/test_issues.py::test_a_key_that_is_not_a_number_resolves_under_the_key_kind_its_source_names",
+				"test:src/weft/test/test_issues.py::test_a_snapshot_written_before_the_key_column_gives_its_triples_and_each_issues_key",
+				"test:src/weft/test/test_issues.py::test_a_snapshot_is_read_under_the_base_of_its_key_kind",
+				"test:src/weft/test/test_issues.py::test_weft_sync_issues_writes_only_the_snapshots_of_the_issue_key_kind",
+				"test:src/weft/test/test_report.py::test_weft_report_reads_issue_snapshots_of_two_key_kinds_paired_with_one_ref",
+				"test:src/weft/test/test_configuration.py::test_an_issue_snapshots_key_kind_may_take_its_base_from_another_file",
 				"test:src/weft/test/test_holons.py::test_an_issue_snapshots_source_holon_states_its_synchronization_time_in_its_context",
-				"test:src/weft/test/test_report.py::test_weft_report_shows_each_linked_issues_state_without_a_network_request"
+				"test:src/weft/test/test_report.py::test_weft_report_shows_each_linked_issues_state_without_a_network_request",
+				"test:src/weft/test/test_cli.py::test_validation_and_a_report_neither_synchronize_issues_nor_make_a_network_request"
 			);
 		}
 	}

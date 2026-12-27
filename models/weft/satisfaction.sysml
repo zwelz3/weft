@@ -36,11 +36,16 @@ package WeftSatisfaction {
 	satisfy WeftRequirements::R4::'R4.5' by Weft::derivation;
 	satisfy WeftRequirements::R4::'R4.6' by Weft::profile;
 	satisfy WeftRequirements::R4::'R4.6' by Weft::validation;
+	satisfy WeftRequirements::R4::'R4.7' by Weft::profile;
+	satisfy WeftRequirements::R4::'R4.7' by Weft::projection;
+	satisfy WeftRequirements::R4::'R4.8' by Weft::profile;
+	satisfy WeftRequirements::R4::'R4.8' by Weft::projection;
+	satisfy WeftRequirements::R4::'R4.8' by Weft::reports;
 
 	satisfy WeftRequirements::R5::'R5.1' by Weft::dictionaryAdapter;
 	satisfy WeftRequirements::R5::'R5.2' by Weft::testInventoryAdapter;
 	satisfy WeftRequirements::R5::'R5.3' by Weft::testResultAdapter;
-	allocate WeftRequirements::R5::'R5.4' to Weft::issueAdapter;
+	satisfy WeftRequirements::R5::'R5.4' by Weft::issueAdapter;
 
 	satisfy WeftRequirements::R6::'R6.1' by Weft::holons;
 	satisfy WeftRequirements::R6::'R6.2' by Weft::holons;
@@ -62,12 +67,23 @@ package WeftSatisfaction {
 	satisfy WeftRequirements::R7::'R7.7' by Weft::holons;
 	satisfy WeftRequirements::R7::'R7.7' by Weft::intentRunner;
 	satisfy WeftRequirements::R7::'R7.8' by Weft::intentRunner;
+	satisfy WeftRequirements::R7::'R7.9' by Weft::holons;
+	satisfy WeftRequirements::R7::'R7.9' by Weft::intentRunner;
+	satisfy WeftRequirements::R7::'R7.9' by Weft::mcpService;
+	satisfy WeftRequirements::R7::'R7.10' by Weft::intentRunner;
+	satisfy WeftRequirements::R7::'R7.11' by Weft::cli;
+	satisfy WeftRequirements::R7::'R7.11' by Weft::intentRunner;
+	satisfy WeftRequirements::R7::'R7.11' by Weft::mcpService;
+	satisfy WeftRequirements::R7::'R7.12' by Weft::cli;
+	satisfy WeftRequirements::R7::'R7.12' by Weft::intentRunner;
+	satisfy WeftRequirements::R7::'R7.13' by Weft::intentRunner;
 
 	satisfy WeftRequirements::R8::'R8.1' by Weft::reports;
-	allocate WeftRequirements::R8::'R8.2' to Weft::reports;
+	satisfy WeftRequirements::R8::'R8.2' by Weft::reports;
 	allocate WeftRequirements::R8::'R8.3' to Weft::reports;
 	satisfy WeftRequirements::R8::'R8.4' by Weft::reports;
 	satisfy WeftRequirements::R8::'R8.4' by Weft::cli;
+	allocate WeftRequirements::R8::'R8.5' to Weft::reports;
 
 	allocate WeftRequirements::R9::'R9.1' to Weft::mcpService;
 	satisfy WeftRequirements::R9::'R9.2' by Weft::mcpService;

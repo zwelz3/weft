@@ -488,6 +488,65 @@ package WeftRequirements {
 				decidedBy = "decision:0008";
 			}
 		}
+
+		requirement <'R4.7'> {
+			doc /* The profile MUST define the implementation status of a requirement, with the values `'not-started'`, `'in-progress'`, `implemented`, and `verified`, stated in textual notation by `Implementation` metadata on a requirement or concern usage, and the report graph MUST state each status as an object property whose value is one individual for each value (decision 0024). */
+			comment acceptance1 /* Given a requirement whose `Implementation` metadata gives a status, when the toolkit checks the model, then it reports no error, and when the same metadata annotates a requirement definition or a part definition, then the check reports an error on each. */
+			comment acceptance2 /* Given a requirement whose `Implementation` metadata gives a status, when the report graph is derived, then it links the requirement to that status's individual by `proj:implementationStatus`, and holds no literal for the status. */
+			comment acceptance3 /* Given an `Implementation` metadata usage whose status is a string, or that gives two statuses, or a requirement with two `Implementation` usages that each give a status, when the profile's shapes validate the model, then the report names at Violation severity each such metadata usage that gives a status, and no `Implementation` usage of that requirement that gives none, and given a requirement with no `Implementation` metadata or one that gives only one of its two features, then no implementation shape reports it. */
+			comment acceptance4 /* Given the corpus models, when the coverage test runs, then it fails if any status is unused. */
+			@SpecItem { priority = PriorityKind::MUST; }
+			@Implementation {
+				status = ImplementationKind::verified;
+				constrains = (
+					Weft::profile,
+					Weft::projection
+				);
+			}
+			@VerificationMethod { kind = VerificationMethodKind::test; }
+			@TraceLinks {
+				validatedBy = (
+					"test:src/weft/test/test_implementation.py::test_the_toolkit_accepts_the_terms_and_rejects_them_on_another_metaclass",
+					"test:src/weft/test/test_implementation.py::test_the_report_graph_states_each_status_and_each_constrained_usage",
+					"test:src/weft/test/test_implementation.py::test_a_specialization_is_read_and_a_definitions_value_is_not",
+					"test:src/weft/test/test_implementation.py::test_the_shape_reports_malformed_values_and_requires_neither_feature",
+					"test:src/weft/test/test_implementation.py::test_the_corpus_uses_every_status_and_constrains_a_usage_and_a_feature_chain"
+				);
+				trackedBy = "issue:184";
+				decidedBy = "decision:0024";
+			}
+		}
+
+		requirement <'R4.8'> {
+			doc /* The profile MUST let a requirement state the usages it constrains, apart from any `satisfy` claim, as references in textual notation, and the report graph MUST state each as an object property from the requirement to the usage; Weft MUST NOT derive a `satisfy` claim from it. The report MUST tell a requirement that is not built from one that is built and has no satisfying element and from one that is built and has no traced test, and the report of a model that states no status and no constrained usage, and that declares no member named `ImplementationKind` or `Implementation`, MUST be the same as before this item. A model that declares a member of either name and imports `WeftProfile::*` does not resolve until it removes or qualifies its own declaration. This item narrows R8.2: a requirement that is not built and has no satisfying element is listed under `not-built` ("Requirements not built, by constrained usage") and not under `unsatisfied` ("Requirements with no satisfying element") (decision 0024). */
+			comment acceptance1 /* Given a requirement whose `Implementation` metadata constrains a package-level usage and a feature chain, when the report graph is derived, then it links the requirement by `proj:constrains` to the usage and to the feature the chain ends at, and the projection holds no `proj:SatisfyClaim` for either; given a requirement that constrains only a feature chain, then it is not linked to the chain's first step. */
+			comment acceptance2 /* Given requirements that are not built, built with no satisfy claim, and built with no test, when the report is analyzed, then the first is listed under `not-built` once for each usage it constrains and not under `unsatisfied`, the second under `unsatisfied`, the third under `built-untested`, and a stereotyped component that only a requirement's `constrains` names is not listed under `unconcerned-component`. */
+			comment acceptance3 /* Given a report whose requirements have no status and constrain no usage, when it is rendered as Markdown and as JSON, then the Markdown has no Status column and no implementation gap kind, and the JSON rows have no `status` or `constrains` field. */
+			comment acceptance4 /* Given a model that declares its own `ImplementationKind` and imports it and `WeftProfile::*` by wildcard, when the toolkit checks a reference to one of its literals, then the check reports an ambiguous reference, and when the declaration is removed or the reference is qualified, then it reports no error. */
+			@SpecItem { priority = PriorityKind::MUST; }
+			@Implementation {
+				status = ImplementationKind::verified;
+				constrains = (
+					Weft::profile,
+					Weft::projection,
+					Weft::reports
+				);
+			}
+			@VerificationMethod { kind = VerificationMethodKind::test; }
+			@TraceLinks {
+				validatedBy = (
+					"test:src/weft/test/test_implementation.py::test_the_report_graph_states_each_status_and_each_constrained_usage",
+					"test:src/weft/test/test_implementation.py::test_a_chain_gives_the_feature_it_ends_at_and_not_its_first_step",
+					"test:src/weft/test/test_implementation.py::test_a_models_own_implementation_kind_is_ambiguous_under_the_profiles_wildcard_import",
+					"test:src/weft/test/test_implementation.py::test_the_terms_state_no_satisfy_claim",
+					"test:src/weft/test/test_implementation.py::test_the_gap_analysis_tells_not_built_from_unsatisfied_from_untested",
+					"test:src/weft/test/test_implementation.py::test_a_report_without_the_terms_writes_neither_column_nor_field",
+					"test:src/weft/test/test_implementation.py::test_the_corpus_uses_every_status_and_constrains_a_usage_and_a_feature_chain"
+				);
+				trackedBy = "issue:184";
+				decidedBy = "decision:0024";
+			}
+		}
 	}
 
 	package <'R5'> Adapters {
@@ -571,14 +630,14 @@ package WeftRequirements {
 		}
 
 		requirement <'R5.4'> {
-			doc /* An issue adapter SHOULD read issue state from an issue system as a separate step that writes a source holon with its synchronization time, and validation and reports MUST NOT call it (OQ13). */
-			comment acceptance1 /* Given a recorded issue export, when the adapter runs, then each issue's key, status, and resolution are in the source holon with the export's timestamp. */
+			doc /* An issue synchronization step SHOULD read issue state from an issue system and write it, with its synchronization time and the issue system it was read from, as a snapshot file in the checkout, and validation and reports MUST NOT call that step or make a network request. An issue adapter SHOULD read the snapshot from git into a source holon whose context holds the synchronization time (OQ13). */
+			comment acceptance1 /* Given a recorded issue snapshot and the key kind its source names, when the adapter runs, then each issue is minted as the target of its key of that kind, which need not be a number, each issue's key, status, and resolution are in the source holon, and the snapshot's synchronization time is in the source holon's context. */
 			@SpecItem { priority = PriorityKind::SHOULD; }
 			@Implementation {
-				status = ImplementationKind::'in-progress';
+				status = ImplementationKind::verified;
 				constrains = Weft::issueAdapter;
 			}
-			@VerificationMethod { kind = (VerificationMethodKind::test, VerificationMethodKind::inspect); }
+			@VerificationMethod { kind = VerificationMethodKind::test; }
 			@TraceLinks {
 				validatedBy = (
 					"test:src/weft/test/test_issues.py::test_a_synchronization_pages_through_every_issue_and_pull_request",
@@ -587,20 +646,29 @@ package WeftRequirements {
 					"test:src/weft/test/test_issues.py::test_weft_sync_issues_reads_the_repository_whose_issues_the_issue_base_names",
 					"test:src/weft/test/test_issues.py::test_a_snapshot_is_refused_under_the_base_of_another_issue_system",
 					"test:src/weft/test/test_issues.py::test_the_corpus_source_holons_load_and_a_report_shows_the_tracked_issues_state",
-					"test:src/weft/test/test_report.py::test_weft_report_refuses_two_issue_snapshots_paired_with_one_ref",
-					"test:src/weft/test/test_issues.py::test_the_corpus_snapshot_holds_the_issue_the_model_tracks_and_uses_every_issue_term",
+					"test:src/weft/test/test_report.py::test_weft_report_refuses_two_issue_snapshots_of_one_base_paired_with_one_ref",
+					"test:src/weft/test/test_issues.py::test_the_corpus_snapshots_hold_the_issues_the_model_tracks_and_use_every_issue_term",
+					"test:src/weft/test/test_issues.py::test_a_key_that_is_not_a_number_resolves_under_the_key_kind_its_source_names",
+					"test:src/weft/test/test_issues.py::test_a_snapshot_written_before_the_key_column_gives_its_triples_and_each_issues_key",
+					"test:src/weft/test/test_issues.py::test_a_snapshot_is_read_under_the_base_of_its_key_kind",
+					"test:src/weft/test/test_issues.py::test_weft_sync_issues_writes_only_the_snapshots_of_the_issue_key_kind",
+					"test:src/weft/test/test_report.py::test_weft_report_reads_issue_snapshots_of_two_key_kinds_paired_with_one_ref",
+					"test:src/weft/test/test_configuration.py::test_an_issue_snapshots_key_kind_may_take_its_base_from_another_file",
 					"test:src/weft/test/test_holons.py::test_an_issue_snapshots_source_holon_states_its_synchronization_time_in_its_context",
-					"test:src/weft/test/test_report.py::test_weft_report_shows_each_linked_issues_state_without_a_network_request"
+					"test:src/weft/test/test_report.py::test_weft_report_shows_each_linked_issues_state_without_a_network_request",
+					"test:src/weft/test/test_cli.py::test_validation_and_a_report_neither_synchronize_issues_nor_make_a_network_request"
 				);
+				trackedBy = "issue:225";
 			}
 		}
 	}
 
 	package <'R6'> Holons {
 		requirement <'R6.1'> {
-			doc /* Weft MUST mint one version holon per recorded ref, holding that ref's normative graph as an interior graph and its projection in the holon's projection layer (decision 0003), and naming the commit the ref resolved to. The projection layer holds two graphs, the projection and the report graph (decision 0016). */
+			doc /* Weft MUST mint one version holon per recorded ref that holds a model, holding that ref's normative graph as an interior graph and its projection in the holon's projection layer (decision 0003), and naming the commit the ref resolved to. The projection layer holds two graphs, the projection and the report graph (decision 0016). A recorded ref holds no model when the source patterns it is derived with select no file at its commit. `weft report` and `weft docs` MUST skip such a ref and name it on standard error, and MUST fail when the ref they are given, or the ref `--compare` names, holds no model (decision 0010). */
 			comment acceptance1 /* Given two tags of the stand-in model, when the holons are built, then each tag has its own version holon and each names its commit. */
 			comment acceptance2 /* Given a version holon, when its layers are read, then the normative graph is registered by `cga:hasInterior` and the projection and the report graph by `cga:hasProjection`. */
+			comment acceptance3 /* Given a project whose current ref `main` holds no model and whose recorded branch `feature` holds one, when `weft report feature` and `weft docs feature` run, then each succeeds and names `main` on standard error, and the model holon holds no version holon of `main`; when `weft report main`, `weft report feature --compare main`, or `weft docs main` runs, then it fails. */
 			@SpecItem { priority = PriorityKind::MUST; }
 			@Implementation {
 				status = ImplementationKind::verified;
@@ -620,7 +688,10 @@ package WeftRequirements {
 					"test:src/weft/test/test_holons.py::test_each_fprime_tag_is_derived_with_the_configuration_its_commit_holds",
 					"test:src/weft/test/test_holons.py::test_a_commit_without_a_configuration_uses_the_working_trees_and_records_it",
 					"test:src/weft/test/test_holons.py::test_a_version_holons_context_names_its_ref_commit_configuration_and_weft",
-					"test:src/weft/test/test_holons.py::test_a_configuration_or_shapes_file_at_a_commit_that_is_invalid_is_named"
+					"test:src/weft/test/test_holons.py::test_a_configuration_or_shapes_file_at_a_commit_that_is_invalid_is_named",
+					"test:src/weft/test/test_cli.py::test_a_recorded_ref_that_holds_no_model_is_skipped_and_named",
+					"test:src/weft/test/test_cli.py::test_a_named_ref_that_holds_no_model_fails_report_and_docs",
+					"test:src/weft/test/test_cli.py::test_the_model_holon_holds_no_version_holon_for_a_skipped_ref"
 				);
 				trackedBy = (
 					"issue:39",
@@ -629,6 +700,7 @@ package WeftRequirements {
 				);
 				decidedBy = (
 					"decision:0003",
+					"decision:0010",
 					"decision:0016"
 				);
 			}
@@ -752,7 +824,7 @@ package WeftRequirements {
 		}
 
 		requirement <'R6.6'> {
-			doc /* The model holon's interior MUST hold the model's description: its project and repository, its recorded refs with the commit each resolved to at the last derivation, which ref is current, and one `cga:Capability` per intent the model offers, whose `cga:producesOutput` is the intent's shape graph and whose `cga:requiresInput` values are the source holons (decision 0010, The model and its holon; Intents). */
+			doc /* The model holon's interior MUST hold the model's description: its project and repository, its recorded refs that hold a model (R6.1) with the commit each resolved to at the last derivation, which ref is current when that ref holds a model, and one `cga:Capability` per intent the model offers, whose `cga:producesOutput` is the intent's shape graph and whose `cga:requiresInput` values are the source holons (decision 0010, The model and its holon; Intents). */
 			comment acceptance1 /* Given a project configuration with two recorded refs and two intents, when the model holon is built, then its interior names both refs with their commits, marks one ref current, and holds one `cga:Capability` per intent. */
 			@SpecItem { priority = PriorityKind::MUST; }
 			@Implementation {
@@ -764,7 +836,8 @@ package WeftRequirements {
 				validatedBy = (
 					"test:src/weft/test/test_holons.py::test_the_model_holons_interior_describes_the_project_its_refs_and_its_intents",
 					"test:src/weft/test/test_holons.py::test_the_fprime_source_holons_are_those_its_configuration_names",
-					"test:src/weft/test/test_holons.py::test_the_minted_iris_and_labels_are_the_contracts"
+					"test:src/weft/test/test_holons.py::test_the_minted_iris_and_labels_are_the_contracts",
+					"test:src/weft/test/test_cli.py::test_the_model_holon_holds_no_version_holon_for_a_skipped_ref"
 				);
 				trackedBy = (
 					"issue:39",
@@ -941,6 +1014,174 @@ package WeftRequirements {
 				decidedBy = "decision:0010";
 			}
 		}
+
+		requirement <'R7.9'> {
+			doc /* A project MUST be able to define an intent in its own repository, in the definition format of an intent Weft ships, and offer it through its configuration, and Weft MUST offer, list, and run it as it does an intent Weft ships. The intent's shape graph MUST be `{project base}intent/{name}` and its shapes MUST be under `{project base}intent/{name}/`, and a project intent with the name of an intent Weft ships MUST be refused (decision 0010, Project intents). */
+			comment acceptance1 /* Given the profile corpus, whose configuration names a project intent, in a git repository that the test builds from the corpus's files with a ref it records, when the model holon is built for a run, then it offers the intent's capability and templates as R6.6 and R7.6 state, and when `run_intent` runs the intent on that ref and a focus element, then the result is as R7.1 states. */
+			comment acceptance2 /* Given a project intent whose shape graph or one of whose shapes is not under `{project base}intent/{name}`, when the intent is read, then it is refused and the error names the IRI. */
+			comment acceptance3 /* Given an `[intent.<name>]` table whose name is both an intent Weft ships and a directory under the `intents` directory, when `list_intents` is called, or `run_intent` is called for a project intent, then the call is refused and the error names the intent and both definitions. When `run_intent` is called with that name, the intent Weft ships is run. */
+			comment acceptance4 /* Given a directory under the `intents` directory that no table names and whose `shape.ttl` is malformed, when `list_intents` is called, then the directory is not read and the call lists the offered intents. */
+			comment acceptance5 /* Given a project intent with one input that names a shipped query in the table form and another that names, as a string, a file of the project's `queries` directory with the name of a shipped query, when the intent is read, then the first input carries the shipped query and the second the project's file. */
+			comment acceptance6 /* Given a project intent one of whose files differs in the working tree from `HEAD`, when the intent runs, then the run reads the working tree's file and its provenance names the commit `HEAD` names and states that the definition differs from it. */
+			comment acceptance7 /* Given a repository whose `HEAD` names no commit, when a project intent runs, then its provenance states that `HEAD` names no commit and that the definition differs. */
+			comment acceptance8 /* Given a project intent whose `shape.ttl` or a query file it names is not tracked by the index, when the intent is read, then it is refused and the error names the file. */
+			comment acceptance9 /* Given a configuration that marks a source-holon input of a project intent closed, when the intent runs, then the result is the denial R7.8 states. */
+			comment acceptance10 /* Given this repository, when the coverage test runs, then it fails unless a model in the repository defines a project intent that reads a query of its own and a shipped query, and a test runs that intent (AGENTS.md rule 8). */
+			@SpecItem { priority = PriorityKind::MUST; }
+			@Implementation {
+				status = ImplementationKind::verified;
+				constrains = (
+					Weft::holons,
+					Weft::intentRunner,
+					Weft::mcpService
+				);
+			}
+			@VerificationMethod { kind = VerificationMethodKind::test; }
+			@TraceLinks {
+				validatedBy = (
+					"test:src/weft/test/test_project_intents.py::test_the_corpus_intent_runs_on_a_requirement_that_holds_what_it_requires",
+					"test:src/weft/test/test_project_intents.py::test_the_model_holon_of_a_run_offers_the_corpus_intent_and_that_of_a_report_does_not",
+					"test:src/weft/test/test_project_intents.py::test_a_projects_intent_is_read_with_its_iris_under_the_projects_base",
+					"test:src/weft/test/test_project_intents.py::test_a_projects_intent_the_rules_refuse_is_refused_naming_the_intent_and_the_file",
+					"test:src/weft/test/test_project_intents.py::test_the_listing_and_a_projects_run_refuse_a_table_or_a_value_that_names_no_one_intent",
+					"test:src/weft/test/test_project_intents.py::test_no_problem_with_a_projects_intents_stops_a_run_of_a_shipped_intent",
+					"test:src/weft/test/test_project_intents.py::test_a_malformed_intent_fails_its_own_run_and_the_listing_and_no_other_run",
+					"test:src/weft/test/test_project_intents.py::test_a_string_names_the_projects_query_and_the_table_a_shipped_one_of_the_same_name",
+					"test:src/weft/test/test_project_intents.py::test_a_run_reads_the_working_trees_definition_and_its_provenance_states_the_difference",
+					"test:src/weft/test/test_project_intents.py::test_a_file_of_the_definition_that_git_does_not_track_is_refused",
+					"test:src/weft/test/test_project_intents.py::test_a_link_that_leads_outside_the_repository_is_refused",
+					"test:src/weft/test/test_project_intents.py::test_a_closed_input_of_the_corpus_intent_ends_the_run_with_a_denial",
+					"test:src/weft/test/test_project_intents.py::test_a_model_of_this_repository_defines_an_intent_with_its_own_and_a_shipped_query",
+					"test:src/weft/test/test_project_intents.py::test_the_command_runs_the_corpus_intent_and_passes"
+				);
+				trackedBy = "issue:227";
+				decidedBy = "decision:0010";
+			}
+		}
+
+		requirement <'R7.10'> {
+			doc /* When Weft reads an intent, it MUST refuse a project intent whose definition the rules for an intent Weft ships refuse; it MUST refuse a project intent in which a property shape at Violation severity, which a property shape without `sh:severity` has, has a path predicate that is the predicate of no CONSTRUCT template triple of the intent's queries, or an `sh:hasValue` IRI that no such triple whose predicate is the path's last step holds at that step's far end; and it MUST refuse, in the queries of every intent, shipped intents included, a `FROM` clause, a `FROM NAMED` clause, and a `SERVICE` pattern. The error MUST name the file, and for the second refusal the shape and the term (decision 0010, Project intents; AGENTS.md rules 7 and 9). */
+			comment acceptance1 /* Given a project intent whose `intent.toml` holds a key the definition format does not define, whose query holds a `#` outside the IRI of a `PREFIX` or `BASE` line, or whose shape graph holds a triple the walk from the focus shape does not reach, when the intent is read, then it is refused and the error names the file. */
+			comment acceptance2 /* Given a project intent with a property shape at Violation severity whose path predicate no query of the intent constructs, when the intent is read, then it is refused and the error names the shape and the predicate. */
+			comment acceptance3 /* Given the same property shape with no `sh:severity`, when the intent is read, then it is refused as at Violation severity, and given it at Warning severity, then the intent is read. */
+			comment acceptance4 /* Given a property shape at Violation severity whose `sh:hasValue` IRI a query constructs only as the object of a triple whose predicate is not the path's last step, when the intent is read, then it is refused and the error names the shape and the IRI. */
+			comment acceptance5 /* Given a project intent with a query that holds a `FROM` clause, when the intent is read, then it is refused and the error names the query file. */
+			comment acceptance6 /* Given a project intent with a query that holds a `FROM NAMED` clause, when the intent is read, then it is refused and the error names the query file. */
+			comment acceptance7 /* Given a project intent with a query that holds a `SERVICE` pattern, when the intent is read, then it is refused and the error names the query file. */
+			comment acceptance8 /* Given the intents Weft ships, when they are read, then each is read, and a copy of a shipped query with a `FROM` clause added is refused. */
+			@SpecItem { priority = PriorityKind::MUST; }
+			@Implementation {
+				status = ImplementationKind::verified;
+				constrains = Weft::intentRunner;
+			}
+			@VerificationMethod { kind = VerificationMethodKind::test; }
+			@TraceLinks {
+				validatedBy = (
+					"test:src/weft/test/test_intent.py::test_every_shipped_query_and_intent_is_read_and_a_copy_with_a_from_clause_is_refused",
+					"test:src/weft/test/test_project_intents.py::test_a_projects_intent_the_rules_refuse_is_refused_naming_the_intent_and_the_file",
+					"test:src/weft/test/test_project_intents.py::test_an_unproduced_warning_and_an_earlier_patch_version_are_read"
+				);
+				trackedBy = "issue:227";
+				decidedBy = "decision:0010";
+			}
+		}
+
+		requirement <'R7.11'> {
+			doc /* A project intent MUST remain an extension of Weft: `check` and `validate` MUST give the same result whether or not the configuration names project intents; `report` and `docs` MUST give that result whenever each `[intent.<name>]` table names an intent Weft ships or a directory under the `intents` directory, whatever the definitions hold, and MUST refuse a table that names neither; a run of a project intent MUST read no other project intent's definition; a run of an intent Weft ships MUST read no project intent, and `list_intents` and the result of `run_intent` MUST state for each intent whether Weft ships it or the project defines it (decision 0010, Project intents). */
+			comment acceptance1 /* Given a project whose configuration names an intent Weft ships and a project intent whose `shape.ttl` is malformed, when `weft check`, `weft validate`, `weft report`, and `weft docs` run, then each gives the output and the status it gives when the configuration names no project intent. */
+			comment acceptance2 /* Given the same project, when `run_intent` runs the intent Weft ships, then the run completes as it does without the project intent, and when `list_intents` is called, then it fails and the error names the project intent. */
+			comment acceptance3 /* Given a project with a second, well-formed project intent beside the malformed one, when `run_intent` runs the well-formed intent, then the run completes. */
+			comment acceptance4 /* Given an `[intent.<name>]` table whose name is neither an intent Weft ships nor a directory under the `intents` directory, when `weft report` or `weft docs` runs, then it is refused and the error names the table. */
+			comment acceptance5 /* Given an `intents` value that is not a path `checked_path` accepts or that names no directory, when `weft check` and `weft validate` run, then each gives the output and the status it gives without the key. */
+			comment acceptance6 /* Given a project whose configuration names an intent Weft ships and a well-formed project intent, when `list_intents` is called and each intent is run, then the listing gives `origin` `shipped` for the first and `project` for the second, and each run's result gives the same `origin` as the listing. */
+			@SpecItem { priority = PriorityKind::MUST; }
+			@Implementation {
+				status = ImplementationKind::verified;
+				constrains = (
+					Weft::cli,
+					Weft::intentRunner,
+					Weft::mcpService
+				);
+			}
+			@VerificationMethod { kind = VerificationMethodKind::test; }
+			@TraceLinks {
+				validatedBy = (
+					"test:src/weft/test/test_project_intents.py::test_no_core_command_changes_with_a_malformed_project_intent",
+					"test:src/weft/test/test_project_intents.py::test_every_holon_graph_holds_the_triples_it_held_without_the_projects_intent",
+					"test:src/weft/test/test_project_intents.py::test_no_core_command_changes_with_the_corpus_intent",
+					"test:src/weft/test/test_project_intents.py::test_check_and_validate_do_not_read_the_intents_value",
+					"test:src/weft/test/test_project_intents.py::test_report_and_docs_refuse_a_table_that_names_no_intent_and_name_it",
+					"test:src/weft/test/test_project_intents.py::test_a_malformed_intent_fails_its_own_run_and_the_listing_and_no_other_run",
+					"test:src/weft/test/test_project_intents.py::test_a_run_of_a_shipped_intent_reads_no_project_intent",
+					"test:src/weft/test/test_project_intents.py::test_no_problem_with_a_projects_intents_stops_a_run_of_a_shipped_intent",
+					"test:src/weft/test/test_project_intents.py::test_no_core_command_changes_with_a_shared_name_or_an_unused_intents_value",
+					"test:src/weft/test/test_project_intents.py::test_a_table_that_names_no_shipped_intent_stops_every_run_without_the_intents_key",
+					"test:src/weft/test/test_project_intents.py::test_the_listing_and_each_run_state_the_same_origin",
+					"test:src/weft/test/test_service.py::test_the_tools_and_their_schemas_are_the_contract"
+				);
+				trackedBy = "issue:227";
+				decidedBy = "decision:0010";
+			}
+		}
+
+		requirement <'R7.12'> {
+			doc /* A project MUST be able to run one of its intents on a recorded ref and a focus element of a project, such as a fixture project, from Python and with the command `weft intent run INTENT REF --focus FOCUS` without starting the MCP service, and receive the run's findings, content, denial, and provenance; the command MUST write them as one JSON object with the fields of the output of `run_intent`, and its runs MUST name the agent `weft/{package version}`. The command MUST end with status 0 when the run passes and with status 1 when the run is denied, its report has a Violation, or the run cannot start, and when the run cannot start it MUST write the error to standard error and nothing to standard output (decision 0010, Project intents). */
+			comment acceptance1 /* Given the profile corpus's project intent in a git repository that the test builds from the corpus's files with a ref it records, and a focus element that holds every property the intent requires, when the command runs the intent on that ref, then it ends with status 0 and writes a JSON object whose `passed` is true and whose `agent.iri` is `{project base}agent/` followed by the escaped `weft/{package version}`. */
+			comment acceptance2 /* Given a focus element that lacks a property the intent requires at Violation severity, when the Python function runs the intent, then the result holds a finding that names the property's path and no content, and when the command runs it, then it ends with status 1 and names the path. */
+			comment acceptance3 /* Given a configuration that marks a source-holon input of the intent closed, when the command runs the intent, then it ends with status 1 and names the template of the closed input. */
+			comment acceptance4 /* Given a project intent the reader refuses, or a ref the configuration does not record, when the command runs, then it ends with status 1, writes the error to standard error, and writes nothing to standard output. */
+			@SpecItem { priority = PriorityKind::MUST; }
+			@Implementation {
+				status = ImplementationKind::verified;
+				constrains = (
+					Weft::cli,
+					Weft::intentRunner
+				);
+			}
+			@VerificationMethod { kind = VerificationMethodKind::test; }
+			@TraceLinks {
+				validatedBy = (
+					"test:src/weft/test/test_project_intents.py::test_the_command_runs_the_corpus_intent_and_passes",
+					"test:src/weft/test/test_project_intents.py::test_a_requirement_without_a_property_fails_the_function_and_the_command_by_its_path",
+					"test:src/weft/test/test_project_intents.py::test_a_closed_input_ends_the_command_with_a_denial_that_names_the_template",
+					"test:src/weft/test/test_project_intents.py::test_a_run_that_cannot_start_writes_the_error_the_function_raises_and_no_output",
+					"test:src/weft/test/test_project_intents.py::test_the_command_the_function_and_the_service_give_one_result",
+					"test:src/weft/test/test_project_intents.py::test_the_function_names_the_agent_and_reads_the_files_its_caller_gives",
+					"test:src/weft/test/test_project_intents.py::test_the_runs_on_several_foci_are_those_of_one_call_per_focus_over_one_derivation"
+				);
+				trackedBy = "issue:227";
+				decidedBy = "decision:0010";
+			}
+		}
+
+		requirement <'R7.13'> {
+			doc /* A project intent MUST state, in the key `contract` of its `intent.toml`, the version of the graph contract it was written against, and while the installed contract's major version is 0, Weft MUST read the intent only when that version has the installed contract's major and minor version and a patch version not later than the installed one; the rule for a contract at 1.0 or later is set with the 1.0 criteria. Weft MUST otherwise refuse the intent when it reads it, with a message that names the file, the stated version, and the installed contract's version, and MUST refuse a `contract` key in an intent Weft ships (decision 0010, Project intents; decision 0020). */
+			comment acceptance1 /* Given a project intent that states the installed contract's version, or an earlier patch version of the same major and minor version, when the intent is read, then it is read. */
+			comment acceptance2 /* Given a project intent that states an earlier minor version, a later minor version, or a later patch version of the installed contract's major and minor version, when the intent is read, then it is refused and the message names `intent.toml`, the stated version, and the installed contract's version. */
+			comment acceptance3 /* Given a project intent with no `contract` key, or with a value that is not three non-negative integers joined by `.`, when the intent is read, then it is refused and the message names the file and the key. */
+			comment acceptance4 /* Given an intent Weft ships, when the shipped intents are read, then no definition holds a `contract` key, and a copy of one with the key added is refused. */
+			comment acceptance5 /* Given the installed package, when the contract version test runs, then the version the package holds is the version `docs/graph-contract.md` states. */
+			@SpecItem { priority = PriorityKind::MUST; }
+			@Implementation {
+				status = ImplementationKind::verified;
+				constrains = Weft::intentRunner;
+			}
+			@VerificationMethod { kind = VerificationMethodKind::test; }
+			@TraceLinks {
+				validatedBy = (
+					"test:src/weft/test/test_intent.py::test_a_malformed_intent_definition_is_refused",
+					"test:src/weft/test/test_intent.py::test_every_shipped_query_and_intent_is_read_and_a_copy_with_a_from_clause_is_refused",
+					"test:src/weft/test/test_intent.py::test_the_package_holds_the_version_the_graph_contract_states",
+					"test:src/weft/test/test_project_intents.py::test_a_projects_intent_the_rules_refuse_is_refused_naming_the_intent_and_the_file",
+					"test:src/weft/test/test_project_intents.py::test_an_unproduced_warning_and_an_earlier_patch_version_are_read"
+				);
+				trackedBy = "issue:227";
+				decidedBy = (
+					"decision:0010",
+					"decision:0020"
+				);
+			}
+		}
 	}
 
 	package <'R8'> Reports {
@@ -974,7 +1215,7 @@ package WeftRequirements {
 					"test:src/weft/test/test_report.py::test_rows_values_and_gaps_are_in_natural_order_of_their_identifiers",
 					"test:src/weft/test/test_report.py::test_a_link_with_no_label_renders_as_its_key_linked_to_its_iri_and_json_keeps_the_iri",
 					"test:src/weft/test/test_report.py::test_weft_report_renders_the_models_trace_keys",
-					"test:src/weft/test/test_report.py::test_the_name_and_dictionary_columns_are_rendered_only_when_a_report_has_values_for_them",
+					"test:src/weft/test/test_report.py::test_the_optional_columns_are_rendered_only_when_a_report_has_values_for_them",
 					"test:src/weft/test/test_report.py::test_the_matrix_states_the_verdict_once_when_every_claim_is_undecided",
 					"test:src/weft/test/test_report.py::test_texts_that_differ_only_in_leading_zeros_have_one_order",
 					"test:src/weft/test/test_report.py::test_a_run_of_digits_of_any_length_is_ordered_as_a_number",
@@ -993,16 +1234,16 @@ package WeftRequirements {
 
 		requirement <'R8.2'> {
 			doc /* Weft MUST render a gap analysis listing requirements with no satisfying element, no verification, or no issue; requirements whose verification method includes `test` and that no test traces to, by a `validatedBy` link in the model or by a tag in the paired test inventory; elements stereotyped as components that no requirement concerns; derived requirements with no original; issue keys in the model that resolve to no synchronized issue; and satisfy claims that `verify` reports as violated (`docs/plans/adopter-capabilities.md`, C4). */
-			comment acceptance1 /* Given a model with exactly one gap of each of the eight kinds, when the gap analysis is rendered, then each gap appears under its kind and no other entry appears. */
+			comment acceptance1 /* Given a model with exactly one gap of each of the eight kinds, when the gap analysis is rendered, then each gap appears under its kind, and every other kind the report computes is empty. */
 			@SpecItem { priority = PriorityKind::MUST; }
 			@Implementation {
-				status = ImplementationKind::'in-progress';
+				status = ImplementationKind::verified;
 				constrains = Weft::reports;
 			}
 			@VerificationMethod { kind = VerificationMethodKind::test; }
 			@TraceLinks {
 				validatedBy = (
-					"test:src/weft/test/test_report.py::test_each_gap_of_the_fixture_appears_under_its_kind_and_no_other_entry",
+					"test:src/weft/test/test_report.py::test_each_gap_of_the_eight_kinds_appears_under_its_kind_and_every_other_kind_is_empty",
 					"test:src/weft/test/test_report.py::test_an_issue_snapshot_gives_each_linked_issue_its_state_and_the_issue_gaps",
 					"test:src/weft/test/test_report.py::test_a_test_inventory_and_test_reports_give_each_linked_test_its_state_and_the_test_gap",
 					"test:src/weft/test/test_report.py::test_a_linked_test_is_its_key_linked_to_its_iri_with_its_inventory_state_and_results",
@@ -1097,6 +1338,28 @@ package WeftRequirements {
 				);
 			}
 		}
+
+		requirement <'R8.5'> {
+			doc /* `weft report REF --compare BASE` MUST list each element that either ref declares by name and that is new, removed, renamed, or changed between the two refs. An element of one ref is matched to the element of the other with the same qualified name. A removed and an added element that share a short name MUST be listed as one renamed element. This matching holds until element identifiers are stable across refs (R11.1 to R11.3, zwelz3/weft#45). From then, elements are matched by IRI. An element MUST be listed as changed when its metaclass, short name, types, specialized definitions, direction, literal value, documentation texts, annotating metadata definitions and their feature values, or trace links differ, or when the connections, interfaces, bindings, and `satisfy` usages it owns differ, each identified by its kind, its definitions, and the feature chain of each end in order, whether or not it declares a name. Identical connections, interfaces, bindings, or `satisfy` usages in one owner are counted. A requirement that the comparison lists by its row MUST be listed among the elements only for a difference its row does not show. An element of the standard library that a type or a definition names MUST be compared by its IRI and shown by its qualified name. A value that is an expression MUST be shown as changed, without its text. Each difference MUST be listed with `+` for the value only REF has and `-` for the value only BASE has. The comparison MUST NOT list a difference that comes only from changed element identifiers: a renamed source file, a member inserted above an element that declares no name, or a changed project base. It MUST read these values by SELECT queries over each ref's normative graph, as R8.4 reads the package pages, and MUST emit no triple. */
+			comment acceptance1 /* Given a model and a commit that renames one of its source files, when the two refs are compared, then no element, component, or requirement is listed as new, removed, renamed, or changed. */
+			comment acceptance2 /* Given a commit that changes an attribute's literal value, the documentation text of a part definition, and the type of a port, when the two refs are compared, then exactly those three elements are listed as changed, each with its old value marked `-` and its new value marked `+`. */
+			comment acceptance3 /* Given a package that owns three interface usages that declare no name and a commit that adds a fourth above them, when the two refs are compared, then the package is listed as changed with one interface added, given by its definition and its two end chains, and no other element is listed. */
+			comment acceptance4 /* Given a part that owns one connection and a commit that adds a second connection identical to it, when the two refs are compared, then the part is listed as changed with one connection added. */
+			comment acceptance5 /* Given a commit that adds a port to a part definition and removes an attribute from it, when the two refs are compared, then the port is listed as new and the attribute as removed under their qualified names. */
+			comment acceptance6 /* Given a commit that changes the name of a part usage that declares a short name, when the two refs are compared, then the part usage is listed once, as renamed. */
+			comment acceptance7 /* Given a commit that changes a requirement's text and the definition it specializes, when the two refs are compared, then the requirement's row shows the text and the requirement is listed among the elements with the specialization only. */
+			comment acceptance8 /* Given a commit that changes an attribute's type from `ScalarValues::Real` to `ScalarValues::Integer`, when the two refs are compared, then the attribute is listed as changed with `- ScalarValues::Real` and `+ ScalarValues::Integer`. */
+			comment acceptance9 /* Given a commit that changes the value of a feature of a metadata usage that annotates a part definition, when the two refs are compared, then the part definition is listed as changed with the feature's old and new value. */
+			@SpecItem { priority = PriorityKind::MUST; }
+			@Implementation {
+				status = ImplementationKind::'not-started';
+				constrains = Weft::reports;
+			}
+			@VerificationMethod { kind = VerificationMethodKind::test; }
+			@TraceLinks {
+				trackedBy = "issue:215";
+			}
+		}
 	}
 
 	package <'R9'> 'MCP service' {
@@ -1115,6 +1378,7 @@ package WeftRequirements {
 					"test:src/weft/test/test_service.py::test_the_tools_and_their_schemas_are_the_contract",
 					"test:src/weft/test/test_service.py::test_check_finds_nothing_in_the_stand_in_model",
 					"test:src/weft/test/test_service.py::test_check_reports_a_known_error_with_its_span",
+					"test:src/weft/test/test_service.py::test_check_notes_that_collisions_were_checked_per_package_without_a_configuration",
 					"test:src/weft/test/test_service.py::test_a_rename_changes_only_the_element_and_its_references",
 					"test:src/weft/test/test_service.py::test_weft_mcp_serves_the_tools_over_standard_input_and_output",
 					"test:src/weft/test/test_service.py::test_every_tool_runs_on_a_model_in_this_repository",

@@ -49,7 +49,7 @@ package <'weft-001'> WeftSpecification {
 		specId = "weft-001";
 		title = "Weft, a SysML v2 digital thread with git as the record";
 		specBase = "https://zwelz3.github.io/weft/spec.ttl#";
-		version = "0.0.3";
+		version = "0.0.5";
 		status = "draft";
 		authors = "zwelz3";
 		created = "2026-12-03";
@@ -84,7 +84,7 @@ package <'weft-001'> WeftSpecification {
 		}
 
 		item <'DN7'> : DesignConsideration {
-			doc /* Reports (R8). Each report is a set of SPARQL queries over the version holon's projection graphs (the projection and the report graph, decision 0016) and the adapter holons, rendered by a command on a git checkout (`docs/plans/adopter-capabilities.md`, capability C4). */
+			doc /* Reports (R8). Each report is a set of SPARQL queries over the version holon's projection graphs (the projection and the report graph, decision 0016) and the adapter holons, rendered by a command on a git checkout (`docs/plans/adopter-capabilities.md`, capability C4). The comparison of architecture elements (R8.5) reads each ref's normative graph by SELECT queries and emits no triple, by the maintainer's ruling of 2026-12-18 that amends decision 0016 (zwelz3/weft#202). It matches elements by qualified name until element identifiers are stable across refs (R11.1 to R11.3, zwelz3/weft#45), which the maintainer asked to be prioritized. */
 		}
 
 		item <'DN8'> : DesignConsideration {
