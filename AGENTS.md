@@ -56,6 +56,8 @@ Invariants for any session on this repository. Read the project status issue, [z
 
 23. **A small defect is fixed when it is found.** A defect or friction found while using, modeling with, or reviewing Weft is fixed ahead of other open work when its fix is small. A fix is small when it is a local change with one correct behavior and it changes no decision text, no requirement text, no existing term of the graph contract, and none of these rules. The fix is a pull request of its own, or a commit of its own in a pull request that collects such fixes, with a test that fails before it, and it merges as rule 19 states. A finding that is not small is filed as an issue that fits a form (rule 22) and states what makes it not small.
 
+24. **A pull request keeps the model of Weft current.** A pull request that changes what [models/weft/](models/weft/README.md) states makes the matching change to the model in the same pull request, as that README describes. The model states the requirements with their status, tests, and trace keys, and the architecture: the commands, modules, adapters, and packaged directories, the items that pass between components, and the decision records a requirement names. The review of the pull request covers the change to the model, including what no test checks: that the ports, connections, and documentation of a component are true of the code.
+
 ## Findings that are easy to rediscover
 
 - The toolkit's Python package is named `sysmlv2`, and that name on PyPI belongs to an unrelated placeholder project. The bindings are built from source (decision 0002).
