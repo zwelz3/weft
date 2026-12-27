@@ -3,6 +3,7 @@ PREFIX proj: <https://example.org/weft/projection-vocab#>
 
 CONSTRUCT {
   ?dependency a proj:TraceDependency ;
+      proj:traceKind ?definition ;
       proj:traceClient ?client ;
       proj:traceSupplier ?supplier .
 }

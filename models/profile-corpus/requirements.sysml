@@ -73,6 +73,19 @@ package PlantRequirements {
 	#refinement dependency transferRateDetail to transferRate;
 	#trace dependency cabling to transferRate;
 
+	metadata def Prerequisite :> Trace {
+		doc /* The supplier is settled before the client. */
+	}
+	#Prerequisite dependency cabling to transferRate;
+	dependency cabling to transferRate { @Prerequisite; }
+
+	item def <'OPN'> OpenPoint {
+		doc /* A question the design has not settled. */
+	}
+	item <'OPN-001'> sealMaterial : OpenPoint {
+		doc /* Which material the seal of the pump is made of. */
+	}
+
 	part pump1 : Pump {
 		attribute :>> mass = 38 [kg];
 	}
