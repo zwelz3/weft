@@ -187,7 +187,7 @@ The eight holons left out are three more tags and the five sources paired with `
 
 The interior is the **normative graph**, the complete translation of the SysML model at element level. It is large and close to the SysML metamodel, so it suits validation and does not suit a short query. `ComCcsds::comQueue` and everything it owns, down to individual memberships, is in it.
 
-The projection layer restates the parts that matter for traceability in a vocabulary of a few dozen terms, prefix `proj:`. It has two graphs. The first, the projection, holds requirements, components, and `satisfy` claims:
+The projection layer restates the parts that matter for traceability in a vocabulary of a few dozen terms, prefix `proj:`. Two graphs of it are in every version holon. The first, the projection, holds requirements, components, and `satisfy` claims:
 
 ```turtle
 <requirement/SVC-COMQUEUE-013> a proj:Requirement ;
@@ -213,7 +213,27 @@ The second, the report graph, adds what reports show, such as names, texts, veri
     proj:verificationMethod proj:test .
 ```
 
-An intent's query reads the two together. [The graph contract](graph-contract.md#projection-vocabulary) lists every term, and it is the reference for writing a query. The terms of the source holons, such as `dict:` for a dictionary and `tst:` for tests, are in its section [Adapters](graph-contract.md#adapters).
+An intent's query reads the two together, and the two are the **summary** of the version.
+
+In a release after 0.0.5, an intent can also read the **content** of the model's elements: the text of their documentation, the values of their features, and the annotations by the project's own metadata. They are a projection of their own in a third graph, which each version holon has only when an intent the project offers reads it. This is a part of the content graph of the profile corpus, with its IRIs shortened:
+
+```turtle
+<element/sealKit> proj:documentation "The seals and the grease that replace those of one pump. " ;
+    proj:valuedFeature <element/serialNumber> , <element/mass> .
+
+<element/serialNumber> proj:featureName "serialNumber" ;
+    proj:valueIsDefault false ;
+    proj:valueItem <element/item> .
+
+<element/item> proj:position 1 ;
+    proj:value "SK-0007" .
+
+<element/mass> proj:featureName "mass" ;
+    proj:valueIsDefault false ;
+    proj:unreadValue <element/expression> .
+```
+
+The mass has a unit, so the graph says that the model states a value and does not give it. The context of the version holon states which projection each graph belongs to (`mdl:projectionUse`). The maintainer reconsiders before 1.0 where the content is held ([zwelz3/weft#269](https://github.com/zwelz3/weft/issues/269)). [The graph contract](graph-contract.md#projection-vocabulary) lists every term, and it is the reference for writing a query. The terms of the source holons, such as `dict:` for a dictionary and `tst:` for tests, are in its section [Adapters](graph-contract.md#adapters).
 
 The boundary is the graph of policy shapes the Weft package ships, one graph that every version holon shares. A project that selects shapes of its own with the `shapes` key adds a second boundary graph to each version holon whose configuration selects them.
 
@@ -331,6 +351,7 @@ test-inventory = "test-inventory.rq"
 | `focus` | The shape in `shape.ttl` that a run applies to the focus element |
 | `version` | The query that reads the version holon of the selected ref |
 | `[sources]` | For each adapter the intent reads, the query that reads a source holon written by that adapter. The keys are adapter names (`dictionary`, `test-inventory`, `test-results`, `issues`) and not the names of a project's sources |
+| `[projections]` | Optional. Its key `content` names the query that reads the content of the selected ref's version holon. [The guide](guide/project-intents.md#reading-documentation-values-and-project-metadata) has an example |
 
 Naming adapters keeps the definition independent of a project. This file does not mention `dictionary-fa2fe56`; Weft finds that source because its table says `adapter = "dictionary"`.
 
@@ -461,7 +482,7 @@ The run takes these steps:
 1. Weft derives every recorded ref, reads every configured source, and builds all the holons. It finds the focus element in the model at the selected ref.
 2. It creates an empty **working holon** for this run. The working holon's boundary is a copy of the intent's shape graph in which the focus shape targets SVC-COMQUEUE-013.
 3. It picks the templates that apply to `fprime-capture`: the one that reads that ref's version holon, and those that read the source holons paired with that ref or with no ref. Three of the twelve apply. The nine others read other versions or sources paired with them, which is how the run avoids mixing versions.
-4. It traverses the version's template first and the source templates after it. Each query runs on its own input, and its triples are added to the working holon's interior.
+4. It traverses the version's template first, then the template that reads the version's content when the intent has one, and the source templates after it. Each query runs on its own input, and its triples are added to the working holon's interior.
 5. It validates the working holon's membrane. The joined triples are the data, and the intent's shape is the check.
 6. If the report has no Violation, it collects the **content**, the triples that the shape's paths reach from the focus element.
 7. It removes the working holon. The other holons are unchanged.
@@ -575,7 +596,7 @@ The model holon still offers the template, now marked `cga:isTraversable false`.
 }
 ```
 
-A denial says that the project closed the input. A finding says that the data is not there. The version holon's input cannot be closed.
+A denial says that the project closed the input. A finding says that the data is not there. The key also closes the content of the version holon, as `{ projection = "content" }`, and the denial then names the projection. The input that reads the version holon's summary cannot be closed.
 
 Closing an input is guidance and not access control. Anyone with the checkout can open the CSV file.
 
@@ -816,6 +837,7 @@ Each term links to the section of this page that explains it. The second column 
 | [Content](#a-run-fills-a-temporary-holon-and-checks-it) | [Decision 0010](decisions/0010-model-holon.md#built-and-deferred) |
 | [Context](#the-four-layers-say-what-each-graph-is-for) | holonic, `cga:hasContext` |
 | [Denial](#a-run-fills-a-temporary-holon-and-checks-it) | [Decision 0010](decisions/0010-model-holon.md#guidance-not-enforcement) |
+| [Element content](#a-version-holon-holds-one-ref-four-ways) | [Graph contract, Content graph](graph-contract.md#content-graph) |
 | [Finding](#a-run-fills-a-temporary-holon-and-checks-it) | [Decision 0017](decisions/0017-mcp-service.md) |
 | [Focus element](#intents) | [Graph contract, Intents](graph-contract.md#intents) |
 | [Health](#the-membrane-is-the-boundarys-shapes-applied-to-the-interior) | holonic, `cga:MembraneHealth` |

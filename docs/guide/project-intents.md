@@ -13,7 +13,7 @@ The definition has a directory named after the intent, and its queries are in th
 :caption: intents/test-evidence/intent.toml
 ```
 
-`contract` states the version of the [graph contract](../graph-contract.md) the shape and the queries are written against. `version` names the query that reads the model at the selected ref. `[sources]` names one query for each adapter whose files the intent reads. A string names a file of the project's `queries` directory, and `{ shipped = "test-inventory.rq" }` names a query Weft ships.
+`contract` states the version of the [graph contract](../graph-contract.md) the shape and the queries are written against. `version` names the query that reads the model at the selected ref. [Another query](#reading-documentation-values-and-project-metadata) reads documentation and values. `[sources]` names one query for each adapter whose files the intent reads. A string names a file of the project's `queries` directory, and `{ shipped = "test-inventory.rq" }` names a query Weft ships.
 
 The shape states each fact as a path from the requirement:
 
@@ -226,6 +226,109 @@ $ git commit -m "Test the test evidence intent"
 `weft.runner.run_in_working_tree` makes the run on the working tree. It takes the arguments of `run_in_checkout` other than the ref, and the field `working_tree` of the run it returns states what it read.
 
 A CI job that runs the test or the command needs the sysml-toolkit bindings, the standard library, and the commit of every ref `weft.toml` records.
+
+## Reading documentation, values, and project metadata
+
+The query `version` names reads the thread through the model: names, links, claims, and the text of requirements. The documentation of the other elements, the values of features, and the project's own metadata are in a second projection, `content`. An intent reads it when `intent.toml` names a query for it in the table `[projections]`.
+
+This section defines the intent `maintenance`, which collects what a maintainer needs to know about a part. The part has documentation, two values, and an annotation by a metadata definition of the project:
+
+```{literalinclude} example/6-intent/maintenance.sysml
+:language: sysml
+:caption: maintenance.sysml
+```
+
+```{literalinclude} example/6-intent/intents/maintenance/intent.toml
+:language: toml
+:caption: intents/maintenance/intent.toml
+```
+
+The query `version` names reads the summary, which holds the part's short name and none of its content:
+
+```{literalinclude} example/6-intent/intents/queries/part-names.rq
+:language: sparql
+:caption: intents/queries/part-names.rq
+```
+
+The query for `content` reads the content graph alone:
+
+```{literalinclude} example/6-intent/intents/queries/part-content.rq
+:language: sparql
+:caption: intents/queries/part-content.rq
+```
+
+`proj:documentation` holds the text of a `doc` comment. A feature with a value is a `proj:valuedFeature` of the element that owns it. Each item of its value is a `proj:valueItem` with a `proj:position` and either a `proj:value`, which is a text, a number, or a boolean, or a `proj:valueElement`, which is a reference to an element. An annotation is a `proj:metadata` of the element it annotates, and its values are held as a feature's values are.
+
+The shape states each fact as a path from the part:
+
+```{literalinclude} example/6-intent/intents/maintenance/shape.ttl
+:language: turtle
+:caption: intents/maintenance/shape.ttl
+```
+
+`weft.toml` offers the intent:
+
+```{literalinclude} example/6-intent/maintenance-table.toml
+:language: toml
+:caption: weft.toml (append)
+```
+
+```console
+$ git add weft.toml intents maintenance.sysml
+$ weft intent run maintenance --working-tree --focus BAT-1
+...
+  "passed": true,
+  "health": "intact",
+  "findings": [],
+...
+```
+
+`content` holds the facts as Turtle. These are some of them, with the IRIs shortened:
+
+```text
+<BAT-1> proj:shortName "BAT-1" ;
+    proj:documentation "The cell that powers the display when the mains supply fails. " ;
+    proj:valuedFeature <voltage> , <tools> ;
+    proj:metadata <annotation> .
+
+<tools> proj:featureName "tools" ;
+    proj:valueItem <item 1> , <item 2> .
+
+<item 2> proj:position 2 ;
+    proj:value "gloves" .
+```
+
+The documentation text is the one sysml-toolkit gives, which keeps the space before `*/`.
+
+A run on a recorded ref reads the content in the same way.
+
+A value with a unit, a formula, a function call, or a feature chain (`mass = 2 [kg]`, `total = a + b`) has no `proj:valueItem`. The feature has `proj:unreadValue` instead, so `UnreadShape` shows that the model states a value the run did not read. A usage has the values it states, and a value its definition states is on the definition. The graph contract lists [every term and every form of a value](../graph-contract.md#content-graph).
+
+The project closes the content for one intent with an entry of its `closed` list:
+
+```{literalinclude} example/6-intent/closed-content.toml
+:language: toml
+:caption: weft.toml (append)
+```
+
+A run of the intent then ends with a denial that names the projection:
+
+```console
+$ weft intent run maintenance --working-tree --focus BAT-1
+...
+  "content": null,
+  "denial": {
+    "template": "https://example.org/thermostat/holon/model/template/maintenance/working-tree/projection/content",
+    "source": "https://example.org/thermostat/holon/working-tree",
+    "projection": "content"
+  },
+...
+$ echo $?
+1
+$ git reset --hard
+```
+
+The last command removes the example, which the later pages do not use. The summary cannot be closed, and the text of a requirement or a concern is in it.
 
 ## Changing the intent and Weft
 

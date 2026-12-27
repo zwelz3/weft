@@ -1,0 +1,54 @@
+@prefix : <https://example.org/thermostat/intent/maintenance/> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix proj: <https://example.org/weft/projection-vocab#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+
+<https://example.org/thermostat/intent/maintenance>
+    a owl:Ontology .
+
+:PartShape
+    a sh:NodeShape ;
+    sh:property
+        :NameShape , :DocumentationShape ,
+        :FeatureNameShape , :PositionShape , :ValueShape , :UnreadShape ,
+        :AnnotationShape , :AnnotationNameShape , :AnnotationValueShape .
+
+:NameShape
+    a sh:PropertyShape ;
+    sh:path proj:shortName .
+
+:DocumentationShape
+    a sh:PropertyShape ;
+    sh:path proj:documentation ;
+    sh:minCount 1 ;
+    sh:message "The part has no documentation." .
+
+:FeatureNameShape
+    a sh:PropertyShape ;
+    sh:path ( proj:valuedFeature proj:featureName ) .
+
+:PositionShape
+    a sh:PropertyShape ;
+    sh:path ( proj:valuedFeature proj:valueItem proj:position ) .
+
+:ValueShape
+    a sh:PropertyShape ;
+    sh:path ( proj:valuedFeature proj:valueItem proj:value ) .
+
+:UnreadShape
+    a sh:PropertyShape ;
+    sh:path ( proj:valuedFeature proj:unreadValue ) .
+
+:AnnotationShape
+    a sh:PropertyShape ;
+    sh:path ( proj:metadata proj:metadataDefinition proj:qualifiedName ) ;
+    sh:minCount 1 ;
+    sh:message "No maintenance metadata annotates the part." .
+
+:AnnotationNameShape
+    a sh:PropertyShape ;
+    sh:path ( proj:metadata proj:valuedFeature proj:featureName ) .
+
+:AnnotationValueShape
+    a sh:PropertyShape ;
+    sh:path ( proj:metadata proj:valuedFeature proj:valueItem proj:value ) .
