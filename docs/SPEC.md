@@ -691,7 +691,7 @@ This specification states what Weft builds, as requirements with acceptance crit
   - verifiedBy: src/weft/test/test_project_intents.py::test_a_projects_intent_the_rules_refuse_is_refused_naming_the_intent_and_the_file
   - verifiedBy: src/weft/test/test_project_intents.py::test_an_unproduced_warning_and_an_earlier_patch_version_are_read
 
-- R7.14 An intent MUST be able to read element content: the documentation text of the model's elements, the values of their features, and the values of the annotations by the metadata definitions of the project and its library packages, held in the content graph of the selected version holon, a projection apart from the summary projection every intent reads. The intent's definition MUST state that it reads the content projection, an intent that does not state it MUST read the summary projection only, and a run of an intent whose content projection the configuration closes MUST be refused with a denial that names the projection. The content graph MUST hold a value that is a text, an integer, a real whose digits an `xsd:double` gives back, a boolean, a reference to an element, or an ordered list of these, and MUST mark any other value as present and not read. It MUST link an annotation to each feature nested in it that leads to a value (decision 0010, Element content).
+- R7.14 An intent MUST be able to read element content: the documentation text of the model's elements, the values of their features, and the values of the annotations by the metadata definitions of the project and its library packages, held in the content graph of the selected version holon, a projection apart from the summary projection every intent reads. The intent's definition MUST state that it reads the content projection, an intent that does not state it MUST read the summary projection only, and a run of an intent whose content projection the configuration closes MUST be refused with a denial that names the projection. The content graph MUST hold a value that is a text, an integer of at most 4,300 digits, a real whose digits an `xsd:double` gives back, a boolean, a reference to an element, or an ordered list of these, and MUST mark any other value as present and not read. It MUST link an annotation to each feature nested in it that leads to a value (decision 0010, Element content).
   - priority: MUST
   - implementation: verified
   - constrains: Projection, Holons, IntentRunner
@@ -727,6 +727,10 @@ This specification states what Weft builds, as requirements with acceptance crit
   - verifiedBy: src/weft/test/test_element_content.py::test_no_value_of_a_standard_library_annotation_is_held_at_any_depth
   - verifiedBy: src/weft/test/test_element_content.py::test_a_feature_of_a_profile_element_is_not_held
   - verifiedBy: src/weft/test/test_element_content.py::test_a_run_gives_each_template_the_graphs_of_its_projection_alone
+  - verifiedBy: src/weft/test/test_element_content.py::test_a_library_annotation_is_named_only_with_another_fact_or_as_a_value
+  - verifiedBy: src/weft/test/test_element_content.py::test_an_element_a_value_references_is_named_wherever_it_is
+  - verifiedBy: src/weft/test/test_element_content.py::test_the_content_graph_is_the_same_under_every_hash_seed
+  - verifiedBy: src/weft/test/test_project_intents.py::test_an_integer_too_long_to_read_is_marked_and_stops_no_run
 
 ## R8 Reports
 

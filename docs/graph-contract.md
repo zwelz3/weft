@@ -280,7 +280,7 @@ The content graph holds the content of the model's elements that an intent can a
 | `()`, `null` | No item and no `proj:unreadValue` |
 | `5 [kg]`, `1 + 2`, `f(1)`, `pump1.mass`, `{1 + 2}`, `*`, `3.1415926535897932`, and a list that holds one of them | `proj:unreadValue`, and no item |
 
-A value is read as a whole or not at all, so a list with one unread item states no item. The toolkit's JSON holds a number as a string when its number type does not give back the digits. Such an integer is read as an `xsd:integer`. Such a real is unread, because the other reals are `xsd:double` and rounding would change the value. The content graph states no unit, no text of an expression, and no computed result. A feature chain is unread because its last feature alone does not state whose feature it is.
+A value is read as a whole or not at all, so a list with one unread item states no item. The toolkit's JSON holds a number as a string when its number type does not give back the digits. Such an integer is read as an `xsd:integer` when it has at most 4,300 digits, the longest that Python converts from a string by default, and is unread when it has more. Such a real is unread, because the other reals are `xsd:double` and rounding would change the value. The content graph states no unit, no text of an expression, and no computed result. A feature chain is unread because its last feature alone does not state whose feature it is.
 
 A feature is held on the element that owns it, so a usage has the values it states and not those its definition states. A query can follow `proj:definition` of the report graph to the definition for those, with two limits. The report graph gives `proj:definition` only to the elements the `proj:shortName` row names, so a usage of another kind with no declared short name, such as `action b : B;`, has none. Neither the summary nor the content graph links a definition to the definitions it specializes, so for `part p : A;` with `part def A :> A0;` a value stated on `A0` is not reached.
 
@@ -288,7 +288,7 @@ An annotation's values can be on features nested in its features: in `@Plan { st
 
 The graph holds elements with and without a name. It leaves out these:
 
-- An element or annotation of the standard library or of the profile, with the values at any depth of such an annotation. A `proj:valueElement` can be the `urn:uuid` IRI of a standard library element, which then has no name in the graph.
+- An element or annotation of the standard library or of the profile, with the values at any depth of such an annotation. The names of such an annotation and of the features inside it are left out too, with one exception: one that has documentation, that the project's own metadata annotates, or that is the value of a `proj:valueElement` keeps that fact and its names. A `proj:valueElement` can be the `urn:uuid` IRI of a standard library element, which then has no name in the graph.
 - A comment that is not documentation.
 - The argument of an expression, which the toolkit gives as a feature with a value.
 - The subject of a `satisfy` usage, whose value names the satisfying element that `proj:satisfiedBy` states.

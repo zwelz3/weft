@@ -1242,7 +1242,7 @@ package WeftRequirements {
 		}
 
 		requirement <'R7.14'> {
-			doc /* An intent MUST be able to read element content: the documentation text of the model's elements, the values of their features, and the values of the annotations by the metadata definitions of the project and its library packages, held in the content graph of the selected version holon, a projection apart from the summary projection every intent reads. The intent's definition MUST state that it reads the content projection, an intent that does not state it MUST read the summary projection only, and a run of an intent whose content projection the configuration closes MUST be refused with a denial that names the projection. The content graph MUST hold a value that is a text, an integer, a real whose digits an `xsd:double` gives back, a boolean, a reference to an element, or an ordered list of these, and MUST mark any other value as present and not read. It MUST link an annotation to each feature nested in it that leads to a value (decision 0010, Element content). */
+			doc /* An intent MUST be able to read element content: the documentation text of the model's elements, the values of their features, and the values of the annotations by the metadata definitions of the project and its library packages, held in the content graph of the selected version holon, a projection apart from the summary projection every intent reads. The intent's definition MUST state that it reads the content projection, an intent that does not state it MUST read the summary projection only, and a run of an intent whose content projection the configuration closes MUST be refused with a denial that names the projection. The content graph MUST hold a value that is a text, an integer of at most 4,300 digits, a real whose digits an `xsd:double` gives back, a boolean, a reference to an element, or an ordered list of these, and MUST mark any other value as present and not read. It MUST link an annotation to each feature nested in it that leads to a value (decision 0010, Element content). */
 			comment acceptance1 /* Given a project intent that names a query for the content projection and an element with documentation, a feature with a literal value, and an annotation by a metadata definition of the project, when the intent runs on a recorded ref or on the working tree, then its content holds the documentation text, the value, and the annotation's values. */
 			comment acceptance2 /* Given a feature whose value is a quantity with a unit, a computation, a feature chain, or a real whose digits an `xsd:double` does not give back, when the content graph is derived, then it links the feature to the expression as an unread value and states no item of the value. */
 			comment acceptance3 /* Given a model holon that offers an intent that reads the content projection and one that does not, when the second runs, then no triple of the content graph reaches its working holon and its result is the one it has when no intent reads the content. */
@@ -1286,7 +1286,11 @@ package WeftRequirements {
 					"test:src/weft/test/test_element_content.py::test_a_value_nested_in_an_annotation_is_reached_from_it_feature_by_feature",
 					"test:src/weft/test/test_element_content.py::test_no_value_of_a_standard_library_annotation_is_held_at_any_depth",
 					"test:src/weft/test/test_element_content.py::test_a_feature_of_a_profile_element_is_not_held",
-					"test:src/weft/test/test_element_content.py::test_a_run_gives_each_template_the_graphs_of_its_projection_alone"
+					"test:src/weft/test/test_element_content.py::test_a_run_gives_each_template_the_graphs_of_its_projection_alone",
+					"test:src/weft/test/test_element_content.py::test_a_library_annotation_is_named_only_with_another_fact_or_as_a_value",
+					"test:src/weft/test/test_element_content.py::test_an_element_a_value_references_is_named_wherever_it_is",
+					"test:src/weft/test/test_element_content.py::test_the_content_graph_is_the_same_under_every_hash_seed",
+					"test:src/weft/test/test_project_intents.py::test_an_integer_too_long_to_read_is_marked_and_stops_no_run"
 				);
 				trackedBy = "issue:206";
 				decidedBy = "decision:0010";
