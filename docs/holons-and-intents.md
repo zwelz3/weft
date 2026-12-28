@@ -661,7 +661,7 @@ The files are read from the working tree, and git must track each one (`git add`
 `issue-status` answers a question that `verification-task` does not: what is the state of the issues that track a requirement? A model names those issues in its `TraceLinks` metadata, and an issue snapshot, a CSV file that `weft sync issues` or a project's own script writes, holds their titles and states. This is `issue-status/intent.toml`:
 
 ```toml
-contract = "0.16.0"
+contract = "0.17.0"
 label = "Status of the issues that track a requirement"
 focus = "RequirementShape"
 version = "tracked-requirement.rq"
@@ -758,10 +758,10 @@ The content joins the model to the snapshot and to the test inventory:
 <test/pump%2Etest_mass%2Etest_wet_mass> tst:name "pump.test_mass.test_wet_mass" .
 ```
 
-The provenance of a project intent's run says which definition was applied:
+The provenance of a project intent's run says which definition was applied. It says so on the run's working holon, whose IRI no other run has, so the statements of two runs stay apart when their records are merged:
 
 ```turtle
-<intent/issue-status> mdl:definitionHeadNamesCommit true ;
+<holon/working/…> mdl:definitionHeadNamesCommit true ;
     mdl:definitionHead "…" ;
     mdl:definitionDiffersFromHead false .
 ```
