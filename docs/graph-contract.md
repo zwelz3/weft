@@ -251,7 +251,7 @@ The report graphs of the stand-in pump model, the F Prime model, and the profile
 
 ### Content graph
 
-The content graph holds the content of the model's elements that an intent can ask for: the text of their documentation, the values of their features, and their annotations by the project's own metadata (decision 0010, Element content; R7.14). `weft.projection.element_content` derives it from the normative graph alone. `weft.holons.build_holons` calls it only when an intent the model holon offers names the content projection, and no report, page, or validation reads the graph. The queries are in `src/weft/construct/content/`, one file per term group. No query mints an IRI: each node is the normative graph's IRI for the element, the feature, the annotation, or the expression.
+The content graph holds the content of the model's elements that an intent can ask for: the text of their documentation, the values of their features, and their annotations by the project's own metadata (decision 0010, Element content; R7.14). `weft.projection.element_content` derives it from the normative graph and the names of the standard library's units, which the normative graph lacks and sysml-toolkit gives with the export (`weft.toolkit.Export.library_names`). `weft.holons.build_holons` calls it only when an intent the model holon offers names the content projection, and no report, page, or validation reads the graph. The queries are in `src/weft/construct/content/`, one file per term group. No query mints an IRI: each node is the normative graph's IRI for the element, the feature, the annotation, or the expression.
 
 | Term | Kind | Range | Derived from | Query |
 |---|---|---|---|---|
@@ -266,10 +266,12 @@ The content graph holds the content of the model's elements that an intent can a
 | `proj:position` | Datatype property | `xsd:integer` | The item's position in the value, from 1 | None |
 | `proj:value` | Datatype property | None declared; an `xsd:string`, `xsd:integer`, `xsd:double`, or `xsd:boolean` literal | The text, number, or boolean the item states | None |
 | `proj:valueElement` | Object property | None declared | The `tk:referent` of an item that is a `sysml:FeatureReferenceExpression` | None |
+| `proj:numericValue` | Datatype property | None declared; an `xsd:integer` or `xsd:double` literal | The number of an item that is a quantity, with its sign | None |
+| `proj:measurementReference` | Object property | None declared | The `tk:referent` of the unit of an item that is a quantity | None |
 | `proj:unreadValue` | Object property | None declared | From a valued feature to the expression of its value, when no item is read from it | None |
-| `proj:qualifiedName`, `proj:shortName` | Datatype property | `xsd:string` | The `tk:qualifiedName` and `tk:declaredShortName` of each element that has documentation, a valued feature, or an annotation, of each valued feature, of each `proj:metadataDefinition` value, and of each `proj:valueElement` value | The three queries, and none for a `proj:valueElement` value |
+| `proj:qualifiedName`, `proj:shortName` | Datatype property | `xsd:string` | The `tk:qualifiedName` and `tk:declaredShortName` of each element that has documentation, a valued feature, or an annotation, of each valued feature, of each `proj:metadataDefinition` value, of each `proj:valueElement` value, and of each `proj:measurementReference` value; for a unit of the standard library, the names sysml-toolkit gives | The three queries, and none for a `proj:valueElement` or `proj:measurementReference` value |
 
-`weft.projection.value_items` reads a value. The terms it gives have no query, because the order of a list, the sign of a number, and the nesting of a list are not a graph pattern. `proj:nestedFeature` has none either, because it starts at the innermost annotation a feature is in:
+`weft.projection.value_items` reads a value. The terms it gives have no query, because the order of a list, the sign of a number, the arguments of a quantity, and the nesting of a list are not a graph pattern. `proj:nestedFeature` has none either, because it starts at the innermost annotation a feature is in:
 
 | Value in the model | In the content graph |
 |---|---|
@@ -277,10 +279,23 @@ The content graph holds the content of the model's elements that an intent can a
 | `-5`, `+2.5` | One item with the signed number |
 | `Kind::high`, `pump1` | One item with `proj:valueElement` |
 | `(30, 90, 365)` | One item per element, in order. A list in a list is replaced by its items, as SysML's sequences are flat |
+| `5 [kg]`, `5.25 [SI::kg]`, `5 ['m/s']`, `364 [smoot]` | One item with `proj:numericValue` and `proj:measurementReference` |
+| `-5 [m]`, `(-5) [m]`, `+5 [m]` | One such item with the signed number |
+| `(1 [kg], 2 [g], 3)` | One item per element, in order, each a quantity or a plain value |
 | `()`, `null` | No item and no `proj:unreadValue` |
-| `5 [kg]`, `1 + 2`, `f(1)`, `pump1.mass`, `{1 + 2}`, `*`, `3.1415926535897932`, and a list that holds one of them | `proj:unreadValue`, and no item |
+| `5 [m/s]`, `5 [m^2]`, `5 [1/s]`: a unit that is an expression | `proj:unreadValue`, and no item |
+| `(1, 2, 3) [frame]`, `(1, 2, 3) [kg]`: several numbers with one reference, which SysML reads as one vector or tensor | `proj:unreadValue`, and no item |
+| `(2 * 5) [kg]`, `n [kg]`, `2 * 5 [kg]`, `5 [kg] + 200 [g]`, `new MassValue(5, kg)` | `proj:unreadValue`, and no item |
+| `1 + 2`, `f(1)`, `pump1.mass`, `{1 + 2}`, `*`, `3.1415926535897932`, and a list that holds an unread form of this table | `proj:unreadValue`, and no item |
 
-A value is read as a whole or not at all, so a list with one unread item states no item. The toolkit's JSON holds a number as a string when its number type does not give back the digits. Such an integer is read as an `xsd:integer` when it has at most 4,300 digits, the longest that Python converts from a string by default, and is unread when it has more. Such a real is unread, because the other reals are `xsd:double` and rounding would change the value. The content graph states no unit, no text of an expression, and no computed result. A feature chain is unread because its last feature alone does not state whose feature it is.
+A value is read as a whole or not at all, so a list with one unread item states no item. The toolkit's JSON holds a number as a string when its number type does not give back the digits. Such an integer is read as an `xsd:integer` when it has at most 4,300 digits, the longest that Python converts from a string by default, and is unread when it has more. Such a real is unread, because the other reals are `xsd:double` and rounding would change the value. The same rules hold for the number of a quantity. The content graph states no text of an expression and no computed result. A feature chain is unread because its last feature alone does not state whose feature it is.
+
+An item that is a quantity has no `proj:value`, so a query for `proj:value` alone returns no number without its unit. A query that selects items by `proj:position` returns the item and shows neither. The three rules below state what `proj:measurementReference` is:
+
+- It is the element the model names in the brackets, through an alias or an import, in whatever spelling. `5 [kg]`, `5 [SI::kg]`, and `5 [kilogram]` reference one element. `5 [n]` with an attribute `n` of the project references `n`. Weft does not check that the element is a unit, because SysML states that constraint and sysml-toolkit checks it (AGENTS.md rule 6).
+- It can be a unit, an interval scale such as `'°C_abs'`, a logarithmic scale, or a coordinate frame. The graph states no conversion, no dimension, and no zero shift, so numbers of two items compare only when their references are the same.
+- A unit of the standard library is its `urn:uuid` IRI with `proj:qualifiedName` and, when it declares one, `proj:shortName`. The graph holds nothing else of it. A unit the project defines has the names the normative graph gives it. When it has a value of its own, such as `attribute speedUnit : SpeedUnit = m/s;`, that value is held as another feature's is, and here it is unread.
+
 
 A feature is held on the element that owns it, so a usage has the values it states and not those its definition states. A query can follow `proj:definition` of the report graph to the definition for those, with two limits. The report graph gives `proj:definition` only to the elements the `proj:shortName` row names, so a usage of another kind with no declared short name, such as `action b : B;`, has none. Neither the summary nor the content graph links a definition to the definitions it specializes, so for `part p : A;` with `part def A :> A0;` a value stated on `A0` is not reached.
 
@@ -288,7 +303,7 @@ An annotation's values can be on features nested in its features: in `@Plan { st
 
 The graph holds elements with and without a name. It leaves out these:
 
-- An element or annotation of the standard library or of the profile, with the values at any depth of such an annotation. The names of such an annotation and of the features inside it are left out too, with one exception: one that has documentation, that the project's own metadata annotates, or that is the value of a `proj:valueElement` keeps that fact and its names. A `proj:valueElement` can be the `urn:uuid` IRI of a standard library element, which then has no name in the graph.
+- An element or annotation of the standard library or of the profile, with the values at any depth of such an annotation. The names of such an annotation and of the features inside it are left out too, with one exception: one that has documentation, that the project's own metadata annotates, or that is the value of a `proj:valueElement` keeps that fact and its names. A `proj:valueElement` can be the `urn:uuid` IRI of a standard library element, which then has no name in the graph unless it is also the unit of a quantity.
 - A comment that is not documentation.
 - The argument of an expression, which the toolkit gives as a feature with a value.
 - The subject of a `satisfy` usage, whose value names the satisfying element that `proj:satisfiedBy` states.
@@ -556,7 +571,15 @@ The outputs of the service's `list_intents` and `run_intent` state each intent's
 
 ## Versioning of the contract
 
-The contract carries its own version, and a change to emitted triples increments it regardless of the package version (AGENTS.md rule 3). After 0.12.0, a change that is not additive increments the minor version, and an additive change increments the patch version; decision 0020 defines additive. Each "Changes from" entry states which kind the increment is. Earlier versions incremented the minor version for every change. Version: **0.16.3**, which `weft.vocabulary.CONTRACT_VERSION` holds. Version 0.2.0 was the first version the package implements. The contract covers the configuration format, the IRI minting rules, the toolkit-JSON-to-RDF mapping, the trace links, the ordered-property representation, the library package export, the projection vocabulary, the adapters, the holons, and the intents. Shape derivation (`spike/shapes/`) is not yet covered.
+The contract carries its own version, and a change to emitted triples increments it regardless of the package version (AGENTS.md rule 3). After 0.12.0, a change that is not additive increments the minor version, and an additive change increments the patch version; decision 0020 defines additive. Each "Changes from" entry states which kind the increment is. Earlier versions incremented the minor version for every change. Version: **0.17.0**, which `weft.vocabulary.CONTRACT_VERSION` holds. Version 0.2.0 was the first version the package implements. The contract covers the configuration format, the IRI minting rules, the toolkit-JSON-to-RDF mapping, the trace links, the ordered-property representation, the library package export, the projection vocabulary, the adapters, the holons, and the intents. Shape derivation (`spike/shapes/`) is not yet covered.
+
+Changes from 0.16.3 (not additive):
+
+- The content graph states a quantity, a number with a unit the model names, such as `5 [kg]` (Content graph; decision 0010, Element content). The feature of such a value has one `proj:valueItem` with `proj:position`, `proj:numericValue`, and `proj:measurementReference`, and the unit has `proj:qualifiedName` and `proj:shortName`. The projection vocabulary adds `proj:numericValue` and `proj:measurementReference`.
+- The increment is not additive (decision 0020), because `proj:unreadValue` no longer marks these values: a feature whose value is such a quantity, or a list whose every item 0.16.3 read or is such a quantity, loses its one `proj:unreadValue` triple. No other triple of the content graph is lost, and no IRI, no other term, and no range changes. A library unit that 0.16.3 emitted without a name, as a `proj:valueElement`, gains its names when a quantity of the model has it as its unit.
+- No release of Weft implements 0.16.3. A project whose intent reads the content graph of a checkout of Weft restates its `contract` key, and a query that takes `proj:unreadValue` for every quantity reads the two terms instead. The normative graph, the projection, the report graph, and every report and page are those of 0.16.3.
+- `models/profile-corpus/requirements.sysml` gains the attribute `packedMass`, whose value is a sum and stays unread. The corpus's normative graph holds 1,847 elements in place of 1,745, and its report graph does not change.
+- The Python API `weft.projection` adds `ElementNames`, `Quantity`, `operation`, `referenced_element`, `signed_number`, `quantity_value`, `quantity_triples`, and `name_triples`, and `element_content` and `value_triples` require the argument `library_names`. `weft.toolkit` adds `referenced_library_names`, and `weft.toolkit.Export`, `weft.holons.Version`, and `weft.holons.WorkingTreeVersion` the field `library_names`.
 
 Changes from 0.16.2 (additive):
 

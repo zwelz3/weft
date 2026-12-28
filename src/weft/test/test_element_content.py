@@ -2,6 +2,7 @@
 summary projection (decision 0010, Element content)."""
 
 import os
+import pickle
 import subprocess
 import sys
 from contextlib import nullcontext
@@ -56,7 +57,58 @@ FEATURES: dict[str, Any] = {
     "nothing : Integer [0..*] = null": [],
     "literal : Kind = Kind::high": ["P::Kind::high"],
     "elements [0..*] = (spare, 7)": ["P::spare", 7],
-    "quantity : MassValue = 5 [kg]": UNREAD,
+    "quantity : MassValue = 5 [kg]": [(5, "SI::kilogram", "kg")],
+    "qualified : MassValue = 5 [SI::kg]": [(5, "SI::kilogram", "kg")],
+    "longName = 5 [kilogram]": [(5, "SI::kilogram", "kg")],
+    "fraction : MassValue = 5.25 [kg]": [(5.25, "SI::kilogram", "kg")],
+    "fall : LengthValue = -5 [m]": [(-5, "SI::metre", "m")],
+    "fallInside : LengthValue = (-5) [m]": [(-5, "SI::metre", "m")],
+    "rise : LengthValue = +5.5 [m]": [(5.5, "SI::metre", "m")],
+    "fallTwice : LengthValue = -((-5) [m])": UNREAD,
+    "fallAgain : LengthValue = -(-(5 [m]))": UNREAD,
+    "prefixed : LengthValue = 5 [mm]": [(5, "SI::millimetre", "mm")],
+    "newtons : ForceValue = 5 [N]": [(5, "SI::newton", "N")],
+    "namedQuotient : SpeedValue = 5 ['m/s']": [(5, "SI::'metre per second'", "m/s")],
+    "aliased = 5 ['m/s\u00b2']": [
+        (5, "SI::'metre second to the power minus 2'", "m\u22c5s\u207b\u00b2")
+    ],
+    "pound : MassValue = 5 [lb]": [(5, "USCustomaryUnits::'pound (avoirdupois)'", "lb")],
+    "smoots : LengthValue = 364 [smoot]": [(364, "P::'smoot unit'", "smoot")],
+    "warm = 20 ['\u00b0C_abs']": [
+        (20, "SI::'degree celsius (absolute temperature scale)'", "\u00b0C_abs")
+    ],
+    "warmer = 20 ['\u00b0C']": [(20, "SI::'degree celsius (temperature difference)'", "\u00b0C")],
+    "loud = 20 [dBm]": [(20, "P::'decibel milliwatt'", "dBm")],
+    "ratio = 5 [one]": [(5, "MeasurementReferences::one", None)],
+    "speedByUnit : SpeedValue = 5 [speedUnit]": [(5, "P::speedUnit", None)],
+    "byNoUnit = 5 [ordinary]": [(5, "P::ordinary", None)],
+    "masses : MassValue [*] = (3 [kg], 1 [g], (2 [kg], 1 [g]))": [
+        (3, "SI::kilogram", "kg"),
+        (1, "SI::gram", "g"),
+        (2, "SI::kilogram", "kg"),
+        (1, "SI::gram", "g"),
+    ],
+    "mixed [*] = (1 [kg], 2, spare)": [(1, "SI::kilogram", "kg"), 2, "P::spare"],
+    "longMass = 123456789012345678901234567890 [kg]": [
+        (123456789012345678901234567890, "SI::kilogram", "kg")
+    ],
+    f"longestMass = -{'7' * 4300} [kg]": [(-int("7" * 4300), "SI::kilogram", "kg")],
+    f"longerMass = {'7' * 4301} [kg]": UNREAD,
+    "digitsOfMass : MassValue = 3.1415926535897932 [kg]": UNREAD,
+    "quotient : SpeedValue = 5 [m/s]": UNREAD,
+    "power : AreaValue = 5 [m^2]": UNREAD,
+    "vector = (1, 2, 3) [bodyFrame]": UNREAD,
+    "numbers = (1, 2, 3) [kg]": UNREAD,
+    "computedNumber : MassValue = (2 * 5) [kg]": UNREAD,
+    "referencedNumber = ordinary [kg]": UNREAD,
+    "scaled : MassValue = 2 * 5 [kg]": UNREAD,
+    "added : MassValue = 5 [kg] + 200 [g]": UNREAD,
+    "partialMasses : MassValue [*] = (1 [kg], 2 * 3 [kg])": UNREAD,
+    "span = 1 [m] .. 2 [m]": UNREAD,
+    "constructed = new MassValue(5, kg)": UNREAD,
+    "chosen = if true ? 5 [kg] else 6 [kg]": UNREAD,
+    "unit = kg": ["SI::kilogram"],
+    "otherUnit = mol": [None],
     "sum : Integer = 1 + 2": UNREAD,
     "partial : Integer [0..*] = (1, 2 + 3)": UNREAD,
     "result : Integer = double(2)": UNREAD,
@@ -74,7 +126,9 @@ FEATURES: dict[str, Any] = {
     "minus : Real = -3.1415926535897932": UNREAD,
     "vast : Real = 1e400": UNREAD,
 }
-"""The items of each feature's value, an element by its qualified name, or :data:`UNREAD`."""
+"""The items of each feature's value, or :data:`UNREAD`. An element is given by its qualified
+name, ``None`` when the graph holds none, and a quantity by its number and the qualified and the
+short name of its unit."""
 
 
 def named(declaration):
@@ -86,6 +140,17 @@ TEXT = f"""package P {{
     private import ScalarValues::*;
     private import ISQ::*;
     private import SI::*;
+    private import USCustomaryUnits::*;
+    private import MeasurementReferences::*;
+    attribute <smoot> 'smoot unit' : LengthUnit {{
+        :>> unitConversion : ConversionByConvention {{
+            :>> referenceUnit = m; :>> conversionFactor = 1.702;
+        }}
+    }}
+    attribute <dBm> 'decibel milliwatt' : LogarithmicScale;
+    attribute bodyFrame : CartesianSpatial3dCoordinateFrame {{ :>> mRefs = (mm, mm, mm); }}
+    attribute speedUnit : SpeedUnit = m/s;
+    attribute ordinary = 3;
     doc /* The package. */
     metadata def Risk {{
         doc /* A risk. */
@@ -96,6 +161,7 @@ TEXT = f"""package P {{
     metadata def Hazard :> Risk;
     metadata def Plan {{
         attribute owner : String;
+        attribute limit : MassValue;
         attribute stage {{ attribute days : Integer; attribute review {{ attribute days; }} }}
         attribute unused {{ attribute days; }}
     }}
@@ -106,6 +172,7 @@ TEXT = f"""package P {{
         doc Purpose /* What it is for. */
         attribute mass;
         attribute speed default = 7;
+        attribute power : PowerValue default = 90 [W];
         attribute unvalued : Integer;
         attribute <'SN'> = 4;
     }}
@@ -116,7 +183,8 @@ TEXT = f"""package P {{
     attribute within = annotated::named::explanation::referenced;
     #Risk part annotated {{
         @Hazard {{ level = 3; note = "hot"; }}
-        @Plan {{ owner = "ops"; stage {{ days = 3; review {{ days = 1 + 1; }} }} unused; }}
+        @Plan {{ owner = "ops"; limit = 9 [kg];
+            stage {{ days = 3; review {{ days = 1 + 1; }} }} unused; }}
         @ModelingMetadata::Rationale {{
             text = "of the library";
             explanation {{ attribute hidden = 5; }}
@@ -141,19 +209,27 @@ TEXT = f"""package P {{
 
 @pytest.fixture(scope="module")
 def small(library):
-    """The normative graph and the content graph of :data:`TEXT`."""
+    """The normative graph and the content graph of :data:`TEXT`, and the names the content
+    graph takes from the standard library."""
     from weft.toolkit import export_texts
 
     configuration = Configuration(base=BASE)
     exported = export_texts([("p.sysml", TEXT)], library, (), configuration)
     normative = derive(exported.elements, configuration)
-    return normative, element_content(normative)
+    content = element_content(normative, exported.library_names)
+    return normative, content, exported.library_names
 
 
 def element(content, name):
     """The one element the content graph names ``name``."""
     (found,) = content.subjects(PROJECTION.qualifiedName, Literal(name))
     return found
+
+
+def text(content, node, term):
+    """The literal ``content`` holds of ``node`` for ``term`` as a string, or ``None``."""
+    found = content.value(node, term)
+    return None if found is None else str(found)
 
 
 def value(content, feature):
@@ -166,26 +242,59 @@ def value(content, feature):
         (position,) = content.objects(item, PROJECTION.position)
         literals = [found.value for found in content.objects(item, PROJECTION.value)]
         referenced = [
-            str(content.value(found, PROJECTION.qualifiedName))
+            text(content, found, PROJECTION.qualifiedName)
             for found in content.objects(item, PROJECTION.valueElement)
         ]
-        (items[position.value],) = literals + referenced
+        measured = [
+            (
+                number.value,
+                text(content, unit, PROJECTION.qualifiedName),
+                text(content, unit, PROJECTION.shortName),
+            )
+            for number in content.objects(item, PROJECTION.numericValue)
+            for unit in content.objects(item, PROJECTION.measurementReference)
+        ]
+        (items[position.value],) = literals + referenced + measured
     assert sorted(items) == list(range(1, len(items) + 1))
     return [items[position] for position in sorted(items)]
 
 
 @pytest.mark.parametrize("declaration", FEATURES, ids=named)
 def test_a_value_is_held_item_by_item_or_marked_unread(small, declaration):
-    _, content = small
+    _, content, _ = small
     feature = element(content, f"P::values::{named(declaration)}")
     assert (element(content, "P::values"), PROJECTION.valuedFeature, feature) in content
     found, expected = value(content, feature), FEATURES[declaration]
-    assert found == expected
-    assert [type(item) for item in found] == [type(item) for item in expected]
+    assert repr(found) == repr(expected)
+
+
+def test_a_unit_is_referenced_by_its_omg_identifier_and_named_and_nothing_else_is_held_of_it(small):
+    _, content, _ = small
+    (item,) = content.objects(element(content, "P::values::quantity"), PROJECTION.valueItem)
+    kilogram = URIRef("urn:uuid:bb1d79c2-1306-5b35-a807-93e46fc3431c")
+    assert set(content.predicate_objects(item)) == {
+        (PROJECTION.position, Literal(1)),
+        (PROJECTION.numericValue, Literal(5)),
+        (PROJECTION.measurementReference, kilogram),
+    }
+    assert set(content.predicate_objects(kilogram)) == {
+        (PROJECTION.qualifiedName, Literal("SI::kilogram")),
+        (PROJECTION.shortName, Literal("kg")),
+    }
+
+
+def test_the_library_names_give_the_content_graph_the_names_of_units_and_nothing_else(small):
+    normative, content, names = small
+    without = element_content(normative, {})
+    units = set(content.objects(None, PROJECTION.measurementReference))
+    assert set(without) < set(content)
+    for subject, predicate, _ in set(content) - set(without):
+        assert subject in units & set(names)
+        assert predicate in {PROJECTION.qualifiedName, PROJECTION.shortName}
 
 
 def test_a_feature_without_a_value_states_none_and_a_default_is_marked(small):
-    _, content = small
+    _, content, _ = small
     pump = element(content, "P::Pump")
     features = {
         str(content.value(feature, PROJECTION.featureName, default="")): (
@@ -194,13 +303,17 @@ def test_a_feature_without_a_value_states_none_and_a_default_is_marked(small):
         )
         for feature in content.objects(pump, PROJECTION.valuedFeature)
     }
-    assert features == {"speed": ([7], True), "": ([4], False)}
+    assert features == {
+        "speed": ([7], True),
+        "power": ([(90, "SI::watt", "W")], True),
+        "": ([4], False),
+    }
     redefining = element(content, "P::spare::mass")
     assert content.value(redefining, PROJECTION.featureName) == Literal("mass")
 
 
 def test_documentation_is_held_of_an_element_of_any_kind_named_or_not(small):
-    _, content = small
+    _, content, _ = small
     texts: dict[str, set[str]] = {}
     for subject, text in content.subject_objects(PROJECTION.documentation):
         name = str(content.value(subject, PROJECTION.qualifiedName, default=""))
@@ -218,7 +331,7 @@ def test_documentation_is_held_of_an_element_of_any_kind_named_or_not(small):
 
 
 def test_an_annotation_by_the_projects_metadata_states_its_definition_and_its_values(small):
-    _, content = small
+    _, content, _ = small
     found = {}
     for metadata in content.objects(element(content, "P::annotated"), PROJECTION.metadata):
         definition = content.value(metadata, PROJECTION.metadataDefinition)
@@ -229,12 +342,12 @@ def test_an_annotation_by_the_projects_metadata_states_its_definition_and_its_va
     assert found == {
         "P::Hazard": {"level": [3], "note": ["hot"]},
         "P::Risk": {},
-        "P::Plan": {"owner": ["ops"]},
+        "P::Plan": {"owner": ["ops"], "limit": [(9, "SI::kilogram", "kg")]},
     }
 
 
 def test_a_value_nested_in_an_annotation_is_reached_from_it_feature_by_feature(small):
-    _, content = small
+    _, content, _ = small
 
     def held(node):
         """The values on ``node`` and, by name, on the features nested in it."""
@@ -252,11 +365,12 @@ def test_a_value_nested_in_an_annotation_is_reached_from_it_feature_by_feature(s
         if content.value(metadata, PROJECTION.metadataDefinition) == element(content, "P::Plan")
     )
     review: Any = {"review": ({"days": UNREAD}, {})}
-    assert held(plan) == ({"owner": ["ops"]}, {"stage": ({"days": [3]}, review)})
+    owned = {"owner": ["ops"], "limit": [(9, "SI::kilogram", "kg")]}
+    assert held(plan) == (owned, {"stage": ({"days": [3]}, review)})
 
 
 def test_no_value_of_a_standard_library_annotation_is_held_at_any_depth(small):
-    normative, content = small
+    normative, content, _ = small
     stated = set(normative.objects(None, TOOLKIT_PROPERTY.value))
     assert {Literal("of the library"), Literal(5)} <= stated
     assert Literal("of the library") not in set(content.objects(None, PROJECTION.value))
@@ -264,7 +378,7 @@ def test_no_value_of_a_standard_library_annotation_is_held_at_any_depth(small):
 
 
 def test_a_library_annotation_is_named_only_with_another_fact_or_as_a_value(small):
-    _, content = small
+    _, content, _ = small
     names = {str(name) for name in content.objects(None, PROJECTION.qualifiedName)}
     inside = {name for name in names if name.startswith("P::annotated::")}
     assert inside == {
@@ -279,7 +393,7 @@ def test_a_library_annotation_is_named_only_with_another_fact_or_as_a_value(smal
 
 
 def test_an_element_a_value_references_is_named_wherever_it_is(small):
-    _, content = small
+    _, content, _ = small
     (item,) = content.objects(element(content, "P::within"), PROJECTION.valueItem)
     referenced = content.value(item, PROJECTION.valueElement)
     assert set(content.predicate_objects(referenced)) == {
@@ -288,19 +402,23 @@ def test_an_element_a_value_references_is_named_wherever_it_is(small):
 
 
 def test_the_content_graph_is_the_same_under_every_hash_seed(small, tmp_path):
-    normative, content = small
-    path = tmp_path / "normative.nt"
+    normative, content, names = small
+    path, named = tmp_path / "normative.nt", tmp_path / "names.pickle"
     normative.serialize(path, format="nt", encoding="utf-8")
+    named.write_bytes(pickle.dumps(names))
     code = (
-        "import sys; from rdflib import Graph; from weft.projection import element_content; "
+        "import pathlib, pickle, sys; from rdflib import Graph; "
+        "from weft.projection import element_content; "
         "normative = Graph().parse(sys.argv[1], format='nt'); "
-        "element_content(normative).serialize(sys.argv[2], format='nt', encoding='utf-8')"
+        "names = pickle.loads(pathlib.Path(sys.argv[2]).read_bytes()); "
+        "content = element_content(normative, names); "
+        "content.serialize(sys.argv[3], format='nt', encoding='utf-8')"
     )
     source = str(Path(weft.__file__).parent.parent)
     for seed in range(6):
         written = tmp_path / f"{seed}.nt"
         subprocess.run(
-            [sys.executable, "-c", code, str(path), str(written)],
+            [sys.executable, "-c", code, str(path), str(named), str(written)],
             check=True,
             env={
                 **os.environ,
@@ -319,12 +437,12 @@ def test_a_feature_of_a_profile_element_is_not_held():
         normative.add((membership, TOOLKIT_PROPERTY.featureWithValue, feature))
         normative.add((membership, TOOLKIT_PROPERTY.isDefault, Literal(False)))
         normative.add((feature, TOOLKIT_PROPERTY.owner, URIRef(f"{base}owner")))
-    valued = set(element_content(normative).objects(None, PROJECTION.valuedFeature))
+    valued = set(element_content(normative, {}).objects(None, PROJECTION.valuedFeature))
     assert valued == {URIRef(f"{BASE}own")}
 
 
 def test_the_content_graph_leaves_out_arguments_satisfied_subjects_and_empty_values(small):
-    normative, content = small
+    normative, content, _ = small
     valued = set(content.subjects(PROJECTION.valueIsDefault, None))
     assert valued == set(content.objects(None, PROJECTION.valuedFeature))
     assert not valued & set(normative.subjects(RDF.type, SYSML.Feature))
@@ -333,12 +451,14 @@ def test_the_content_graph_leaves_out_arguments_satisfied_subjects_and_empty_val
     assert satisfied and not owners & satisfied
 
 
-def test_the_corpus_content_holds_nothing_of_the_profile_or_the_standard_library(
-    corpus_graph, corpus_configuration
+def test_the_corpus_content_holds_nothing_of_the_profile_and_of_the_standard_library_only_units(
+    corpus_graph, corpus_export, corpus_configuration
 ):
-    content = element_content(corpus_graph)
+    content = element_content(corpus_graph, corpus_export.library_names)
     base = corpus_configuration.project_base()
-    assert all(str(subject).startswith(base) for subject in content.subjects())
+    units = set(content.objects(None, PROJECTION.measurementReference))
+    of_library = {node for node in content.subjects() if not str(node).startswith(base)}
+    assert of_library and of_library <= units
     definitions = {
         str(content.value(definition, PROJECTION.qualifiedName))
         for definition in content.objects(None, PROJECTION.metadataDefinition)
@@ -352,9 +472,11 @@ def test_the_corpus_content_holds_nothing_of_the_profile_or_the_standard_library
     assert of_profile and not of_profile & set(content.all_nodes())
 
 
-def test_every_term_of_the_content_graph_has_the_range_the_vocabulary_declares(small, corpus_graph):
+def test_every_term_of_the_content_graph_has_the_range_the_vocabulary_declares(
+    small, corpus_graph, corpus_export
+):
     terms = vocabulary()
-    for content in (small[1], element_content(corpus_graph)):
+    for content in (small[1], element_content(corpus_graph, corpus_export.library_names)):
         for _, predicate, node in content:
             kind = terms.value(predicate, RDF.type)
             assert isinstance(node, URIRef if kind == OWL.ObjectProperty else Literal), predicate
@@ -382,7 +504,7 @@ def reader(name, content):
 
 
 @pytest.fixture(scope="module")
-def corpus_versions(corpus_graph, corpus_projection, corpus_configuration):
+def corpus_versions(corpus_graph, corpus_export, corpus_projection, corpus_configuration):
     """Two recorded refs at one commit, which share the corpus's graphs."""
     settled = Configuration(
         corpus_configuration.project_base(),
@@ -398,6 +520,7 @@ def corpus_versions(corpus_graph, corpus_projection, corpus_configuration):
             settled,
             None,
             working_tree=WorkingTreeConfiguration("f" * 40, "e" * 40, True),
+            library_names=corpus_export.library_names,
         )
         for ref in settled.refs
     ]
@@ -450,12 +573,16 @@ def summary_of(version):
     return version.projection.graph + version.projection.report
 
 
+def content_of(version):
+    return element_content(version.normative, version.library_names)
+
+
 def test_a_template_that_reads_the_summary_reads_no_triple_of_the_content(
     reading, corpus_versions, monkeypatch
 ):
     dataset, configuration = reading
     _, (main, _) = corpus_versions
-    content = element_content(main.normative)
+    content = content_of(main)
     assert set(content) - set(summary_of(main))
     held = filled(monkeypatch, dataset, configuration, SUMMARY_READER)
     assert set(held) == set(summary_of(main))
@@ -467,7 +594,7 @@ def test_an_intent_that_names_the_content_projection_reads_both_projections(
     dataset, configuration = reading
     _, (main, _) = corpus_versions
     held = filled(monkeypatch, dataset, configuration, CONTENT_READER)
-    assert set(held) == set(summary_of(main)) | set(element_content(main.normative))
+    assert set(held) == set(summary_of(main)) | set(content_of(main))
 
 
 def test_the_content_template_reads_only_the_content(reading, corpus_versions):
@@ -484,7 +611,7 @@ def test_the_content_template_reads_only_the_content(reading, corpus_versions):
             )
     finally:
         dataset.remove_holon(f"{BASE}reader")
-    assert set(read) == set(element_content(main.normative))
+    assert set(read) == set(content_of(main))
 
 
 def test_a_run_gives_each_template_the_graphs_of_its_projection_alone(corpus_versions, monkeypatch):
@@ -572,9 +699,9 @@ def test_the_content_graph_is_read_only_and_refs_at_one_commit_share_it(
 ):
     derived = []
 
-    def counted(normative):
+    def counted(normative, library_names):
         derived.append(normative)
-        return element_content(normative)
+        return element_content(normative, library_names)
 
     monkeypatch.setattr(holons, "element_content", counted)
     dataset, configuration = offering(corpus_versions, CONTENT_READER)

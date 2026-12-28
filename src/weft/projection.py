@@ -50,6 +50,21 @@ VOCABULARY = Path(__file__).with_name("vocabularies") / "projection.ttl"
 """The projection vocabulary, every term labeled draft."""
 
 
+SIGNS = ("+", "-")
+"""The operators that state the sign of a number."""
+QUANTITY = "["
+"""The operator that states a quantity, from a number and its measurement reference."""
+
+
+class ElementNames(NamedTuple):
+    """The names of an element of the standard library, which the normative graph lacks."""
+
+    qualified_name: str
+    """The element's qualified name."""
+    short_name: str | None
+    """The element's declared short name, or ``None`` when it declares none."""
+
+
 class ClaimVerdict(NamedTuple):
     """The verdict sysml-toolkit's ``verify`` gives one ``satisfy`` usage."""
 
@@ -194,13 +209,22 @@ def project(
     return Projection(graph, report, unattached)
 
 
+class Quantity(NamedTuple):
+    """A number with a unit or another measurement reference."""
+
+    number: Literal
+    """The number, with its sign."""
+    reference: Node
+    """The IRI of the element the model names as the unit."""
+
+
 class ValueItem(NamedTuple):
     """One item of a feature's value."""
 
     expression: Node
     """The expression that states the item."""
-    value: Node
-    """The item: a literal, or the IRI of the element the expression references."""
+    value: Node | Quantity
+    """The item: a literal, the IRI of the element the expression references, or a quantity."""
 
 
 def feature_value(normative: Graph, feature: Node) -> Node | None:
@@ -223,6 +247,27 @@ def argument_values(normative: Graph, expression: Node) -> list[Node]:
     return arguments
 
 
+def operation(normative: Graph, expression: Node) -> tuple[str, list[Node]]:
+    """Return the operator of ``expression`` and its arguments in order, or ``("", [])`` when it
+    is no operator expression.
+    """
+    if normative.value(expression, RDF.type) != SYSML.OperatorExpression:
+        return "", []
+    operator = str(normative.value(expression, TOOLKIT_PROPERTY.operator))
+    return operator, argument_values(normative, expression)
+
+
+def referenced_element(normative: Graph, expression: Node) -> Node | None:
+    """Return the element ``expression`` references by its name, or ``None`` when it is another
+    form of expression.
+    """
+    if normative.value(expression, RDF.type) != SYSML.FeatureReferenceExpression:
+        return None
+    referent = normative.value(expression, TOOLKIT_PROPERTY.referent)
+    owned = (referent, TOOLKIT_PROPERTY.owner, expression) in normative
+    return None if referent is None or owned else referent
+
+
 def number_value(normative: Graph, expression: Node) -> int | float | None:
     """Return the number the literal ``expression`` states, or ``None`` when it is no literal
     of a number or is a real the toolkit's JSON holds as a string, because an ``xsd:double``
@@ -239,38 +284,64 @@ def number_value(normative: Graph, expression: Node) -> int | float | None:
     return number if isinstance(number, int | float) else None
 
 
+def signed_number(normative: Graph, expression: Node) -> int | float | None:
+    """Return the number ``expression`` states with at most one sign, or ``None`` when it has
+    another form or :func:`number_value` does not read its literal.
+    """
+    operator, arguments = operation(normative, expression)
+    if operator not in SIGNS or len(arguments) != 1:
+        return number_value(normative, expression)
+    number = number_value(normative, arguments[0])
+    return -number if number is not None and operator == "-" else number
+
+
+def quantity_value(normative: Graph, expression: Node) -> Quantity | None:
+    """Return the quantity ``expression`` states, or ``None`` when it states none that is read.
+
+    A quantity is read when its number is a literal with at most one sign,
+    before the number or before the quantity (``(-5) [m]``, ``-5 [m]``), and
+    its unit is a reference to an element by its name. That the element is a
+    measurement reference is not checked.
+    """
+    operator, arguments = operation(normative, expression)
+    sign = operator if operator in SIGNS and len(arguments) == 1 else ""
+    if sign:
+        operator, arguments = operation(normative, arguments[0])
+    if operator != QUANTITY or len(arguments) != 2:
+        return None
+    read = number_value if sign else signed_number
+    number = read(normative, arguments[0])
+    reference = referenced_element(normative, arguments[1])
+    if number is None or reference is None:
+        return None
+    return Quantity(Literal(-number if sign == "-" else number), reference)
+
+
 def value_items(normative: Graph, expression: Node) -> list[ValueItem] | None:
     """Return the items the value ``expression`` states, in order.
 
     The forms read are a string, a number with or without a sign, a boolean, a
-    reference to an element by its name, ``null``, ``()``, and a list of
-    these. A list inside a list is replaced by its items.
+    reference to an element by its name, a quantity as :func:`quantity_value`
+    reads it, ``null``, ``()``, and a list of these. A list inside a list is
+    replaced by its items.
 
     Returns:
         The items, empty for ``null`` and ``()``, or ``None`` when
         ``expression`` or an expression in its list has another form, such as
-        a quantity with a unit, a computation, a feature chain, a real an
-        ``xsd:double`` does not hold with its digits, or an integer of more than
-        :data:`INTEGER_DIGITS` digits.
+        a quantity whose unit is an expression, a computation, a feature
+        chain, a real an ``xsd:double`` does not hold with its digits, or an
+        integer of more than :data:`INTEGER_DIGITS` digits.
     """
     kind = normative.value(expression, RDF.type)
     if kind == SYSML.NullExpression:
         return []
-    number = number_value(normative, expression)
+    number = signed_number(normative, expression)
     if number is not None:
         return [ValueItem(expression, Literal(number))]
     if kind in PLAIN_LITERALS:
         value = normative.value(expression, TOOLKIT_PROPERTY.value)
         return None if value is None else [ValueItem(expression, value)]
-    if kind == SYSML.FeatureReferenceExpression:
-        referent = normative.value(expression, TOOLKIT_PROPERTY.referent)
-        if referent is None or (referent, TOOLKIT_PROPERTY.owner, expression) in normative:
-            return None
-        return [ValueItem(expression, referent)]
-    if kind != SYSML.OperatorExpression:
-        return None
-    operator = str(normative.value(expression, TOOLKIT_PROPERTY.operator))
-    arguments = argument_values(normative, expression)
+    operator, arguments = operation(normative, expression)
     if operator == ",":
         items: list[ValueItem] = []
         for argument in arguments:
@@ -279,15 +350,44 @@ def value_items(normative: Graph, expression: Node) -> list[ValueItem] | None:
                 return None
             items += read
         return items
-    if operator in ("+", "-") and len(arguments) == 1:
-        number = number_value(normative, arguments[0])
-        if number is not None:
-            signed = -number if operator == "-" else number
-            return [ValueItem(expression, Literal(signed))]
-    return None
+    stated = referenced_element(normative, expression) or quantity_value(normative, expression)
+    return None if stated is None else [ValueItem(expression, stated)]
 
 
-def value_triples(normative: Graph, feature: Node) -> Graph:
+def name_triples(normative: Graph, element: Node) -> Graph:
+    """Return the triples that give ``element`` the names the normative graph holds of it."""
+    stated = Graph()
+    for name in normative.objects(element, TOOLKIT_PROPERTY.qualifiedName):
+        stated.add((element, PROJECTION.qualifiedName, name))
+    for name in normative.objects(element, TOOLKIT_PROPERTY.declaredShortName):
+        stated.add((element, PROJECTION.shortName, name))
+    return stated
+
+
+def quantity_triples(
+    normative: Graph,
+    expression: Node,
+    quantity: Quantity,
+    library_names: Mapping[URIRef, ElementNames],
+) -> Graph:
+    """Return the triples of the content graph that state ``quantity`` on ``expression``, with the
+    names of its unit.
+    """
+    unit = quantity.reference
+    stated = name_triples(normative, unit)
+    stated.add((expression, PROJECTION.numericValue, quantity.number))
+    stated.add((expression, PROJECTION.measurementReference, unit))
+    if isinstance(unit, URIRef) and unit in library_names:
+        names = library_names[unit]
+        stated.add((unit, PROJECTION.qualifiedName, Literal(names.qualified_name)))
+        if names.short_name is not None:
+            stated.add((unit, PROJECTION.shortName, Literal(names.short_name)))
+    return stated
+
+
+def value_triples(
+    normative: Graph, feature: Node, library_names: Mapping[URIRef, ElementNames]
+) -> Graph:
     """Return the triples of the content graph that state the value of ``feature``."""
     stated = Graph()
     expression = feature_value(normative, feature)
@@ -300,14 +400,13 @@ def value_triples(normative: Graph, feature: Node) -> Graph:
     for position, item in enumerate(items, start=1):
         stated.add((feature, PROJECTION.valueItem, item.expression))
         stated.add((item.expression, PROJECTION.position, Literal(position)))
-        if isinstance(item.value, Literal):
+        if isinstance(item.value, Quantity):
+            stated += quantity_triples(normative, item.expression, item.value, library_names)
+        elif isinstance(item.value, Literal):
             stated.add((item.expression, PROJECTION.value, item.value))
-            continue
-        stated.add((item.expression, PROJECTION.valueElement, item.value))
-        for name in normative.objects(item.value, TOOLKIT_PROPERTY.qualifiedName):
-            stated.add((item.value, PROJECTION.qualifiedName, name))
-        for name in normative.objects(item.value, TOOLKIT_PROPERTY.declaredShortName):
-            stated.add((item.value, PROJECTION.shortName, name))
+        else:
+            stated.add((item.expression, PROJECTION.valueElement, item.value))
+            stated += name_triples(normative, item.value)
     return stated
 
 
@@ -353,7 +452,7 @@ def remove_valued_features(graph: Graph, features: Iterable[Node]) -> None:
             graph.remove((node, None, None))
 
 
-def element_content(normative: Graph) -> Graph:
+def element_content(normative: Graph, library_names: Mapping[URIRef, ElementNames]) -> Graph:
     """Derive the content graph of one project's normative graph.
 
     It holds the documentation text of the model's elements, the values of
@@ -362,6 +461,10 @@ def element_content(normative: Graph) -> Graph:
 
     Args:
         normative: The normative graph ``weft.normative.derive`` returns.
+        library_names: The names of the standard library's attributes the
+            model references, by IRI, as ``weft.toolkit.export`` returns them
+            for the same sources. The unit of a quantity that is neither in it
+            nor in ``normative`` has no name in the content graph.
 
     Not safe to call from more than one thread at a time, because the parsed
     queries are shared within the process.
@@ -376,5 +479,5 @@ def element_content(normative: Graph) -> Graph:
     remove_valued_features(graph, excluded)
     for feature in paths.keys() - excluded:
         graph += nesting_triples(normative, paths[feature])
-        graph += value_triples(normative, feature)
+        graph += value_triples(normative, feature, library_names)
     return graph
