@@ -1647,6 +1647,31 @@ def test_an_intent_reads_the_element_content_the_working_tree_holds(
     )
 
 
+@needs_checkout
+def test_an_integer_too_long_to_read_is_marked_and_stops_no_run(corpus, library, capsys, tmp_path):
+    pytest.importorskip("sysmlv2")
+    copy = tmp_path.resolve() / "copy"
+    shutil.copytree(corpus.parents[1], copy)
+    top = copy / CORPUS_PATH
+    model = top / "requirements.sysml"
+    line = 'attribute serialNumber : String = "SK-0007";'
+    longest, longer = "7" * 4300, "7" * 4301
+    declared = f"{line}\nattribute longest = {longest};\nattribute longer = {longer};"
+    text = model.read_text(encoding="utf-8")
+    model.write_text(replaced(line, declared)(text), encoding="utf-8")
+    status, on_tree, _ = ran_on_working_tree(
+        capsys, top, library, focus="SPR-001", name=CORPUS_CONTENT
+    )
+    git(copy, "commit", "-q", "-a", "-m", "State two long integers")
+    at_ref = run(served(top, library), CORPUS_CONTENT, focus="SPR-001")
+    assert (status, on_tree["passed"], at_ref["passed"]) == (0, True, True)
+    for ran in (on_tree, at_ref):
+        content = content_of(ran)
+        values = values_of(content, content.value(None, PROJECTION.shortName, Literal("SPR-001")))
+        assert values["longest"] == [Literal(int(longest))]
+        assert values["longer"] is None
+
+
 def closing_content(corpus, directory, intent=CORPUS_CONTENT):
     """A copy of the corpus under ``directory`` that closes the content projection for
     ``intent``."""

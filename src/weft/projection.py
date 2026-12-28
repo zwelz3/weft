@@ -41,6 +41,9 @@ TEMPLATE = re.compile(r"CONSTRUCT\s*\{[^{}]*\}\s*WHERE")
 """A CONSTRUCT query's template, up to its WHERE keyword."""
 
 NUMBERS = (SYSML.LiteralInteger, SYSML.LiteralRational)
+INTEGER_DIGITS = 4300
+"""The number of digits of the longest integer the content graph states, which is the longest
+Python converts from a string by default."""
 PLAIN_LITERALS = (SYSML.LiteralString, SYSML.LiteralBoolean)
 
 VOCABULARY = Path(__file__).with_name("vocabularies") / "projection.ttl"
@@ -223,7 +226,8 @@ def argument_values(normative: Graph, expression: Node) -> list[Node]:
 def number_value(normative: Graph, expression: Node) -> int | float | None:
     """Return the number the literal ``expression`` states, or ``None`` when it is no literal
     of a number or is a real the toolkit's JSON holds as a string, because an ``xsd:double``
-    does not give back its digits. An integer the JSON holds as a string is read.
+    does not give back its digits, or an integer of more than :data:`INTEGER_DIGITS` digits.
+    Any other integer the JSON holds as a string is read.
     """
     kind = normative.value(expression, RDF.type)
     if kind not in NUMBERS:
@@ -231,7 +235,7 @@ def number_value(normative: Graph, expression: Node) -> int | float | None:
     stated = normative.value(expression, TOOLKIT_PROPERTY.value)
     number = stated.value if isinstance(stated, Literal) else None
     if isinstance(number, str) and kind == SYSML.LiteralInteger:
-        return int(number)
+        return int(number) if len(number) <= INTEGER_DIGITS else None
     return number if isinstance(number, int | float) else None
 
 
@@ -245,8 +249,9 @@ def value_items(normative: Graph, expression: Node) -> list[ValueItem] | None:
     Returns:
         The items, empty for ``null`` and ``()``, or ``None`` when
         ``expression`` or an expression in its list has another form, such as
-        a quantity with a unit, a computation, a feature chain, or a real an
-        ``xsd:double`` does not hold with its digits.
+        a quantity with a unit, a computation, a feature chain, a real an
+        ``xsd:double`` does not hold with its digits, or an integer of more than
+        :data:`INTEGER_DIGITS` digits.
     """
     kind = normative.value(expression, RDF.type)
     if kind == SYSML.NullExpression:
@@ -332,6 +337,22 @@ def nesting_triples(normative: Graph, path: Sequence[Node]) -> Graph:
     return stated
 
 
+def remove_valued_features(graph: Graph, features: Iterable[Node]) -> None:
+    """Remove from ``graph`` that each of ``features`` has a value, and the names of the
+    features and their owners of which it then states nothing else.
+    """
+    nodes = set(features)
+    for feature in features:
+        nodes |= set(graph.subjects(PROJECTION.valuedFeature, feature))
+        graph.remove((None, PROJECTION.valuedFeature, feature))
+        graph.remove((feature, PROJECTION.featureName, None))
+        graph.remove((feature, PROJECTION.valueIsDefault, None))
+    names = {PROJECTION.qualifiedName, PROJECTION.shortName}
+    for node in nodes:
+        if set(graph.predicates(node)) <= names:
+            graph.remove((node, None, None))
+
+
 def element_content(normative: Graph) -> Graph:
     """Derive the content graph of one project's normative graph.
 
@@ -346,13 +367,14 @@ def element_content(normative: Graph) -> Graph:
     queries are shared within the process.
     """
     graph = constructed(normative, content_queries())
+    paths = {
+        feature: annotation_path(normative, feature)
+        for feature in graph.objects(None, PROJECTION.valuedFeature)
+    }
     annotations = set(graph.objects(None, PROJECTION.metadata))
-    for owner, feature in list(graph.subject_objects(PROJECTION.valuedFeature)):
-        path = annotation_path(normative, feature)
-        if path and path[-1] not in annotations:
-            graph.remove((owner, PROJECTION.valuedFeature, feature))
-            graph.remove((feature, None, None))
-            continue
-        graph += nesting_triples(normative, path)
+    excluded = {feature for feature, path in paths.items() if path and path[-1] not in annotations}
+    remove_valued_features(graph, excluded)
+    for feature in paths.keys() - excluded:
+        graph += nesting_triples(normative, paths[feature])
         graph += value_triples(normative, feature)
     return graph

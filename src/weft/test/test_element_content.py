@@ -1,13 +1,18 @@
 """The content graph of a version holon: what it holds, and how a run reads it beside the
 summary projection (decision 0010, Element content)."""
 
+import os
+import subprocess
+import sys
 from contextlib import nullcontext
+from pathlib import Path
 from typing import Any
 
 import pytest
 from rdflib import OWL, RDF, RDFS, XSD, Graph, Literal, Namespace, URIRef
 from rdflib.compare import isomorphic
 
+import weft
 from weft import holons, runner
 from weft.configuration import Configuration, ConfiguredIntent, RecordedRef
 from weft.holons import (
@@ -60,6 +65,9 @@ FEATURES: dict[str, Any] = {
     "unbounded : Natural = *": UNREAD,
     "twice : Integer = -(-5)": UNREAD,
     "long : Integer = 123456789012345678901234567890": [123456789012345678901234567890],
+    f"longest : Integer = {'7' * 4300}": [int("7" * 4300)],
+    f"longer : Integer = {'7' * 4301}": UNREAD,
+    f"below : Integer = -{'7' * 4301}": UNREAD,
     "least : Integer = -9223372036854775808": [-9223372036854775808],
     "tenth : Real = 0.1": [0.1],
     "digits : Real = 3.1415926535897932": UNREAD,
@@ -105,12 +113,21 @@ TEXT = f"""package P {{
     part values {{
 {chr(10).join(f"        attribute {declaration};" for declaration in FEATURES)}
     }}
+    attribute within = annotated::named::explanation::referenced;
     #Risk part annotated {{
         @Hazard {{ level = 3; note = "hot"; }}
         @Plan {{ owner = "ops"; stage {{ days = 3; review {{ days = 1 + 1; }} }} unused; }}
         @ModelingMetadata::Rationale {{
             text = "of the library";
             explanation {{ attribute hidden = 5; }}
+        }}
+        metadata named : ModelingMetadata::Rationale {{
+            text = "named";
+            explanation {{ attribute referenced = 6; }}
+        }}
+        metadata described : ModelingMetadata::Rationale {{
+            doc /* Why. */
+            text = "described";
         }}
     }}
     part : Pump {{ doc /* Unnamed. */ }}
@@ -157,7 +174,7 @@ def value(content, feature):
     return [items[position] for position in sorted(items)]
 
 
-@pytest.mark.parametrize("declaration", FEATURES)
+@pytest.mark.parametrize("declaration", FEATURES, ids=named)
 def test_a_value_is_held_item_by_item_or_marked_unread(small, declaration):
     _, content = small
     feature = element(content, f"P::values::{named(declaration)}")
@@ -194,6 +211,7 @@ def test_documentation_is_held_of_an_element_of_any_kind_named_or_not(small):
         "P::Pump": {"A pump.", "What it is for."},
         "": {"Unnamed."},
         "P::delivery": {"It delivers."},
+        "P::annotated::described": {"Why."},
     }
     requirement = URIRef(f"{BASE}requirement/R-1")
     assert set(content.objects(requirement, PROJECTION.shortName)) == {Literal("R-1")}
@@ -243,6 +261,54 @@ def test_no_value_of_a_standard_library_annotation_is_held_at_any_depth(small):
     assert {Literal("of the library"), Literal(5)} <= stated
     assert Literal("of the library") not in set(content.objects(None, PROJECTION.value))
     assert Literal("hidden") not in set(content.objects(None, PROJECTION.featureName))
+
+
+def test_a_library_annotation_is_named_only_with_another_fact_or_as_a_value(small):
+    _, content = small
+    names = {str(name) for name in content.objects(None, PROJECTION.qualifiedName)}
+    inside = {name for name in names if name.startswith("P::annotated::")}
+    assert inside == {
+        "P::annotated::described",
+        "P::annotated::named::explanation::referenced",
+    }
+    described = element(content, "P::annotated::described")
+    assert {predicate for predicate, _ in content.predicate_objects(described)} == {
+        PROJECTION.qualifiedName,
+        PROJECTION.documentation,
+    }
+
+
+def test_an_element_a_value_references_is_named_wherever_it_is(small):
+    _, content = small
+    (item,) = content.objects(element(content, "P::within"), PROJECTION.valueItem)
+    referenced = content.value(item, PROJECTION.valueElement)
+    assert set(content.predicate_objects(referenced)) == {
+        (PROJECTION.qualifiedName, Literal("P::annotated::named::explanation::referenced"))
+    }
+
+
+def test_the_content_graph_is_the_same_under_every_hash_seed(small, tmp_path):
+    normative, content = small
+    path = tmp_path / "normative.nt"
+    normative.serialize(path, format="nt", encoding="utf-8")
+    code = (
+        "import sys; from rdflib import Graph; from weft.projection import element_content; "
+        "normative = Graph().parse(sys.argv[1], format='nt'); "
+        "element_content(normative).serialize(sys.argv[2], format='nt', encoding='utf-8')"
+    )
+    source = str(Path(weft.__file__).parent.parent)
+    for seed in range(6):
+        written = tmp_path / f"{seed}.nt"
+        subprocess.run(
+            [sys.executable, "-c", code, str(path), str(written)],
+            check=True,
+            env={
+                **os.environ,
+                "PYTHONHASHSEED": str(seed),
+                "PYTHONPATH": os.pathsep.join(filter(None, [source, os.environ.get("PYTHONPATH")])),
+            },
+        )
+        assert set(Graph().parse(written, format="nt")) == set(content), seed
 
 
 def test_a_feature_of_a_profile_element_is_not_held():
