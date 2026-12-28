@@ -35,8 +35,8 @@ No file of the model is generated. Scripts outside the repository wrote text of 
 | `priority:` | 70 | `priority` of `@SpecItem`, a `PriorityKind` | Normative graph only |
 | `implementation:` | 70 | `status` of the profile's `@Implementation`, an `ImplementationKind` (decision [0024](../../docs/decisions/0024-implementation-status-and-constrains.md)); it also selects `satisfy` or `allocate` | Report (Status, gap analysis), validation |
 | `constrains:` | 70 annotations, 100 names | `constrains` of `@Implementation`, a reference to the part usage of each component; one `satisfy` claim or allocation for each | Report (Constrains, Constrained by, and Satisfied by for `satisfy`), validation |
-| `acceptance:` on a requirement | 176 | `comment acceptance1`, `acceptance2`, ... in the requirement; a `String` attribute of the same name when the text holds `*/` | Normative graph only |
-| `verifiedBy:` | 549 | `validatedBy` of `@TraceLinks`, one key `test:<pytest node id>` for each | Report (Tests) |
+| `acceptance:` on a requirement | 178 | `comment acceptance1`, `acceptance2`, ... in the requirement; a `String` attribute of the same name when the text holds `*/` | Normative graph only |
+| `verifiedBy:` | 553 | `validatedBy` of `@TraceLinks`, one key `test:<pytest node id>` for each | Report (Tests) |
 | Design considerations: identifier and text | 9 | `item <'DN1'> : DesignConsideration` with the text as `doc` | Normative graph only |
 | User stories: identifier, text, `role:`, `benefit:`, `acceptance:` | 3 | `use case <'US1'>` with the text as `doc`, `actor role` typed by the persona, `comment benefit`, `comment acceptance1` | Normative graph only |
 | Personas: identifier, text, `prefLabel:`, `altLabel:` | 3 | `part def <'P1'> :> Persona` with the text as `doc` and `@Labels` | Normative graph only |
