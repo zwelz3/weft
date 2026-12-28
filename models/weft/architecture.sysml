@@ -14,7 +14,7 @@ package WeftArchitecture {
 		doc /* The verdict sysml-toolkit's `verify` gives each `satisfy` usage. */
 	}
 	item def LibraryNames {
-		doc /* The qualified and the short name of each attribute of the standard library that an expression of the sources references, a unit among them. The normative graph holds no element of that library. */
+		doc /* The qualified and the short name of each feature of the standard library that an expression of the sources references, a unit among them. The normative graph holds no element of that library. */
 	}
 	item def NormativeGraph {
 		doc /* The model's content as RDF (`docs/graph-contract.md`, Normative graph). */
