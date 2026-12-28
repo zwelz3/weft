@@ -420,6 +420,15 @@ def test_the_ref_of_a_run_is_read_before_between_and_after_the_options(arguments
     assert parsed.working_tree is (ref is None)
 
 
+def test_the_usage_of_a_run_shows_the_form_with_a_ref_and_the_one_with_the_flag(capsys):
+    with pytest.raises(SystemExit):
+        cli.parser().parse_args(["intent", "run", "--help"])
+    assert capsys.readouterr().out.splitlines()[:2] == [
+        "usage: weft intent run intent ref --focus FOCUS [option ...]",
+        "       weft intent run intent --working-tree --focus FOCUS [option ...]",
+    ]
+
+
 @pytest.mark.parametrize(
     ("arguments", "message"),
     [

@@ -276,6 +276,10 @@ def add_intent_command(commands: Any) -> None:
     actions = intent.add_subparsers(dest="action", required=True)
     running = actions.add_parser(
         "run",
+        usage=(
+            "%(prog)s intent ref --focus FOCUS [option ...]\n"
+            "       %(prog)s intent --working-tree --focus FOCUS [option ...]"
+        ),
         help="run one intent and write its result as JSON",
         description=(
             "Run an intent the configuration offers, one Weft ships or one the project "

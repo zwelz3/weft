@@ -161,7 +161,7 @@ The result names no commit as the model's version. `head` is the commit `HEAD` n
 
 `provenance` states the commit `HEAD` names and whether a file differs from it on a node of this run alone, so the records of several runs can be merged.
 
-The run reads the `[source.<name>]` tables that name the ref marked current, here `main`, and those that name no ref. A table that names a commit in `at` has its file read at that commit, and the file of any other table is read from the working tree. A run stops when git does not track that file. `sources` names the tables whose files the run read. On a branch other than `main`, `left_out_sources` names the tables of that branch, which the run did not read. Inputs that `closed` names stay closed. The run derives no recorded ref, so it works on a branch whose model is not yet on `main`. The `run_intent` tool of `weft mcp` reads recorded refs only.
+The run reads the `[source.<name>]` tables that name the ref marked current, here `main`, and those that name no ref. A table that names a commit in `at` has its file read at that commit, and the file of any other table is read from the working tree. A run stops when git does not track that file. `sources` names the tables whose files the run read. On a branch other than `main`, `left_out_sources` names the tables of that branch, which the run did not read. Inputs that `closed` names stay closed. `sources` lists the table of a closed input too, because its file is read to build the source holon, and its content does not reach the run. The run derives no recorded ref, so it works on a branch whose model is not yet on `main`. The `run_intent` tool of `weft mcp` reads recorded refs only.
 
 ## Testing the intent
 
