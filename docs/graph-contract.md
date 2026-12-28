@@ -623,8 +623,25 @@ Changes from 0.16.3 (not additive):
   }
   ```
 
-  A query of one record needs only the first two patterns. The query after returns one row for each run. A reader of `mdl:definitionFilesDifferFromHead` reads `mdl:definitionDiffersFromHead` instead. A record written before 0.17.0 keeps its triples, and a store that holds both kinds needs both queries.
-- A project's intent that states a 0.15 or 0.16 version in its `contract` key is refused until the project restates the key as `0.17.0` (Intents). Its shapes and queries need no other change, because no holon a run reads holds the moved terms.
+  A query of one record needs only the first two patterns. The query after returns one row for each run. Its filter holds the intent's name as the template's IRI does, with each character outside `[A-Za-z0-9_-]` percent-escaped, such as `pump%2Ereview` for `pump.review`. A reader of `mdl:definitionFilesDifferFromHead` reads `mdl:definitionDiffersFromHead` instead.
+
+  A record written before 0.17.0 keeps its triples, and a store that holds both kinds needs both queries. This update converts the record of one run on a recorded ref, applied to a graph that holds that record alone:
+
+  ```sparql
+  # Convert one record (0.15.4 to 0.16.3)
+  PREFIX mdl: <https://example.org/weft/model-vocab#>
+  PREFIX prov: <http://www.w3.org/ns/prov#>
+  DELETE { ?intent ?term ?value }
+  INSERT { ?run ?term ?value }
+  WHERE {
+    VALUES ?term { mdl:definitionHeadNamesCommit mdl:definitionHead mdl:definitionDiffersFromHead }
+    ?intent ?term ?value .
+    ?run prov:wasDerivedFrom ?read .
+  }
+  ```
+
+  A store that merged records of several runs without a named graph for each cannot be repaired, because nothing in it states which run a value belongs to.
+- A project's intent that states a 0.15 or 0.16 version in its `contract` key is refused until the project restates the key as `0.17.0` (Intents). The shapes and queries of an intent that states a 0.16 version need no other change, because no holon a run reads holds the moved terms. An intent that states a 0.15 version also needs what the entry "Changes from 0.15.4" requires, because a query that selects by a name alone returns other elements since 0.16.0.
 - The Python API `weft.runner.definition_state` takes the working holon's IRI as its first argument, and `weft.runner.working_tree_state` no longer takes the definition.
 
 Changes from 0.16.2 (additive):

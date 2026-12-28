@@ -16,7 +16,15 @@ from rdflib.term import Node
 
 from weft import __version__, intent, profile, standard_library
 from weft.configuration import CONFIGURATION_FILE, ConfigurationError, read_configuration
-from weft.holons import CGA, build_holons, capability, model_holon, source_holon, version_holon
+from weft.holons import (
+    CGA,
+    build_holons,
+    capability,
+    model_holon,
+    source_holon,
+    template,
+    version_holon,
+)
 from weft.intent import (
     QUERIES,
     SH,
@@ -2131,17 +2139,14 @@ def test_the_records_of_runs_on_the_working_tree_and_on_a_ref_merge_without_a_co
     assert len(set(merged.objects(None, MODEL.workingTreeHead))) == 2
 
 
-RUNS_OF_AN_INTENT = """
-    PREFIX mdl: <https://example.org/weft/model-vocab#>
-    PREFIX prov: <http://www.w3.org/ns/prov#>
-    SELECT DISTINCT ?run ?head ?differs WHERE {
-        ?run mdl:definitionDiffersFromHead ?differs .
-        OPTIONAL { ?run mdl:definitionHead ?head }
-        ?traversal prov:generated ?run ; prov:used ?template .
-        FILTER(STRSTARTS(STR(?template), CONCAT(?base, "holon/model/template/", ?name, "/")))
-    }
-"""
-"""The query the migration note of docs/graph-contract.md gives, for any project and intent."""
+def migration_sparql(title):
+    """The SPARQL that docs/graph-contract.md gives under the comment ``title``, with the base
+    and the intent of its example replaced by the corpus's."""
+    contract = (ROOT / "docs" / "graph-contract.md").read_text(encoding="utf-8")
+    (text,) = re.findall(
+        rf"^  ```sparql\n  # {re.escape(title)}\n(.*?)^  ```$", contract, re.MULTILINE | re.DOTALL
+    )
+    return text.replace("https://example.org/pump-system/", CORPUS_BASE)
 
 
 @needs_checkout
@@ -2165,14 +2170,41 @@ def test_the_records_of_runs_on_a_ref_merge_after_head_or_the_definition_changes
         merged += record
     assert {len(found) for found in values_of_model_terms(merged).values()} == {1}
     assert not list(merged.predicate_objects(URIRef(str(SHAPED).rstrip("/"))))
-    bindings = {"base": Literal(CORPUS_BASE), "name": Literal(CORPUS_INTENT)}
-    found = merged.query(RUNS_OF_AN_INTENT, initBindings=bindings).bindings
+    found = merged.query(migration_sparql("After (0.17.0)")).bindings
     assert len({row[Variable("run")] for row in found}) == len(found) == 3
     assert {(row[Variable("head")], row[Variable("differs")]) for row in found} == {
         (Literal(heads[0]), Literal(False)),
         (Literal(heads[1]), Literal(False)),
         (Literal(heads[1]), Literal(True)),
     }
+
+
+@needs_checkout
+def test_the_contracts_query_finds_a_run_that_a_closed_input_ends(corpus, library, tmp_path):
+    top = closing(corpus, tmp_path.resolve())
+    ran = run(served(top / CORPUS_PATH, library), CORPUS_INTENT, focus="SYS-001")
+    assert ran["denial"] is not None
+    record = provenance_of(ran)
+    of_version = URIRef(template(CORPUS_BASE, CORPUS_INTENT, "branch", "main"))
+    (traversal,) = record.subjects(PROV.used, of_version)
+    (row,) = record.query(migration_sparql("After (0.17.0)")).bindings
+    assert row[Variable("run")] == record.value(traversal, PROV.generated)
+    assert row[Variable("head")] == Literal(git(top, "rev-parse", "HEAD"))
+
+
+@needs_checkout
+def test_the_contracts_update_converts_a_record_that_an_earlier_version_wrote(corpus, library):
+    record = provenance_of(run(served(corpus, library), CORPUS_INTENT, focus="SYS-001"))
+    (working,) = set(record.subjects(PROV.wasDerivedFrom, None))
+    shape_graph = URIRef(str(SHAPED).rstrip("/"))
+    earlier = Graph()
+    for subject, predicate, value in record:
+        moved = subject == working and predicate in MODEL
+        earlier.add((shape_graph if moved else subject, predicate, value))
+    (row,) = earlier.query(migration_sparql("Before (0.15.4 to 0.16.3)")).bindings
+    assert row[Variable("head")] == Literal(git(corpus, "rev-parse", "HEAD"))
+    earlier.update(migration_sparql("Convert one record (0.15.4 to 0.16.3)"))
+    assert set(earlier) == set(record)
 
 
 @needs_checkout
