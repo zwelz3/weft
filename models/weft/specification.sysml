@@ -49,7 +49,7 @@ package <'weft-001'> WeftSpecification {
 		specId = "weft-001";
 		title = "Weft, a SysML v2 digital thread with git as the record";
 		specBase = "https://zwelz3.github.io/weft/spec.ttl#";
-		version = "0.0.5";
+		version = "0.0.6";
 		status = "draft";
 		authors = "zwelz3";
 		created = "2026-12-03";
