@@ -712,7 +712,7 @@ This specification states what Weft builds, as requirements with acceptance crit
   - verifiedBy: src/weft/test/test_element_content.py::test_documentation_is_held_of_an_element_of_any_kind_named_or_not
   - verifiedBy: src/weft/test/test_element_content.py::test_an_annotation_by_the_projects_metadata_states_its_definition_and_its_values
   - verifiedBy: src/weft/test/test_element_content.py::test_the_content_graph_leaves_out_arguments_satisfied_subjects_and_empty_values
-  - verifiedBy: src/weft/test/test_element_content.py::test_the_corpus_content_holds_nothing_of_the_profile_or_the_standard_library
+  - verifiedBy: src/weft/test/test_element_content.py::test_the_corpus_content_holds_nothing_of_the_profile_and_of_the_standard_library_only_units
   - verifiedBy: src/weft/test/test_element_content.py::test_every_term_of_the_content_graph_has_the_range_the_vocabulary_declares
   - verifiedBy: src/weft/test/test_element_content.py::test_a_template_that_reads_the_summary_reads_no_triple_of_the_content
   - verifiedBy: src/weft/test/test_element_content.py::test_an_intent_that_names_the_content_projection_reads_both_projections
@@ -732,6 +732,8 @@ This specification states what Weft builds, as requirements with acceptance crit
   - verifiedBy: src/weft/test/test_element_content.py::test_an_element_a_value_references_is_named_wherever_it_is
   - verifiedBy: src/weft/test/test_element_content.py::test_the_content_graph_is_the_same_under_every_hash_seed
   - verifiedBy: src/weft/test/test_project_intents.py::test_an_integer_too_long_to_read_is_marked_and_stops_no_run
+  - verifiedBy: src/weft/test/test_element_content.py::test_a_unit_is_referenced_by_its_omg_identifier_and_named_and_nothing_else_is_held_of_it
+  - verifiedBy: src/weft/test/test_element_content.py::test_the_library_names_give_the_content_graph_the_names_of_units_and_nothing_else
 
 ## R8 Reports
 
