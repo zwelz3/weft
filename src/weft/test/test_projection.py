@@ -62,6 +62,8 @@ VALUE_TERMS = {
     PROJECTION.valueElement,
     PROJECTION.numericValue,
     PROJECTION.measurementReference,
+    PROJECTION.unitFactor,
+    PROJECTION.exponent,
     PROJECTION.unreadValue,
     PROJECTION.nestedFeature,
 }

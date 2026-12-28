@@ -26,7 +26,7 @@ package WeftArchitecture {
 		doc /* The terms a report or an intent reads over the projection (decision 0016). */
 	}
 	item def ContentGraph {
-		doc /* The documentation text, the feature values, a quantity among them as a number and a reference to its unit, and the project's own metadata of the model's elements, which only an intent that asks for element content reads (`docs/graph-contract.md`, Content graph). */
+		doc /* The documentation text, the feature values, a quantity among them as a number with a reference to its unit or the factors of the unit, and the project's own metadata of the model's elements, which only an intent that asks for element content reads (`docs/graph-contract.md`, Content graph). */
 	}
 	item def StandardLibrary {
 		doc /* The `sysml.library` directory of SysML-v2-Release, which a derivation resolves the model against and which gives the units their names. `weft library install` checks it out at the commit the package pins. */

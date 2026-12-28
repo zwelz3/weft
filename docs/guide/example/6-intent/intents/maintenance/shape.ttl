@@ -11,7 +11,7 @@
     sh:property
         :NameShape , :DocumentationShape ,
         :FeatureNameShape , :PositionShape , :ValueShape ,
-        :NumberShape , :UnitShape , :UnreadShape ,
+        :NumberShape , :UnitShape , :FactorShape , :ExponentShape , :UnreadShape ,
         :AnnotationShape , :AnnotationNameShape , :AnnotationValueShape .
 
 :NameShape
@@ -43,6 +43,14 @@
 :UnitShape
     a sh:PropertyShape ;
     sh:path ( proj:valuedFeature proj:valueItem proj:measurementReference proj:shortName ) .
+
+:FactorShape
+    a sh:PropertyShape ;
+    sh:path ( proj:valuedFeature proj:valueItem proj:unitFactor proj:measurementReference proj:shortName ) .
+
+:ExponentShape
+    a sh:PropertyShape ;
+    sh:path ( proj:valuedFeature proj:valueItem proj:unitFactor proj:exponent ) .
 
 :UnreadShape
     a sh:PropertyShape ;

@@ -12,8 +12,12 @@ CONSTRUCT {
   ?item proj:position ?position ;
       proj:value ?value ;
       proj:numericValue ?number ;
-      proj:measurementReference ?unit .
+      proj:measurementReference ?unit ;
+      proj:unitFactor ?factor .
   ?unit proj:shortName ?symbol .
+  ?factor proj:exponent ?exponent ;
+      proj:measurementReference ?factorUnit .
+  ?factorUnit proj:shortName ?factorSymbol .
 }
 WHERE {
   {
@@ -32,9 +36,17 @@ WHERE {
       ?item proj:position ?position .
       OPTIONAL { ?item proj:value ?value }
       OPTIONAL {
-        ?item proj:numericValue ?number ;
-            proj:measurementReference ?unit .
-        OPTIONAL { ?unit proj:shortName ?symbol }
+        ?item proj:numericValue ?number .
+        OPTIONAL {
+          ?item proj:measurementReference ?unit .
+          OPTIONAL { ?unit proj:shortName ?symbol }
+        }
+        OPTIONAL {
+          ?item proj:unitFactor ?factor .
+          ?factor proj:exponent ?exponent ;
+              proj:measurementReference ?factorUnit .
+          OPTIONAL { ?factorUnit proj:shortName ?factorSymbol }
+        }
       }
     }
   }

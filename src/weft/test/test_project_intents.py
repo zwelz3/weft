@@ -1578,9 +1578,19 @@ def test_a_run_holds_the_trace_dependencies_of_the_kind_its_query_names_and_no_o
 def values_of(content, holder):
     """The items of each valued feature of ``holder`` in ``content``, in order, by the
     feature's name, or ``None`` for a value that is not read. A quantity is its number and
-    the qualified and the short name of its unit."""
+    the qualified and the short name of its unit, or the exponent of each factor of its unit by
+    the factor's short name."""
 
     def stated(item):
+        factors = {
+            str(content.value(unit, PROJECTION.shortName)): content.value(
+                factor, PROJECTION.exponent
+            ).value
+            for factor in content.objects(item, PROJECTION.unitFactor)
+            for unit in content.objects(factor, PROJECTION.measurementReference)
+        }
+        if factors:
+            return content.value(item, PROJECTION.numericValue), factors
         unit = content.value(item, PROJECTION.measurementReference)
         if unit is None:
             literal = content.value(item, PROJECTION.value)
@@ -1611,6 +1621,7 @@ def assert_seal_kit(content, serial="SK-0007"):
     }
     assert values_of(content, element) == {
         "mass": [(Literal(2), Literal("SI::kilogram"), Literal("kg"))],
+        "greaseDensity": [(Literal(900), {"kg": 1, "m": -3})],
         "packedMass": None,
         "serialNumber": [Literal(serial)],
         "inspectionDays": [Literal(30), Literal(90), Literal(365)],
@@ -1671,6 +1682,26 @@ def test_an_intent_reads_the_element_content_the_working_tree_holds(
     assert_seal_kit(
         content_of(run(served(top / CORPUS_PATH, library), CORPUS_CONTENT, focus="SPR-001"))
     )
+
+
+def migration_sparql(title):
+    """The SPARQL that docs/graph-contract.md gives under the comment ``title``, with the base
+    and the intent of its example replaced by the corpus's."""
+    contract = (ROOT / "docs" / "graph-contract.md").read_text(encoding="utf-8")
+    (text,) = re.findall(
+        rf"^  ```sparql\n  # {re.escape(title)}\n(.*?)^  ```$", contract, re.MULTILINE | re.DOTALL
+    )
+    return text.replace("https://example.org/pump-system/", CORPUS_BASE)
+
+
+@needs_checkout
+def test_the_contracts_query_for_quantities_finds_both_forms_of_a_unit(corpus, library):
+    content = content_of(run(served(corpus, library), CORPUS_CONTENT, focus="SPR-001"))
+    found: dict[str, dict[str, int]] = {}
+    for row in content.query(migration_sparql("Every quantity, in both forms (0.19.0)")).bindings:
+        name, symbol = str(row[Variable("name")]), str(row[Variable("symbol")])
+        found.setdefault(name, {})[symbol] = row[Variable("exponent")].value
+    assert found == {"mass": {"kg": 1}, "greaseDensity": {"kg": 1, "m": -3}}
 
 
 @needs_checkout
@@ -2126,16 +2157,6 @@ def test_the_records_of_runs_on_the_working_tree_and_on_a_ref_merge_without_a_co
     assert {len(found) for found in values.values()} == {1}
     assert set(merged.objects(None, MODEL.filesDifferFromHead)) == {Literal(True), Literal(False)}
     assert len(set(merged.objects(None, MODEL.workingTreeHead))) == 2
-
-
-def migration_sparql(title):
-    """The SPARQL that docs/graph-contract.md gives under the comment ``title``, with the base
-    and the intent of its example replaced by the corpus's."""
-    contract = (ROOT / "docs" / "graph-contract.md").read_text(encoding="utf-8")
-    (text,) = re.findall(
-        rf"^  ```sparql\n  # {re.escape(title)}\n(.*?)^  ```$", contract, re.MULTILINE | re.DOTALL
-    )
-    return text.replace("https://example.org/pump-system/", CORPUS_BASE)
 
 
 @needs_checkout

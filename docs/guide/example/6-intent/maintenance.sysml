@@ -14,6 +14,7 @@ package ThermostatMaintenance {
 		doc /* The cell that powers the display when the mains supply fails. */
 		attribute cells : Integer = 2;
 		attribute mass : MassValue = 23 [g];
+		attribute specificEnergy : SpecificEnergyValue = 160 [W*h/kg];
 		attribute tools : String [0..*] ordered = ("screwdriver", "gloves");
 		@Maintenance {
 			crew = "field service";
