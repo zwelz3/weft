@@ -6,6 +6,7 @@ builds from the pinned commit (decision 0002).
 
 from __future__ import annotations
 
+import itertools
 import json
 import os
 from collections.abc import Iterable, Sequence
@@ -45,8 +46,8 @@ class Export(NamedTuple):
     verdicts: list[ClaimVerdict]
     """The verdict of every ``satisfy`` usage in the project's sources, in model order."""
     library_names: dict[URIRef, ElementNames]
-    """The names of each attribute usage of the standard library, a unit among them, that an
-    expression of the sources references, by the element's IRI."""
+    """The names of each feature of the standard library, a unit among them, that an expression
+    of the sources references, by the element's IRI."""
 
 
 class Declaration(NamedTuple):
@@ -168,22 +169,38 @@ def requirement_collisions(
 def referenced_library_names(
     session: Any, elements: Iterable[dict[str, Any]]
 ) -> dict[URIRef, ElementNames]:
-    """Return the names of each attribute usage of the session's library that a feature
-    reference expression of ``elements`` references, by the element's IRI.
+    """Return the names of each feature of the session's library that a feature reference
+    expression of ``elements`` references, by the feature's IRI.
+
+    Args:
+        session: A session that has loaded the standard library, whose
+            metamodel names the kinds of element to search.
+        elements: Every element of the project, as the full interchange JSON
+            gives them. A referent that is not among them is the library's.
     """
-    referenced = {
-        element["referent"]["@id"]
-        for element in elements
-        if element["@type"] == "FeatureReferenceExpression" and element.get("referent")
-    }
+    exported, referenced = set(), set()
+    for element in elements:
+        exported.add(element["@id"])
+        if element["@type"] == "FeatureReferenceExpression" and element.get("referent"):
+            referenced.add(element["referent"]["@id"])
+    missing = referenced - exported
+    metaclasses = (
+        session.name(metaclass)
+        for kind in ("Metaclass", "MetadataDefinition")
+        for metaclass in session.elements_of_metaclass(kind)
+    )
     names = {}
-    for element in session.elements_of_metaclass("AttributeUsage"):
-        identifier = session.element_id(element)
-        if identifier in referenced and session.is_library_element(element):
-            names[standard_library_iri(identifier)] = ElementNames(
-                session.qualified_name(element),
-                json.loads(session.property_json(element, "declaredShortName")),
-            )
+    for metaclass in itertools.chain(["AttributeUsage"], metaclasses):
+        if not missing:
+            break
+        for element in session.elements_of_metaclass(metaclass):
+            identifier = session.element_id(element)
+            if identifier in missing:
+                missing.remove(identifier)
+                names[standard_library_iri(identifier)] = ElementNames(
+                    session.qualified_name(element),
+                    json.loads(session.property_json(element, "declaredShortName")),
+                )
     return names
 
 
