@@ -1570,9 +1570,19 @@ def test_a_run_holds_the_trace_dependencies_of_the_kind_its_query_names_and_no_o
 def values_of(content, holder):
     """The items of each valued feature of ``holder`` in ``content``, in order, by the
     feature's name, or ``None`` for a value that is not read. A quantity is its number and
-    the qualified and the short name of its unit."""
+    the qualified and the short name of its unit, or the exponent of each factor of its unit by
+    the factor's short name."""
 
     def stated(item):
+        factors = {
+            str(content.value(unit, PROJECTION.shortName)): content.value(
+                factor, PROJECTION.exponent
+            ).value
+            for factor in content.objects(item, PROJECTION.unitFactor)
+            for unit in content.objects(factor, PROJECTION.measurementReference)
+        }
+        if factors:
+            return content.value(item, PROJECTION.numericValue), factors
         unit = content.value(item, PROJECTION.measurementReference)
         if unit is None:
             literal = content.value(item, PROJECTION.value)
@@ -1603,6 +1613,7 @@ def assert_seal_kit(content, serial="SK-0007"):
     }
     assert values_of(content, element) == {
         "mass": [(Literal(2), Literal("SI::kilogram"), Literal("kg"))],
+        "greaseDensity": [(Literal(900), {"kg": 1, "m": -3})],
         "packedMass": None,
         "serialNumber": [Literal(serial)],
         "inspectionDays": [Literal(30), Literal(90), Literal(365)],

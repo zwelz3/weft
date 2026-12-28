@@ -14,7 +14,7 @@ from rdflib import OWL, RDF, RDFS, XSD, Graph, Literal, Namespace, URIRef
 from rdflib.compare import isomorphic
 
 import weft
-from weft import holons, runner
+from weft import holons, projection, runner
 from weft.configuration import Configuration, ConfiguredIntent, RecordedRef
 from weft.holons import (
     Version,
@@ -95,8 +95,46 @@ FEATURES: dict[str, Any] = {
     f"longestMass = -{'7' * 4300} [kg]": [(-int("7" * 4300), "SI::kilogram", "kg")],
     f"longerMass = {'7' * 4301} [kg]": UNREAD,
     "digitsOfMass : MassValue = 3.1415926535897932 [kg]": UNREAD,
-    "quotient : SpeedValue = 5 [m/s]": UNREAD,
-    "power : AreaValue = 5 [m^2]": UNREAD,
+    "quotient : SpeedValue = 5 [m/s]": [(5, {"SI::metre": 1, "SI::second": -1})],
+    "forceByUnits : ForceValue = -5.5 [kg*m/s^2]": [
+        (-5.5, {"SI::kilogram": 1, "SI::metre": 1, "SI::second": -2})
+    ],
+    "forceGrouped : ForceValue = 5 [kg*(m/s^2)]": [
+        (5, {"SI::kilogram": 1, "SI::metre": 1, "SI::second": -2})
+    ],
+    "area : AreaValue = 5 [m^2]": [(5, {"SI::metre": 2})],
+    "areaStarred : AreaValue = 5 [m**2]": [(5, {"SI::metre": 2})],
+    "inverse = 5 [s^-1]": [(5, {"SI::second": -1})],
+    "reciprocal = 5 [1/s]": [(5, {"SI::second": -1})],
+    "twiceDivided = 5 [1/s/m]": [(5, {"SI::second": -1, "SI::metre": -1})],
+    "inDivisor = 5 [m/(1/s)]": [(5, {"SI::metre": 1, "SI::second": 1})],
+    "heat = 5 [J/(kg*K)]": [(5, {"SI::joule": 1, "SI::kilogram": -1, "SI::kelvin": -1})],
+    "heatUngrouped = 5 [J/kg*K]": [(5, {"SI::joule": 1, "SI::kilogram": -1, "SI::kelvin": 1})],
+    "scaledPrefix = 5 [kilo*N]": [(5, {"SIPrefixes::kilo": 1, "SI::newton": 1})],
+    "powerOfQuotient = 5 [(m/s)^2]": [(5, {"SI::metre": 2, "SI::second": -2})],
+    "powerOfPower = 5 [(m^2)^-3]": [(5, {"SI::metre": -6})],
+    "firstPower = 5 [m^1]": [(5, {"SI::metre": 1})],
+    "noPower = 5 [m^0]": [(5, {"SI::metre": 0})],
+    "ownUnits = 5 [smoot/ordinary]": [(5, {"P::'smoot unit'": 1, "P::ordinary": -1})],
+    "speeds [*] = (1 [m/s], 2 [kg], 3)": [
+        (1, {"SI::metre": 1, "SI::second": -1}),
+        (2, "SI::kilogram", "kg"),
+        3,
+    ],
+    "tower = 5 [m^2^2]": UNREAD,
+    "fractionalPower = 5 [m^(1/2)]": UNREAD,
+    "realPower = 5 [m^0.5]": UNREAD,
+    "namedPower = 5 [m^ordinary]": UNREAD,
+    f"longPower = 5 [(m^{'7' * 2200})^{'7' * 2200}]": UNREAD,
+    "numberInUnit = 5 [2*m]": UNREAD,
+    "dividendOfTwo = 5 [2/s]": UNREAD,
+    "divisorOfOne = 5 [m/1]": UNREAD,
+    "sumOfUnits = 5 [m+m]": UNREAD,
+    "signedUnit = 5 [-m]": UNREAD,
+    "chainedUnit = 5 [m*spare.mass]": UNREAD,
+    "numberAsUnit = 5 [3]": UNREAD,
+    "digitsBySpeed = 3.1415926535897932 [m/s]": UNREAD,
+    "partialSpeeds [*] = (1 [m/s], 2 [2*m])": UNREAD,
     "vector = (1, 2, 3) [bodyFrame]": UNREAD,
     "numbers = (1, 2, 3) [kg]": UNREAD,
     "computedNumber : MassValue = (2 * 5) [kg]": UNREAD,
@@ -128,7 +166,7 @@ FEATURES: dict[str, Any] = {
 }
 """The items of each feature's value, or :data:`UNREAD`. An element is given by its qualified
 name, ``None`` when the graph holds none, and a quantity by its number and the qualified and the
-short name of its unit."""
+short name of its unit, or the exponent of each factor of its unit by the factor's name."""
 
 
 def named(declaration):
@@ -151,6 +189,7 @@ TEXT = f"""package P {{
     attribute bodyFrame : CartesianSpatial3dCoordinateFrame {{ :>> mRefs = (mm, mm, mm); }}
     attribute speedUnit : SpeedUnit = m/s;
     attribute ordinary = 3;
+    attribute squareByProduct : AreaValue = 5 [m*m];
     doc /* The package. */
     metadata def Risk {{
         doc /* A risk. */
@@ -232,6 +271,20 @@ def text(content, node, term):
     return None if found is None else str(found)
 
 
+def factored(content, item):
+    """The number and the exponents by name of a quantity whose unit has factors, in a list."""
+    factors = list(content.objects(item, PROJECTION.unitFactor))
+    if not factors:
+        return []
+    exponents = {}
+    for factor in factors:
+        (unit,) = content.objects(factor, PROJECTION.measurementReference)
+        (exponent,) = content.objects(factor, PROJECTION.exponent)
+        exponents[text(content, unit, PROJECTION.qualifiedName)] = exponent.value
+    assert len(exponents) == len(factors)
+    return [(content.value(item, PROJECTION.numericValue).value, exponents)]
+
+
 def value(content, feature):
     """The items of the value of ``feature`` as :data:`FEATURES` states them."""
     if (feature, PROJECTION.unreadValue, None) in content:
@@ -254,7 +307,7 @@ def value(content, feature):
             for number in content.objects(item, PROJECTION.numericValue)
             for unit in content.objects(item, PROJECTION.measurementReference)
         ]
-        (items[position.value],) = literals + referenced + measured
+        (items[position.value],) = literals + referenced + measured + factored(content, item)
     assert sorted(items) == list(range(1, len(items) + 1))
     return [items[position] for position in sorted(items)]
 
@@ -265,7 +318,42 @@ def test_a_value_is_held_item_by_item_or_marked_unread(small, declaration):
     feature = element(content, f"P::values::{named(declaration)}")
     assert (element(content, "P::values"), PROJECTION.valuedFeature, feature) in content
     found, expected = value(content, feature), FEATURES[declaration]
-    assert repr(found) == repr(expected)
+    assert found == expected
+    assert [type(item) for item in found] == [type(item) for item in expected]
+    numbers = [item[0] for item in found if isinstance(item, tuple)]
+    assert [type(number) for number in numbers] == [
+        type(item[0]) for item in expected if isinstance(item, tuple)
+    ]
+
+
+def test_the_factors_of_a_unit_are_the_references_of_its_expression_and_are_not_merged(small):
+    normative, content, _ = small
+    (item,) = content.objects(element(content, "P::squareByProduct"), PROJECTION.valueItem)
+    metre = URIRef("urn:uuid:146016c8-c0f8-5b9b-882d-33c75906e6ee")
+    factors = set(content.objects(item, PROJECTION.unitFactor))
+    assert len(factors) == 2
+    for factor in factors:
+        assert (factor, RDF.type, SYSML.FeatureReferenceExpression) in normative
+        assert set(content.predicate_objects(factor)) == {
+            (PROJECTION.measurementReference, metre),
+            (PROJECTION.exponent, Literal(1)),
+        }
+    assert set(content.predicate_objects(item)) == {
+        (PROJECTION.position, Literal(1)),
+        (PROJECTION.numericValue, Literal(5)),
+        *((PROJECTION.unitFactor, factor) for factor in factors),
+    }
+
+
+def test_the_factors_of_the_longest_unit_the_toolkit_parses_are_read(monkeypatch):
+    operators = 1024
+    parts = {f"{n}": ("*", [f"{n - 1}", "unit"]) for n in range(1, operators + 1)}
+    monkeypatch.setattr(projection, "operation", lambda _, part: parts.get(str(part), ("", [])))
+    monkeypatch.setattr(
+        projection, "referenced_element", lambda _, part: None if str(part) in parts else part
+    )
+    factors = projection.unit_factors(Graph(), Literal(str(operators)))
+    assert factors is not None and len(factors) == operators + 1
 
 
 def test_a_unit_is_referenced_by_its_omg_identifier_and_named_and_nothing_else_is_held_of_it(small):

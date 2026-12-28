@@ -54,6 +54,8 @@ SIGNS = ("+", "-")
 """The operators that state the sign of a number."""
 QUANTITY = "["
 """The operator that states a quantity, from a number and its measurement reference."""
+POWERS = ("^", "**")
+"""The operators that raise a unit to a power."""
 
 
 class ElementNames(NamedTuple):
@@ -209,13 +211,25 @@ def project(
     return Projection(graph, report, unattached)
 
 
+class UnitFactor(NamedTuple):
+    """One factor of a unit that is a product of powers."""
+
+    expression: Node
+    """The expression that references the factor's element."""
+    reference: Node
+    """The IRI of that element."""
+    exponent: int
+    """The exponent of the element in the unit, negative in a divisor."""
+
+
 class Quantity(NamedTuple):
     """A number with a unit or another measurement reference."""
 
     number: Literal
     """The number, with its sign."""
-    reference: Node
-    """The IRI of the element the model names as the unit."""
+    unit: Node | list[UnitFactor]
+    """The IRI of the element the model names as the unit, or the factors of a unit that is an
+    expression."""
 
 
 class ValueItem(NamedTuple):
@@ -295,13 +309,53 @@ def signed_number(normative: Graph, expression: Node) -> int | float | None:
     return -number if number is not None and operator == "-" else number
 
 
+def unit_factors(normative: Graph, expression: Node) -> list[UnitFactor] | None:
+    """Return the factors of the unit ``expression`` states, one for each reference to an element
+    in it, or ``None`` when it is no product of integer powers of references.
+
+    The forms read are a reference by a name, a product, a quotient, whose
+    dividend can be the number 1, and a power whose exponent is an integer
+    literal with at most one sign, each of these again of any of them. Factors
+    of one element are not merged, and no element is replaced by the units it
+    is defined from. A unit with an exponent of more than
+    :data:`INTEGER_DIGITS` digits is not read.
+    """
+    factors = []
+    pending = [(expression, 1)]
+    while pending:
+        part, exponent = pending.pop()
+        reference = referenced_element(normative, part)
+        if reference is not None:
+            factors.append(UnitFactor(part, reference, exponent))
+            continue
+        operator, arguments = operation(normative, part)
+        if len(arguments) != 2:
+            return None
+        left, right = arguments
+        if operator in POWERS:
+            power = signed_number(normative, right)
+            if not isinstance(power, int) or abs(exponent * power) >= 10**INTEGER_DIGITS:
+                return None
+            pending.append((left, exponent * power))
+        elif operator == "*":
+            pending += [(left, exponent), (right, exponent)]
+        elif operator == "/":
+            pending.append((right, -exponent))
+            if number_value(normative, left) != 1:
+                pending.append((left, exponent))
+        else:
+            return None
+    return factors
+
+
 def quantity_value(normative: Graph, expression: Node) -> Quantity | None:
     """Return the quantity ``expression`` states, or ``None`` when it states none that is read.
 
     A quantity is read when its number is a literal with at most one sign,
     before the number or before the quantity (``(-5) [m]``, ``-5 [m]``), and
-    its unit is a reference to an element by its name. That the element is a
-    measurement reference is not checked.
+    its unit is a reference to an element by its name or an expression
+    :func:`unit_factors` reads. That an element is a measurement reference is
+    not checked.
     """
     operator, arguments = operation(normative, expression)
     sign = operator if operator in SIGNS and len(arguments) == 1 else ""
@@ -311,10 +365,10 @@ def quantity_value(normative: Graph, expression: Node) -> Quantity | None:
         return None
     read = number_value if sign else signed_number
     number = read(normative, arguments[0])
-    reference = referenced_element(normative, arguments[1])
-    if number is None or reference is None:
+    if number is None:
         return None
-    return Quantity(Literal(-number if sign == "-" else number), reference)
+    unit = referenced_element(normative, arguments[1]) or unit_factors(normative, arguments[1])
+    return None if unit is None else Quantity(Literal(-number if sign == "-" else number), unit)
 
 
 def value_items(normative: Graph, expression: Node) -> list[ValueItem] | None:
@@ -328,7 +382,7 @@ def value_items(normative: Graph, expression: Node) -> list[ValueItem] | None:
     Returns:
         The items, empty for ``null`` and ``()``, or ``None`` when
         ``expression`` or an expression in its list has another form, such as
-        a quantity whose unit is an expression, a computation, a feature
+        a quantity whose number is computed, another computation, a feature
         chain, a real an ``xsd:double`` does not hold with its digits, or an
         integer of more than :data:`INTEGER_DIGITS` digits.
     """
@@ -364,6 +418,25 @@ def name_triples(normative: Graph, element: Node) -> Graph:
     return stated
 
 
+def reference_triples(
+    normative: Graph,
+    expression: Node,
+    unit: Node,
+    library_names: Mapping[URIRef, ElementNames],
+) -> Graph:
+    """Return the triples of the content graph that state ``unit`` as the measurement reference
+    of ``expression``, with the unit's names.
+    """
+    stated = name_triples(normative, unit)
+    stated.add((expression, PROJECTION.measurementReference, unit))
+    if isinstance(unit, URIRef) and unit in library_names:
+        names = library_names[unit]
+        stated.add((unit, PROJECTION.qualifiedName, Literal(names.qualified_name)))
+        if names.short_name is not None:
+            stated.add((unit, PROJECTION.shortName, Literal(names.short_name)))
+    return stated
+
+
 def quantity_triples(
     normative: Graph,
     expression: Node,
@@ -371,17 +444,16 @@ def quantity_triples(
     library_names: Mapping[URIRef, ElementNames],
 ) -> Graph:
     """Return the triples of the content graph that state ``quantity`` on ``expression``, with the
-    names of its unit.
+    names of its unit or of the element of each factor of it.
     """
-    unit = quantity.reference
-    stated = name_triples(normative, unit)
+    stated = Graph()
     stated.add((expression, PROJECTION.numericValue, quantity.number))
-    stated.add((expression, PROJECTION.measurementReference, unit))
-    if isinstance(unit, URIRef) and unit in library_names:
-        names = library_names[unit]
-        stated.add((unit, PROJECTION.qualifiedName, Literal(names.qualified_name)))
-        if names.short_name is not None:
-            stated.add((unit, PROJECTION.shortName, Literal(names.short_name)))
+    if not isinstance(quantity.unit, list):
+        return stated + reference_triples(normative, expression, quantity.unit, library_names)
+    for factor in quantity.unit:
+        stated.add((expression, PROJECTION.unitFactor, factor.expression))
+        stated.add((factor.expression, PROJECTION.exponent, Literal(factor.exponent)))
+        stated += reference_triples(normative, factor.expression, factor.reference, library_names)
     return stated
 
 

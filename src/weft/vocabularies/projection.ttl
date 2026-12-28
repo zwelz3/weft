@@ -382,21 +382,36 @@ proj:numericValue
     a owl:DatatypeProperty ;
     rdfs:isDefinedBy proj: ;
     rdfs:label "numeric value" ;
-    rdfs:comment "The number a value item that is a quantity states, with its sign, in the content graph. The number is not the value without the measurement reference of the item. No range is declared, because the datatype is that of the literal in the model: xsd:integer or xsd:double." ;
+    rdfs:comment "The number a value item that is a quantity states, with its sign, in the content graph. The number is not the value without the measurement reference or the unit factors of the item. No range is declared, because the datatype is that of the literal in the model: xsd:integer or xsd:double." ;
     vs:term_status "draft" .
 
 proj:measurementReference
     a owl:ObjectProperty ;
     rdfs:isDefinedBy proj: ;
     rdfs:label "measurement reference" ;
-    rdfs:comment "The element the model names as the unit, the scale, or the coordinate frame that the number of a value item is stated in, in the content graph. No range is declared, because Weft does not check that the element is a measurement reference." ;
+    rdfs:comment "The element the model names as the unit, the scale, or the coordinate frame that the number of a value item is stated in, or that a factor of a unit is a power of, in the content graph. No range is declared, because Weft does not check that the element is a measurement reference." ;
+    vs:term_status "draft" .
+
+proj:unitFactor
+    a owl:ObjectProperty ;
+    rdfs:isDefinedBy proj: ;
+    rdfs:label "unit factor" ;
+    rdfs:comment "One factor of the unit of a value item whose unit is an expression, in the content graph: the expression that references the element of the factor. The unit is the product of the factors, each its measurement reference to the power of its exponent. Two factors can have one measurement reference. No range is declared, because the projection types no expression." ;
+    vs:term_status "draft" .
+
+proj:exponent
+    a owl:DatatypeProperty ;
+    rdfs:isDefinedBy proj: ;
+    rdfs:label "exponent" ;
+    rdfs:comment "The exponent of the measurement reference of a unit factor in the unit it is a factor of, negative in a divisor, in the content graph." ;
+    rdfs:range xsd:integer ;
     vs:term_status "draft" .
 
 proj:unreadValue
     a owl:ObjectProperty ;
     rdfs:isDefinedBy proj: ;
     rdfs:label "unread value" ;
-    rdfs:comment "The expression that states the value of a valued feature, in the content graph, when Weft reads no item from it, such as a quantity whose unit is an expression, a computation, a feature chain, or a real an xsd:double does not hold with its digits. The feature then has no proj:valueItem. No range is declared, because the projection types no expression." ;
+    rdfs:comment "The expression that states the value of a valued feature, in the content graph, when Weft reads no item from it, such as a quantity whose number is computed, another computation, a feature chain, or a real an xsd:double does not hold with its digits. The feature then has no proj:valueItem. No range is declared, because the projection types no expression." ;
     vs:term_status "draft" .
 
 proj:metadata
