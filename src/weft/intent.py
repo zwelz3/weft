@@ -69,12 +69,11 @@ from weft.configuration import (
 from weft.normative import escape_name
 from weft.refs import (
     RefError,
+    changed_files,
     check_tracked_file,
     commit_named,
-    entry_at,
     index_modes,
     source_text,
-    staged_entries,
     top_level,
 )
 from weft.vocabulary import CONTRACT_VERSION, INTENT
@@ -155,6 +154,8 @@ class WorkingTreeDefinition(NamedTuple):
     differs_from_head: bool
     """``False`` when the tree of :attr:`head` holds each file of the definition with the
     mode and object id ``git add`` would give it, and ``True`` otherwise."""
+    changed: tuple[str, ...] = ()
+    """The paths of the definition's files that differ, from the top level, in path order."""
 
 
 class IntentDefinition(NamedTuple):
@@ -961,12 +962,8 @@ def working_tree_definition(top: Path, paths: Sequence[str]) -> WorkingTreeDefin
         weft.refs.RefError: git cannot read ``HEAD``'s tree or stage a file.
     """
     head = commit_named(top, "HEAD")
-    if head is None:
-        return WorkingTreeDefinition(None, True)
-    staged = staged_entries(top, head, paths)
-    return WorkingTreeDefinition(
-        head, any(entry_at(top, head, path) != staged.get(path) for path in paths)
-    )
+    changed = changed_files(top, head, paths)
+    return WorkingTreeDefinition(head, head is None or bool(changed), tuple(changed))
 
 
 def read_project_intent(

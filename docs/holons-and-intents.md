@@ -121,7 +121,7 @@ Weft builds three kinds of holon from the project's `weft.toml` and the commits 
 - A **source holon** holds the records of one data file named by a `[source.<name>]` table.
 - The **model holon** holds no model content. It describes the project, points at every version and source holon, and offers the project's intents.
 
-Weft reads `weft.toml` in two places. The recorded refs, the offered intents, the `closed` keys, and the sources with no `ref` key come from the file in the working tree. A source paired with a ref comes from the file at that ref's commit. A new `[source.<name>]` table for a branch therefore takes effect when it is committed on that branch, and a table added later for an existing tag is not read. Weft gives no message in either case. When a ref's commit holds no `weft.toml`, Weft uses the working tree's file for that ref.
+Weft reads `weft.toml` in two places. The recorded refs, the offered intents, the `closed` keys, and the sources with no `ref` key come from the file in the working tree. A source paired with a ref comes from the file at that ref's commit, except in a run on the working tree, which reads every table from the working tree's file. A new `[source.<name>]` table for a branch therefore takes effect when it is committed on that branch, and a table added later for an existing tag is not read. Weft gives no message in either case. When a ref's commit holds no `weft.toml`, Weft uses the working tree's file for that ref.
 
 The F Prime configuration records five refs and names eight sources, so Weft builds fourteen holons. These are the entries for the tag `fprime-capture` and the intent used below:
 
@@ -780,7 +780,7 @@ A project intent reads only what Weft's adapters produce. A project adds no adap
 
 ### Testing a project intent
 
-`weft intent run` needs no running service, so a CI job can call it. It exits with 0 when the run passes and with 1 when the run has a Violation or is denied. When the run cannot start, the command exits with 1, writes nothing to standard output, and writes the reason to standard error:
+`weft intent run` needs no running service, so a CI job can call it. In a release after 0.0.5, the command with `--working-tree` in place of a ref reads the files git tracks, with the contents the working tree holds, and names no commit as the model's version ([Running the intent on the working tree](guide/project-intents.md#running-the-intent-on-the-working-tree)). It exits with 0 when the run passes and with 1 when the run has a Violation or is denied. When the run cannot start, the command exits with 1, writes nothing to standard output, and writes the reason to standard error:
 
 ```console
 $ weft intent run issue-status main --focus SYS-099
@@ -800,7 +800,7 @@ assert run.content is not None, run.findings
 
 `weft.runner.run_each_in_checkout` takes a list of focus elements and makes one run on each, over one derivation of the model.
 
-The command and both functions read the model at a recorded ref and the definition from the working tree. A project that keeps a small model for this test therefore commits the model and records its ref.
+Given a ref, the command and both functions read the model at that recorded ref and the definition from the working tree. A project that keeps a small model for this test therefore commits the model and records its ref. A test of a model that is not committed uses `weft.runner.run_in_working_tree`, in a release after 0.0.5.
 
 Two runs test a definition better than one. An element known to have every required fact shows that the shape can be satisfied, which the term check does not. An element that lacks one shows that the message names the right gap.
 

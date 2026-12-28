@@ -112,7 +112,7 @@ mdl:workingTreeHead
     a owl:DatatypeProperty ;
     rdfs:isDefinedBy mdl: ;
     rdfs:label "working tree HEAD" ;
-    rdfs:comment "The full hash of the commit HEAD named in the working tree whose weft.toml configured the derivation of the version holon's ref. Present when mdl:configuredFromWorkingTree is true and HEAD names a commit." ;
+    rdfs:comment "The full hash of the commit HEAD named in the working tree whose weft.toml configured the derivation of the version holon's ref. Present when mdl:configuredFromWorkingTree is true and HEAD names a commit. In the provenance record of a run of an intent on the working tree, on the run's working holon, the commit HEAD named in the working tree the run read, absent when HEAD names no commit." ;
     rdfs:domain cga:Holon ;
     rdfs:range xsd:string ;
     vs:term_status "draft" .
@@ -186,6 +186,24 @@ mdl:synchronizedScope
     rdfs:comment "A prefix of the keys that the state a source holon holds covers, in the source holon's context. The source holon covers a key that starts with one of its prefixes, and every key when it states none." ;
     rdfs:domain cga:Holon ;
     rdfs:range xsd:string ;
+    vs:term_status "draft" .
+
+mdl:filesDifferFromHead
+    a owl:DatatypeProperty ;
+    rdfs:isDefinedBy mdl: ;
+    rdfs:label "files differ from HEAD" ;
+    rdfs:comment "Whether a file a run of an intent on the working tree read differs from the tree of the commit HEAD names, in the run's provenance record, on its working holon. False when that tree holds each file read with the mode and object id git add would give the working tree's file, and holds no other file the source and shape patterns select. True otherwise, including when HEAD names no commit. The files are the model's sources, weft.toml, the project's policy shapes, the source holons' files the run read from the working tree, and the files of a project intent's definition." ;
+    rdfs:domain cga:Holon ;
+    rdfs:range xsd:boolean ;
+    vs:term_status "draft" .
+
+mdl:definitionFilesDifferFromHead
+    a owl:DatatypeProperty ;
+    rdfs:isDefinedBy mdl: ;
+    rdfs:label "definition files differ from HEAD" ;
+    rdfs:comment "What mdl:definitionDiffersFromHead states of a project intent's definition, in the provenance record of a run of the intent on the working tree, on the run's working holon." ;
+    rdfs:domain cga:Holon ;
+    rdfs:range xsd:boolean ;
     vs:term_status "draft" .
 
 mdl:definitionHead

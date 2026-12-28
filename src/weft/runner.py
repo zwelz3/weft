@@ -2,7 +2,9 @@
 
 :func:`run_in_checkout` runs an intent of the project in a git checkout
 (R7.12), :func:`run_each_in_checkout` runs one on several focus elements over
-one derivation, and :func:`run_intent` runs one the holons already built offer.
+one derivation, :func:`run_in_working_tree` runs one on the files git tracks as
+the working tree holds them, and :func:`run_intent` runs one the holons already
+built offer.
 
 A run fills an ephemeral working holon from the portal templates the model
 holon offers for the intent, validates the holon's membrane against a copy of
@@ -14,7 +16,7 @@ from __future__ import annotations
 
 import re
 import uuid
-from collections.abc import Sequence
+from collections.abc import Collection, Mapping, Sequence
 from pathlib import Path
 from typing import NamedTuple
 
@@ -22,14 +24,22 @@ from holonic import HolonicDataset, MembraneHealth, MembraneResult, SealedPortal
 from rdflib import Graph, Literal, Namespace, URIRef
 
 from weft import __version__
-from weft.configuration import CONFIGURATION_FILE, Configuration, RecordedRef, is_absolute_iri
+from weft.configuration import (
+    CONFIGURATION_FILE,
+    Configuration,
+    ModelSettings,
+    RecordedRef,
+    is_absolute_iri,
+)
 from weft.holons import (
-    Version,
+    AnyVersion,
     add_layer,
     build_holons,
     capability,
     model_holon,
     version_holon,
+    version_label,
+    working_tree_holon,
 )
 from weft.holons import agent as agent_iri
 from weft.intent import (
@@ -43,6 +53,7 @@ from weft.intent import (
     shipped_intents,
     unshipped_intents,
 )
+from weft.refs import head_branch
 from weft.settings import Selection, read_project
 from weft.sources import read_sources
 from weft.standard_library import resolve
@@ -101,6 +112,37 @@ class Finding(NamedTuple):
     """The IRI of the shape that reported it."""
 
 
+class WorkingTreeState(NamedTuple):
+    """The files a run on the working tree read, against the commit ``HEAD`` names."""
+
+    head: str | None
+    """The full hash of the commit ``HEAD`` names, or ``None`` when it names none."""
+    paired: RecordedRef
+    """The recorded ref whose source holons the run read, the one marked current."""
+    changed: tuple[str, ...]
+    """The paths, from the top level, of the files that differ from that commit's tree: the
+    model's sources and policy shapes, ``weft.toml``, the source holons' files, and the files
+    of a project intent's definition. A file the tree holds and git no longer tracks is one."""
+    untracked: tuple[str, ...]
+    """The paths, from the top level, of the files the model's source patterns match that git
+    does not track, the ones it ignores and those of a submodule or of another repository
+    inside the working tree included. The run did not read them."""
+    sources: tuple[str, ...]
+    """The names of the ``[source.<name>]`` tables whose files the run read."""
+    branch: str | None
+    """The full name of the branch ``HEAD`` names, or ``None`` when ``HEAD`` is detached."""
+    left_out_sources: tuple[str, ...]
+    """The names of the ``[source.<name>]`` tables that name :attr:`branch` and whose files the
+    run did not read, because :attr:`branch` is not :attr:`paired`."""
+
+    @property
+    def differs_from_head(self) -> bool:
+        """Whether a file the run read differs from the tree of the commit ``HEAD`` names,
+        which is true when ``HEAD`` names none.
+        """
+        return self.head is None or bool(self.changed)
+
+
 class IntentRun(NamedTuple):
     """The result of one run of an intent."""
 
@@ -108,10 +150,11 @@ class IntentRun(NamedTuple):
     """The intent's name."""
     origin: Origin
     """Whether Weft ships the intent or the project defines it."""
-    ref: RecordedRef
-    """The selected ref."""
-    commit: str
-    """The full hash of the commit the ref resolved to."""
+    ref: RecordedRef | None
+    """The selected ref, or ``None`` for a run on the working tree."""
+    commit: str | None
+    """The full hash of the commit the ref resolved to, or ``None`` for a run on the
+    working tree."""
     focus: str
     """The IRI of the focus element."""
     agent: str
@@ -129,6 +172,8 @@ class IntentRun(NamedTuple):
     or ``None`` when the report has a Violation or the run was denied."""
     denial: Denial | None
     """The input a suspended template closed, or ``None``."""
+    working_tree: WorkingTreeState | None = None
+    """What a run on the working tree read, or ``None`` for a run on a recorded ref."""
 
 
 def selected_ref(configuration: Configuration, ref: str) -> RecordedRef:
@@ -185,10 +230,10 @@ def name_segments(name: str) -> tuple[str, ...]:
     return tuple(unescaped(segment) for segment in found)
 
 
-def focus_element(version: Version, focus: str) -> str:
+def focus_element(version: AnyVersion, focus: str) -> str:
     """Return the IRI of the element of ``version`` that ``focus`` names.
 
-    ``focus`` is resolved against the ref's normative graph as an element's
+    ``focus`` is resolved against the version's normative graph as an element's
     declared short name, or as its qualified name, each of whose segments may
     be the declared short name of the element that segment names. A
     ``focus`` that holds ``::`` is only a name. Any other ``focus`` that
@@ -203,6 +248,7 @@ def focus_element(version: Version, focus: str) -> str:
     """
     given = name_segments(focus)
     graph = version.normative
+    subject = version_label(version)
     short_names: dict[str, set[str]] = {}
     for element, short_name in graph.subject_objects(TOOLKIT_PROPERTY.declaredShortName):
         short_names.setdefault(str(element), set()).add(str(short_name))
@@ -227,8 +273,7 @@ def focus_element(version: Version, focus: str) -> str:
     )
     if len(found) > 1:
         raise RunError(
-            f"{focus!r} names {len(found)} elements of {version.ref.full_name}: {found}; "
-            "give the element's IRI"
+            f"{focus!r} names {len(found)} elements of {subject}: {found}; give the element's IRI"
         )
     if found:
         return found[0]
@@ -236,7 +281,7 @@ def focus_element(version: Version, focus: str) -> str:
         return focus
     raise RunError(
         f"{focus!r} is not the declared short name or qualified name of an element of "
-        f"{version.ref.full_name}, nor the IRI of one"
+        f"{subject}, nor the IRI of one"
     )
 
 
@@ -294,7 +339,8 @@ def definition_state(definition: IntentDefinition) -> Graph:
     """
     state = Graph()
     if definition.working_tree is not None:
-        head, differs = definition.working_tree
+        head = definition.working_tree.head
+        differs = definition.working_tree.differs_from_head
         shapes = URIRef(definition.iri)
         state.add((shapes, MODEL.definitionHeadNamesCommit, Literal(head is not None)))
         state.add((shapes, MODEL.definitionDiffersFromHead, Literal(differs)))
@@ -303,21 +349,46 @@ def definition_state(definition: IntentDefinition) -> Graph:
     return state
 
 
+def working_tree_state(
+    working: str, state: WorkingTreeState, definition: IntentDefinition
+) -> Graph:
+    """Return what a run's provenance records of the working tree the run read.
+
+    The subject of each triple is the run's working holon, whose IRI no other
+    run has, so the records of several runs can be merged.
+    """
+    run = URIRef(working)
+    recorded = Graph()
+    if state.head is not None:
+        recorded.add((run, MODEL.workingTreeHead, Literal(state.head)))
+    recorded.add((run, MODEL.filesDifferFromHead, Literal(state.differs_from_head)))
+    if definition.working_tree is not None:
+        differs = Literal(definition.working_tree.differs_from_head)
+        recorded.add((run, MODEL.definitionFilesDifferFromHead, differs))
+    return recorded
+
+
 def provenance(
     dataset: HolonicDataset,
     working: str,
     model: Graph,
     read: set[URIRef],
     definition: IntentDefinition,
+    working_tree: WorkingTreeState | None = None,
 ) -> Graph:
     """Return the working holon's PROV-O record with the commit of each holon in ``read``.
 
     The record is the working holon's context graph without holonic's
     ``cga:lastProjectionHash``, each holon read with its ``mdl:refName``
     and ``mdl:commit`` or its ``mdl:sourceCommit`` from the model holon's
-    description, and the triples :func:`definition_state` returns.
+    description, and the triples :func:`definition_state` returns, or for a
+    run on the working tree those :func:`working_tree_state` returns.
     """
-    record = definition_state(definition)
+    record = (
+        definition_state(definition)
+        if working_tree is None
+        else working_tree_state(working, working_tree, definition)
+    )
     context = f"{working}/context"
     if dataset.backend.graph_exists(context):
         for triple in dataset.backend.get_graph(context):
@@ -328,6 +399,83 @@ def provenance(
             for value in model.objects(holon, predicate):
                 record.add((holon, predicate, value))
     return record
+
+
+def run_on_version(
+    dataset: HolonicDataset,
+    configuration: Configuration,
+    definition: IntentDefinition,
+    version: URIRef,
+    label: str,
+    focus: str,
+    agent_name: str,
+    working_tree: WorkingTreeState | None = None,
+) -> IntentRun:
+    """Run an intent the model holon offers on the version holon ``version``.
+
+    ``label`` names the version in the working holon's label and in errors, and
+    ``working_tree`` states what a run on the working tree read.
+    The other arguments, the run, and the errors are those of
+    :func:`run_intent`, except that the run has no ``ref``, and that its
+    ``commit`` is ``None`` when the model holon records none for ``version``.
+    """
+    base = configuration.project_base()
+    model = dataset.backend.get_graph(f"{model_holon(base)}/interior")
+    offered = capability(base, definition.name)
+    if (URIRef(model_holon(base)), CGA.providesCapability, URIRef(offered)) not in model:
+        raise ValueError(f"the model holon does not offer the intent {definition.name!r}")
+    read = read_holons(model, version)
+    templates = [
+        template
+        for template in dataset.find_portal_templates(capability=offered)
+        if URIRef(template.source_iri) in read
+    ]
+    templates.sort(key=lambda template: (template.source_iri != str(version), template.iri))
+    if not templates or templates[0].source_iri != str(version):
+        raise ValueError(f"no template of {definition.name!r} reads {label}")
+    run_agent = agent_iri(base, agent_name)
+    working = f"{base}holon/working/{uuid.uuid4().hex}"
+    denial, report, content = None, None, None
+    traversed: set[URIRef] = set()
+    try:
+        for holon_type in WORKING_HOLON_TYPES:
+            dataset.add_holon(working, f"{definition.name} on {label}", holon_type=holon_type)
+        add_layer(dataset, working, "boundary", boundary(definition, focus))
+        for template in templates:
+            try:
+                dataset.traverse_template(
+                    template.iri, working, validate=False, agent_iri=run_agent
+                )
+            except SealedPortalError as refused:
+                if not refused.declared_not_traversable:
+                    raise
+                denial = Denial(template.iri, template.source_iri)
+                break
+            traversed.add(URIRef(template.source_iri))
+        if denial is None:
+            report = dataset.validate_membrane(working)
+            dataset.record_validation(working, report.health, run_agent)
+            if report.health != MembraneHealth.COMPROMISED:
+                interior = dataset.backend.get_graph(f"{working}/interior")
+                content = fragment(interior, definition.paths.values(), URIRef(focus))
+        record = provenance(dataset, working, model, traversed, definition, working_tree)
+    finally:
+        dataset.remove_holon(working)
+    commit = model.value(version, MODEL.commit)
+    return IntentRun(
+        definition.name,
+        definition.origin,
+        None,
+        None if commit is None else str(commit),
+        focus,
+        run_agent,
+        record,
+        report,
+        [] if report is None else findings(definition, report),
+        content,
+        denial,
+        working_tree,
+    )
 
 
 def run_intent(
@@ -371,65 +519,68 @@ def run_intent(
         holonic.SealedPortalError: A template is sealed by its type rather
             than suspended with ``cga:isTraversable false``.
     """
-    base = configuration.project_base()
     selected = selected_ref(configuration, ref)
-    model = dataset.backend.get_graph(f"{model_holon(base)}/interior")
-    offered = capability(base, definition.name)
-    if (URIRef(model_holon(base)), CGA.providesCapability, URIRef(offered)) not in model:
-        raise ValueError(f"the model holon does not offer the intent {definition.name!r}")
-    version = URIRef(version_holon(base, selected))
-    read = read_holons(model, version)
-    templates = [
-        template
-        for template in dataset.find_portal_templates(capability=offered)
-        if URIRef(template.source_iri) in read
-    ]
-    templates.sort(key=lambda template: (template.source_iri != str(version), template.iri))
-    if not templates or templates[0].source_iri != str(version):
-        raise ValueError(f"no template of {definition.name!r} reads {selected.full_name}")
-    run_agent = agent_iri(base, agent_name)
-    working = f"{base}holon/working/{uuid.uuid4().hex}"
-    denial, report, content = None, None, None
-    traversed: set[URIRef] = set()
-    try:
-        for holon_type in WORKING_HOLON_TYPES:
-            dataset.add_holon(
-                working, f"{definition.name} on {selected.full_name}", holon_type=holon_type
-            )
-        add_layer(dataset, working, "boundary", boundary(definition, focus))
-        for template in templates:
-            try:
-                dataset.traverse_template(
-                    template.iri, working, validate=False, agent_iri=run_agent
-                )
-            except SealedPortalError as refused:
-                if not refused.declared_not_traversable:
-                    raise
-                denial = Denial(template.iri, template.source_iri)
-                break
-            traversed.add(URIRef(template.source_iri))
-        if denial is None:
-            report = dataset.validate_membrane(working)
-            dataset.record_validation(working, report.health, run_agent)
-            if report.health != MembraneHealth.COMPROMISED:
-                interior = dataset.backend.get_graph(f"{working}/interior")
-                content = fragment(interior, definition.paths.values(), URIRef(focus))
-        record = provenance(dataset, working, model, traversed, definition)
-    finally:
-        dataset.remove_holon(working)
-    return IntentRun(
-        definition.name,
-        definition.origin,
-        selected,
-        str(model.value(version, MODEL.commit)),
-        focus,
-        run_agent,
-        record,
-        report,
-        [] if report is None else findings(definition, report),
-        content,
-        denial,
+    version = URIRef(version_holon(configuration.project_base(), selected))
+    ran = run_on_version(
+        dataset, configuration, definition, version, selected.full_name, focus, agent_name
     )
+    return ran._replace(ref=selected)
+
+
+class Offered(NamedTuple):
+    """An intent a checkout's configuration offers, with what a run of it reads first."""
+
+    file: Path
+    """The working tree's ``weft.toml``, as an absolute path."""
+    configuration: Configuration
+    """The working tree's configuration."""
+    model: ModelSettings
+    """The model settings of the working tree's configuration and the selection."""
+    definition: IntentDefinition
+    """The intent's definition."""
+    definitions: Mapping[str, IntentDefinition]
+    """The definitions of the intents Weft ships and of the intent."""
+    left_out: Collection[str]
+    """The names of the configured intents whose definitions are not read."""
+    foci: list[str]
+    """The focus elements given."""
+
+
+def offered_intent(
+    root: Path,
+    intent: str,
+    foci: Sequence[str | None],
+    configuration: Path | None,
+    selection: Selection,
+) -> Offered:
+    """Read the configuration and the definition of ``intent``, as :func:`run_in_checkout`
+    states, without reading the model.
+
+    Raises:
+        RunError: The configuration does not offer ``intent``, or ``foci``
+            holds ``None``.
+        Exception: Every other error is raised as :func:`run_in_checkout` states.
+    """
+    file = (root / CONFIGURATION_FILE if configuration is None else configuration).absolute()
+    settled, model = read_project(file, selection)
+    core = intent in shipped_intents() and settled.intents_directory is not None
+    own = unshipped_intents(settled) if core else project_intents(root, settled, str(file))
+    offered = sorted(configured.name for configured in settled.intents)
+    if intent not in offered:
+        raise RunError(f"the model offers no intent {intent!r}; it offers {offered}")
+    definitions = shipped_definitions()
+    if intent in own:
+        definitions[intent] = read_project_intent(root, settled, intent, str(file))
+    definition = definitions[intent]
+    named = [focus for focus in foci if focus is not None]
+    if len(named) < len(foci):
+        raise RunError(
+            f"the intent {intent!r} targets its focus shape {definition.focus} at a focus "
+            "element, and no focus was given; give focus, the element's declared short name, "
+            "qualified name, or IRI"
+        )
+    left_out = [name for name in own if name != intent]
+    return Offered(file, settled, model, definition, definitions, left_out, named)
 
 
 def run_each_in_checkout(
@@ -476,32 +627,16 @@ def run_each_in_checkout(
 
     if isinstance(foci, str):
         raise TypeError(f"foci is the string {foci!r}; give a sequence of focus elements")
-    file = (root / CONFIGURATION_FILE if configuration is None else configuration).absolute()
-    settled, _ = read_project(file, selection)
-    core = intent in shipped_intents() and settled.intents_directory is not None
-    own = unshipped_intents(settled) if core else project_intents(root, settled, str(file))
-    offered = sorted(configured.name for configured in settled.intents)
-    if intent not in offered:
-        raise RunError(f"the model offers no intent {intent!r}; it offers {offered}")
-    definitions = shipped_definitions()
-    if intent in own:
-        definitions[intent] = read_project_intent(root, settled, intent, str(file))
-    definition = definitions[intent]
-    named = [focus for focus in foci if focus is not None]
-    if len(named) < len(foci):
-        raise RunError(
-            f"the intent {intent!r} targets its focus shape {definition.focus} at a focus "
-            "element, and no focus was given; give focus, the element's declared short name, "
-            "qualified name, or IRI"
-        )
+    offered = offered_intent(root, intent, foci, configuration, selection)
+    settled = offered.configuration
     selected = selected_ref(settled, ref)
     # ``weft intent run`` and ``weft mcp`` have checked the directory they name, with the
     # depth limit or with the option that lifts it, so this check does not apply the limit.
     holding = resolve(library, deep=library is not None)
-    versions = derive_refs(root, settled, file, selection, holding)
+    versions = derive_refs(root, settled, offered.file, selection, holding)
     (version,) = [derived for derived in versions if derived.ref == selected]
     elements: list[str | RunError] = []
-    for focus in named:
+    for focus in offered.foci:
         try:
             elements.append(focus_element(version, focus))
         except RunError as refused:
@@ -517,14 +652,16 @@ def run_each_in_checkout(
         settled,
         versions,
         read_sources(root, settled, versions),
-        definitions=definitions,
-        left_out=[name for name in own if name != intent],
+        definitions=offered.definitions,
+        left_out=offered.left_out,
     )
     agent_name = f"{AGENT_NAME}/{__version__}" if agent is None else agent
     return [
         element
         if isinstance(element, RunError)
-        else run_intent(dataset, settled, definition, selected.full_name, element, agent_name)
+        else run_intent(
+            dataset, settled, offered.definition, selected.full_name, element, agent_name
+        )
         for element in elements
     ]
 
@@ -604,3 +741,111 @@ def run_in_checkout(
     if isinstance(ran, RunError):
         raise ran
     return ran
+
+
+def left_out_sources(
+    configuration: Configuration, branch: str | None, paired: RecordedRef
+) -> tuple[str, ...]:
+    """Return the names of the sources that name ``branch``, when it is not ``paired``."""
+    named = {source.name: configuration.recorded_ref(source) for source in configuration.sources}
+    return tuple(
+        sorted(
+            name
+            for name, ref in named.items()
+            if ref is not None and ref != paired and ref.full_name == branch
+        )
+    )
+
+
+def run_in_working_tree(
+    root: Path,
+    intent: str,
+    focus: str | None,
+    *,
+    configuration: Path | None = None,
+    selection: Selection = Selection(),
+    library: Path | None = None,
+    agent: str | None = None,
+) -> IntentRun:
+    """Run an intent a project offers on the working tree and a focus element of it.
+
+    The model's sources, the policy shapes, and ``weft.toml`` are the files
+    git tracks, with the contents the working tree holds, as ``weft
+    validate`` reads them. No recorded ref is resolved or derived. The source
+    holons are those paired with the recorded ref marked current and those
+    paired with no ref. The file of a source whose table names no commit is
+    read from the working tree, and its keys resolve against the working
+    tree's model. ``weft intent run --working-tree`` makes this call, and the
+    MCP service does not.
+
+    Args:
+        root: As :func:`run_in_checkout` takes it.
+        intent: As :func:`run_in_checkout` takes it.
+        focus: The focus element, as :func:`focus_element` reads it in the
+            working tree's model; ``None`` is refused.
+        configuration: As :func:`run_in_checkout` takes it.
+        selection: As :func:`run_in_checkout` takes it.
+        library: As :func:`run_in_checkout` takes it.
+        agent: As :func:`run_in_checkout` takes it.
+
+    Returns:
+        The run, whose ``ref`` and ``commit`` are ``None`` and whose
+        ``working_tree`` states what it read.
+
+    Raises:
+        weft.refs.RefError: git does not track ``weft.toml`` or the file of a
+            source holon, or a file cannot be read.
+        Exception: Every other error is raised as :func:`run_in_checkout`
+            states, except those of a recorded ref. An error that the model, the
+            focus, or a source holon raises has a note for each file the source
+            patterns match that git does not track.
+    """
+    from weft.versions import (
+        configuration_path,
+        derive_working_tree_version,
+        untracked_sources,
+    )
+
+    file = (root / CONFIGURATION_FILE if configuration is None else configuration).absolute()
+    configured_at = configuration_path(root, file)
+    offered = offered_intent(root, intent, [focus], file, selection)
+    settled, definition = offered.configuration, offered.definition
+    holding = resolve(library, deep=library is not None)
+    untracked = untracked_sources(root, offered.model.sources, every=True)
+    try:
+        version = derive_working_tree_version(root, settled, file, offered.model, holding)
+        element = focus_element(version, offered.foci[0])
+        sources = read_sources(root, settled, [version])
+    except Exception as error:
+        for path in untracked:
+            error.add_note(f"{path} is not tracked by git and was not read")
+        raise
+    dataset = build_holons(
+        settled, [version], sources, definitions=offered.definitions, left_out=offered.left_out
+    )
+    changed = {*version.changed}
+    changed.update(source.configured.path for source in sources if source.differs_from_head)
+    if version.working_tree.differs_from_head:
+        changed.add(configured_at)
+    if definition.working_tree is not None:
+        changed.update(definition.working_tree.changed)
+    branch = head_branch(root)
+    state = WorkingTreeState(
+        version.working_tree.head,
+        version.paired,
+        tuple(sorted(changed)),
+        tuple(untracked),
+        tuple(sorted(source.configured.name for source in sources)),
+        branch,
+        left_out_sources(settled, branch, version.paired),
+    )
+    return run_on_version(
+        dataset,
+        settled,
+        definition,
+        URIRef(working_tree_holon(settled.project_base())),
+        version_label(version),
+        element,
+        f"{AGENT_NAME}/{__version__}" if agent is None else agent,
+        state,
+    )

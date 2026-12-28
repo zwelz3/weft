@@ -332,7 +332,7 @@ package WeftArchitecture {
 	}
 
 	part def <'src/weft/refs.py'> RefsModule {
-		doc /* Resolves a project's recorded refs and reads its files at a commit from a git checkout. */
+		doc /* Resolves a project's recorded refs and reads its files at a commit from a git checkout. It also reads a tracked file from the working tree, and names the files that differ from the commit `HEAD` names. */
 	}
 
 	part def <'src/weft/report.py'> ReportModule {
@@ -356,7 +356,7 @@ package WeftArchitecture {
 	}
 
 	part def <'src/weft/versions.py'> VersionsModule {
-		doc /* Derives the version of each recorded ref from the commit it resolves to, and the working tree, and names each recorded ref whose commit holds no model. */
+		doc /* Derives the version of each recorded ref from the commit it resolves to, and the version of the working tree from the files git tracks, and names each recorded ref whose commit holds no model. */
 	}
 
 	part def <'src/weft/vocabulary.py'> VocabularyModule {
@@ -469,7 +469,7 @@ package WeftArchitecture {
 
 	part def <'Weft.Holons'> Holons {
 		@Component { bearer = information; }
-		doc /* The version holons, the source holons, and the model holon of a project. The versions module is a part of this component because it gives what a version holon holds (`weft.holons.Version`); it calls the modules of Derivation and Projection to derive it. The model holon offers the intents its caller gives the definitions of, and holds no version holon for a recorded ref that holds no model. `weft.holons.build_holons` holds each version's normative graph as the interior of its version holon by reference, and a write to it through the dataset is refused. The vocabulary `src/weft/vocabularies/model.ttl` declares the terms of the model holon's description, of a version or source holon's context, and of the provenance record of an intent run, and no module of Weft reads the file. */
+		doc /* The version holons, the source holons, and the model holon of a project. The versions module is a part of this component because it gives what a version holon holds (`weft.holons.Version`); it calls the modules of Derivation and Projection to derive it. The model holon offers the intents its caller gives the definitions of, and holds no version holon for a recorded ref that holds no model. For a run of an intent on the working tree, its one version holon is the working tree's, and it names no recorded ref. `weft.holons.build_holons` holds each version's normative graph as the interior of its version holon by reference, and a write to it through the dataset is refused. The vocabulary `src/weft/vocabularies/model.ttl` declares the terms of the model holon's description, of a version or source holon's context, and of the provenance record of an intent run, and no module of Weft reads the file. */
 		part referencedGraphs : ReferencedGraphsModule;
 		part refs : RefsModule;
 		part versions : VersionsModule;
@@ -496,7 +496,7 @@ package WeftArchitecture {
 
 	part def <'Weft.IntentRunner'> IntentRunner {
 		@Component { bearer = information; }
-		doc /* The run of an intent in a working holon, with the intents of `src/weft/intents/` and those a project defines. `weft.runner.run_in_checkout` starts from a git checkout: it reads the configuration and the definition of the intent, derives every recorded ref, reads the sources, and builds the holons with the modules of Holons, and then runs the intent. The command `weft intent run` and the service's `run_intent` both call it. A run reads no other project intent's definition, and a run of an intent Weft ships reads none. */
+		doc /* The run of an intent in a working holon, with the intents of `src/weft/intents/` and those a project defines. `weft.runner.run_in_checkout` starts from a git checkout: it reads the configuration and the definition of the intent, derives every recorded ref, reads the sources, and builds the holons with the modules of Holons, and then runs the intent. The command `weft intent run` given a ref and the service's `run_intent` both call it. `weft.runner.run_in_working_tree` derives the files git tracks, with the contents the working tree holds, and no recorded ref, and reads the sources paired with the ref marked current. The command calls it when it is given `--working-tree`, and the service does not call it. A run reads no other project intent's definition, and a run of an intent Weft ships reads none. */
 		part intents : IntentModule;
 		part runner : RunnerModule;
 		port configuration : ConfigurationFile;
@@ -533,7 +533,7 @@ package WeftArchitecture {
 
 	part def <'Weft.Cli'> Cli {
 		@Component { bearer = information; }
-		doc /* The `weft` command. `report` derives the versions, reads the sources, builds the holons, and renders the report. `docs` does the same, renders the views of the ref's sources at its commit with `weft.toolkit.plantuml_views`, and gives them with the report to `weft.documentation.pages`, whose pages it writes. Both skip a recorded ref that holds no model and name it on standard error, and both read the names of a project's intents and none of their definitions. `check` and `validate` call `weft.service.checking` and `weft.service.validation`, the functions the tools of McpService call, in the same process. `intent run` calls `weft.runner.run_in_checkout` and writes the run as JSON with the fields of the service's `run_intent`. `init` writes a first `weft.toml`, and `library` finds or installs the standard library, at the commit the package's `src/weft/data/pins.toml` pins. `sync issues` writes the issue snapshot that the issues module of IssueAdapter renders to the path of each `[source.<name>]` table whose adapter is `issues`, whose key kind is `issue`, and that names no `at` commit. `mcp` passes the paths and options of the command line to `weft.service.serve`, which serves the tools of McpService in the same process. McpService reads the configuration and the sources itself, so no item crosses from Cli to McpService and the model has no connection between them. */
+		doc /* The `weft` command. `report` derives the versions, reads the sources, builds the holons, and renders the report. `docs` does the same, renders the views of the ref's sources at its commit with `weft.toolkit.plantuml_views`, and gives them with the report to `weft.documentation.pages`, whose pages it writes. Both skip a recorded ref that holds no model and name it on standard error, and both read the names of a project's intents and none of their definitions. `check` and `validate` call `weft.service.checking` and `weft.service.validation`, the functions the tools of McpService call, in the same process. `intent run` calls `weft.runner.run_in_checkout` for a recorded ref, and `weft.runner.run_in_working_tree` for `--working-tree`, and writes the run as JSON with the fields of the service's `run_intent`. For the working tree it adds a field that names the commit `HEAD` names, the files that differ from it, the files git does not track that the source patterns match, the source tables read, and those of the checked-out branch that were not. `init` writes a first `weft.toml`, and `library` finds or installs the standard library, at the commit the package's `src/weft/data/pins.toml` pins. `sync issues` writes the issue snapshot that the issues module of IssueAdapter renders to the path of each `[source.<name>]` table whose adapter is `issues`, whose key kind is `issue`, and that names no `at` commit. `mcp` passes the paths and options of the command line to `weft.service.serve`, which serves the tools of McpService in the same process. McpService reads the configuration and the sources itself, so no item crosses from Cli to McpService and the model has no connection between them. */
 		part module : CliModule;
 		part settings : SettingsModule;
 		part standardLibrary : StandardLibraryModule;
@@ -559,7 +559,7 @@ package WeftArchitecture {
 	}
 
 	#Process action def <'Weft.DeriveThread'> DeriveThread {
-		doc /* What `weft report`, `weft docs`, `weft intent run`, and the service's `run_intent` run for a recorded ref. `weft.cli.derived_project` calls the first steps for the first two commands, and `weft.runner.run_each_in_checkout` for the other two. A recorded ref that holds no model is skipped for a report and fails a run of an intent. The service's `validate` derives one ref and runs `buildVersionHolon` and `validatePolicy`; it reads no source and builds no model holon. */
+		doc /* What `weft report`, `weft docs`, `weft intent run`, and the service's `run_intent` run for a recorded ref. `weft.cli.derived_project` calls the first steps for the first two commands, and `weft.runner.run_each_in_checkout` for the other two. `weft intent run --working-tree` runs the same steps once, for the working tree, with `weft.runner.run_in_working_tree`. A recorded ref that holds no model is skipped for a report and fails a run of an intent. The service's `validate` derives one ref and runs `buildVersionHolon` and `validatePolicy`; it reads no source and builds no model holon. */
 		in item sources : ModelSources;
 		in item configuration : ProjectConfiguration;
 
