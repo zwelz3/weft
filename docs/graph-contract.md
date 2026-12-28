@@ -553,7 +553,7 @@ Each refusal names the intent and the file. The shapes and queries of a project'
 
 `weft.runner.run_in_working_tree` makes the same run on the version holon of the working tree (Holons; decision 0010, Runs on the working tree), and `weft intent run --working-tree` calls it. It reads the source holons paired with that version holon or with no ref. The MCP service does not make this run.
 
-The run's provenance record is the working holon's context graph, as holonic writes it, without `cga:lastProjectionHash`, with the `mdl:refName` the model holon's interior records for the version holon the run read, and with the commit of each holon the run read, which Weft states on the traversal that read it. A traversal is the `prov:Activity` holonic writes when it traverses one template. Its `prov:generated` is the run's working holon, and its `prov:used` are the template and the holon the template reads. holonic mints a traversal's IRI for one run, so merging the records of several runs gives no node two commits. The record holds no `mdl:commit` and no `mdl:sourceCommit`, and the holons a run read, whose IRIs every run shares, hold no other term than `mdl:refName`.
+The run's provenance record is the working holon's context graph, as holonic writes it, without `cga:lastProjectionHash`, with the `mdl:refName` the model holon's interior records for the version holon the run read, and with the commit of each holon the run read, which Weft states on the traversal that read it. A traversal is the `prov:Activity` holonic writes when it traverses one template. Its `prov:generated` is the run's working holon, and its `prov:used` are the template and the holon the template reads. holonic mints a traversal's IRI for one run, so merging the records of several runs gives no node two commits. The limit of that statement is holonic's identifier, which has 12 hexadecimal digits (48 bits): two traversals that receive the same identifier are one node in a merged store. The record holds no `mdl:commit` and no `mdl:sourceCommit`, and the holons a run read, whose IRIs every run shares, hold no other term than `mdl:refName`.
 
 | Term | Kind | Range | Meaning |
 |---|---|---|---|
@@ -590,7 +590,7 @@ Changes from 0.19.0 (not additive):
 - `mdl:commit` and `mdl:sourceCommit` keep their meaning, domain, and range, and the model holon's interior and a version holon's context hold them as before. No holon a run reads changes, so no shape or query of an intent changes.
 - The record still states `mdl:refName` on a version holon it read. The value is the same in every record, because the holon's IRI is minted from the ref's name (IRI minting).
 - The increment is not additive (decision 0020): triples 0.19.0 emitted are no longer emitted. No IRI, no existing term's range, and no other triple changes.
-- Migration of a reader of a record. The query before read the commit from the holon the run names as read. The query after reads it from the traversal of that holon, which `prov:generated` ties to the run. Both return one row for each holon of each run that has a commit:
+- Migration of a reader of a record. The query before read the commit from the holon the run names as read. The query after reads it from the traversal of that holon, which `prov:generated` ties to the run. Each returns one row for each holon of each run that has a commit, the query before for a record written before 0.20.0 and the query after for a later one:
 
   ```sparql
   # Before (0.19.0 and earlier)
@@ -599,6 +599,8 @@ Changes from 0.19.0 (not additive):
   SELECT ?run ?holon ?commit WHERE {
     ?run prov:wasDerivedFrom ?holon .
     { ?holon mdl:commit ?commit } UNION { ?holon mdl:sourceCommit ?commit }
+    FILTER NOT EXISTS { ?other prov:generated ?run ; mdl:usedCommit ?stated }
+    FILTER NOT EXISTS { ?run mdl:filesDifferFromHead ?differs }
   }
   ```
 
@@ -614,7 +616,9 @@ Changes from 0.19.0 (not additive):
 
   The query after needs `DISTINCT` because an intent that reads the content projection traverses the version holon twice. A reader that wants the commit of the model alone adds a filter on `?holon`, the version holon's IRI (IRI minting), or reads the `commit` field of the run's output, which does not change.
 
-  A record written before 0.20.0 keeps its triples, and a store that holds both kinds needs both queries. This update converts the record of one run, applied to a graph that holds that record alone:
+  A record written before 0.20.0 keeps its triples, and a store that holds both kinds needs both queries. The two filters of the query before leave out the runs whose record 0.20.0 wrote: a run that states a commit on a traversal, and a run on the working tree. Without them, a graph that holds one record of each kind gives the later run the earlier record's commits, because both runs name the same holon as read. The query before reads one earlier record at a time. Where a graph holds several earlier records, it returns each commit of a holon for every run that read the holon, so a store with a named graph for each record scopes the query to one with `GRAPH`.
+
+  This update converts the record of one run, applied to a graph that holds that record alone, or that record and records 0.20.0 wrote:
 
   ```sparql
   # Convert one record (0.19.0 and earlier)
@@ -627,10 +631,14 @@ Changes from 0.19.0 (not additive):
     ?holon ?term ?commit .
     ?run prov:wasDerivedFrom ?holon .
     ?traversal prov:generated ?run ; prov:used ?holon .
+    FILTER NOT EXISTS { ?other prov:generated ?run ; mdl:usedCommit ?stated }
+    FILTER NOT EXISTS { ?run mdl:filesDifferFromHead ?differs }
   }
   ```
 
-  A record written before 0.17.0 by a run of a project's intent also needs the update of the entry "Changes from 0.16.3". A store that holds each record in a named graph of its own applies the update to one graph at a time, with `WITH <graph>` before `DELETE`. A store that merged records of several runs without a named graph for each can be converted only where each holon has one commit in it. Where a holon has two, nothing in the store states which run read which. The update then reports no error and gives every traversal of that holon both commits.
+  A record written before 0.17.0 by a run of a project's intent also needs the update of the entry "Changes from 0.16.3". A store that holds each record in a named graph of its own applies the update to one graph at a time, with `WITH <graph>` before `DELETE`. A store that merged several earlier records without a named graph for each can be converted only where each holon has one commit in it, because every earlier run on a recorded ref that read the holon then read it at that commit. Where a holon has two, nothing in the store states which run read which. The update then reports no error and gives every traversal of that holon by an earlier run both commits.
+
+  The two filters also leave out a record of a run on the working tree that 0.16.2 to 0.19.0 wrote, whose source table names a commit. The query before does not find the `mdl:sourceCommit` of that record, and the update does not convert it. No release wrote such a record.
 - A project's intent that states a 0.19 version in its `contract` key is refused until the project restates the key as `0.20.0` (Intents). Its shapes and queries need no other change. An intent that states an earlier version also needs what the entries from that version to this one require.
 
 Changes from 0.18.0 (not additive):
