@@ -532,7 +532,13 @@ Each refusal names the intent and the file. The shapes and queries of a project'
 
 `weft.runner.run_in_working_tree` makes the same run on the version holon of the working tree (Holons; decision 0010, Runs on the working tree), and `weft intent run --working-tree` calls it. It reads the source holons paired with that version holon or with no ref. The MCP service does not make this run.
 
-The run's provenance record is the working holon's context graph, as holonic writes it, without `cga:lastProjectionHash`, with the `mdl:refName`, `mdl:commit`, and `mdl:sourceCommit` the model holon's interior records for each holon the run read. The record of a run on the working tree holds no `mdl:refName` and no `mdl:commit`, and states what the run read on the working holon (the last table of this section). holonic types each traversal and the validation `prov:Activity` and associates each with the agent. The working holon's IRI, the graphs under it, and the IRIs holonic mints for its activities and associations (`urn:prov:traversal:`, `urn:prov:validation:`, `urn:prov:association:`) are outside this contract. A run adds no portal or template, and the store holds no graph of the working holon after it.
+The run's provenance record is the working holon's context graph, as holonic writes it, without `cga:lastProjectionHash`, with the `mdl:refName` the model holon's interior records for the version holon the run read, and with the commit of each holon the run read, which Weft states on the traversal that read it. A traversal is the `prov:Activity` holonic writes when it traverses one template. Its `prov:generated` is the run's working holon, and its `prov:used` are the template and the holon the template reads. holonic mints a traversal's IRI for one run, so merging the records of several runs gives no node two commits. The record holds no `mdl:commit` and no `mdl:sourceCommit`, and the holons a run read, whose IRIs every run shares, hold no other term than `mdl:refName`.
+
+| Term | Kind | Range | Meaning |
+|---|---|---|---|
+| `mdl:usedCommit` | Datatype property | `xsd:string` | On a traversal, the full hash of the commit of the holon it read: the `mdl:commit` the model holon's interior records for a version holon, or the `mdl:sourceCommit` it records for a source holon. Absent when the interior records none, as for the version holon of the working tree and for a source holon read from the working tree |
+
+The record of a run on the working tree holds no `mdl:refName`, and states what the run read on the working holon (the last table of this section). holonic types each traversal and the validation `prov:Activity` and associates each with the agent. The working holon's IRI, the graphs under it, and the IRIs holonic mints for its activities and associations (`urn:prov:traversal:`, `urn:prov:validation:`, `urn:prov:association:`) are outside this contract. A run adds no portal or template, and the store holds no graph of the working holon after it.
 
 The provenance record of a run of a project's intent also states which definition the run applied, with terms of the model vocabulary whose subject is the run's working holon, on a recorded ref and on the working tree alike. That IRI is minted for one run, so merging the records of several runs gives no node two values of one of these terms. A run of a shipped intent records none of them.
 
@@ -549,13 +555,62 @@ The record of a run on the working tree, of a project's intent or of a shipped o
 | `mdl:workingTreeHead` | Datatype property | `xsd:string` | The full hash of the commit `HEAD` names; absent when `HEAD` names no commit |
 | `mdl:filesDifferFromHead` | Datatype property | `xsd:boolean` | `false` when the tree of that commit holds each file the run read from the working tree with the object id and mode `git add` would give it, and holds no other file the source and shape patterns select, and `true` otherwise, including when `HEAD` names no commit. The files are the model's sources, `weft.toml`, the policy shapes, the source holons' files, and the files of a project intent's definition |
 
-The record names the version holon of the working tree and the source holons as what the run read. It states nothing of the version holon, and of a source holon only the `mdl:sourceCommit` of one whose table names a commit.
+The record names the version holon of the working tree and the source holons as what the run read. It states nothing of the version holon or of a source holon. The traversal of a source holon whose table names a commit has that commit as `mdl:usedCommit`, and no other traversal of the run has one.
 
 The outputs of the service's `list_intents` and `run_intent` state each intent's `origin`, which is `shipped` or `project` (decision 0010, Amendment of decision 0017).
 
 ## Versioning of the contract
 
-The contract carries its own version, and a change to emitted triples increments it regardless of the package version (AGENTS.md rule 3). After 0.12.0, a change that is not additive increments the minor version, and an additive change increments the patch version; decision 0020 defines additive. Each "Changes from" entry states which kind the increment is. Earlier versions incremented the minor version for every change. Version: **0.17.0**, which `weft.vocabulary.CONTRACT_VERSION` holds. Version 0.2.0 was the first version the package implements. The contract covers the configuration format, the IRI minting rules, the toolkit-JSON-to-RDF mapping, the trace links, the ordered-property representation, the library package export, the projection vocabulary, the adapters, the holons, and the intents. Shape derivation (`spike/shapes/`) is not yet covered.
+The contract carries its own version, and a change to emitted triples increments it regardless of the package version (AGENTS.md rule 3). After 0.12.0, a change that is not additive increments the minor version, and an additive change increments the patch version; decision 0020 defines additive. Each "Changes from" entry states which kind the increment is. Earlier versions incremented the minor version for every change. Version: **0.18.0**, which `weft.vocabulary.CONTRACT_VERSION` holds. Version 0.2.0 was the first version the package implements. The contract covers the configuration format, the IRI minting rules, the toolkit-JSON-to-RDF mapping, the trace links, the ordered-property representation, the library package export, the projection vocabulary, the adapters, the holons, and the intents. Shape derivation (`spike/shapes/`) is not yet covered.
+
+Changes from 0.17.0 (not additive):
+
+- The provenance record of a run of an intent states the commit of each holon the run read on the traversal that read it, with the new term `mdl:usedCommit` (Intents). It no longer states `mdl:commit` on the version holon or `mdl:sourceCommit` on a source holon. Every run shares those two nodes, so the merged records of two runs between which the ref moved, or between which a source table's `at` changed, gave one node two commits, and nothing stated which run read which ([zwelz3/weft#287](https://github.com/zwelz3/weft/issues/287)). The change covers the runs of a shipped intent and of a project's intent, on a recorded ref and on the working tree. On the working tree only a source holon whose table names a commit has one.
+- `mdl:commit` and `mdl:sourceCommit` keep their meaning, domain, and range, and the model holon's interior and a version holon's context hold them as before. No holon a run reads changes, so no shape or query of an intent changes.
+- The record still states `mdl:refName` on a version holon it read. The value is the same in every record, because the holon's IRI is minted from the ref's name (IRI minting).
+- The increment is not additive (decision 0020): triples 0.17.0 emitted are no longer emitted. No IRI, no existing term's range, and no other triple changes.
+- Migration of a reader of a record. The query before read the commit from the holon the run names as read. The query after reads it from the traversal of that holon, which `prov:generated` ties to the run. Both return one row for each holon of each run that has a commit:
+
+  ```sparql
+  # Before (0.17.0 and earlier)
+  PREFIX mdl: <https://example.org/weft/model-vocab#>
+  PREFIX prov: <http://www.w3.org/ns/prov#>
+  SELECT ?run ?holon ?commit WHERE {
+    ?run prov:wasDerivedFrom ?holon .
+    { ?holon mdl:commit ?commit } UNION { ?holon mdl:sourceCommit ?commit }
+  }
+  ```
+
+  ```sparql
+  # After (0.18.0)
+  PREFIX mdl: <https://example.org/weft/model-vocab#>
+  PREFIX prov: <http://www.w3.org/ns/prov#>
+  SELECT DISTINCT ?run ?holon ?commit WHERE {
+    ?run prov:wasDerivedFrom ?holon .
+    ?traversal prov:generated ?run ; prov:used ?holon ; mdl:usedCommit ?commit .
+  }
+  ```
+
+  The query after needs `DISTINCT` because an intent that reads the content projection traverses the version holon twice. A reader that wants the commit of the model alone adds a filter on `?holon`, the version holon's IRI (IRI minting), or reads the `commit` field of the run's output, which does not change.
+
+  A record written before 0.18.0 keeps its triples, and a store that holds both kinds needs both queries. This update converts the record of one run, applied to a graph that holds that record alone:
+
+  ```sparql
+  # Convert one record (0.17.0 and earlier)
+  PREFIX mdl: <https://example.org/weft/model-vocab#>
+  PREFIX prov: <http://www.w3.org/ns/prov#>
+  DELETE { ?holon ?term ?commit }
+  INSERT { ?traversal mdl:usedCommit ?commit }
+  WHERE {
+    VALUES ?term { mdl:commit mdl:sourceCommit }
+    ?holon ?term ?commit .
+    ?run prov:wasDerivedFrom ?holon .
+    ?traversal prov:generated ?run ; prov:used ?holon .
+  }
+  ```
+
+  A record written before 0.17.0 by a run of a project's intent also needs the update of the entry "Changes from 0.16.3". A store that holds each record in a named graph of its own applies the update to one graph at a time, with `WITH <graph>` before `DELETE`. A store that merged records of several runs without a named graph for each can be converted only where each holon has one commit in it. Where a holon has two, nothing in the store states which run read which. The update then reports no error and gives every traversal of that holon both commits.
+- A project's intent that states a 0.17 version in its `contract` key is refused until the project restates the key as `0.18.0` (Intents). Its shapes and queries need no other change. An intent that states an earlier version also needs what the entries from that version to this one require.
 
 Changes from 0.16.3 (not additive):
 
