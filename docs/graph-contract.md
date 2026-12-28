@@ -658,7 +658,9 @@ Changes from 0.16.3 (not additive):
   }
   ```
 
-  A store that merged records of several runs without a named graph for each cannot be repaired, because nothing in it states which run a value belongs to.
+  Applied to a graph that holds the records of several runs, the update reports no error and gives each run the facts of every run in the graph. A store that holds each record in a named graph of its own applies the update to one graph at a time, with `WITH <graph>` before `DELETE`. A store that merged records of several runs without a named graph for each cannot be repaired, because nothing in it states which run a value belongs to.
+
+  A record of a run on the working tree that 0.16.2 or 0.16.3 wrote states of the definition only `mdl:definitionFilesDifferFromHead`. Neither query finds it, and the update does not convert it. No release wrote such a record.
 - A project's intent that states a 0.15 or 0.16 version in its `contract` key is refused until the project restates the key as `0.17.0` (Intents). The shapes and queries of an intent that states a 0.16 version need no other change, because no holon a run reads holds the moved terms. An intent that states a 0.15 version also needs what the entry "Changes from 0.15.4" requires, because a query that selects by a name alone returns other elements since 0.16.0.
 - The Python API `weft.runner.definition_state` takes the working holon's IRI as its first argument, and `weft.runner.working_tree_state` no longer takes the definition.
 
