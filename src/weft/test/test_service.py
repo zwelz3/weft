@@ -337,7 +337,7 @@ CONTRACT = {
             ],
             "content": nullable("string"),
             "provenance": "string",
-            "denial": nullable({"template": "string", "source": "string"}),
+            "denial": nullable({"template": "string", "source": "string", "projection?": "string"}),
         },
     ),
 }

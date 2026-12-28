@@ -20,6 +20,7 @@ from weft import __version__, profile
 from weft.adapters import SourceGraph
 from weft.configuration import (
     CLOSED_KEY,
+    CONTENT_PROJECTION,
     ISSUE_KIND,
     ISSUES_ADAPTER,
     REF_KEY,
@@ -32,7 +33,7 @@ from weft.configuration import (
 )
 from weft.intent import IntentDefinition, shipped_definitions
 from weft.normative import escape_name
-from weft.projection import Projection
+from weft.projection import Projection, element_content
 from weft.referenced_graphs import ReferencingBackend
 from weft.vocabulary import MODEL
 
@@ -49,7 +50,7 @@ DATA_HOLON = "cga:DataHolon"
 MODEL_HOLON_TYPES = ("cga:IndexHolon", "cga:PersistentHolon")
 SOURCE = "source"
 VERSION_LAYER = "cga:ProjectionRole"
-"""The layer of a version holon a template reads: its projection and its report graph."""
+"""The layer of a version holon a template reads: its projection graphs."""
 SOURCE_LAYER = "cga:InteriorRole"
 """The layer of a source holon a template reads: the adapter's graph."""
 
@@ -319,6 +320,29 @@ def report_graph(holon: str) -> str:
     return f"{holon}/projection/report"
 
 
+def content_graph(holon: str) -> str:
+    """Return the IRI of the content graph of the version holon ``holon`` (decision 0010)."""
+    return f"{holon}/projection/{CONTENT_PROJECTION}"
+
+
+def content_template(template: str) -> str:
+    """Return the IRI of the template that reads the content projection of the version holon
+    whose summary projection ``template`` reads for the same intent.
+    """
+    return f"{template}/projection/{CONTENT_PROJECTION}"
+
+
+def projection_uses(holon: str) -> dict[str, URIRef]:
+    """Return the use of each projection graph the version holon ``holon`` can hold, by the
+    graph's IRI.
+    """
+    return {
+        f"{holon}/projection": MODEL.summary,
+        report_graph(holon): MODEL.summary,
+        content_graph(holon): MODEL.content,
+    }
+
+
 def add_layer(
     dataset: HolonicDataset,
     holon: str,
@@ -444,6 +468,8 @@ class OfferedIntent(NamedTuple):
     order."""
     closed: frozenset[str]
     """The names of the source holons whose input the configuration closes."""
+    closed_projections: frozenset[str] = frozenset()
+    """The projections of the version holons whose input the configuration closes."""
 
 
 def offered_intents(
@@ -467,8 +493,8 @@ def offered_intents(
 
     Raises:
         weft.configuration.ConfigurationError: An intent has no definition, or
-            closes the input from a source holon written by an adapter the
-            intent does not read.
+            closes the input from a source holon written by an adapter, or
+            from a projection, the intent does not read.
     """
     offered = []
     for configured in configuration.intents:
@@ -487,7 +513,20 @@ def offered_intents(
                 f"{intent_setting(configured.name, CLOSED_KEY)} closes {unread}, whose "
                 f"adapters the intent does not read"
             )
-        offered.append(OfferedIntent(definition, named, frozenset(configured.closed)))
+        absent = sorted(set(configured.closed_projections) - set(definition.projection_queries))
+        if absent:
+            raise ConfigurationError(
+                f"{intent_setting(configured.name, CLOSED_KEY)} closes the projections {absent}, "
+                "which the intent does not read"
+            )
+        offered.append(
+            OfferedIntent(
+                definition,
+                named,
+                frozenset(configured.closed),
+                frozenset(configured.closed_projections),
+            )
+        )
     return offered
 
 
@@ -545,9 +584,13 @@ def checked_inputs(
         raise ValueError(f"the configured sources {missing} are not given once each")
 
 
-def version_context(version: AnyVersion, holon: URIRef) -> Graph:
-    """Return the context graph of the version holon ``holon`` of ``version``."""
+def version_context(version: AnyVersion, holon: URIRef, uses: Mapping[str, URIRef]) -> Graph:
+    """Return the context graph of the version holon ``holon`` of ``version``, which states
+    the use ``uses`` gives each projection graph.
+    """
     context = Graph()
+    for graph, use in uses.items():
+        context.add((URIRef(graph), MODEL.projectionUse, use))
     if isinstance(version, Version):
         context.add((holon, MODEL.refName, Literal(version.ref.full_name)))
         context.add((holon, MODEL.commit, Literal(version.commit)))
@@ -594,6 +637,12 @@ def build_holons(
     (:func:`offered_intents`). A template whose source holon the
     configuration closes for the intent is suspended.
 
+    When an offered intent reads the content projection, each version holon
+    registers its content graph as a projection, and the intent has a second
+    template per recorded ref, at :func:`content_template`, which is suspended
+    when the configuration closes the projection for the intent. Otherwise no
+    content graph is derived.
+
     Given the working tree's version alone, the model holon has that version's
     holon as its one member and offers its template in place of the recorded
     refs' templates. It holds no ``mdl:recordedRef``, no ``mdl:currentRef``,
@@ -628,7 +677,8 @@ def build_holons(
         interior of each version holon is its version's ``normative`` graph
         itself, not a copy: a write to it through the dataset raises
         ``weft.referenced_graphs.ReadOnlyGraphError``, and a change to
-        ``normative`` changes the interior.
+        ``normative`` changes the interior. A content graph is read-only in
+        the same way, and version holons with one normative graph share it.
 
     Raises:
         weft.configuration.ConfigurationError: The project's base or
@@ -652,6 +702,12 @@ def build_holons(
     )
     of_working_tree = any(isinstance(version, WorkingTreeVersion) for version in versions)
     policy = profile.shapes() if policy is None else policy
+    reads_content = any(CONTENT_PROJECTION in i.definition.projection_queries for i in intents)
+    contents: dict[int, Graph] = {}
+    if reads_content:
+        for version in versions:
+            if id(version.normative) not in contents:
+                contents[id(version.normative)] = element_content(version.normative)
     backend = ReferencingBackend()
     dataset = HolonicDataset(backend)
     model = model_holon(base)
@@ -676,7 +732,11 @@ def build_holons(
             if version.policy is not None:
                 dataset.backend.put_graph(project_policy(iri), version.policy)
                 dataset.register_layer(iri, project_policy(iri), "boundary")
-            add_layer(dataset, iri, "context", version_context(version, URIRef(iri)))
+            if reads_content:
+                backend.reference_graph(content_graph(iri), contents[id(version.normative)])
+                dataset.register_layer(iri, content_graph(iri), "projection")
+            uses = projection_uses(iri) if reads_content else {}
+            add_layer(dataset, iri, "context", version_context(version, URIRef(iri), uses))
             if isinstance(version, Version):
                 description.add((URIRef(iri), MODEL.refName, Literal(version.ref.full_name)))
                 description.add((URIRef(iri), MODEL.commit, Literal(version.commit)))
@@ -721,6 +781,19 @@ def build_holons(
                     f"{name} from {version_label(version)}",
                     source_layer=VERSION_LAYER,
                 )
+                content_query = intent.definition.projection_queries.get(CONTENT_PROJECTION)
+                if content_query is not None:
+                    add_template(
+                        dataset,
+                        content_template(version_template(base, name, version)),
+                        model,
+                        holon_of(base, version),
+                        content_query,
+                        str(offered),
+                        f"{name} from the content of {version_label(version)}",
+                        traversable=CONTENT_PROJECTION not in intent.closed_projections,
+                        source_layer=VERSION_LAYER,
+                    )
             for read in intent.sources:
                 iri = source_holon(base, read.name)
                 description.add((offered, CGA.requiresInput, URIRef(iri)))

@@ -1,0 +1,24 @@
+PREFIX sysml: <https://www.omg.org/spec/SysML/20250201/>
+PREFIX tk: <https://example.org/weft/toolkit-vocab#>
+PREFIX proj: <https://example.org/weft/projection-vocab#>
+
+# A definition of the standard library has no type in the normative graph.
+CONSTRUCT {
+  ?element proj:metadata ?metadata ;
+      proj:qualifiedName ?qualifiedName ;
+      proj:shortName ?shortName .
+  ?metadata proj:metadataDefinition ?definition .
+  ?definition proj:qualifiedName ?definitionQualifiedName ;
+      proj:shortName ?definitionShortName .
+}
+WHERE {
+  ?metadata a sysml:MetadataUsage ;
+      tk:metadataDefinition ?definition ;
+      tk:annotatedElement ?element .
+  ?definition a ?definitionKind .
+  FILTER(!STRSTARTS(STR(?definition), "https://example.org/weft/profile/"))
+  OPTIONAL { ?element tk:qualifiedName ?qualifiedName }
+  OPTIONAL { ?element tk:declaredShortName ?shortName }
+  OPTIONAL { ?definition tk:qualifiedName ?definitionQualifiedName }
+  OPTIONAL { ?definition tk:declaredShortName ?definitionShortName }
+}

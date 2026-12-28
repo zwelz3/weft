@@ -14,6 +14,13 @@ each adapter the intent reads::
     [sources]
     dictionary = "dictionary.rq"
 
+An intent that reads element content names one more query, which reads the
+content projection of the selected ref's version holon (decision 0010, Element
+content), and ``version`` reads the summary projection only::
+
+    [projections]
+    content = "content.rq"
+
 A query is named by its file in ``src/weft/intents/queries/``, which every
 intent reads its queries from. The shape graph's IRI is ``{INTENT}{name}``
 and its shapes are minted under ``{INTENT}{name}#``. Each property shape of the
@@ -49,6 +56,7 @@ import tomllib
 from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from pathlib import Path, PurePath, PurePosixPath
+from types import MappingProxyType
 from typing import Literal as OneOf
 from typing import NamedTuple
 
@@ -60,6 +68,7 @@ from rdflib.term import Node
 
 from weft.configuration import (
     ADAPTERS,
+    CONTENT_PROJECTION,
     Configuration,
     ConfigurationError,
     checked_path,
@@ -95,7 +104,10 @@ QUERY_DIRECTORY = "queries"
 """The name of the directory of queries beside the directories of a project's intents."""
 SHIPPED_QUERY_KEY = "shipped"
 """The key of the table that names a query Weft ships in a project's ``intent.toml``."""
-DEFINITION_KEYS = frozenset({"label", "focus", "version", "sources"})
+PROJECTIONS_KEY = "projections"
+READABLE_PROJECTIONS = (CONTENT_PROJECTION,)
+"""The projections a definition's ``projections`` table can name."""
+DEFINITION_KEYS = frozenset({"label", "focus", "version", PROJECTIONS_KEY, "sources"})
 """The keys of the ``intent.toml`` of an intent Weft ships."""
 CONTRACT_KEY = "contract"
 PROJECT_DEFINITION_KEYS = DEFINITION_KEYS | {CONTRACT_KEY}
@@ -172,18 +184,22 @@ class IntentDefinition(NamedTuple):
     paths: Mapping[URIRef, PropertyPath]
     """The path of each property shape of the focus shape, by the property shape."""
     version_query: str
-    """The CONSTRUCT query that reads the selected ref's version holon."""
+    """The CONSTRUCT query that reads the summary projection of the selected ref's version
+    holon."""
     source_queries: Mapping[str, str]
     """The CONSTRUCT query that reads a source holon, by the adapter that wrote it."""
     query_files: Mapping[str, str]
-    """The file of each query, by input: ``version`` or an adapter. A query Weft ships is
-    named by its file in :data:`QUERIES`, and a project's by its ``/``-separated path from
-    the top level of the repository."""
+    """The file of each query, by input: ``version``, a projection, or an adapter. A query
+    Weft ships is named by its file in :data:`QUERIES`, and a project's by its
+    ``/``-separated path from the top level of the repository."""
     iri: str
     """The IRI of the intent's shape graph."""
     working_tree: WorkingTreeDefinition | None = None
     """The state of the files the definition was read from, or ``None`` for an intent Weft
     ships."""
+    projection_queries: Mapping[str, str] = MappingProxyType({})
+    """The CONSTRUCT query that reads each other projection of the selected ref's version
+    holon the intent reads, by the projection's name."""
 
     @property
     def origin(self) -> Origin:
@@ -774,7 +790,11 @@ def unproduced(definition: IntentDefinition) -> list[Unproduced]:
     Returns:
         The terms, in the order of the shapes in ``definition.paths``.
     """
-    queries = [definition.version_query, *definition.source_queries.values()]
+    queries = [
+        definition.version_query,
+        *definition.projection_queries.values(),
+        *definition.source_queries.values(),
+    ]
     templates = [triple for query in queries for triple in constructed(query)]
     stated = {predicate for _, predicate, _ in templates}
     missing = []
@@ -844,6 +864,18 @@ def read_definition(name: str, source: DefinitionSource) -> IntentDefinition:
             raise IntentError(f"{definition_path}: {key} must be a non-empty string")
     version_file, version_query = source.query(definition.get("version"), "version")
     files = {"version": version_file}
+    projections = definition.get(PROJECTIONS_KEY, {})
+    if not isinstance(projections, dict):
+        raise IntentError(f"{definition_path}: {PROJECTIONS_KEY} must be a table")
+    projection_queries = {}
+    for projection, file in sorted(projections.items()):
+        setting = f"{PROJECTIONS_KEY}.{projection}"
+        if projection not in READABLE_PROJECTIONS:
+            raise IntentError(
+                f"{definition_path}: {setting} is not one of {list(READABLE_PROJECTIONS)}; the "
+                "key version names the query that reads the summary projection"
+            )
+        files[projection], projection_queries[projection] = source.query(file, setting)
     sources = definition.get("sources", {})
     if not isinstance(sources, dict):
         raise IntentError(f"{definition_path}: sources must be a table")
@@ -894,6 +926,7 @@ def read_definition(name: str, source: DefinitionSource) -> IntentDefinition:
         source_queries,
         files,
         source.iri,
+        projection_queries=projection_queries,
     )
 
 
@@ -903,9 +936,11 @@ def read_intent(name: str, directory: Path | None = None) -> IntentDefinition:
     Raises:
         IntentError: The directory holds no definition; ``intent.toml`` or
             ``shape.ttl`` is not UTF-8, or not TOML or Turtle; or the definition
-            holds a key other than ``label``, ``focus``, ``version``, and
-            ``sources``, names a query :func:`read_query` refuses or an adapter
-            that is not one of ``weft.configuration.ADAPTERS``, names a
+            holds a key other than ``label``, ``focus``, ``version``,
+            ``projections``, and ``sources``, names a query :func:`read_query`
+            refuses, a projection that is not one of
+            :data:`READABLE_PROJECTIONS`, or an adapter that is not one of
+            ``weft.configuration.ADAPTERS``, names a
             focus that is not a node shape of the shape graph, or the shape
             graph is one :func:`read_shapes` refuses or holds a subject IRI
             outside the intent's. The error names the file.

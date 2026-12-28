@@ -16,7 +16,8 @@ from __future__ import annotations
 
 import re
 import uuid
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from pathlib import Path
 from typing import NamedTuple
 
@@ -26,6 +27,7 @@ from rdflib import Graph, Literal, Namespace, URIRef
 from weft import __version__
 from weft.configuration import (
     CONFIGURATION_FILE,
+    CONTENT_PROJECTION,
     Configuration,
     ModelSettings,
     RecordedRef,
@@ -36,7 +38,10 @@ from weft.holons import (
     add_layer,
     build_holons,
     capability,
+    content_graph,
+    content_template,
     model_holon,
+    projection_uses,
     version_holon,
     version_label,
     working_tree_holon,
@@ -94,6 +99,9 @@ class Denial(NamedTuple):
     """The IRI of the template ``traverse_template`` refused."""
     source: str
     """The IRI of the holon the template reads, the input it serves."""
+    projection: str | None = None
+    """The name of the projection the template reads, when it reads one of the version
+    holon's that an intent names besides the summary projection."""
 
 
 class Finding(NamedTuple):
@@ -401,6 +409,35 @@ def provenance(
     return record
 
 
+# Provisional: zwelz3/weft#280 replaces this function by a selection the template states,
+# once the pinned holonic reads part of a layer (zwelz3/holonic#168). A template of holonic
+# 0.9 reads every projection graph its source holon registers.
+@contextmanager
+def reading_only(dataset: HolonicDataset, holon: str, graphs: Collection[str]) -> Iterator[None]:
+    """Leave only ``graphs`` registered as projections of ``holon`` inside the block.
+
+    The other registrations are removed from the registry of ``dataset``, and
+    restored when the block ends or raises. No other thread may read
+    ``dataset`` in the meantime.
+    """
+    found = dataset.get_holon(holon)
+    registered = [] if found is None else found.projection_graphs
+    hidden = " ".join(
+        f"<{holon}> <{CGA.hasProjection}> <{graph}> ."
+        for graph in registered
+        if graph not in graphs
+    )
+    if not hidden:
+        yield
+        return
+    registrations = f"{{ GRAPH <{dataset.registry_iri}> {{ {hidden} }} }}"
+    dataset.backend.update(f"DELETE DATA {registrations}")
+    try:
+        yield
+    finally:
+        dataset.backend.update(f"INSERT DATA {registrations}")
+
+
 def run_on_version(
     dataset: HolonicDataset,
     configuration: Configuration,
@@ -433,6 +470,9 @@ def run_on_version(
     templates.sort(key=lambda template: (template.source_iri != str(version), template.iri))
     if not templates or templates[0].source_iri != str(version):
         raise ValueError(f"no template of {definition.name!r} reads {label}")
+    reads_content = content_template(templates[0].iri)
+    content_graphs = {content_graph(str(version))}
+    summary_graphs = projection_uses(str(version)).keys() - content_graphs
     run_agent = agent_iri(base, agent_name)
     working = f"{base}holon/working/{uuid.uuid4().hex}"
     denial, report, content = None, None, None
@@ -442,14 +482,18 @@ def run_on_version(
             dataset.add_holon(working, f"{definition.name} on {label}", holon_type=holon_type)
         add_layer(dataset, working, "boundary", boundary(definition, focus))
         for template in templates:
+            of_content = template.iri == reads_content
+            read_graphs = content_graphs if of_content else summary_graphs
             try:
-                dataset.traverse_template(
-                    template.iri, working, validate=False, agent_iri=run_agent
-                )
+                with reading_only(dataset, str(version), read_graphs):
+                    dataset.traverse_template(
+                        template.iri, working, validate=False, agent_iri=run_agent
+                    )
             except SealedPortalError as refused:
                 if not refused.declared_not_traversable:
                     raise
-                denial = Denial(template.iri, template.source_iri)
+                projection = CONTENT_PROJECTION if of_content else None
+                denial = Denial(template.iri, template.source_iri, projection)
                 break
             traversed.add(URIRef(template.source_iri))
         if denial is None:
@@ -492,9 +536,10 @@ def run_intent(
     ``cga:AggregateHolon`` under the project's base, registers as its boundary
     a copy of the intent's shape graph whose focus shape targets ``focus``,
     and traverses into it, with the agent ``weft.holons.agent(base,
-    agent_name)``, the intent's template whose source is the ref's version
-    holon and its templates whose source is a source holon paired with the
-    ref or with no ref. It then validates the working holon's membrane and
+    agent_name)``, the intent's template that reads the summary projection of
+    the ref's version holon, the one that reads its content projection when
+    the intent has one, and its templates whose source is a source holon paired
+    with the ref or with no ref. It then validates the working holon's membrane and
     removes the holon. A template ``traverse_template`` refuses because it
     has ``cga:isTraversable false`` ends the run with a denial, and no other
     template is traversed. The working holon is removed whether the run

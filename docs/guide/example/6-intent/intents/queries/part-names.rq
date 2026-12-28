@@ -1,0 +1,8 @@
+PREFIX proj: <https://example.org/weft/projection-vocab#>
+
+CONSTRUCT {
+  ?part proj:shortName ?name .
+}
+WHERE {
+  ?part proj:shortName ?name .
+}

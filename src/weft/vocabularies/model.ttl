@@ -232,3 +232,34 @@ mdl:definitionDiffersFromHead
     rdfs:domain owl:Ontology ;
     rdfs:range xsd:boolean ;
     vs:term_status "draft" .
+
+mdl:ProjectionUse
+    a owl:Class ;
+    rdfs:isDefinedBy mdl: ;
+    rdfs:label "projection use" ;
+    rdfs:comment "What a projection graph of a version holon is for, one individual per use (decision 0010, Element content)." ;
+    owl:oneOf ( mdl:summary mdl:content ) ;
+    vs:term_status "draft" .
+
+mdl:summary
+    a owl:NamedIndividual , mdl:ProjectionUse ;
+    rdfs:isDefinedBy mdl: ;
+    rdfs:label "summary" ;
+    rdfs:comment "The projection the thread reads: the projection graph and the report graph of a version holon." ;
+    vs:term_status "draft" .
+
+mdl:content
+    a owl:NamedIndividual , mdl:ProjectionUse ;
+    rdfs:isDefinedBy mdl: ;
+    rdfs:label "content" ;
+    rdfs:comment "The projection that holds the content of the elements of the model: their documentation, their values, and the metadata the project defines." ;
+    vs:term_status "draft" .
+
+mdl:projectionUse
+    a owl:ObjectProperty ;
+    rdfs:isDefinedBy mdl: ;
+    rdfs:label "projection use" ;
+    rdfs:comment "The use of a projection graph of a version holon that has a content graph, in the version holon's context, on the graph." ;
+    rdfs:domain cga:LayerGraph ;
+    rdfs:range mdl:ProjectionUse ;
+    vs:term_status "draft" .

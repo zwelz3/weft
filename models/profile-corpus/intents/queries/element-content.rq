@@ -1,0 +1,45 @@
+PREFIX proj: <https://example.org/weft/projection-vocab#>
+
+CONSTRUCT {
+  ?element proj:documentation ?text ;
+      proj:metadata ?metadata .
+  ?metadata proj:metadataDefinition ?definition .
+  ?definition proj:qualifiedName ?definitionName .
+  ?owner proj:nestedFeature ?nested .
+  ?nested proj:featureName ?nestedName .
+  ?holder proj:valuedFeature ?feature .
+  ?feature proj:featureName ?name ;
+      proj:valueIsDefault ?isDefault ;
+      proj:valueItem ?item ;
+      proj:unreadValue ?unread .
+  ?item proj:position ?position ;
+      proj:value ?value ;
+      proj:valueElement ?referenced .
+  ?referenced proj:qualifiedName ?referencedName .
+}
+WHERE {
+  {
+    ?element proj:documentation ?text .
+  } UNION {
+    ?element proj:metadata ?metadata .
+    ?metadata proj:metadataDefinition ?definition .
+    ?definition proj:qualifiedName ?definitionName .
+  } UNION {
+    ?owner proj:nestedFeature ?nested .
+    ?nested proj:featureName ?nestedName .
+  } UNION {
+    ?holder proj:valuedFeature ?feature .
+    ?feature proj:featureName ?name ;
+        proj:valueIsDefault ?isDefault .
+    OPTIONAL { ?feature proj:unreadValue ?unread }
+    OPTIONAL {
+      ?feature proj:valueItem ?item .
+      ?item proj:position ?position .
+      OPTIONAL { ?item proj:value ?value }
+      OPTIONAL {
+        ?item proj:valueElement ?referenced .
+        OPTIONAL { ?referenced proj:qualifiedName ?referencedName }
+      }
+    }
+  }
+}

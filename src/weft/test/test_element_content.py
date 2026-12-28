@@ -1,0 +1,621 @@
+"""The content graph of a version holon: what it holds, and how a run reads it beside the
+summary projection (decision 0010, Element content)."""
+
+import os
+import subprocess
+import sys
+from contextlib import nullcontext
+from pathlib import Path
+from typing import Any
+
+import pytest
+from rdflib import OWL, RDF, RDFS, XSD, Graph, Literal, Namespace, URIRef
+from rdflib.compare import isomorphic
+
+import weft
+from weft import holons, runner
+from weft.configuration import Configuration, ConfiguredIntent, RecordedRef
+from weft.holons import (
+    Version,
+    WorkingTreeConfiguration,
+    build_holons,
+    content_graph,
+    content_template,
+    report_graph,
+    version_holon,
+    version_template,
+)
+from weft.intent import IntentDefinition, read_intent, shape_graph
+from weft.normative import derive
+from weft.projection import element_content, vocabulary
+from weft.referenced_graphs import ReadOnlyGraphError
+from weft.vocabulary import MODEL, PROFILE_BASE, PROJECTION, TOOLKIT_PROPERTY
+
+BASE = "https://example.org/pump/"
+SYSML = Namespace("https://www.omg.org/spec/SysML/20250201/")
+TASK = "verification-task"
+SUMMARY_READER = "summary-reader"
+CONTENT_READER = "content-reader"
+EVERY_TRIPLE = "CONSTRUCT { ?s ?p ?o } WHERE { ?s ?p ?o }"
+UNREAD = "unread"
+
+FEATURES: dict[str, Any] = {
+    "text : String = \"a 'b'\"": ["a 'b'"],
+    "whole : Integer = 5": [5],
+    "real : Real = 5.0": [5.0],
+    "scientific : Real = 1e3": [1000.0],
+    "negative : Integer = -5": [-5],
+    "signed : Real = +2.5": [2.5],
+    "parenthesized : Integer = (4)": [4],
+    "truth : Boolean = true": [True],
+    "untyped = 3": [3],
+    "initial : Integer := 8": [8],
+    "list : Integer [0..*] = (3, 1, -2, 1)": [3, 1, -2, 1],
+    "nested : Integer [0..*] = ((3, 1), 2)": [3, 1, 2],
+    "empty : Integer [0..*] = ()": [],
+    "nothing : Integer [0..*] = null": [],
+    "literal : Kind = Kind::high": ["P::Kind::high"],
+    "elements [0..*] = (spare, 7)": ["P::spare", 7],
+    "quantity : MassValue = 5 [kg]": UNREAD,
+    "sum : Integer = 1 + 2": UNREAD,
+    "partial : Integer [0..*] = (1, 2 + 3)": UNREAD,
+    "result : Integer = double(2)": UNREAD,
+    "chain = spare.mass": UNREAD,
+    "body = {1 + 2}": UNREAD,
+    "unbounded : Natural = *": UNREAD,
+    "twice : Integer = -(-5)": UNREAD,
+    "long : Integer = 123456789012345678901234567890": [123456789012345678901234567890],
+    f"longest : Integer = {'7' * 4300}": [int("7" * 4300)],
+    f"longer : Integer = {'7' * 4301}": UNREAD,
+    f"below : Integer = -{'7' * 4301}": UNREAD,
+    "least : Integer = -9223372036854775808": [-9223372036854775808],
+    "tenth : Real = 0.1": [0.1],
+    "digits : Real = 3.1415926535897932": UNREAD,
+    "minus : Real = -3.1415926535897932": UNREAD,
+    "vast : Real = 1e400": UNREAD,
+}
+"""The items of each feature's value, an element by its qualified name, or :data:`UNREAD`."""
+
+
+def named(declaration):
+    """The name a declaration of :data:`FEATURES` gives its feature."""
+    return declaration.split()[0]
+
+
+TEXT = f"""package P {{
+    private import ScalarValues::*;
+    private import ISQ::*;
+    private import SI::*;
+    doc /* The package. */
+    metadata def Risk {{
+        doc /* A risk. */
+        attribute level : Integer;
+        attribute note : String;
+        attribute rated : Boolean default = false;
+    }}
+    metadata def Hazard :> Risk;
+    metadata def Plan {{
+        attribute owner : String;
+        attribute stage {{ attribute days : Integer; attribute review {{ attribute days; }} }}
+        attribute unused {{ attribute days; }}
+    }}
+    enum def Kind {{ enum low; enum high; }}
+    calc def double {{ in x : Integer; return : Integer = x; }}
+    part def Pump {{
+        doc /* A pump. */
+        doc Purpose /* What it is for. */
+        attribute mass;
+        attribute speed default = 7;
+        attribute unvalued : Integer;
+        attribute <'SN'> = 4;
+    }}
+    part spare : Pump {{ attribute :>> mass = 6.5; }}
+    part values {{
+{chr(10).join(f"        attribute {declaration};" for declaration in FEATURES)}
+    }}
+    attribute within = annotated::named::explanation::referenced;
+    #Risk part annotated {{
+        @Hazard {{ level = 3; note = "hot"; }}
+        @Plan {{ owner = "ops"; stage {{ days = 3; review {{ days = 1 + 1; }} }} unused; }}
+        @ModelingMetadata::Rationale {{
+            text = "of the library";
+            explanation {{ attribute hidden = 5; }}
+        }}
+        metadata named : ModelingMetadata::Rationale {{
+            text = "named";
+            explanation {{ attribute referenced = 6; }}
+        }}
+        metadata described : ModelingMetadata::Rationale {{
+            doc /* Why. */
+            text = "described";
+        }}
+    }}
+    part : Pump {{ doc /* Unnamed. */ }}
+    requirement <'R-1'> delivery {{ doc /* It delivers. */ }}
+    requirement limited {{ subject pump : Pump; }}
+    satisfy limited by spare;
+    comment about spare /* No documentation. */
+}}
+"""
+
+
+@pytest.fixture(scope="module")
+def small(library):
+    """The normative graph and the content graph of :data:`TEXT`."""
+    from weft.toolkit import export_texts
+
+    configuration = Configuration(base=BASE)
+    exported = export_texts([("p.sysml", TEXT)], library, (), configuration)
+    normative = derive(exported.elements, configuration)
+    return normative, element_content(normative)
+
+
+def element(content, name):
+    """The one element the content graph names ``name``."""
+    (found,) = content.subjects(PROJECTION.qualifiedName, Literal(name))
+    return found
+
+
+def value(content, feature):
+    """The items of the value of ``feature`` as :data:`FEATURES` states them."""
+    if (feature, PROJECTION.unreadValue, None) in content:
+        assert (feature, PROJECTION.valueItem, None) not in content
+        return UNREAD
+    items = {}
+    for item in content.objects(feature, PROJECTION.valueItem):
+        (position,) = content.objects(item, PROJECTION.position)
+        literals = [found.value for found in content.objects(item, PROJECTION.value)]
+        referenced = [
+            str(content.value(found, PROJECTION.qualifiedName))
+            for found in content.objects(item, PROJECTION.valueElement)
+        ]
+        (items[position.value],) = literals + referenced
+    assert sorted(items) == list(range(1, len(items) + 1))
+    return [items[position] for position in sorted(items)]
+
+
+@pytest.mark.parametrize("declaration", FEATURES, ids=named)
+def test_a_value_is_held_item_by_item_or_marked_unread(small, declaration):
+    _, content = small
+    feature = element(content, f"P::values::{named(declaration)}")
+    assert (element(content, "P::values"), PROJECTION.valuedFeature, feature) in content
+    found, expected = value(content, feature), FEATURES[declaration]
+    assert found == expected
+    assert [type(item) for item in found] == [type(item) for item in expected]
+
+
+def test_a_feature_without_a_value_states_none_and_a_default_is_marked(small):
+    _, content = small
+    pump = element(content, "P::Pump")
+    features = {
+        str(content.value(feature, PROJECTION.featureName, default="")): (
+            value(content, feature),
+            content.value(feature, PROJECTION.valueIsDefault).value,
+        )
+        for feature in content.objects(pump, PROJECTION.valuedFeature)
+    }
+    assert features == {"speed": ([7], True), "": ([4], False)}
+    redefining = element(content, "P::spare::mass")
+    assert content.value(redefining, PROJECTION.featureName) == Literal("mass")
+
+
+def test_documentation_is_held_of_an_element_of_any_kind_named_or_not(small):
+    _, content = small
+    texts: dict[str, set[str]] = {}
+    for subject, text in content.subject_objects(PROJECTION.documentation):
+        name = str(content.value(subject, PROJECTION.qualifiedName, default=""))
+        texts.setdefault(name, set()).add(str(text).strip())
+    assert texts == {
+        "P": {"The package."},
+        "P::Risk": {"A risk."},
+        "P::Pump": {"A pump.", "What it is for."},
+        "": {"Unnamed."},
+        "P::delivery": {"It delivers."},
+        "P::annotated::described": {"Why."},
+    }
+    requirement = URIRef(f"{BASE}requirement/R-1")
+    assert set(content.objects(requirement, PROJECTION.shortName)) == {Literal("R-1")}
+
+
+def test_an_annotation_by_the_projects_metadata_states_its_definition_and_its_values(small):
+    _, content = small
+    found = {}
+    for metadata in content.objects(element(content, "P::annotated"), PROJECTION.metadata):
+        definition = content.value(metadata, PROJECTION.metadataDefinition)
+        found[str(content.value(definition, PROJECTION.qualifiedName))] = {
+            str(content.value(feature, PROJECTION.featureName)): value(content, feature)
+            for feature in content.objects(metadata, PROJECTION.valuedFeature)
+        }
+    assert found == {
+        "P::Hazard": {"level": [3], "note": ["hot"]},
+        "P::Risk": {},
+        "P::Plan": {"owner": ["ops"]},
+    }
+
+
+def test_a_value_nested_in_an_annotation_is_reached_from_it_feature_by_feature(small):
+    _, content = small
+
+    def held(node):
+        """The values on ``node`` and, by name, on the features nested in it."""
+        return {
+            str(content.value(feature, PROJECTION.featureName)): value(content, feature)
+            for feature in content.objects(node, PROJECTION.valuedFeature)
+        }, {
+            str(content.value(nested, PROJECTION.featureName)): held(nested)
+            for nested in content.objects(node, PROJECTION.nestedFeature)
+        }
+
+    (plan,) = (
+        metadata
+        for metadata in content.objects(element(content, "P::annotated"), PROJECTION.metadata)
+        if content.value(metadata, PROJECTION.metadataDefinition) == element(content, "P::Plan")
+    )
+    review: Any = {"review": ({"days": UNREAD}, {})}
+    assert held(plan) == ({"owner": ["ops"]}, {"stage": ({"days": [3]}, review)})
+
+
+def test_no_value_of_a_standard_library_annotation_is_held_at_any_depth(small):
+    normative, content = small
+    stated = set(normative.objects(None, TOOLKIT_PROPERTY.value))
+    assert {Literal("of the library"), Literal(5)} <= stated
+    assert Literal("of the library") not in set(content.objects(None, PROJECTION.value))
+    assert Literal("hidden") not in set(content.objects(None, PROJECTION.featureName))
+
+
+def test_a_library_annotation_is_named_only_with_another_fact_or_as_a_value(small):
+    _, content = small
+    names = {str(name) for name in content.objects(None, PROJECTION.qualifiedName)}
+    inside = {name for name in names if name.startswith("P::annotated::")}
+    assert inside == {
+        "P::annotated::described",
+        "P::annotated::named::explanation::referenced",
+    }
+    described = element(content, "P::annotated::described")
+    assert {predicate for predicate, _ in content.predicate_objects(described)} == {
+        PROJECTION.qualifiedName,
+        PROJECTION.documentation,
+    }
+
+
+def test_an_element_a_value_references_is_named_wherever_it_is(small):
+    _, content = small
+    (item,) = content.objects(element(content, "P::within"), PROJECTION.valueItem)
+    referenced = content.value(item, PROJECTION.valueElement)
+    assert set(content.predicate_objects(referenced)) == {
+        (PROJECTION.qualifiedName, Literal("P::annotated::named::explanation::referenced"))
+    }
+
+
+def test_the_content_graph_is_the_same_under_every_hash_seed(small, tmp_path):
+    normative, content = small
+    path = tmp_path / "normative.nt"
+    normative.serialize(path, format="nt", encoding="utf-8")
+    code = (
+        "import sys; from rdflib import Graph; from weft.projection import element_content; "
+        "normative = Graph().parse(sys.argv[1], format='nt'); "
+        "element_content(normative).serialize(sys.argv[2], format='nt', encoding='utf-8')"
+    )
+    source = str(Path(weft.__file__).parent.parent)
+    for seed in range(6):
+        written = tmp_path / f"{seed}.nt"
+        subprocess.run(
+            [sys.executable, "-c", code, str(path), str(written)],
+            check=True,
+            env={
+                **os.environ,
+                "PYTHONHASHSEED": str(seed),
+                "PYTHONPATH": os.pathsep.join(filter(None, [source, os.environ.get("PYTHONPATH")])),
+            },
+        )
+        assert set(Graph().parse(written, format="nt")) == set(content), seed
+
+
+def test_a_feature_of_a_profile_element_is_not_held():
+    normative = Graph()
+    for name, base in (("own", BASE), ("profiles", PROFILE_BASE)):
+        feature, membership = URIRef(f"{BASE}{name}"), URIRef(f"{BASE}{name}-value")
+        normative.add((membership, RDF.type, SYSML.FeatureValue))
+        normative.add((membership, TOOLKIT_PROPERTY.featureWithValue, feature))
+        normative.add((membership, TOOLKIT_PROPERTY.isDefault, Literal(False)))
+        normative.add((feature, TOOLKIT_PROPERTY.owner, URIRef(f"{base}owner")))
+    valued = set(element_content(normative).objects(None, PROJECTION.valuedFeature))
+    assert valued == {URIRef(f"{BASE}own")}
+
+
+def test_the_content_graph_leaves_out_arguments_satisfied_subjects_and_empty_values(small):
+    normative, content = small
+    valued = set(content.subjects(PROJECTION.valueIsDefault, None))
+    assert valued == set(content.objects(None, PROJECTION.valuedFeature))
+    assert not valued & set(normative.subjects(RDF.type, SYSML.Feature))
+    owners = set(content.subjects(PROJECTION.valuedFeature, None))
+    satisfied = set(normative.subjects(RDF.type, SYSML.SatisfyRequirementUsage))
+    assert satisfied and not owners & satisfied
+
+
+def test_the_corpus_content_holds_nothing_of_the_profile_or_the_standard_library(
+    corpus_graph, corpus_configuration
+):
+    content = element_content(corpus_graph)
+    base = corpus_configuration.project_base()
+    assert all(str(subject).startswith(base) for subject in content.subjects())
+    definitions = {
+        str(content.value(definition, PROJECTION.qualifiedName))
+        for definition in content.objects(None, PROJECTION.metadataDefinition)
+    }
+    assert definitions == {"PlantRequirements::Maintenance", "PlantRequirements::Prerequisite"}
+    of_profile = {
+        definition
+        for definition in corpus_graph.objects(None, TOOLKIT_PROPERTY.metadataDefinition)
+        if definition.startswith(PROFILE_BASE)
+    }
+    assert of_profile and not of_profile & set(content.all_nodes())
+
+
+def test_every_term_of_the_content_graph_has_the_range_the_vocabulary_declares(small, corpus_graph):
+    terms = vocabulary()
+    for content in (small[1], element_content(corpus_graph)):
+        for _, predicate, node in content:
+            kind = terms.value(predicate, RDF.type)
+            assert isinstance(node, URIRef if kind == OWL.ObjectProperty else Literal), predicate
+            declared = terms.value(predicate, RDFS.range)
+            if declared is not None and isinstance(node, Literal):
+                assert (node.datatype or XSD.string) == declared, (predicate, node)
+
+
+def reader(name, content):
+    """An intent that hands over every triple of the summary projection and, with ``content``,
+    of the content projection."""
+    task = read_intent(TASK)
+    return IntentDefinition(
+        name,
+        name,
+        Graph(),
+        task.focus,
+        {},
+        EVERY_TRIPLE,
+        {},
+        {},
+        shape_graph(name),
+        projection_queries={"content": EVERY_TRIPLE} if content else {},
+    )
+
+
+@pytest.fixture(scope="module")
+def corpus_versions(corpus_graph, corpus_projection, corpus_configuration):
+    """Two recorded refs at one commit, which share the corpus's graphs."""
+    settled = Configuration(
+        corpus_configuration.project_base(),
+        repository="https://example.org/pump.git",
+        refs=(RecordedRef("branch", "main", None, True), RecordedRef("tag", "v1", "a" * 40, False)),
+    )
+    return settled, [
+        Version(
+            ref,
+            "a" * 40,
+            corpus_graph,
+            corpus_projection,
+            settled,
+            None,
+            working_tree=WorkingTreeConfiguration("f" * 40, "e" * 40, True),
+        )
+        for ref in settled.refs
+    ]
+
+
+def offering(corpus_versions, *names, closed=()):
+    """The holons of the two refs with the intents ``names`` offered, and their configuration."""
+    settled, versions = corpus_versions
+    definitions = {
+        TASK: read_intent(TASK),
+        SUMMARY_READER: reader(SUMMARY_READER, False),
+        CONTENT_READER: reader(CONTENT_READER, True),
+    }
+    configuration = Configuration(
+        settled.base,
+        repository=settled.repository,
+        refs=settled.refs,
+        intents=tuple(
+            ConfiguredIntent(name, (), closed if name == CONTENT_READER else ()) for name in names
+        ),
+    )
+    return build_holons(configuration, versions, [], definitions=definitions), configuration
+
+
+@pytest.fixture(scope="module")
+def reading(corpus_versions):
+    return offering(corpus_versions, TASK, SUMMARY_READER, CONTENT_READER)
+
+
+def filled(monkeypatch, dataset, configuration, name):
+    """What the working holon of a run of ``name`` holds when its membrane is validated."""
+    held = []
+    validate = dataset.validate_membrane
+
+    def record(holon):
+        graph = Graph()
+        for triple in dataset.backend.get_graph(f"{holon}/interior"):
+            graph.add(triple)
+        held.append(graph)
+        return validate(holon)
+
+    monkeypatch.setattr(dataset, "validate_membrane", record)
+    definition = reader(name, name == CONTENT_READER)
+    focus = f"{configuration.project_base()}requirement/SYS-001"
+    runner.run_intent(dataset, configuration, definition, "main", focus, "agent-1")
+    return held[0]
+
+
+def summary_of(version):
+    return version.projection.graph + version.projection.report
+
+
+def test_a_template_that_reads_the_summary_reads_no_triple_of_the_content(
+    reading, corpus_versions, monkeypatch
+):
+    dataset, configuration = reading
+    _, (main, _) = corpus_versions
+    content = element_content(main.normative)
+    assert set(content) - set(summary_of(main))
+    held = filled(monkeypatch, dataset, configuration, SUMMARY_READER)
+    assert set(held) == set(summary_of(main))
+
+
+def test_an_intent_that_names_the_content_projection_reads_both_projections(
+    reading, corpus_versions, monkeypatch
+):
+    dataset, configuration = reading
+    _, (main, _) = corpus_versions
+    held = filled(monkeypatch, dataset, configuration, CONTENT_READER)
+    assert set(held) == set(summary_of(main)) | set(element_content(main.normative))
+
+
+def test_the_content_template_reads_only_the_content(reading, corpus_versions):
+    dataset, configuration = reading
+    _, (main, _) = corpus_versions
+    base = configuration.project_base()
+    version = version_holon(base, main.ref)
+    template = content_template(version_template(base, CONTENT_READER, main))
+    dataset.add_holon(f"{BASE}reader", "reader")
+    try:
+        with runner.reading_only(dataset, version, {content_graph(version)}):
+            read, _ = dataset.traverse_template(
+                template, f"{BASE}reader", validate=False, agent_iri=f"{BASE}agent"
+            )
+    finally:
+        dataset.remove_holon(f"{BASE}reader")
+    assert set(read) == set(element_content(main.normative))
+
+
+def test_a_run_gives_each_template_the_graphs_of_its_projection_alone(corpus_versions, monkeypatch):
+    dataset, configuration = offering(corpus_versions, CONTENT_READER)
+    _, (main, _) = corpus_versions
+    base = configuration.project_base()
+    version = version_holon(base, main.ref)
+    traverse = dataset.traverse_template
+    seen = {}
+
+    def record(template, *arguments, **options):
+        seen[template] = set(dataset.get_holon(version).projection_graphs)
+        return traverse(template, *arguments, **options)
+
+    monkeypatch.setattr(dataset, "traverse_template", record)
+    focus = f"{base}requirement/SYS-001"
+    runner.run_intent(
+        dataset, configuration, reader(CONTENT_READER, True), "main", focus, "agent-1"
+    )
+    template = version_template(base, CONTENT_READER, main)
+    assert seen == {
+        template: {f"{version}/projection", report_graph(version)},
+        content_template(template): {content_graph(version)},
+    }
+
+
+@pytest.mark.parametrize("fails", [False, True])
+def test_the_projections_hidden_from_a_template_are_registered_again(
+    reading, corpus_versions, fails
+):
+    dataset, configuration = reading
+    _, (main, _) = corpus_versions
+    version = version_holon(configuration.project_base(), main.ref)
+    before = set(dataset.backend.get_graph(dataset.registry_iri))
+    registered = {f"{version}/projection", report_graph(version), content_graph(version)}
+    assert set(dataset.get_holon(version).projection_graphs) == registered
+    with pytest.raises(ValueError, match="stops") if fails else nullcontext():
+        with runner.reading_only(dataset, version, {report_graph(version)}):
+            assert dataset.get_holon(version).projection_graphs == [report_graph(version)]
+            if fails:
+                raise ValueError("the block stops")
+    assert set(dataset.backend.get_graph(dataset.registry_iri)) == before
+
+
+def outcome(dataset, configuration, focus):
+    ran = runner.run_intent(dataset, configuration, read_intent(TASK), "v1", focus, "agent-1")
+    return ran.content, ran.findings, ran.denial
+
+
+def test_a_shipped_intent_runs_the_same_beside_an_intent_that_reads_content(
+    reading, corpus_versions
+):
+    alone, configuration = offering(corpus_versions, TASK)
+    base = configuration.project_base()
+    for requirement in ("SYS-001", "SYS-005"):
+        focus = f"{base}requirement/{requirement}"
+        content, *rest = outcome(alone, configuration, focus)
+        beside, *others = outcome(reading[0], reading[1], focus)
+        assert rest == others
+        assert (content is None) == (beside is None)
+        if content is not None:
+            assert isomorphic(content, beside)
+
+
+def test_the_content_graph_is_held_only_when_an_offered_intent_reads_it(corpus_versions):
+    settled, versions = corpus_versions
+    for names, held in (((TASK, SUMMARY_READER), False), ((TASK, CONTENT_READER), True)):
+        dataset, _ = offering(corpus_versions, *names)
+        for version in versions:
+            holon = version_holon(settled.project_base(), version.ref)
+            graph = content_graph(holon)
+            assert (graph in dataset.get_holon(holon).projection_graphs) is held
+            assert dataset.backend.graph_exists(graph) is held
+            uses = {
+                (URIRef(f"{holon}/projection"), MODEL.summary),
+                (URIRef(report_graph(holon)), MODEL.summary),
+                (URIRef(graph), MODEL.content),
+            }
+            context = dataset.backend.get_graph(f"{holon}/context")
+            assert set(context.subject_objects(MODEL.projectionUse)) == (uses if held else set())
+
+
+def test_the_content_graph_is_read_only_and_refs_at_one_commit_share_it(
+    corpus_versions, monkeypatch
+):
+    derived = []
+
+    def counted(normative):
+        derived.append(normative)
+        return element_content(normative)
+
+    monkeypatch.setattr(holons, "element_content", counted)
+    dataset, configuration = offering(corpus_versions, CONTENT_READER)
+    assert len(derived) == 1
+    _, versions = corpus_versions
+    graphs = {
+        content_graph(version_holon(configuration.project_base(), version.ref))
+        for version in versions
+    }
+    assert graphs <= dataset.backend.read_only_graphs()
+    for graph in graphs:
+        with pytest.raises(ReadOnlyGraphError):
+            dataset.backend.put_graph(graph, Graph())
+
+
+def test_the_content_graph_changes_no_result_of_a_version_holons_shapes(reading, corpus_versions):
+    without, configuration = offering(corpus_versions, TASK)
+    _, (main, _) = corpus_versions
+    holon = version_holon(configuration.project_base(), main.ref)
+    results = []
+    for dataset in (without, reading[0]):
+        report = dataset.validate_membrane(holon)
+        results.append((report.health, sorted(report.violations), sorted(report.warnings)))
+    assert results[0] == results[1]
+
+
+@pytest.mark.parametrize("closed", [(), ("content",)])
+def test_closing_the_content_projection_suspends_its_template_and_no_other(corpus_versions, closed):
+    dataset, configuration = offering(
+        corpus_versions, SUMMARY_READER, CONTENT_READER, closed=closed
+    )
+    _, (main, _) = corpus_versions
+    base = configuration.project_base()
+    focus = f"{base}requirement/SYS-001"
+    summary = runner.run_intent(
+        dataset, configuration, reader(SUMMARY_READER, False), "main", focus, "agent-1"
+    )
+    assert summary.denial is None
+    ran = runner.run_intent(
+        dataset, configuration, reader(CONTENT_READER, True), "main", focus, "agent-1"
+    )
+    template = content_template(version_template(base, CONTENT_READER, main))
+    denial = runner.Denial(template, version_holon(base, main.ref), "content")
+    assert ran.denial == (denial if closed else None)

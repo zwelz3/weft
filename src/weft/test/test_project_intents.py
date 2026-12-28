@@ -282,6 +282,21 @@ REFUSED = {
         replaced("dictionary =", "jira ="),
         f"{TOML_FILE}: sources.jira is not",
     ),
+    "projections that are no table": (
+        TOML_FILE,
+        replaced("[sources]", 'projections = "content"\n\n[sources]'),
+        f"{TOML_FILE}: projections must be a table",
+    ),
+    "an unknown projection": (
+        TOML_FILE,
+        replaced("[sources]", '[projections]\nsummary = "review.rq"\n\n[sources]'),
+        f"{TOML_FILE}: projections.summary is not one of ['content']",
+    ),
+    "a content query that names no file": (
+        TOML_FILE,
+        replaced("[sources]", '[projections]\ncontent = "absent.rq"\n\n[sources]'),
+        "own/intents/queries/absent.rq: no such file",
+    ),
     "definition not UTF-8": (TOML_FILE, b"\xff", f"{TOML_FILE} is not UTF-8"),
     "shapes not UTF-8": (SHAPE_FILE, b"# \xff", f"{SHAPE_FILE} is not UTF-8"),
     "query not UTF-8": (QUERY_FILE, b"# \xff", f"{QUERY_FILE} is not UTF-8"),
@@ -1191,6 +1206,7 @@ CORPUS_BASE = "https://example.org/weft/profile-corpus/"
 ISSUES = "https://github.com/zwelz3/weft/issues/"
 TICKETS = f"{CORPUS_BASE}ticket/"
 CORPUS_PREREQUISITES = "prerequisites"
+CORPUS_CONTENT = "maintenance"
 CORPUS_SOURCES = ("issues-main", "test-inventory-main", "tickets-main")
 
 
@@ -1233,7 +1249,7 @@ def test_the_corpus_intent_runs_on_a_requirement_that_holds_what_it_requires(
 ):
     project = served(corpus, library)
     entries = {entry["name"]: entry for entry in listed(project)["intents"]}
-    assert set(entries) == {CORPUS_INTENT, CORPUS_PREREQUISITES}
+    assert set(entries) == {CORPUS_INTENT, CORPUS_PREREQUISITES, CORPUS_CONTENT}
     entry = entries[CORPUS_INTENT]
     assert entry["origin"] == "project"
     assert entry["shape_graph"] == str(SHAPED).rstrip("/")
@@ -1332,7 +1348,7 @@ def test_no_core_command_changes_with_the_corpus_intent(corpus, library, capsys,
     path = directory / CONFIGURATION_FILE
     text = path.read_text(encoding="utf-8")
     without = replaced(f'intents = "{CORPUS_PATH}/intents"\n', "")(text)
-    for name in (CORPUS_INTENT, CORPUS_PREREQUISITES):
+    for name in (CORPUS_INTENT, CORPUS_PREREQUISITES, CORPUS_CONTENT):
         without = replaced(f"[intent.{name}]\n", "")(without)
     path.write_text(without, encoding="utf-8")
     assert read_configuration(path).intents == ()
@@ -1482,7 +1498,7 @@ def test_the_model_holon_of_a_run_offers_the_corpus_intent_and_that_of_a_report_
         versions,
         sources,
         definitions={CORPUS_INTENT: definition},
-        left_out=[CORPUS_PREREQUISITES],
+        left_out=[CORPUS_PREREQUISITES, CORPUS_CONTENT],
     )
     described = offering.backend.get_graph(f"{model_holon(base)}/interior")
     assert described.value(URIRef(offered), CGA.producesOutput) == URIRef(definition.iri)
@@ -1497,9 +1513,14 @@ def test_the_model_holon_of_a_run_offers_the_corpus_intent_and_that_of_a_report_
         *((iri.replace("/holon/", f"/holon/model/template/{CORPUS_INTENT}/"), iri) for iri in read),
     }
     with pytest.raises(ConfigurationError, match=rf'intent\."{CORPUS_INTENT}" names no intent'):
-        build_holons(configuration, versions, sources, left_out=[CORPUS_PREREQUISITES])
+        build_holons(
+            configuration, versions, sources, left_out=[CORPUS_PREREQUISITES, CORPUS_CONTENT]
+        )
     leaving = build_holons(
-        configuration, versions, sources, left_out=[CORPUS_INTENT, CORPUS_PREREQUISITES]
+        configuration,
+        versions,
+        sources,
+        left_out=[CORPUS_INTENT, CORPUS_PREREQUISITES, CORPUS_CONTENT],
     )
     model = leaving.backend.get_graph(f"{model_holon(base)}/interior")
     assert (None, RDF.type, CGA.Capability) not in model
@@ -1539,7 +1560,171 @@ def test_a_run_holds_the_trace_dependencies_of_the_kind_its_query_names_and_no_o
     assert (supplier, PROJECTION.shortName, Literal("SYS-003")) in content
 
 
+def values_of(content, holder):
+    """The items of each valued feature of ``holder`` in ``content``, in order, by the
+    feature's name, or ``None`` for a value that is not read."""
+    found = {}
+    for feature in content.objects(holder, PROJECTION.valuedFeature):
+        items = sorted(
+            (content.value(item, PROJECTION.position).value, content.value(item, term))
+            for item in content.objects(feature, PROJECTION.valueItem)
+            for term in (PROJECTION.value, PROJECTION.valueElement)
+            if content.value(item, term) is not None
+        )
+        unread = (feature, PROJECTION.unreadValue, None) in content
+        found[str(content.value(feature, PROJECTION.featureName))] = (
+            None if unread else [item for _, item in items]
+        )
+    return found
+
+
+def assert_seal_kit(content, serial="SK-0007"):
+    """Assert that ``content`` is what the intent ``maintenance`` hands over of SPR-001."""
+    (element,) = content.subjects(PROJECTION.shortName, Literal("SPR-001"))
+    assert set(content.objects(element, PROJECTION.documentation)) == {
+        Literal("The seals and the grease that replace those of one pump. ")
+    }
+    assert values_of(content, element) == {
+        "mass": None,
+        "serialNumber": [Literal(serial)],
+        "inspectionDays": [Literal(30), Literal(90), Literal(365)],
+    }
+    (metadata,) = content.objects(element, PROJECTION.metadata)
+    definition = content.value(metadata, PROJECTION.metadataDefinition)
+    assert set(content.objects(definition, PROJECTION.qualifiedName)) == {
+        Literal("PlantRequirements::Maintenance")
+    }
+    values = values_of(content, metadata)
+    ((pump,), named) = values.pop("follows"), Literal("PlantRequirements::pump1")
+    assert set(content.objects(pump, PROJECTION.qualifiedName)) == {named}
+    assert values == {
+        "crew": [Literal("mechanical")],
+        "intervalDays": [Literal(90)],
+        "tools": [Literal("hoist"), Literal("torque wrench")],
+    }
+    (storage,) = content.objects(metadata, PROJECTION.nestedFeature)
+    assert set(content.objects(storage, PROJECTION.featureName)) == {Literal("storage")}
+    assert values_of(content, storage) == {"shelf": [Literal(4)]}
+
+
+@needs_checkout
+def test_an_intent_reads_documentation_values_and_project_metadata_at_a_recorded_ref(
+    corpus, library
+):
+    ran = run(served(corpus, library), CORPUS_CONTENT, focus="SPR-001")
+    assert_seal_kit(content_of(ran))
+    version = URIRef(f"{CORPUS_BASE}holon/branch/main")
+    record = provenance_of(ran)
+    assert (version, MODEL.commit, Literal(git(corpus, "rev-parse", "HEAD"))) in record
+
+
+def ran_on_working_tree(capsys, top, library, *arguments, focus="P-1", name=REVIEW):
+    """The status, the output, and the lines on standard error of ``weft intent run
+    --working-tree``."""
+    status, written, errors = commanded(
+        capsys, top, library, "intent", "run", name, "--working-tree", "--focus", focus, *arguments
+    )
+    return status, json.loads(written), errors.splitlines()
+
+
+@needs_checkout
+def test_an_intent_reads_the_element_content_the_working_tree_holds(
+    corpus, library, capsys, tmp_path
+):
+    pytest.importorskip("sysmlv2")
+    top = tmp_path.resolve() / "copy"
+    shutil.copytree(corpus.parents[1], top)
+    model = top / CORPUS_PATH / "requirements.sysml"
+    text = model.read_text(encoding="utf-8")
+    model.write_text(replaced("SK-0007", "SK-0008")(text), encoding="utf-8")
+    status, ran, _ = ran_on_working_tree(
+        capsys, top / CORPUS_PATH, library, focus="SPR-001", name=CORPUS_CONTENT
+    )
+    assert status == 0
+    assert_seal_kit(content_of(ran), "SK-0008")
+    assert_seal_kit(
+        content_of(run(served(top / CORPUS_PATH, library), CORPUS_CONTENT, focus="SPR-001"))
+    )
+
+
+@needs_checkout
+def test_an_integer_too_long_to_read_is_marked_and_stops_no_run(corpus, library, capsys, tmp_path):
+    pytest.importorskip("sysmlv2")
+    copy = tmp_path.resolve() / "copy"
+    shutil.copytree(corpus.parents[1], copy)
+    top = copy / CORPUS_PATH
+    model = top / "requirements.sysml"
+    line = 'attribute serialNumber : String = "SK-0007";'
+    longest, longer = "7" * 4300, "7" * 4301
+    declared = f"{line}\nattribute longest = {longest};\nattribute longer = {longer};"
+    text = model.read_text(encoding="utf-8")
+    model.write_text(replaced(line, declared)(text), encoding="utf-8")
+    status, on_tree, _ = ran_on_working_tree(
+        capsys, top, library, focus="SPR-001", name=CORPUS_CONTENT
+    )
+    git(copy, "commit", "-q", "-a", "-m", "State two long integers")
+    at_ref = run(served(top, library), CORPUS_CONTENT, focus="SPR-001")
+    assert (status, on_tree["passed"], at_ref["passed"]) == (0, True, True)
+    for ran in (on_tree, at_ref):
+        content = content_of(ran)
+        values = values_of(content, content.value(None, PROJECTION.shortName, Literal("SPR-001")))
+        assert values["longest"] == [Literal(int(longest))]
+        assert values["longer"] is None
+
+
+def closing_content(corpus, directory, intent=CORPUS_CONTENT):
+    """A copy of the corpus under ``directory`` that closes the content projection for
+    ``intent``."""
+    top = directory / "copy"
+    shutil.copytree(corpus.parents[1], top)
+    path = top / CORPUS_PATH / CONFIGURATION_FILE
+    text = path.read_text(encoding="utf-8")
+    closed = f'[intent.{intent}]\nclosed = [{{ projection = "content" }}]\n'
+    path.write_text(replaced(f"[intent.{intent}]\n", closed)(text), encoding="utf-8")
+    return top / CORPUS_PATH
+
+
+@needs_checkout
+def test_a_run_that_asks_for_a_closed_content_projection_is_refused_by_the_projections_name(
+    corpus, library, capsys, tmp_path
+):
+    top = closing_content(corpus, tmp_path.resolve())
+    ran = run(served(top, library), CORPUS_CONTENT, focus="SPR-001")
+    denial = {
+        "template": f"{CORPUS_BASE}holon/model/template/{CORPUS_CONTENT}/branch/main"
+        "/projection/content",
+        "source": f"{CORPUS_BASE}holon/branch/main",
+        "projection": "content",
+    }
+    assert (ran["denial"], ran["passed"], ran["content"]) == (denial, False, None)
+    status, written = ran_by_command(
+        capsys, top, library, CORPUS_CONTENT, "main", "--focus", "SPR-001"
+    )
+    assert (status, written["denial"]) == (1, denial)
+    status, written, _ = ran_on_working_tree(
+        capsys, top, library, focus="SPR-001", name=CORPUS_CONTENT
+    )
+    assert (status, written["denial"]["projection"]) == (1, "content")
+
+
+@needs_checkout
+def test_closing_the_content_projection_for_an_intent_that_does_not_read_it_is_refused(
+    corpus, library, tmp_path
+):
+    top = closing_content(corpus, tmp_path.resolve(), CORPUS_INTENT)
+    served(top, library)
+    from weft.runner import run_in_checkout
+
+    with pytest.raises(ConfigurationError, match=r"closes the projections \['content'\], which"):
+        run_in_checkout(top, CORPUS_INTENT, "main", "SYS-001", library=library)
+
+
 CORPUS_RUNS = {
+    (CORPUS_PATH, CORPUS_CONTENT): (
+        test_an_intent_reads_documentation_values_and_project_metadata_at_a_recorded_ref,
+        test_an_intent_reads_the_element_content_the_working_tree_holds,
+        test_a_run_that_asks_for_a_closed_content_projection_is_refused_by_the_projections_name,
+    ),
     (CORPUS_PATH, CORPUS_INTENT): (
         test_the_corpus_intent_runs_on_a_requirement_that_holds_what_it_requires,
         test_the_corpus_intent_names_the_paths_a_requirement_lacks,
@@ -1573,15 +1758,6 @@ def test_a_model_of_this_repository_defines_an_intent_with_its_own_and_a_shipped
 WORKING_TREE = URIRef(f"{BASE}holon/working-tree")
 EDITED = PUMP.replace("at least 2 l/s", "at least 3 l/s")
 DRAFT = PUMP.replace("P-1", "P-9").replace("Pump", "Draft")
-
-
-def ran_on_working_tree(capsys, top, library, *arguments, focus="P-1", name=REVIEW):
-    """The status, the output, and the lines on standard error of ``weft intent run
-    --working-tree``."""
-    status, written, errors = commanded(
-        capsys, top, library, "intent", "run", name, "--working-tree", "--focus", focus, *arguments
-    )
-    return status, json.loads(written), errors.splitlines()
 
 
 NO_TABLE = "weft: no source table is paired with refs/heads/main or with no ref"

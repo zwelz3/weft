@@ -69,6 +69,13 @@ enforcement)::
     [intent.verification-task]
     closed = ["tests-v1"]
 
+An intent that reads the content projection of the selected ref's version
+holon has a second input from that holon, which the table can also close
+(decision 0010, Element content)::
+
+    [intent.maintenance]
+    closed = [{ projection = "content" }]
+
 The project table can also name the directory that holds the project's own
 intents (decision 0010, Project intents). The reader checks only that the
 value is a string; :func:`weft.intent.intent_directories` checks it as a path::
@@ -138,6 +145,11 @@ AT_KEY = "at"
 TESTED_COMMIT_KEY = "tested-commit"
 KIND_KEY = "kind"
 CLOSED_KEY = "closed"
+CLOSED_PROJECTION = "projection"
+"""What the table that names a projection in a ``closed`` list holds the name under."""
+CONTENT_PROJECTION = "content"
+CLOSABLE_PROJECTIONS = (CONTENT_PROJECTION,)
+"""The projections of a version holon whose input to an intent a configuration can close."""
 SOURCES_KEY = "sources"
 PROFILE_KEY = "profile"
 COMMIT = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
@@ -394,8 +406,10 @@ SCHEMA = (
         (
             Key(
                 CLOSED_KEY,
-                "list of source holon names",
-                "The source holons of this file whose input to the intent is closed.",
+                "list of source holon names and "
+                f'`{{ {CLOSED_PROJECTION} = "{CONTENT_PROJECTION}" }}`',
+                "The inputs to the intent that are closed: source holons of this file, and the "
+                "content projection of the version holons.",
                 default=[],
             ),
         ),
@@ -606,6 +620,9 @@ class ConfiguredIntent:
     """The name of an intent Weft ships, from which its capability's IRI is minted."""
     closed: tuple[str, ...] = ()
     """The names of the source holons whose input to the intent is closed, in name order."""
+    closed_projections: tuple[str, ...] = ()
+    """The projections of the version holons whose input to the intent is closed, in name
+    order, each one of :data:`CLOSABLE_PROJECTIONS`."""
 
 
 @dataclass(frozen=True)
@@ -1112,6 +1129,15 @@ def table_names(document: Mapping[str, Any], table: str) -> set[str]:
     return set(entries) if isinstance(entries, dict) else set()
 
 
+def is_closed_input(item: object) -> bool:
+    """Return whether ``item`` has a form a ``closed`` list may hold: a string, or a table
+    that holds only a string under ``projection``.
+    """
+    if isinstance(item, dict):
+        return set(item) == {CLOSED_PROJECTION} and isinstance(item[CLOSED_PROJECTION], str)
+    return isinstance(item, str)
+
+
 def configured_intent(
     name: str, entry: Any, path: str, sources: set[str] | None, refs: set[str]
 ) -> ConfiguredIntent:
@@ -1139,21 +1165,33 @@ def configured_intent(
         problems.add(f"{path}: {intent_setting(name)} has unknown keys {unknown}")
     setting = intent_setting(name, CLOSED_KEY)
     closed = entry.get(CLOSED_KEY, default(INTENT_TABLE, CLOSED_KEY))
-    if not isinstance(closed, list) or not all(isinstance(item, str) for item in closed):
-        problems.add(f"{path}: {setting} must be a list of source holon names")
+    if not isinstance(closed, list) or not all(map(is_closed_input, closed)):
+        problems.add(
+            f"{path}: {setting} must be a list of source holon names and "
+            f'{{ {CLOSED_PROJECTION} = "<name>" }} tables'
+        )
         problems.check()
+    names = [item for item in closed if isinstance(item, str)]
+    projections = [item[CLOSED_PROJECTION] for item in closed if isinstance(item, dict)]
+    for projection in projections:
+        if projection not in CLOSABLE_PROJECTIONS:
+            problems.add(
+                f"{path}: {setting} names the projection {projection!r}; the projections it can "
+                f"close are {list(CLOSABLE_PROJECTIONS)}"
+            )
     choices = (
         f"the {SOURCE_TABLE} tables of this file are {sorted(sources)}"
         if sources
         else f"this file has no {SOURCE_TABLE} table"
     )
-    for item in closed:
+    for item in names:
         if sources is None or item in sources:
             continue
         if short_ref_name(item) in refs:
             problems.add(
                 f"{path}: {setting} names the recorded ref {item!r}; the input that reads "
-                f"the selected ref's version holon cannot be closed; {choices}"
+                f"the summary projection of the selected ref's version holon cannot be closed; "
+                f"{choices}"
             )
         else:
             problems.add(
@@ -1161,7 +1199,7 @@ def configured_intent(
                 f"file names; {choices}"
             )
     problems.check()
-    return ConfiguredIntent(name, tuple(sorted(set(closed))))
+    return ConfiguredIntent(name, tuple(sorted(set(names))), tuple(sorted(set(projections))))
 
 
 def configured_intents(document: Mapping[str, Any], path: str) -> list[ConfiguredIntent]:

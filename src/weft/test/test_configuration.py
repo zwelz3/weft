@@ -509,6 +509,21 @@ def test_a_project_names_the_intents_it_offers_and_closes_a_source_holons_input(
     assert read_configuration(write(tmp_path / "plain.toml", SOURCES)).intents == ()
 
 
+def test_a_project_closes_the_content_projection_beside_a_source_of_the_same_name(tmp_path):
+    text = PROJECT + (
+        '[source.content]\nadapter = "issues"\npath = "issues.csv"\nref = "main"\n\n'
+        "[branch.main]\ncurrent = true\n\n[intent.verification-task]\n"
+    )
+    for closed, names, projections in (
+        ('["content"]', ("content",), ()),
+        ('[{ projection = "content" }]', (), ("content",)),
+        ('[{ projection = "content" }, "content"]', ("content",), ("content",)),
+    ):
+        path = write(tmp_path / "weft.toml", f"{text}closed = {closed}\n")
+        (intent,) = read_configuration(path).intents
+        assert (intent.closed, intent.closed_projections) == (names, projections)
+
+
 SOURCE_NAMES = ["dictionary-main", "issues-main", "results", "tests-v1", "tickets-main"]
 """The names of the source tables of ``INTENTS``."""
 
@@ -523,7 +538,8 @@ def closing(*names):
         (
             closing("main"),
             r'^.*weft\.toml: intent\."verification-task"\.closed names the recorded ref '
-            r"'main'; the input that reads the selected ref's version holon cannot be closed; "
+            r"'main'; the input that reads the summary projection of the selected ref's version "
+            r"holon cannot be closed; "
             rf"the source tables of this file are {re.escape(str(SOURCE_NAMES))}$",
         ),
         (closing("refs/heads/main"), r'intent\."verification-task"\.closed names the recorded'),
@@ -538,10 +554,21 @@ def closing(*names):
             r"this file has no source table$",
         ),
         (
-            PROJECT + '[branch.main]\n\n[intent.verification-task]\nclosed = ["main"]\n',
+            PROJECT
+            + '[branch.main]\ncurrent = true\n\n[intent.verification-task]\nclosed = ["main"]\n',
             r"cannot be closed; this file has no source table$",
         ),
         (INTENTS.replace('closed = ["tests-v1"]', 'closed = "tests-v1"'), r"must be a list"),
+        (closing("tests-v1").replace('["tests-v1"]', "[{ projection = 1 }]"), r"must be a list"),
+        (
+            closing("tests-v1").replace('["tests-v1"]', '[{ projection = "content", at = "x" }]'),
+            r"must be a list of source holon names and \{ projection = \"<name>\" \} tables$",
+        ),
+        (
+            closing("tests-v1").replace('["tests-v1"]', '[{ projection = "summary" }]'),
+            r"closed names the projection 'summary'; the projections it can close are "
+            r"\['content'\]$",
+        ),
         (INTENTS.replace("closed =", "open ="), r"has unknown keys \['open'\]"),
         (INTENTS + "[intent]\nx = 1\n", r'intent\."x" must be a table'),
         (INTENTS.replace("[intent.review]", '[intent.""]'), "has an empty name"),

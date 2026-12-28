@@ -3,6 +3,7 @@ package PlantRequirements {
 	private import SI::*;
 	private import ModelingMetadata::*;
 	private import RequirementDerivation::*;
+	private import ScalarValues::*;
 	private import VerificationCases::*;
 	private import WeftProfile::*;
 	private import Plant::*;
@@ -117,6 +118,37 @@ package PlantRequirements {
 		objective {
 			verify transferRate;
 			verify transferRateDetail;
+		}
+	}
+
+	metadata def Maintenance {
+		doc /* Who maintains a part, how often, with which tools, and after which parts. */
+		attribute crew : String;
+		attribute intervalDays : Integer;
+		attribute isolated : Boolean default = true;
+		attribute tools : String [0..*] ordered;
+		ref follows : SysML::Usage [0..*];
+		attribute storage {
+			attribute shelf : Integer;
+		}
+	}
+
+	part def SparePart {
+		doc /* A part the store holds. */
+	}
+	part <'SPR-001'> sealKit : SparePart {
+		doc /* The seals and the grease that replace those of one pump. */
+		attribute mass : MassValue = 2 [kg];
+		attribute serialNumber : String = "SK-0007";
+		attribute inspectionDays : Integer [3] = (30, 90, 365);
+		@Maintenance {
+			crew = "mechanical";
+			intervalDays = 90;
+			tools = ("hoist", "torque wrench");
+			follows = pump1;
+			storage {
+				shelf = 4;
+			}
 		}
 	}
 }

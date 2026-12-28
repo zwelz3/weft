@@ -253,7 +253,7 @@ package WeftRequirements {
 			comment acceptance1 /* Given the normative graph of the stand-in model, when the projection runs, then every requirement, component, satisfy claim, and verification link in the model appears in the projection. */
 			comment acceptance2 /* Given a satisfy claim that sysml-toolkit's `verify` decides, when the projection runs, then the claim carries that verdict as `proj:verdict`, and a verdict that matches no claim, or that differs from another verdict for the same claim, is attached to none and is reported. */
 			comment acceptance3 /* Given a satisfy claim, when a member is inserted above it in its package, then the claim's IRI in the projection, which is minted from the IRIs of its requirement and its satisfying element, is unchanged (decision 0008). */
-			comment acceptance4 /* Given the normative graph of a model, when the projection runs, then each report term of decision 0016 is emitted in the report graph and in no other graph, and the report graph shares no term with the projection graph but `proj:shortName`. */
+			comment acceptance4 /* Given the normative graph of a model, when the projection runs, then each report term of decision 0016 is emitted in the report graph and in no other graph, except that the content graph (R7.14) also names elements by `proj:qualifiedName`, and the report graph shares no term with the projection graph but `proj:shortName`. */
 			@SpecItem { priority = PriorityKind::MUST; }
 			@Implementation {
 				status = ImplementationKind::verified;
@@ -673,7 +673,7 @@ package WeftRequirements {
 
 	package <'R6'> Holons {
 		requirement <'R6.1'> {
-			doc /* Weft MUST mint one version holon per recorded ref that holds a model, holding that ref's normative graph as an interior graph and its projection in the holon's projection layer (decision 0003), and naming the commit the ref resolved to. The projection layer holds two graphs, the projection and the report graph (decision 0016). A recorded ref holds no model when the source patterns it is derived with select no file at its commit. `weft report` and `weft docs` MUST skip such a ref and name it on standard error, and MUST fail when the ref they are given, or the ref `--compare` names, holds no model (decision 0010). */
+			doc /* Weft MUST mint one version holon per recorded ref that holds a model, holding that ref's normative graph as an interior graph and its projection in the holon's projection layer (decision 0003), and naming the commit the ref resolved to. The projection layer holds two graphs, the projection and the report graph (decision 0016), and a third, the content graph, when an intent the model holon offers reads element content (R7.14). A recorded ref holds no model when the source patterns it is derived with select no file at its commit. `weft report` and `weft docs` MUST skip such a ref and name it on standard error, and MUST fail when the ref they are given, or the ref `--compare` names, holds no model (decision 0010). */
 			comment acceptance1 /* Given two tags of the stand-in model, when the holons are built, then each tag has its own version holon and each names its commit. */
 			comment acceptance2 /* Given a version holon, when its layers are read, then the normative graph is registered by `cga:hasInterior` and the projection and the report graph by `cga:hasProjection`. */
 			comment acceptance3 /* Given a project whose current ref `main` holds no model and whose recorded branch `feature` holds one, when `weft report feature` and `weft docs feature` run, then each succeeds and names `main` on standard error, and the model holon holds no version holon of `main`; when `weft report main`, `weft report feature --compare main`, or `weft docs main` runs, then it fails. */
@@ -957,7 +957,7 @@ package WeftRequirements {
 		}
 
 		requirement <'R7.6'> {
-			doc /* The model holon's boundary MUST offer, for each intent, one `cga:PortalTemplate` per source holon the intent names and one per recorded ref whose source is that ref's version holon, each carrying the intent's query for that input and serving the intent's `cga:Capability` through `cga:servesCapability` (decision 0010, Intents). In a run on the working tree (R7.12), the working tree's version holon takes the place of the recorded refs' version holons. */
+			doc /* The model holon's boundary MUST offer, for each intent, one `cga:PortalTemplate` per source holon the intent names and one per recorded ref whose source is that ref's version holon, and a second one per recorded ref when the intent reads element content (R7.14), each carrying the intent's query for that input and serving the intent's `cga:Capability` through `cga:servesCapability` (decision 0010, Intents). In a run on the working tree (R7.12), the working tree's version holon takes the place of the recorded refs' version holons. */
 			comment acceptance1 /* Given a project with two recorded refs and an intent that names one source holon, when the model holon is built, then three templates serve the intent's capability, one from each version holon and one from the source holon. */
 			comment acceptance2 /* Given a recorded ref removed from the configuration, when the model holon is rebuilt, then no template's source is that ref's version holon. */
 			@SpecItem { priority = PriorityKind::MUST; }
@@ -973,17 +973,22 @@ package WeftRequirements {
 				validatedBy = (
 					"test:src/weft/test/test_holons.py::test_an_intent_is_offered_one_template_per_recorded_ref_and_per_source_holon_it_names",
 					"test:src/weft/test/test_holons.py::test_a_ref_removed_from_the_configuration_leaves_no_template_reading_its_version_holon",
-					"test:src/weft/test/test_holons.py::test_the_fprime_holons_use_every_model_term_and_each_holon_kind"
+					"test:src/weft/test/test_holons.py::test_the_fprime_holons_use_every_model_term_and_each_holon_kind",
+					"test:src/weft/test/test_element_content.py::test_the_content_graph_is_held_only_when_an_offered_intent_reads_it",
+					"test:src/weft/test/test_element_content.py::test_closing_the_content_projection_suspends_its_template_and_no_other"
 				);
-				trackedBy = "issue:40";
+				trackedBy = (
+					"issue:40",
+					"issue:206"
+				);
 				decidedBy = "decision:0010";
 			}
 		}
 
 		requirement <'R7.7'> {
-			doc /* The project configuration MUST be able to mark a source-holon input of an intent closed, and the model holon's boundary MUST then still offer that input's template, marked `cga:isTraversable false`. The configuration MUST NOT be able to close the input that reads the selected ref's version holon (decision 0010, Guidance, not enforcement). */
+			doc /* The project configuration MUST be able to mark a source-holon input of an intent, and the input that reads the content projection of the selected ref's version holon (R7.14), closed, and the model holon's boundary MUST then still offer that input's template, marked `cga:isTraversable false`. The configuration MUST NOT be able to close the input that reads the summary projection of the selected ref's version holon (decision 0010, Guidance, not enforcement). */
 			comment acceptance1 /* Given a configuration that marks one source-holon input of an intent closed, when the model holon is built, then that input's template still serves the intent's capability and has `cga:isTraversable false`, and no other template of the intent has `cga:isTraversable false`. */
-			comment acceptance2 /* Given a configuration that marks closed the input of an intent that reads the selected ref's version holon, when the configuration is read, then it is refused and the error names the setting. */
+			comment acceptance2 /* Given a configuration that marks closed the input of an intent that reads the summary projection of the selected ref's version holon, when the configuration is read, then it is refused and the error names the setting. */
 			@SpecItem { priority = PriorityKind::MUST; }
 			@Implementation {
 				status = ImplementationKind::verified;
@@ -997,15 +1002,21 @@ package WeftRequirements {
 				validatedBy = (
 					"test:src/weft/test/test_holons.py::test_a_closed_input_keeps_its_template_and_only_that_template_is_not_traversable",
 					"test:src/weft/test/test_configuration.py::test_a_malformed_intent_or_a_closed_version_input_is_refused",
-					"test:src/weft/test/test_configuration.py::test_a_project_names_the_intents_it_offers_and_closes_a_source_holons_input"
+					"test:src/weft/test/test_configuration.py::test_a_project_names_the_intents_it_offers_and_closes_a_source_holons_input",
+					"test:src/weft/test/test_configuration.py::test_a_project_closes_the_content_projection_beside_a_source_of_the_same_name",
+					"test:src/weft/test/test_element_content.py::test_closing_the_content_projection_suspends_its_template_and_no_other",
+					"test:src/weft/test/test_project_intents.py::test_closing_the_content_projection_for_an_intent_that_does_not_read_it_is_refused"
 				);
-				trackedBy = "issue:40";
+				trackedBy = (
+					"issue:40",
+					"issue:206"
+				);
 				decidedBy = "decision:0010";
 			}
 		}
 
 		requirement <'R7.8'> {
-			doc /* When `traverse_template` raises `SealedPortalError` for an input's template, the intent runner MUST end the run with a denial report that names the template and the input it serves, return no content, and remove the working holon (decision 0010, Guidance, not enforcement). */
+			doc /* When `traverse_template` raises `SealedPortalError` for an input's template, the intent runner MUST end the run with a denial report that names the template and the input it serves, and the projection when that input is the content projection (R7.14), return no content, and remove the working holon (decision 0010, Guidance, not enforcement). */
 			comment acceptance1 /* Given an intent whose source-holon input the configuration marks closed, when the runner runs it, then the result is a denial report that names that input's template and the source holon the input reads, it carries no content, and the store holds no working holon. */
 			@SpecItem { priority = PriorityKind::MUST; }
 			@Implementation {
@@ -1017,9 +1028,13 @@ package WeftRequirements {
 				validatedBy = (
 					"test:src/weft/test/test_intent.py::test_a_closed_input_ends_the_run_with_a_denial_and_no_content",
 					"test:src/weft/test/test_intent.py::test_a_run_stops_at_the_first_closed_input_and_traverses_no_other",
-					"test:src/weft/test/test_intent.py::test_a_template_sealed_by_its_type_is_raised_not_reported_as_a_closed_input"
+					"test:src/weft/test/test_intent.py::test_a_template_sealed_by_its_type_is_raised_not_reported_as_a_closed_input",
+					"test:src/weft/test/test_project_intents.py::test_a_run_that_asks_for_a_closed_content_projection_is_refused_by_the_projections_name"
 				);
-				trackedBy = "issue:40";
+				trackedBy = (
+					"issue:40",
+					"issue:206"
+				);
 				decidedBy = "decision:0010";
 			}
 		}
@@ -1223,6 +1238,62 @@ package WeftRequirements {
 					"decision:0010",
 					"decision:0020"
 				);
+			}
+		}
+
+		requirement <'R7.14'> {
+			doc /* An intent MUST be able to read element content: the documentation text of the model's elements, the values of their features, and the values of the annotations by the metadata definitions of the project and its library packages, held in the content graph of the selected version holon, a projection apart from the summary projection every intent reads. The intent's definition MUST state that it reads the content projection, an intent that does not state it MUST read the summary projection only, and a run of an intent whose content projection the configuration closes MUST be refused with a denial that names the projection. The content graph MUST hold a value that is a text, an integer of at most 4,300 digits, a real whose digits an `xsd:double` gives back, a boolean, a reference to an element, or an ordered list of these, and MUST mark any other value as present and not read. It MUST link an annotation to each feature nested in it that leads to a value (decision 0010, Element content). */
+			comment acceptance1 /* Given a project intent that names a query for the content projection and an element with documentation, a feature with a literal value, and an annotation by a metadata definition of the project, when the intent runs on a recorded ref or on the working tree, then its content holds the documentation text, the value, and the annotation's values. */
+			comment acceptance2 /* Given a feature whose value is a quantity with a unit, a computation, a feature chain, or a real whose digits an `xsd:double` does not give back, when the content graph is derived, then it links the feature to the expression as an unread value and states no item of the value. */
+			comment acceptance3 /* Given a model holon that offers an intent that reads the content projection and one that does not, when the second runs, then no triple of the content graph reaches its working holon and its result is the one it has when no intent reads the content. */
+			comment acceptance4 /* Given a configuration that closes the content projection for an intent that reads it, when the intent runs, then the result is a denial that names the projection, and it carries no content. */
+			comment acceptance5 /* Given a project none of whose offered intents reads the content projection, when the holons are built, then no version holon registers a content graph. */
+			comment acceptance6 /* Given a version holon that registers a content graph, when its membrane is validated, then the results are those of the holon without it. */
+			comment acceptance7 /* Given an annotation by a metadata definition of the project with a value on a feature nested in another of its features, when the content graph is derived, then a path of features leads from the annotation to that value, and an annotation by a definition of the standard library has no value in the graph at any depth. */
+			@SpecItem { priority = PriorityKind::MUST; }
+			@Implementation {
+				status = ImplementationKind::verified;
+				constrains = (
+					Weft::projection,
+					Weft::holons,
+					Weft::intentRunner
+				);
+			}
+			@VerificationMethod { kind = VerificationMethodKind::test; }
+			@TraceLinks {
+				validatedBy = (
+					"test:src/weft/test/test_project_intents.py::test_an_intent_reads_documentation_values_and_project_metadata_at_a_recorded_ref",
+					"test:src/weft/test/test_project_intents.py::test_an_intent_reads_the_element_content_the_working_tree_holds",
+					"test:src/weft/test/test_project_intents.py::test_a_run_that_asks_for_a_closed_content_projection_is_refused_by_the_projections_name",
+					"test:src/weft/test/test_project_intents.py::test_closing_the_content_projection_for_an_intent_that_does_not_read_it_is_refused",
+					"test:src/weft/test/test_element_content.py::test_a_value_is_held_item_by_item_or_marked_unread",
+					"test:src/weft/test/test_element_content.py::test_a_feature_without_a_value_states_none_and_a_default_is_marked",
+					"test:src/weft/test/test_element_content.py::test_documentation_is_held_of_an_element_of_any_kind_named_or_not",
+					"test:src/weft/test/test_element_content.py::test_an_annotation_by_the_projects_metadata_states_its_definition_and_its_values",
+					"test:src/weft/test/test_element_content.py::test_the_content_graph_leaves_out_arguments_satisfied_subjects_and_empty_values",
+					"test:src/weft/test/test_element_content.py::test_the_corpus_content_holds_nothing_of_the_profile_or_the_standard_library",
+					"test:src/weft/test/test_element_content.py::test_every_term_of_the_content_graph_has_the_range_the_vocabulary_declares",
+					"test:src/weft/test/test_element_content.py::test_a_template_that_reads_the_summary_reads_no_triple_of_the_content",
+					"test:src/weft/test/test_element_content.py::test_an_intent_that_names_the_content_projection_reads_both_projections",
+					"test:src/weft/test/test_element_content.py::test_the_content_template_reads_only_the_content",
+					"test:src/weft/test/test_element_content.py::test_the_projections_hidden_from_a_template_are_registered_again",
+					"test:src/weft/test/test_element_content.py::test_a_shipped_intent_runs_the_same_beside_an_intent_that_reads_content",
+					"test:src/weft/test/test_element_content.py::test_the_content_graph_is_held_only_when_an_offered_intent_reads_it",
+					"test:src/weft/test/test_element_content.py::test_the_content_graph_is_read_only_and_refs_at_one_commit_share_it",
+					"test:src/weft/test/test_element_content.py::test_the_content_graph_changes_no_result_of_a_version_holons_shapes",
+					"test:src/weft/test/test_element_content.py::test_closing_the_content_projection_suspends_its_template_and_no_other",
+					"test:src/weft/test/test_configuration.py::test_a_project_closes_the_content_projection_beside_a_source_of_the_same_name",
+					"test:src/weft/test/test_element_content.py::test_a_value_nested_in_an_annotation_is_reached_from_it_feature_by_feature",
+					"test:src/weft/test/test_element_content.py::test_no_value_of_a_standard_library_annotation_is_held_at_any_depth",
+					"test:src/weft/test/test_element_content.py::test_a_feature_of_a_profile_element_is_not_held",
+					"test:src/weft/test/test_element_content.py::test_a_run_gives_each_template_the_graphs_of_its_projection_alone",
+					"test:src/weft/test/test_element_content.py::test_a_library_annotation_is_named_only_with_another_fact_or_as_a_value",
+					"test:src/weft/test/test_element_content.py::test_an_element_a_value_references_is_named_wherever_it_is",
+					"test:src/weft/test/test_element_content.py::test_the_content_graph_is_the_same_under_every_hash_seed",
+					"test:src/weft/test/test_project_intents.py::test_an_integer_too_long_to_read_is_marked_and_stops_no_run"
+				);
+				trackedBy = "issue:206";
+				decidedBy = "decision:0010";
 			}
 		}
 	}
