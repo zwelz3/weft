@@ -691,16 +691,17 @@ This specification states what Weft builds, as requirements with acceptance crit
   - verifiedBy: src/weft/test/test_project_intents.py::test_a_projects_intent_the_rules_refuse_is_refused_naming_the_intent_and_the_file
   - verifiedBy: src/weft/test/test_project_intents.py::test_an_unproduced_warning_and_an_earlier_patch_version_are_read
 
-- R7.14 An intent MUST be able to read element content: the documentation text of the model's elements, the values of their features, and the values of the annotations by the metadata definitions of the project and its library packages, held in the content graph of the selected version holon, a projection apart from the summary projection every intent reads. The intent's definition MUST state that it reads the content projection, an intent that does not state it MUST read the summary projection only, and a run of an intent whose content projection the configuration closes MUST be refused with a denial that names the projection. The content graph MUST hold a value that is a text, a number, a boolean, a reference to an element, or an ordered list of these, and MUST mark any other value as present and not read (decision 0010, Element content).
+- R7.14 An intent MUST be able to read element content: the documentation text of the model's elements, the values of their features, and the values of the annotations by the metadata definitions of the project and its library packages, held in the content graph of the selected version holon, a projection apart from the summary projection every intent reads. The intent's definition MUST state that it reads the content projection, an intent that does not state it MUST read the summary projection only, and a run of an intent whose content projection the configuration closes MUST be refused with a denial that names the projection. The content graph MUST hold a value that is a text, an integer, a real whose digits an `xsd:double` gives back, a boolean, a reference to an element, or an ordered list of these, and MUST mark any other value as present and not read. It MUST link an annotation to each feature nested in it that leads to a value (decision 0010, Element content).
   - priority: MUST
   - implementation: verified
   - constrains: Projection, Holons, IntentRunner
   - acceptance: Given a project intent that names a query for the content projection and an element with documentation, a feature with a literal value, and an annotation by a metadata definition of the project, when the intent runs on a recorded ref or on the working tree, then its content holds the documentation text, the value, and the annotation's values.
-  - acceptance: Given a feature whose value is a quantity with a unit, a computation, or a feature chain, when the content graph is derived, then it links the feature to the expression as an unread value and states no item of the value.
+  - acceptance: Given a feature whose value is a quantity with a unit, a computation, a feature chain, or a real whose digits an `xsd:double` does not give back, when the content graph is derived, then it links the feature to the expression as an unread value and states no item of the value.
   - acceptance: Given a model holon that offers an intent that reads the content projection and one that does not, when the second runs, then no triple of the content graph reaches its working holon and its result is the one it has when no intent reads the content.
   - acceptance: Given a configuration that closes the content projection for an intent that reads it, when the intent runs, then the result is a denial that names the projection, and it carries no content.
   - acceptance: Given a project none of whose offered intents reads the content projection, when the holons are built, then no version holon registers a content graph.
   - acceptance: Given a version holon that registers a content graph, when its membrane is validated, then the results are those of the holon without it.
+  - acceptance: Given an annotation by a metadata definition of the project with a value on a feature nested in another of its features, when the content graph is derived, then a path of features leads from the annotation to that value, and an annotation by a definition of the standard library has no value in the graph at any depth.
   - verifiedBy: src/weft/test/test_project_intents.py::test_an_intent_reads_documentation_values_and_project_metadata_at_a_recorded_ref
   - verifiedBy: src/weft/test/test_project_intents.py::test_an_intent_reads_the_element_content_the_working_tree_holds
   - verifiedBy: src/weft/test/test_project_intents.py::test_a_run_that_asks_for_a_closed_content_projection_is_refused_by_the_projections_name
@@ -722,6 +723,10 @@ This specification states what Weft builds, as requirements with acceptance crit
   - verifiedBy: src/weft/test/test_element_content.py::test_the_content_graph_changes_no_result_of_a_version_holons_shapes
   - verifiedBy: src/weft/test/test_element_content.py::test_closing_the_content_projection_suspends_its_template_and_no_other
   - verifiedBy: src/weft/test/test_configuration.py::test_a_project_closes_the_content_projection_beside_a_source_of_the_same_name
+  - verifiedBy: src/weft/test/test_element_content.py::test_a_value_nested_in_an_annotation_is_reached_from_it_feature_by_feature
+  - verifiedBy: src/weft/test/test_element_content.py::test_no_value_of_a_standard_library_annotation_is_held_at_any_depth
+  - verifiedBy: src/weft/test/test_element_content.py::test_a_feature_of_a_profile_element_is_not_held
+  - verifiedBy: src/weft/test/test_element_content.py::test_a_run_gives_each_template_the_graphs_of_its_projection_alone
 
 ## R8 Reports
 
