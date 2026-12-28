@@ -339,40 +339,35 @@ def findings(definition: IntentDefinition, report: MembraneResult) -> list[Findi
     return sorted(found, key=lambda finding: tuple(part or "" for part in finding))
 
 
-def definition_state(definition: IntentDefinition) -> Graph:
+def definition_state(working: str, definition: IntentDefinition) -> Graph:
     """Return what a run's provenance records of the definition of a project's intent.
 
-    The subject of each triple is the IRI of the intent's shape graph. The
-    graph is empty for an intent Weft ships.
+    The subject of each triple is the run's working holon, whose IRI no other
+    run has. The graph is empty for an intent Weft ships.
     """
+    run = URIRef(working)
     state = Graph()
     if definition.working_tree is not None:
         head = definition.working_tree.head
         differs = definition.working_tree.differs_from_head
-        shapes = URIRef(definition.iri)
-        state.add((shapes, MODEL.definitionHeadNamesCommit, Literal(head is not None)))
-        state.add((shapes, MODEL.definitionDiffersFromHead, Literal(differs)))
+        state.add((run, MODEL.definitionHeadNamesCommit, Literal(head is not None)))
+        state.add((run, MODEL.definitionDiffersFromHead, Literal(differs)))
         if head is not None:
-            state.add((shapes, MODEL.definitionHead, Literal(head)))
+            state.add((run, MODEL.definitionHead, Literal(head)))
     return state
 
 
-def working_tree_state(
-    working: str, state: WorkingTreeState, definition: IntentDefinition
-) -> Graph:
+def working_tree_state(working: str, state: WorkingTreeState) -> Graph:
     """Return what a run's provenance records of the working tree the run read.
 
-    The subject of each triple is the run's working holon, whose IRI no other
-    run has, so the records of several runs can be merged.
+    The subject of each triple is the run's working holon, as in
+    :func:`definition_state`.
     """
     run = URIRef(working)
     recorded = Graph()
     if state.head is not None:
         recorded.add((run, MODEL.workingTreeHead, Literal(state.head)))
     recorded.add((run, MODEL.filesDifferFromHead, Literal(state.differs_from_head)))
-    if definition.working_tree is not None:
-        differs = Literal(definition.working_tree.differs_from_head)
-        recorded.add((run, MODEL.definitionFilesDifferFromHead, differs))
     return recorded
 
 
@@ -389,14 +384,12 @@ def provenance(
     The record is the working holon's context graph without holonic's
     ``cga:lastProjectionHash``, each holon read with its ``mdl:refName``
     and ``mdl:commit`` or its ``mdl:sourceCommit`` from the model holon's
-    description, and the triples :func:`definition_state` returns, or for a
-    run on the working tree those :func:`working_tree_state` returns.
+    description, the triples :func:`definition_state` returns, and for a run
+    on the working tree those :func:`working_tree_state` returns.
     """
-    record = (
-        definition_state(definition)
-        if working_tree is None
-        else working_tree_state(working, working_tree, definition)
-    )
+    record = definition_state(working, definition)
+    if working_tree is not None:
+        record += working_tree_state(working, working_tree)
     context = f"{working}/context"
     if dataset.backend.graph_exists(context):
         for triple in dataset.backend.get_graph(context):

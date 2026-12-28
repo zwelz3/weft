@@ -10,13 +10,21 @@ import sys
 from collections import Counter
 
 import pytest
-from rdflib import OWL, RDF, RDFS, BNode, Graph, Literal, Namespace, URIRef
+from rdflib import OWL, PROV, RDF, RDFS, BNode, Graph, Literal, Namespace, URIRef, Variable
 from rdflib.compare import isomorphic
 from rdflib.term import Node
 
 from weft import __version__, intent, profile, standard_library
 from weft.configuration import CONFIGURATION_FILE, ConfigurationError, read_configuration
-from weft.holons import CGA, build_holons, capability, model_holon, source_holon, version_holon
+from weft.holons import (
+    CGA,
+    build_holons,
+    capability,
+    model_holon,
+    source_holon,
+    template,
+    version_holon,
+)
 from weft.intent import (
     QUERIES,
     SH,
@@ -624,6 +632,13 @@ def provenance_of(ran):
     return Graph().parse(data=ran["provenance"], format="turtle")
 
 
+def stated_of(record):
+    """What ``record`` states of the working holon of the one run it records."""
+    (run,) = set(record.subjects(PROV.wasDerivedFrom, None))
+    assert re.fullmatch(r".*/holon/working/[0-9a-f]{32}", run)
+    return {(term, value) for term, value in record.predicate_objects(run) if term in MODEL}
+
+
 def test_the_listing_and_each_run_state_the_same_origin(pump, library):
     project = served(pump, library)
     origins = {entry["name"]: entry["origin"] for entry in listed(project)["intents"]}
@@ -640,14 +655,14 @@ def test_the_listing_and_each_run_state_the_same_origin(pump, library):
 def test_a_run_reads_the_working_trees_definition_and_its_provenance_states_the_difference(
     pump, library
 ):
-    project, shapes = served(pump, library), URIRef(f"{BASE}intent/{REVIEW}")
+    project = served(pump, library)
     head = git(pump, "rev-parse", "HEAD")
     changed = 'sh:path proj:text ; sh:minCount 2 ; sh:message "One text is not two."'
     write(pump, {SHAPE_FILE: replaced("sh:path proj:text ; sh:minCount 1", changed)(SHAPE)})
     ran = run(project, REVIEW)
     assert [finding["message"] for finding in ran["findings"]] == ["One text is not two."]
     assert (ran["passed"], ran["content"], ran["commit"]) == (False, None, head)
-    assert set(provenance_of(ran).predicate_objects(shapes)) == {
+    assert stated_of(provenance_of(ran)) == {
         (MODEL.definitionHeadNamesCommit, Literal(True)),
         (MODEL.definitionHead, Literal(head)),
         (MODEL.definitionDiffersFromHead, Literal(True)),
@@ -656,7 +671,7 @@ def test_a_run_reads_the_working_trees_definition_and_its_provenance_states_the_
     write(pump, {SHAPE_FILE: SHAPE})
     ran = run(project, REVIEW)
     assert ran["passed"]
-    assert set(provenance_of(ran).predicate_objects(shapes)) == {
+    assert stated_of(provenance_of(ran)) == {
         (MODEL.definitionHeadNamesCommit, Literal(False)),
         (MODEL.definitionDiffersFromHead, Literal(True)),
     }
@@ -1272,7 +1287,7 @@ def test_the_corpus_intent_runs_on_a_requirement_that_holds_what_it_requires(
     for name in CORPUS_SOURCES:
         read = URIRef(source_holon(CORPUS_BASE, name))
         assert (read, MODEL.sourceCommit, Literal(head)) in record
-    assert set(record.predicate_objects(URIRef(entry["shape_graph"]))) == {
+    assert stated_of(record) == {
         (MODEL.definitionHeadNamesCommit, Literal(True)),
         (MODEL.definitionHead, Literal(head)),
         (MODEL.definitionDiffersFromHead, Literal(False)),
@@ -1469,7 +1484,7 @@ def test_a_closed_input_of_the_corpus_intent_ends_the_run_with_a_denial(corpus, 
         "source": source_holon(CORPUS_BASE, "issues-main"),
     }
     head = git(top, "rev-parse", "HEAD")
-    assert set(provenance_of(ran).predicate_objects(URIRef(str(SHAPED).rstrip("/")))) == {
+    assert stated_of(provenance_of(ran)) == {
         (MODEL.definitionHeadNamesCommit, Literal(True)),
         (MODEL.definitionHead, Literal(head)),
         (MODEL.definitionDiffersFromHead, Literal(False)),
@@ -1763,13 +1778,6 @@ DRAFT = PUMP.replace("P-1", "P-9").replace("Pump", "Draft")
 NO_TABLE = "weft: no source table is paired with refs/heads/main or with no ref"
 
 
-def stated_of(record):
-    """What ``record`` states of the working holon of the one run it records."""
-    (run,) = set(record.subjects(MODEL.filesDifferFromHead, None))
-    assert re.fullmatch(r".*/holon/working/[0-9a-f]{32}", run)
-    return {(term, value) for term, value in record.predicate_objects(run) if term in MODEL}
-
-
 def test_a_run_on_the_working_tree_reads_the_edited_file_and_names_head_and_what_git_does_not_track(
     pump, library, capsys
 ):
@@ -1797,7 +1805,9 @@ def test_a_run_on_the_working_tree_reads_the_edited_file_and_names_head_and_what
     assert stated_of(record) == {
         (MODEL.workingTreeHead, Literal(head)),
         (MODEL.filesDifferFromHead, Literal(True)),
-        (MODEL.definitionFilesDifferFromHead, Literal(False)),
+        (MODEL.definitionHeadNamesCommit, Literal(True)),
+        (MODEL.definitionHead, Literal(head)),
+        (MODEL.definitionDiffersFromHead, Literal(False)),
     }
     assert not list(record.predicate_objects(WORKING_TREE))
     assert not {MODEL.commit, MODEL.refName} & set(record.predicates())
@@ -1871,7 +1881,7 @@ def test_every_kind_of_difference_from_head_is_named(pump, library, capsys):
         "shapes/policy.ttl",
         CONFIGURATION_FILE,
     ]
-    assert (MODEL.definitionFilesDifferFromHead, Literal(True)) in stated_of(provenance_of(ran))
+    assert (MODEL.definitionDiffersFromHead, Literal(True)) in stated_of(provenance_of(ran))
 
 
 def test_a_run_on_the_working_tree_needs_no_commit_and_no_recorded_ref_that_holds_the_model(
@@ -1885,7 +1895,8 @@ def test_a_run_on_the_working_tree_needs_no_commit_and_no_recorded_ref_that_hold
     assert ran["working_tree"]["differs_from_head"] is True
     assert stated_of(provenance_of(ran)) == {
         (MODEL.filesDifferFromHead, Literal(True)),
-        (MODEL.definitionFilesDifferFromHead, Literal(True)),
+        (MODEL.definitionHeadNamesCommit, Literal(False)),
+        (MODEL.definitionDiffersFromHead, Literal(True)),
     }
     assert errors == ["weft: read the working tree; HEAD names no commit", NO_TABLE]
 
@@ -2046,7 +2057,9 @@ def test_a_run_on_the_working_tree_reads_the_source_holons_files_from_it(
     assert stated_of(record) == {
         (MODEL.workingTreeHead, Literal(head)),
         (MODEL.filesDifferFromHead, Literal(True)),
-        (MODEL.definitionFilesDifferFromHead, Literal(False)),
+        (MODEL.definitionHeadNamesCommit, Literal(True)),
+        (MODEL.definitionHead, Literal(head)),
+        (MODEL.definitionDiffersFromHead, Literal(False)),
     }
     for read in (CORPUS_TREE, *(source_holon(CORPUS_BASE, name) for name in CORPUS_SOURCES)):
         assert not list(record.predicate_objects(URIRef(read)))
@@ -2095,12 +2108,81 @@ def test_the_records_of_runs_on_the_working_tree_and_on_a_ref_merge_without_a_co
         MODEL.sourceCommit,
         MODEL.workingTreeHead,
         MODEL.filesDifferFromHead,
-        MODEL.definitionFilesDifferFromHead,
+        MODEL.definitionHeadNamesCommit,
         MODEL.definitionHead,
+        MODEL.definitionDiffersFromHead,
     }
     assert {len(found) for found in values.values()} == {1}
     assert set(merged.objects(None, MODEL.filesDifferFromHead)) == {Literal(True), Literal(False)}
     assert len(set(merged.objects(None, MODEL.workingTreeHead))) == 2
+
+
+def migration_sparql(title):
+    """The SPARQL that docs/graph-contract.md gives under the comment ``title``, with the base
+    and the intent of its example replaced by the corpus's."""
+    contract = (ROOT / "docs" / "graph-contract.md").read_text(encoding="utf-8")
+    (text,) = re.findall(
+        rf"^  ```sparql\n  # {re.escape(title)}\n(.*?)^  ```$", contract, re.MULTILINE | re.DOTALL
+    )
+    return text.replace("https://example.org/pump-system/", CORPUS_BASE)
+
+
+@needs_checkout
+def test_the_records_of_runs_on_a_ref_merge_after_head_or_the_definition_changes(
+    corpus_copy, library
+):
+    project = served(corpus_copy, library)
+    records, heads = [], [git(corpus_copy, "rev-parse", "HEAD")]
+    records.append(provenance_of(run(project, CORPUS_INTENT, focus="SYS-001")))
+    git(corpus_copy, "checkout", "-q", "-b", "work")
+    git(corpus_copy, "commit", "-q", "--allow-empty", "-m", "Move HEAD")
+    heads.append(git(corpus_copy, "rev-parse", "HEAD"))
+    records.append(provenance_of(run(project, CORPUS_INTENT, focus="SYS-001")))
+    definition = f"intents/{CORPUS_INTENT}/intent.toml"
+    edited = (corpus_copy / definition).read_text(encoding="utf-8") + "\n"
+    write(corpus_copy, {definition: edited})
+    records.append(provenance_of(run(project, CORPUS_INTENT, focus="SYS-001")))
+    records.append(provenance_of(run(project, CORPUS_PREREQUISITES, focus="SYS-001")))
+    merged = Graph()
+    for record in records:
+        merged += record
+    assert {len(found) for found in values_of_model_terms(merged).values()} == {1}
+    assert not list(merged.predicate_objects(URIRef(str(SHAPED).rstrip("/"))))
+    found = merged.query(migration_sparql("After (0.17.0)")).bindings
+    assert len({row[Variable("run")] for row in found}) == len(found) == 3
+    assert {(row[Variable("head")], row[Variable("differs")]) for row in found} == {
+        (Literal(heads[0]), Literal(False)),
+        (Literal(heads[1]), Literal(False)),
+        (Literal(heads[1]), Literal(True)),
+    }
+
+
+@needs_checkout
+def test_the_contracts_query_finds_a_run_that_a_closed_input_ends(corpus, library, tmp_path):
+    top = closing(corpus, tmp_path.resolve())
+    ran = run(served(top / CORPUS_PATH, library), CORPUS_INTENT, focus="SYS-001")
+    assert ran["denial"] is not None
+    record = provenance_of(ran)
+    of_version = URIRef(template(CORPUS_BASE, CORPUS_INTENT, "branch", "main"))
+    (traversal,) = record.subjects(PROV.used, of_version)
+    (row,) = record.query(migration_sparql("After (0.17.0)")).bindings
+    assert row[Variable("run")] == record.value(traversal, PROV.generated)
+    assert row[Variable("head")] == Literal(git(top, "rev-parse", "HEAD"))
+
+
+@needs_checkout
+def test_the_contracts_update_converts_a_record_that_an_earlier_version_wrote(corpus, library):
+    record = provenance_of(run(served(corpus, library), CORPUS_INTENT, focus="SYS-001"))
+    (working,) = set(record.subjects(PROV.wasDerivedFrom, None))
+    shape_graph = URIRef(str(SHAPED).rstrip("/"))
+    earlier = Graph()
+    for subject, predicate, value in record:
+        moved = subject == working and predicate in MODEL
+        earlier.add((shape_graph if moved else subject, predicate, value))
+    (row,) = earlier.query(migration_sparql("Before (0.15.4 to 0.16.3)")).bindings
+    assert row[Variable("head")] == Literal(git(corpus, "rev-parse", "HEAD"))
+    earlier.update(migration_sparql("Convert one record (0.15.4 to 0.16.3)"))
+    assert set(earlier) == set(record)
 
 
 @needs_checkout

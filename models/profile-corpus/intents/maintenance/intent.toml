@@ -1,4 +1,4 @@
-contract = "0.16.3"
+contract = "0.17.0"
 label = "What an element says about itself and its maintenance"
 focus = "ElementShape"
 version = "prerequisites.rq"

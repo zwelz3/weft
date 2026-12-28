@@ -534,7 +534,7 @@ Each refusal names the intent and the file. The shapes and queries of a project'
 
 The run's provenance record is the working holon's context graph, as holonic writes it, without `cga:lastProjectionHash`, with the `mdl:refName`, `mdl:commit`, and `mdl:sourceCommit` the model holon's interior records for each holon the run read. The record of a run on the working tree holds no `mdl:refName` and no `mdl:commit`, and states what the run read on the working holon (the last table of this section). holonic types each traversal and the validation `prov:Activity` and associates each with the agent. The working holon's IRI, the graphs under it, and the IRIs holonic mints for its activities and associations (`urn:prov:traversal:`, `urn:prov:validation:`, `urn:prov:association:`) are outside this contract. A run adds no portal or template, and the store holds no graph of the working holon after it.
 
-The provenance record of a run of a project's intent also states which definition the run applied, with terms of the model vocabulary whose subject is the intent's shape graph, `{project base}intent/{name}`. A run of a shipped intent records none of them.
+The provenance record of a run of a project's intent also states which definition the run applied, with terms of the model vocabulary whose subject is the run's working holon, on a recorded ref and on the working tree alike. That IRI is minted for one run, so merging the records of several runs gives no node two values of one of these terms. A run of a shipped intent records none of them.
 
 | Term | Kind | Range | Meaning |
 |---|---|---|---|
@@ -542,13 +542,12 @@ The provenance record of a run of a project's intent also states which definitio
 | `mdl:definitionHead` | Datatype property | `xsd:string` | The full hash of the commit `HEAD` names; absent when `HEAD` names no commit |
 | `mdl:definitionDiffersFromHead` | Datatype property | `xsd:boolean` | `false` when the tree of that commit holds each file of the definition with the mode and object id `git add` would give the working tree's file, as `mdl:configurationDiffersFromHead` is for `weft.toml` (Holons), and `true` otherwise, including when `HEAD` names no commit |
 
-A run on the working tree states none of these three terms. Its record states three others, whose subject is the run's working holon. That IRI is minted for one run, so records of several runs can be merged without one node holding the facts of two:
+The record of a run on the working tree, of a project's intent or of a shipped one, states two others, whose subject is the run's working holon as well. `mdl:definitionHead` and `mdl:workingTreeHead` are two facts: the first is the commit `HEAD` named when the definition was read, and the second the one it named when the model was read. They differ when `HEAD` moves between the two reads:
 
 | Term | Kind | Range | Meaning |
 |---|---|---|---|
 | `mdl:workingTreeHead` | Datatype property | `xsd:string` | The full hash of the commit `HEAD` names; absent when `HEAD` names no commit |
 | `mdl:filesDifferFromHead` | Datatype property | `xsd:boolean` | `false` when the tree of that commit holds each file the run read from the working tree with the object id and mode `git add` would give it, and holds no other file the source and shape patterns select, and `true` otherwise, including when `HEAD` names no commit. The files are the model's sources, `weft.toml`, the policy shapes, the source holons' files, and the files of a project intent's definition |
-| `mdl:definitionFilesDifferFromHead` | Datatype property | `xsd:boolean` | What `mdl:definitionDiffersFromHead` states of the definition; absent for an intent Weft ships |
 
 The record names the version holon of the working tree and the source holons as what the run read. It states nothing of the version holon, and of a source holon only the `mdl:sourceCommit` of one whose table names a commit.
 
@@ -556,7 +555,57 @@ The outputs of the service's `list_intents` and `run_intent` state each intent's
 
 ## Versioning of the contract
 
-The contract carries its own version, and a change to emitted triples increments it regardless of the package version (AGENTS.md rule 3). After 0.12.0, a change that is not additive increments the minor version, and an additive change increments the patch version; decision 0020 defines additive. Each "Changes from" entry states which kind the increment is. Earlier versions incremented the minor version for every change. Version: **0.16.3**, which `weft.vocabulary.CONTRACT_VERSION` holds. Version 0.2.0 was the first version the package implements. The contract covers the configuration format, the IRI minting rules, the toolkit-JSON-to-RDF mapping, the trace links, the ordered-property representation, the library package export, the projection vocabulary, the adapters, the holons, and the intents. Shape derivation (`spike/shapes/`) is not yet covered.
+The contract carries its own version, and a change to emitted triples increments it regardless of the package version (AGENTS.md rule 3). After 0.12.0, a change that is not additive increments the minor version, and an additive change increments the patch version; decision 0020 defines additive. Each "Changes from" entry states which kind the increment is. Earlier versions incremented the minor version for every change. Version: **0.17.0**, which `weft.vocabulary.CONTRACT_VERSION` holds. Version 0.2.0 was the first version the package implements. The contract covers the configuration format, the IRI minting rules, the toolkit-JSON-to-RDF mapping, the trace links, the ordered-property representation, the library package export, the projection vocabulary, the adapters, the holons, and the intents. Shape derivation (`spike/shapes/`) is not yet covered.
+
+Changes from 0.16.3 (not additive):
+
+- `mdl:definitionHeadNamesCommit`, `mdl:definitionHead`, and `mdl:definitionDiffersFromHead` move, in the provenance record of a run of a project's intent on a recorded ref, from the intent's shape graph, `{project base}intent/{name}`, to the run's working holon. Every run of an intent shares the first node, so the merged records of two runs gave it two values of one term ([zwelz3/weft#279](https://github.com/zwelz3/weft/issues/279)). The record states nothing of the shape graph now. The domain of the three terms changes from `owl:Ontology` to `cga:Holon`, and their ranges and meaning do not change.
+- The record of a run of a project's intent on the working tree states the same three terms on its working holon. `mdl:definitionFilesDifferFromHead`, which 0.16.2 added and which stated there what `mdl:definitionDiffersFromHead` states, is removed.
+- The increment is not additive (decision 0020): triples 0.16.3 emitted are no longer emitted, and a term is removed. No other IRI, term, or triple changes, and the record of a run of a shipped intent does not change.
+- Migration of a reader of 0.15.4 to 0.16.3. The query before read the intent's node. The query after reads the run and finds its intent by the template the run traversed, whose IRI is `{model holon IRI}/template/{intent}/` followed by its source (Holons). Each record names the template that reads the version, whether the run passed, failed, or was denied. For the intent `issue-status` of a project whose base is `https://example.org/pump-system/`:
+
+  ```sparql
+  # Before (0.15.4 to 0.16.3)
+  PREFIX mdl: <https://example.org/weft/model-vocab#>
+  SELECT ?head ?differs WHERE {
+    <https://example.org/pump-system/intent/issue-status> mdl:definitionDiffersFromHead ?differs .
+    OPTIONAL { <https://example.org/pump-system/intent/issue-status> mdl:definitionHead ?head }
+  }
+  ```
+
+  ```sparql
+  # After (0.17.0)
+  PREFIX mdl: <https://example.org/weft/model-vocab#>
+  PREFIX prov: <http://www.w3.org/ns/prov#>
+  SELECT DISTINCT ?run ?head ?differs WHERE {
+    ?run mdl:definitionDiffersFromHead ?differs .
+    OPTIONAL { ?run mdl:definitionHead ?head }
+    ?traversal prov:generated ?run ; prov:used ?template .
+    FILTER(STRSTARTS(STR(?template),
+      "https://example.org/pump-system/holon/model/template/issue-status/"))
+  }
+  ```
+
+  A query of one record needs only the first two patterns. The query after returns one row for each run. Its filter holds the intent's name as the template's IRI does, with each character outside `[A-Za-z0-9_-]` percent-escaped, such as `pump%2Ereview` for `pump.review`. A reader of `mdl:definitionFilesDifferFromHead` reads `mdl:definitionDiffersFromHead` instead.
+
+  A record written before 0.17.0 keeps its triples, and a store that holds both kinds needs both queries. This update converts the record of one run on a recorded ref, applied to a graph that holds that record alone:
+
+  ```sparql
+  # Convert one record (0.15.4 to 0.16.3)
+  PREFIX mdl: <https://example.org/weft/model-vocab#>
+  PREFIX prov: <http://www.w3.org/ns/prov#>
+  DELETE { ?intent ?term ?value }
+  INSERT { ?run ?term ?value }
+  WHERE {
+    VALUES ?term { mdl:definitionHeadNamesCommit mdl:definitionHead mdl:definitionDiffersFromHead }
+    ?intent ?term ?value .
+    ?run prov:wasDerivedFrom ?read .
+  }
+  ```
+
+  A store that merged records of several runs without a named graph for each cannot be repaired, because nothing in it states which run a value belongs to.
+- A project's intent that states a 0.15 or 0.16 version in its `contract` key is refused until the project restates the key as `0.17.0` (Intents). The shapes and queries of an intent that states a 0.16 version need no other change, because no holon a run reads holds the moved terms. An intent that states a 0.15 version also needs what the entry "Changes from 0.15.4" requires, because a query that selects by a name alone returns other elements since 0.16.0.
+- The Python API `weft.runner.definition_state` takes the working holon's IRI as its first argument, and `weft.runner.working_tree_state` no longer takes the definition.
 
 Changes from 0.16.2 (additive):
 

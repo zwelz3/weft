@@ -1,4 +1,4 @@
-contract = "0.16.0"
+contract = "0.17.0"
 label = "Status of the issues that track a requirement"
 focus = "RequirementShape"
 version = "tracked-requirement.rq"
