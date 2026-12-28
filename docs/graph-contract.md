@@ -287,7 +287,7 @@ The content graph holds the content of the model's elements that an intent can a
 | `(1 [kg], 2 [g], 3)` | One item per element, in order, each a quantity or a plain value |
 | `()`, `null` | No item and no `proj:unreadValue` |
 | `(1, 2, 3) [frame]`, `(1, 2, 3) [kg]`: several numbers with one reference, which SysML reads as one vector or tensor | `proj:unreadValue`, and no item |
-| `5 [2*m]`, `5 [m/1]`, `5 [m^0.5]`, `5 [m^(1/2)]`, `5 [m^n]`, `5 [m^2^2]`, `5 [m*pump1.mass]`, `5 [3]`: a unit with another number, a computed or fractional exponent, or a feature chain | `proj:unreadValue`, and no item |
+| `5 [2*m]`, `5 [1*m]`, `5 [kg*1/s]`, `5 [m/1]`, `5 [+1/s]`, `5 [3]`, `5 [m^0.5]`, `5 [m^2.0]`, `5 [m^(1/2)]`, `5 [m^n]`, `5 [m^2^2]`, `5 [m+s]`, `5 [m-s]`, `5 [-m]`, `5 [m*pump1.mass]`, `5 [Pump*s]`: a unit that is no product of integer powers of references, as the rule below states it | `proj:unreadValue`, and no item |
 | `Pump`, `5 [Pump]`, `5 [MassUnit]`: the name of a definition, a calculation, or a package, which is no feature | `proj:unreadValue`, and no item |
 | `(2 * 5) [kg]`, `n [kg]`, `2 * 5 [kg]`, `5 [kg] + 200 [g]`, `new MassValue(5, kg)` | `proj:unreadValue`, and no item |
 | `1 + 2`, `f(1)`, `pump1.mass`, `{1 + 2}`, `*`, `3.1415926535897932`, and a list that holds an unread form of this table | `proj:unreadValue`, and no item |
@@ -301,7 +301,7 @@ An item that is a quantity has no `proj:value`, so a query for `proj:value` alon
 - On a unit factor, it is one of the units the expression names. The unit of the quantity is the product of its factors, each its `proj:measurementReference` to the power of its `proj:exponent`. A prefix such as `kilo` is a factor as a unit is.
 - A unit of the standard library is its `urn:uuid` IRI with `proj:qualifiedName` and, when it declares one, `proj:shortName`. The graph holds nothing else of it. A feature of the library that is no unit is named in the same way when a model has it in the brackets, as `Time::universalClock` in `5 [Time::universalClock]`. A unit the project defines has the names the normative graph gives it. When it has a value of its own, such as `attribute speedUnit : SpeedUnit = m/s;`, that value is held as another feature's is, and here it is unread, because it is no quantity.
 
-An item has a `proj:measurementReference` or `proj:unitFactor` values and never both, so a query for every quantity reads the two forms. The factors are the references of the expression, unordered. The derivation applies the exponents of enclosing powers and quotients to them: `(m/s)^2` gives `m` the exponent 2 and `s` the exponent -2. It evaluates nothing else. `5 [m*m]` has two factors with the exponent 1 and `5 [m^2]` one with the exponent 2, `5 [N]` and `5 [kg*m/s^2]` have different units, and `m^0` is a factor with the exponent 0. An exponent is a literal with at most one sign, and a unit with an exponent of more than 4,300 digits is unread.
+An item has a `proj:measurementReference` or `proj:unitFactor` values and never both, so a query for every quantity reads the two forms. The factors are the references of the expression, unordered. A unit expression is read when it is a product of integer powers of references. Its parts are references by name, joined by `*`, `/`, and `^` or `**`, with parentheses. An exponent is an integer literal with at most one sign. A number is allowed in one other place: the literal 1, without a sign, as the whole dividend of a quotient, as in `[1/s]`. `[1.0/s]` is read as `[1/s]`, because the literal states the same number and the graph states no dividend. Every other unit expression is unread. The derivation applies the exponents of enclosing powers and quotients to them: `(m/s)^2` gives `m` the exponent 2 and `s` the exponent -2. It evaluates nothing else. `5 [m*m]` has two factors with the exponent 1 and `5 [m^2]` one with the exponent 2, `5 [N]` and `5 [kg*m/s^2]` have different units, and `m^0` is a factor with the exponent 0. A unit is unread when an exponent it states, or one that results for a factor, has more than 4,300 digits.
 
 
 A feature is held on the element that owns it, so a usage has the values it states and not those its definition states. A query can follow `proj:definition` of the report graph to the definition for those, with two limits. The report graph gives `proj:definition` only to the elements the `proj:shortName` row names, so a usage of another kind with no declared short name, such as `action b : B;`, has none. Neither the summary nor the content graph links a definition to the definitions it specializes, so for `part p : A;` with `part def A :> A0;` a value stated on `A0` is not reached.
@@ -583,7 +583,29 @@ Changes from 0.18.0 (not additive):
 
 - The content graph states a quantity whose unit is a product of integer powers of references, such as `5 [m/s]` or `5 [kg*m/s^2]` (Content graph; decision 0010, Element content). The feature of such a value has one `proj:valueItem` with `proj:position`, `proj:numericValue`, and one `proj:unitFactor` for each reference in the unit's expression. Each factor has `proj:measurementReference` and `proj:exponent`, and its unit has `proj:qualifiedName` and `proj:shortName`. The projection vocabulary adds `proj:unitFactor` and `proj:exponent`. A factor's node is the IRI the normative graph gives the reference, so no IRI is minted.
 - The increment is not additive (decision 0020), because `proj:unreadValue` no longer marks these values: a feature whose value is such a quantity, or a list whose every item 0.18.0 read or is such a quantity, loses its one `proj:unreadValue` triple. No other triple of the content graph is lost, and no IRI, no other term, and no range changes. `proj:measurementReference` gains factors as subjects and keeps its meaning on an item. A library unit that 0.18.0 emitted without a name, as a `proj:valueElement`, gains its names when a factor references it.
-- No release of Weft implements 0.18.0. A project whose intent reads the content graph of a checkout of Weft restates its `contract` key as `0.19.0`. The normative graph, the projection, the report graph, and every report and page are those of 0.18.0.
+- A query that matches `proj:measurementReference` on an item misses a quantity whose unit is an expression. When the query also returns each item with its `proj:position`, such a quantity comes back as an item with a position alone, without a number, a unit, or `proj:unreadValue`, and the run reports no finding. A query for every quantity reads both forms:
+
+  ```sparql
+  # Every quantity, in both forms (0.19.0)
+  PREFIX proj: <https://example.org/weft/projection-vocab#>
+  SELECT ?name ?number ?symbol ?exponent WHERE {
+    ?feature proj:featureName ?name ;
+        proj:valueItem ?item .
+    ?item proj:numericValue ?number .
+    {
+      ?item proj:measurementReference ?unit .
+      BIND (1 AS ?exponent)
+    } UNION {
+      ?item proj:unitFactor ?factor .
+      ?factor proj:measurementReference ?unit ;
+          proj:exponent ?exponent .
+    }
+    OPTIONAL { ?unit proj:shortName ?symbol }
+  }
+  ```
+
+  [Project intents](guide/project-intents.md) explains the pattern, and the corpus's `models/profile-corpus/intents/queries/element-content.rq` constructs both forms for an intent.
+- A project's intent that states a 0.18 version in its `contract` key is refused until the project restates the key as `0.19.0` (Intents). An intent that reads no content needs no other change. No release of Weft implements 0.18.0, and an intent that states an earlier version also needs what the entries below require. The normative graph, the projection, the report graph, and every report and page are those of 0.18.0.
 - `models/profile-corpus/requirements.sysml` gains the attribute `greaseDensity`. The corpus's normative graph holds 1,949 elements in place of 1,847, and its report graph does not change.
 - The Python API `weft.projection` adds `UnitFactor`, `unit_factors`, and `reference_triples`.
 
