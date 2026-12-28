@@ -677,7 +677,7 @@ The files are read from the working tree, and git must track each one (`git add`
 `issue-status` answers a question that `verification-task` does not: what is the state of the issues that track a requirement? A model names those issues in its `TraceLinks` metadata, and an issue snapshot, a CSV file that `weft sync issues` or a project's own script writes, holds their titles and states. This is `issue-status/intent.toml`:
 
 ```toml
-contract = "0.19.0"
+contract = "0.20.0"
 label = "Status of the issues that track a requirement"
 focus = "RequirementShape"
 version = "tracked-requirement.rq"

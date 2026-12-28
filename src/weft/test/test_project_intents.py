@@ -1258,8 +1258,8 @@ def migration_sparql(title):
 
 def commits_read(record):
     """The commit of each holon that each run of ``record`` read, as the rows of the query
-    docs/graph-contract.md gives a reader of 0.18.0: the run, the holon, and the commit."""
-    rows = record.query(migration_sparql("After (0.18.0)")).bindings
+    docs/graph-contract.md gives a reader of 0.20.0: the run, the holon, and the commit."""
+    rows = record.query(migration_sparql("After (0.20.0)")).bindings
     found = {tuple(row[Variable(name)] for name in ("run", "holon", "commit")) for row in rows}
     assert len(found) == len(rows)
     return found
@@ -2311,8 +2311,8 @@ def test_the_records_of_runs_on_the_working_tree_merge_after_a_source_is_read_el
         assert not list(merged.predicate_objects(read))
 
 
-def record_before_0_18(record):
-    """``record`` as 0.17.0 wrote it: each commit on the holon read, a version holon's as
+def record_before_0_20(record):
+    """``record`` as 0.19.0 wrote it: each commit on the holon read, a version holon's as
     ``mdl:commit`` and a source holon's as ``mdl:sourceCommit``."""
     earlier = Graph()
     for subject, predicate, value in record:
@@ -2331,14 +2331,14 @@ def test_the_contracts_update_converts_a_record_whose_commits_are_on_the_holons_
     project = served(corpus, library)
     for name, focus in ((CORPUS_CONTENT, "SPR-001"), (CORPUS_INTENT, "SYS-001")):
         record = provenance_of(run(project, name, focus=focus))
-        earlier = record_before_0_18(record)
+        earlier = record_before_0_20(record)
         assert not list(earlier.triples((None, MODEL.usedCommit, None)))
-        rows = earlier.query(migration_sparql("Before (0.17.0 and earlier)")).bindings
+        rows = earlier.query(migration_sparql("Before (0.19.0 and earlier)")).bindings
         assert {
             tuple(row[Variable(name)] for name in ("run", "holon", "commit")) for row in rows
         } == commits_read(record)
         assert rows
-        earlier.update(migration_sparql("Convert one record (0.17.0 and earlier)"))
+        earlier.update(migration_sparql("Convert one record (0.19.0 and earlier)"))
         assert set(earlier) == set(record)
 
 
