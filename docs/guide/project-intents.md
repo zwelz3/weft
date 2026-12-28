@@ -231,7 +231,7 @@ A CI job that runs the test or the command needs the sysml-toolkit bindings, the
 
 The query `version` names reads the thread through the model: names, links, claims, and the text of requirements. The documentation of the other elements, the values of features, and the project's own metadata are in a second projection, `content`. An intent reads it when `intent.toml` names a query for it in the table `[projections]`.
 
-This section defines the intent `maintenance`, which collects what a maintainer needs to know about a part. The part has documentation, three values, one of them with a unit, and an annotation by a metadata definition of the project:
+This section defines the intent `maintenance`, which collects what a maintainer needs to know about a part. The part has documentation, values, two of them with a unit, and an annotation by a metadata definition of the project:
 
 ```{literalinclude} example/6-intent/maintenance.sysml
 :language: sysml
@@ -257,7 +257,7 @@ The query for `content` reads the content graph alone:
 :caption: intents/queries/part-content.rq
 ```
 
-`proj:documentation` holds the text of a `doc` comment. A feature with a value is a `proj:valuedFeature` of the element that owns it. Each item of its value is a `proj:valueItem` with a `proj:position` and one of three forms: a `proj:value`, which is a text, a number, or a boolean; a `proj:valueElement`, which is a reference to an element; or a quantity, which has a `proj:numericValue` and a `proj:measurementReference`. An annotation is a `proj:metadata` of the element it annotates, and its values are held as a feature's values are. A feature nested in a feature of the annotation is reached by `proj:nestedFeature`, one step for each level.
+`proj:documentation` holds the text of a `doc` comment. A feature with a value is a `proj:valuedFeature` of the element that owns it. Each item of its value is a `proj:valueItem` with a `proj:position` and one of three forms: a `proj:value`, which is a text, a number, or a boolean; a `proj:valueElement`, which is a reference to an element; or a quantity, which has a `proj:numericValue` and a unit. An annotation is a `proj:metadata` of the element it annotates, and its values are held as a feature's values are. A feature nested in a feature of the annotation is reached by `proj:nestedFeature`, one step for each level.
 
 The shape states each fact as a path from the part:
 
@@ -288,7 +288,7 @@ $ weft intent run maintenance --working-tree --focus BAT-1
 ```text
 <BAT-1> proj:shortName "BAT-1" ;
     proj:documentation "The cell that powers the display when the mains supply fails. " ;
-    proj:valuedFeature <cells> , <mass> , <tools> ;
+    proj:valuedFeature <cells> , <mass> , <specificEnergy> , <tools> ;
     proj:metadata <annotation> .
 
 <mass> proj:featureName "mass" ;
@@ -299,6 +299,18 @@ $ weft intent run maintenance --working-tree --focus BAT-1
     proj:measurementReference <gram> .
 
 <gram> proj:shortName "g" .
+
+<specificEnergy> proj:featureName "specificEnergy" ;
+    proj:valueItem <quantity> .
+
+<quantity> proj:position 1 ;
+    proj:numericValue 160 ;
+    proj:unitFactor <factor 1> , <factor 2> , <factor 3> .
+
+<factor 3> proj:measurementReference <kilogram> ;
+    proj:exponent -1 .
+
+<kilogram> proj:shortName "kg" .
 
 <tools> proj:featureName "tools" ;
     proj:valueItem <item 1> , <item 2> .
@@ -313,7 +325,7 @@ A run on a recorded ref reads the content in the same way.
 
 ### Reading a value with a unit
 
-`mass = 23 [g]` states a number and a unit. The number is the literal `proj:numericValue`, and the unit is the element `proj:measurementReference` names. For `[g]` that is the element `SI::gram` of the standard library, which has the same IRI in every project. This part of `part-content.rq` reads the two and the unit's symbol:
+`mass = 23 [g]` states a number and a unit. The number is the literal `proj:numericValue`, and the unit is the element `proj:measurementReference` names. For `[g]` that is the element `SI::gram` of the standard library, which has the same IRI in every project. A query reads the two and the unit's symbol:
 
 ```text
 ?feature proj:featureName ?name ;
@@ -327,9 +339,25 @@ OPTIONAL { ?unit proj:shortName ?symbol }
 
 An item with a unit has no `proj:value`, so an intent that reads only `proj:value` does not hand over the number without its unit. The graph converts nothing: `23 [g]` and `0.023 [kg]` have different numbers and different units. The unit can be a scale, such as `'°C_abs'`, whose zero shift the graph does not state.
 
+`specificEnergy = 160 [W*h/kg]` has a unit that is an expression. The item has no `proj:measurementReference` of its own. It has one `proj:unitFactor` for each unit the expression names, with the unit and its `proj:exponent`: 1 for `W` and `h`, and -1 for `kg`. A query that reads every quantity takes both forms:
+
+```text
+?item proj:numericValue ?number .
+{
+  ?item proj:measurementReference ?unit .
+  BIND (1 AS ?exponent)
+} UNION {
+  ?item proj:unitFactor ?factor .
+  ?factor proj:measurementReference ?unit ;
+      proj:exponent ?exponent .
+}
+```
+
+`part-content.rq` reads the two forms with a variable of its own for the unit of a factor. With one variable for both, its `CONSTRUCT` template would state each factor's unit on the item as well. The factors are those the model writes: `[N]` and `[kg*m/s^2]` are two different units in the graph, and `[m*m]` has two factors with the exponent 1.
+
 ### Values that are not read
 
-A quantity whose unit is an expression, a formula, a function call, a feature chain, or a real with more digits than an `xsd:double` holds (`speed = 5 [m/s]`, `total = a + b`, `pi = 3.1415926535897932`) has no `proj:valueItem`. The feature has `proj:unreadValue` instead, so `UnreadShape` shows that the model states a value the run did not read. A usage has the values it states, and a value its definition states is on the definition. The graph contract lists [every term and every form of a value](../graph-contract.md#content-graph).
+A formula, a quantity whose number is computed, a function call, a feature chain, or a real with more digits than an `xsd:double` holds (`total = a + b`, `load = 2 * 5 [kg]`, `pi = 3.1415926535897932`) has no `proj:valueItem`. The feature has `proj:unreadValue` instead, so `UnreadShape` shows that the model states a value the run did not read. A usage has the values it states, and a value its definition states is on the definition. The graph contract lists [every term and every form of a value](../graph-contract.md#content-graph).
 
 ### Closing the content for one intent
 
