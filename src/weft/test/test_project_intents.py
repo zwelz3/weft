@@ -1599,14 +1599,34 @@ def test_a_run_holds_the_trace_dependencies_of_the_kind_its_query_names_and_no_o
 
 def values_of(content, holder):
     """The items of each valued feature of ``holder`` in ``content``, in order, by the
-    feature's name, or ``None`` for a value that is not read."""
+    feature's name, or ``None`` for a value that is not read. A quantity is its number and
+    the qualified and the short name of its unit, or the exponent of each factor of its unit by
+    the factor's short name."""
+
+    def stated(item):
+        factors = {
+            str(content.value(unit, PROJECTION.shortName)): content.value(
+                factor, PROJECTION.exponent
+            ).value
+            for factor in content.objects(item, PROJECTION.unitFactor)
+            for unit in content.objects(factor, PROJECTION.measurementReference)
+        }
+        if factors:
+            return content.value(item, PROJECTION.numericValue), factors
+        unit = content.value(item, PROJECTION.measurementReference)
+        if unit is None:
+            literal = content.value(item, PROJECTION.value)
+            return content.value(item, PROJECTION.valueElement) if literal is None else literal
+        names = (
+            content.value(unit, term) for term in (PROJECTION.qualifiedName, PROJECTION.shortName)
+        )
+        return content.value(item, PROJECTION.numericValue), *names
+
     found = {}
     for feature in content.objects(holder, PROJECTION.valuedFeature):
         items = sorted(
-            (content.value(item, PROJECTION.position).value, content.value(item, term))
+            (content.value(item, PROJECTION.position).value, stated(item))
             for item in content.objects(feature, PROJECTION.valueItem)
-            for term in (PROJECTION.value, PROJECTION.valueElement)
-            if content.value(item, term) is not None
         )
         unread = (feature, PROJECTION.unreadValue, None) in content
         found[str(content.value(feature, PROJECTION.featureName))] = (
@@ -1622,7 +1642,9 @@ def assert_seal_kit(content, serial="SK-0007"):
         Literal("The seals and the grease that replace those of one pump. ")
     }
     assert values_of(content, element) == {
-        "mass": None,
+        "mass": [(Literal(2), Literal("SI::kilogram"), Literal("kg"))],
+        "greaseDensity": [(Literal(900), {"kg": 1, "m": -3})],
+        "packedMass": None,
         "serialNumber": [Literal(serial)],
         "inspectionDays": [Literal(30), Literal(90), Literal(365)],
     }

@@ -60,6 +60,10 @@ VALUE_TERMS = {
     PROJECTION.position,
     PROJECTION.value,
     PROJECTION.valueElement,
+    PROJECTION.numericValue,
+    PROJECTION.measurementReference,
+    PROJECTION.unitFactor,
+    PROJECTION.exponent,
     PROJECTION.unreadValue,
     PROJECTION.nestedFeature,
 }
@@ -1069,9 +1073,9 @@ def test_the_projection_uses_only_the_vocabularys_terms(projected_model):
 
 
 def test_the_models_use_every_projection_term(
-    model_projection, fprime_projection, corpus_projection, corpus_graph
+    model_projection, fprime_projection, corpus_projection, corpus_graph, corpus_export
 ):
-    graph = projection.element_content(corpus_graph)
+    graph = projection.element_content(corpus_graph, corpus_export.library_names)
     for derived in (model_projection, fprime_projection, corpus_projection):
         graph += derived.graph
         graph += derived.report

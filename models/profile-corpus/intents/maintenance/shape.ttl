@@ -16,6 +16,12 @@
         :DocumentationShape ,
         :ValueNameShape ,
         :ValueShape ,
+        :ValueNumberShape ,
+        :ValueUnitNameShape ,
+        :ValueUnitSymbolShape ,
+        :ValueFactorExponentShape ,
+        :ValueFactorNameShape ,
+        :ValueFactorSymbolShape ,
         :ValuePositionShape ,
         :ValueDefaultShape ,
         :UnreadValueShape ,
@@ -48,6 +54,30 @@
 :ValueShape
     a sh:PropertyShape ;
     sh:path ( proj:valuedFeature proj:valueItem proj:value ) .
+
+:ValueNumberShape
+    a sh:PropertyShape ;
+    sh:path ( proj:valuedFeature proj:valueItem proj:numericValue ) .
+
+:ValueUnitNameShape
+    a sh:PropertyShape ;
+    sh:path ( proj:valuedFeature proj:valueItem proj:measurementReference proj:qualifiedName ) .
+
+:ValueUnitSymbolShape
+    a sh:PropertyShape ;
+    sh:path ( proj:valuedFeature proj:valueItem proj:measurementReference proj:shortName ) .
+
+:ValueFactorExponentShape
+    a sh:PropertyShape ;
+    sh:path ( proj:valuedFeature proj:valueItem proj:unitFactor proj:exponent ) .
+
+:ValueFactorNameShape
+    a sh:PropertyShape ;
+    sh:path ( proj:valuedFeature proj:valueItem proj:unitFactor proj:measurementReference proj:qualifiedName ) .
+
+:ValueFactorSymbolShape
+    a sh:PropertyShape ;
+    sh:path ( proj:valuedFeature proj:valueItem proj:unitFactor proj:measurementReference proj:shortName ) .
 
 :ValuePositionShape
     a sh:PropertyShape ;
