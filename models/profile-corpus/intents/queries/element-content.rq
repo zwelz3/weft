@@ -5,6 +5,8 @@ CONSTRUCT {
       proj:metadata ?metadata .
   ?metadata proj:metadataDefinition ?definition .
   ?definition proj:qualifiedName ?definitionName .
+  ?owner proj:nestedFeature ?nested .
+  ?nested proj:featureName ?nestedName .
   ?holder proj:valuedFeature ?feature .
   ?feature proj:featureName ?name ;
       proj:valueIsDefault ?isDefault ;
@@ -22,6 +24,9 @@ WHERE {
     ?element proj:metadata ?metadata .
     ?metadata proj:metadataDefinition ?definition .
     ?definition proj:qualifiedName ?definitionName .
+  } UNION {
+    ?owner proj:nestedFeature ?nested .
+    ?nested proj:featureName ?nestedName .
   } UNION {
     ?holder proj:valuedFeature ?feature .
     ?feature proj:featureName ?name ;

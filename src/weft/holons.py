@@ -584,14 +584,13 @@ def checked_inputs(
         raise ValueError(f"the configured sources {missing} are not given once each")
 
 
-def version_context(version: AnyVersion, holon: URIRef, projections: Collection[str] = ()) -> Graph:
-    """Return the context graph of the version holon ``holon`` of ``version``, which holds the
-    projection graphs ``projections``.
+def version_context(version: AnyVersion, holon: URIRef, uses: Mapping[str, URIRef]) -> Graph:
+    """Return the context graph of the version holon ``holon`` of ``version``, which states
+    the use ``uses`` gives each projection graph.
     """
     context = Graph()
-    uses = projection_uses(holon)
-    for graph in projections:
-        context.add((URIRef(graph), MODEL.projectionUse, uses[graph]))
+    for graph, use in uses.items():
+        context.add((URIRef(graph), MODEL.projectionUse, use))
     if isinstance(version, Version):
         context.add((holon, MODEL.refName, Literal(version.ref.full_name)))
         context.add((holon, MODEL.commit, Literal(version.commit)))
@@ -736,12 +735,8 @@ def build_holons(
             if reads_content:
                 backend.reference_graph(content_graph(iri), contents[id(version.normative)])
                 dataset.register_layer(iri, content_graph(iri), "projection")
-            projections = [
-                graph
-                for graph, use in projection_uses(iri).items()
-                if reads_content or use != MODEL.content
-            ]
-            add_layer(dataset, iri, "context", version_context(version, URIRef(iri), projections))
+            uses = projection_uses(iri) if reads_content else {}
+            add_layer(dataset, iri, "context", version_context(version, URIRef(iri), uses))
             if isinstance(version, Version):
                 description.add((URIRef(iri), MODEL.refName, Literal(version.ref.full_name)))
                 description.add((URIRef(iri), MODEL.commit, Literal(version.commit)))

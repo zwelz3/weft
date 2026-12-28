@@ -1602,6 +1602,9 @@ def assert_seal_kit(content, serial="SK-0007"):
         "intervalDays": [Literal(90)],
         "tools": [Literal("hoist"), Literal("torque wrench")],
     }
+    (storage,) = content.objects(metadata, PROJECTION.nestedFeature)
+    assert set(content.objects(storage, PROJECTION.featureName)) == {Literal("storage")}
+    assert values_of(content, storage) == {"shelf": [Literal(4)]}
 
 
 @needs_checkout

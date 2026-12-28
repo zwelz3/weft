@@ -59,7 +59,12 @@ FEATURES: dict[str, Any] = {
     "body = {1 + 2}": UNREAD,
     "unbounded : Natural = *": UNREAD,
     "twice : Integer = -(-5)": UNREAD,
-    "long : Integer = 123456789012345678901234567890": UNREAD,
+    "long : Integer = 123456789012345678901234567890": [123456789012345678901234567890],
+    "least : Integer = -9223372036854775808": [-9223372036854775808],
+    "tenth : Real = 0.1": [0.1],
+    "digits : Real = 3.1415926535897932": UNREAD,
+    "minus : Real = -3.1415926535897932": UNREAD,
+    "vast : Real = 1e400": UNREAD,
 }
 """The items of each feature's value, an element by its qualified name, or :data:`UNREAD`."""
 
@@ -81,6 +86,11 @@ TEXT = f"""package P {{
         attribute rated : Boolean default = false;
     }}
     metadata def Hazard :> Risk;
+    metadata def Plan {{
+        attribute owner : String;
+        attribute stage {{ attribute days : Integer; attribute review {{ attribute days; }} }}
+        attribute unused {{ attribute days; }}
+    }}
     enum def Kind {{ enum low; enum high; }}
     calc def double {{ in x : Integer; return : Integer = x; }}
     part def Pump {{
@@ -97,6 +107,11 @@ TEXT = f"""package P {{
     }}
     #Risk part annotated {{
         @Hazard {{ level = 3; note = "hot"; }}
+        @Plan {{ owner = "ops"; stage {{ days = 3; review {{ days = 1 + 1; }} }} unused; }}
+        @ModelingMetadata::Rationale {{
+            text = "of the library";
+            explanation {{ attribute hidden = 5; }}
+        }}
     }}
     part : Pump {{ doc /* Unnamed. */ }}
     requirement <'R-1'> delivery {{ doc /* It delivers. */ }}
@@ -193,7 +208,53 @@ def test_an_annotation_by_the_projects_metadata_states_its_definition_and_its_va
             str(content.value(feature, PROJECTION.featureName)): value(content, feature)
             for feature in content.objects(metadata, PROJECTION.valuedFeature)
         }
-    assert found == {"P::Hazard": {"level": [3], "note": ["hot"]}, "P::Risk": {}}
+    assert found == {
+        "P::Hazard": {"level": [3], "note": ["hot"]},
+        "P::Risk": {},
+        "P::Plan": {"owner": ["ops"]},
+    }
+
+
+def test_a_value_nested_in_an_annotation_is_reached_from_it_feature_by_feature(small):
+    _, content = small
+
+    def held(node):
+        """The values on ``node`` and, by name, on the features nested in it."""
+        return {
+            str(content.value(feature, PROJECTION.featureName)): value(content, feature)
+            for feature in content.objects(node, PROJECTION.valuedFeature)
+        }, {
+            str(content.value(nested, PROJECTION.featureName)): held(nested)
+            for nested in content.objects(node, PROJECTION.nestedFeature)
+        }
+
+    (plan,) = (
+        metadata
+        for metadata in content.objects(element(content, "P::annotated"), PROJECTION.metadata)
+        if content.value(metadata, PROJECTION.metadataDefinition) == element(content, "P::Plan")
+    )
+    review: Any = {"review": ({"days": UNREAD}, {})}
+    assert held(plan) == ({"owner": ["ops"]}, {"stage": ({"days": [3]}, review)})
+
+
+def test_no_value_of_a_standard_library_annotation_is_held_at_any_depth(small):
+    normative, content = small
+    stated = set(normative.objects(None, TOOLKIT_PROPERTY.value))
+    assert {Literal("of the library"), Literal(5)} <= stated
+    assert Literal("of the library") not in set(content.objects(None, PROJECTION.value))
+    assert Literal("hidden") not in set(content.objects(None, PROJECTION.featureName))
+
+
+def test_a_feature_of_a_profile_element_is_not_held():
+    normative = Graph()
+    for name, base in (("own", BASE), ("profiles", PROFILE_BASE)):
+        feature, membership = URIRef(f"{BASE}{name}"), URIRef(f"{BASE}{name}-value")
+        normative.add((membership, RDF.type, SYSML.FeatureValue))
+        normative.add((membership, TOOLKIT_PROPERTY.featureWithValue, feature))
+        normative.add((membership, TOOLKIT_PROPERTY.isDefault, Literal(False)))
+        normative.add((feature, TOOLKIT_PROPERTY.owner, URIRef(f"{base}owner")))
+    valued = set(element_content(normative).objects(None, PROJECTION.valuedFeature))
+    assert valued == {URIRef(f"{BASE}own")}
 
 
 def test_the_content_graph_leaves_out_arguments_satisfied_subjects_and_empty_values(small):
@@ -360,6 +421,30 @@ def test_the_content_template_reads_only_the_content(reading, corpus_versions):
     assert set(read) == set(element_content(main.normative))
 
 
+def test_a_run_gives_each_template_the_graphs_of_its_projection_alone(corpus_versions, monkeypatch):
+    dataset, configuration = offering(corpus_versions, CONTENT_READER)
+    _, (main, _) = corpus_versions
+    base = configuration.project_base()
+    version = version_holon(base, main.ref)
+    traverse = dataset.traverse_template
+    seen = {}
+
+    def record(template, *arguments, **options):
+        seen[template] = set(dataset.get_holon(version).projection_graphs)
+        return traverse(template, *arguments, **options)
+
+    monkeypatch.setattr(dataset, "traverse_template", record)
+    focus = f"{base}requirement/SYS-001"
+    runner.run_intent(
+        dataset, configuration, reader(CONTENT_READER, True), "main", focus, "agent-1"
+    )
+    template = version_template(base, CONTENT_READER, main)
+    assert seen == {
+        template: {f"{version}/projection", report_graph(version)},
+        content_template(template): {content_graph(version)},
+    }
+
+
 @pytest.mark.parametrize("fails", [False, True])
 def test_the_projections_hidden_from_a_template_are_registered_again(
     reading, corpus_versions, fails
@@ -410,11 +495,10 @@ def test_the_content_graph_is_held_only_when_an_offered_intent_reads_it(corpus_v
             uses = {
                 (URIRef(f"{holon}/projection"), MODEL.summary),
                 (URIRef(report_graph(holon)), MODEL.summary),
+                (URIRef(graph), MODEL.content),
             }
-            if held:
-                uses.add((URIRef(graph), MODEL.content))
             context = dataset.backend.get_graph(f"{holon}/context")
-            assert set(context.subject_objects(MODEL.projectionUse)) == uses
+            assert set(context.subject_objects(MODEL.projectionUse)) == (uses if held else set())
 
 
 def test_the_content_graph_is_read_only_and_refs_at_one_commit_share_it(

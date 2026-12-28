@@ -259,7 +259,7 @@ mdl:projectionUse
     a owl:ObjectProperty ;
     rdfs:isDefinedBy mdl: ;
     rdfs:label "projection use" ;
-    rdfs:comment "The use of a projection graph of a version holon, in the version holon's context, on the graph." ;
+    rdfs:comment "The use of a projection graph of a version holon that has a content graph, in the version holon's context, on the graph." ;
     rdfs:domain cga:LayerGraph ;
     rdfs:range mdl:ProjectionUse ;
     vs:term_status "draft" .

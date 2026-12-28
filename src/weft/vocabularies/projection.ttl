@@ -326,11 +326,18 @@ proj:valuedFeature
     rdfs:comment "A feature the element or metadata usage owns that has a value in the model, bound, initial, or default, in the content graph. No range is declared, because the feature can be of any kind." ;
     vs:term_status "draft" .
 
+proj:nestedFeature
+    a owl:ObjectProperty ;
+    rdfs:isDefinedBy proj: ;
+    rdfs:label "nested feature" ;
+    rdfs:comment "A feature that a metadata usage, or a feature nested in one, owns and that has a valued feature inside it at some depth, in the content graph. The feature need not have a value itself. No range is declared, because the feature can be of any kind." ;
+    vs:term_status "draft" .
+
 proj:featureName
     a owl:DatatypeProperty ;
     rdfs:isDefinedBy proj: ;
     rdfs:label "feature name" ;
-    rdfs:comment "The effective name of a valued feature, in the content graph: its declared name, or the name of the feature it redefines. A feature with neither states none." ;
+    rdfs:comment "The effective name of a valued or nested feature, in the content graph: its declared name, or the name of the feature it redefines. A feature with neither states none." ;
     rdfs:range xsd:string ;
     vs:term_status "draft" .
 
@@ -375,7 +382,7 @@ proj:unreadValue
     a owl:ObjectProperty ;
     rdfs:isDefinedBy proj: ;
     rdfs:label "unread value" ;
-    rdfs:comment "The expression that states the value of a valued feature, in the content graph, when Weft reads no item from it, such as a quantity with a unit, a computation, or a feature chain. The feature then has no proj:valueItem. No range is declared, because the projection types no expression." ;
+    rdfs:comment "The expression that states the value of a valued feature, in the content graph, when Weft reads no item from it, such as a quantity with a unit, a computation, a feature chain, or a real an xsd:double does not hold with its digits. The feature then has no proj:valueItem. No range is declared, because the projection types no expression." ;
     vs:term_status "draft" .
 
 proj:metadata

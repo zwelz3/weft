@@ -21,17 +21,6 @@ WHERE {
   ?feature tk:owner ?owner .
   FILTER(!STRSTARTS(STR(?owner), "https://example.org/weft/profile/"))
   FILTER NOT EXISTS { ?owner a sysml:SatisfyRequirementUsage }
-  OPTIONAL {
-    ?owner a sysml:MetadataUsage ;
-        tk:metadataDefinition ?definition .
-    OPTIONAL { ?definition a ?definitionKind }
-  }
-  FILTER(
-    !BOUND(?definition) || (
-      BOUND(?definitionKind) &&
-      !STRSTARTS(STR(?definition), "https://example.org/weft/profile/")
-    )
-  )
   OPTIONAL { ?feature tk:name ?name }
   OPTIONAL { ?feature tk:qualifiedName ?qualifiedName }
   OPTIONAL { ?feature tk:declaredShortName ?shortName }

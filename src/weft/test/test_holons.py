@@ -467,8 +467,6 @@ def test_a_version_holons_context_names_its_ref_commit_configuration_and_weft(sy
     for version in versions:
         holon = URIRef(version_holon(BASE, version.ref))
         assert set(layer(dataset, holon, CGA.hasContext)) == {
-            (URIRef(f"{holon}/projection"), MODEL.projectionUse, MODEL.summary),
-            (URIRef(report_graph(holon)), MODEL.projectionUse, MODEL.summary),
             (holon, MODEL.refName, Literal(version.ref.full_name)),
             (holon, MODEL.commit, Literal(version.commit)),
             (holon, MODEL.configuredFromWorkingTree, Literal(True)),
@@ -1165,7 +1163,7 @@ def test_the_fprime_holons_use_every_model_term_and_each_holon_kind(fprime_holon
     ]
     used = {predicate for graph in graphs for _, predicate, _ in graph}
     unused = WORKING_TREE_TERMS | SYNCHRONIZATION_TERMS | DEFINITION_TERMS
-    unused |= WORKING_TREE_RUN_TERMS
+    unused |= WORKING_TREE_RUN_TERMS | {MODEL.projectionUse}
     assert unused <= terms
     assert terms - unused <= used
     assert not unused & used

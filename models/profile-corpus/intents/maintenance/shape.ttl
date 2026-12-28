@@ -23,7 +23,10 @@
         :MetadataValueNameShape ,
         :MetadataValueShape ,
         :MetadataPositionShape ,
-        :MetadataElementShape .
+        :MetadataElementShape ,
+        :NestedNameShape ,
+        :NestedValueNameShape ,
+        :NestedValueShape .
 
 :ShortNameShape
     a sh:PropertyShape ;
@@ -79,3 +82,15 @@
 :MetadataElementShape
     a sh:PropertyShape ;
     sh:path ( proj:metadata proj:valuedFeature proj:valueItem proj:valueElement proj:qualifiedName ) .
+
+:NestedNameShape
+    a sh:PropertyShape ;
+    sh:path ( proj:metadata proj:nestedFeature proj:featureName ) .
+
+:NestedValueNameShape
+    a sh:PropertyShape ;
+    sh:path ( proj:metadata proj:nestedFeature proj:valuedFeature proj:featureName ) .
+
+:NestedValueShape
+    a sh:PropertyShape ;
+    sh:path ( proj:metadata proj:nestedFeature proj:valuedFeature proj:valueItem proj:value ) .

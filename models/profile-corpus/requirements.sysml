@@ -128,6 +128,9 @@ package PlantRequirements {
 		attribute isolated : Boolean default = true;
 		attribute tools : String [0..*] ordered;
 		ref follows : SysML::Usage [0..*];
+		attribute storage {
+			attribute shelf : Integer;
+		}
 	}
 
 	part def SparePart {
@@ -143,6 +146,9 @@ package PlantRequirements {
 			intervalDays = 90;
 			tools = ("hoist", "torque wrench");
 			follows = pump1;
+			storage {
+				shelf = 4;
+			}
 		}
 	}
 }

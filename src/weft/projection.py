@@ -8,8 +8,9 @@ report graph holds (decision 0016), and which the content graph holds
 
 from __future__ import annotations
 
+import itertools
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from functools import cache
 from pathlib import Path
 from typing import NamedTuple
@@ -221,13 +222,16 @@ def argument_values(normative: Graph, expression: Node) -> list[Node]:
 
 def number_value(normative: Graph, expression: Node) -> int | float | None:
     """Return the number the literal ``expression`` states, or ``None`` when it is no literal
-    of a number or its value in the normative graph is a string, as that of an integer the
-    toolkit's JSON cannot hold as a number is.
+    of a number or is a real the toolkit's JSON holds as a string, because an ``xsd:double``
+    does not give back its digits. An integer the JSON holds as a string is read.
     """
-    if normative.value(expression, RDF.type) not in NUMBERS:
+    kind = normative.value(expression, RDF.type)
+    if kind not in NUMBERS:
         return None
     stated = normative.value(expression, TOOLKIT_PROPERTY.value)
     number = stated.value if isinstance(stated, Literal) else None
+    if isinstance(number, str) and kind == SYSML.LiteralInteger:
+        return int(number)
     return number if isinstance(number, int | float) else None
 
 
@@ -241,7 +245,8 @@ def value_items(normative: Graph, expression: Node) -> list[ValueItem] | None:
     Returns:
         The items, empty for ``null`` and ``()``, or ``None`` when
         ``expression`` or an expression in its list has another form, such as
-        a quantity with a unit, a computation, or a feature chain.
+        a quantity with a unit, a computation, a feature chain, or a real an
+        ``xsd:double`` does not hold with its digits.
     """
     kind = normative.value(expression, RDF.type)
     if kind == SYSML.NullExpression:
@@ -301,6 +306,32 @@ def value_triples(normative: Graph, feature: Node) -> Graph:
     return stated
 
 
+def annotation_path(normative: Graph, feature: Node) -> list[Node]:
+    """Return the owners of ``feature`` up to and including the innermost annotation it is in,
+    or none when it is in no annotation.
+    """
+    path = []
+    owner = normative.value(feature, TOOLKIT_PROPERTY.owner)
+    while owner is not None:
+        path.append(owner)
+        if (owner, RDF.type, SYSML.MetadataUsage) in normative:
+            return path
+        owner = normative.value(owner, TOOLKIT_PROPERTY.owner)
+    return []
+
+
+def nesting_triples(normative: Graph, path: Sequence[Node]) -> Graph:
+    """Return the triples of the content graph that link the annotation at the end of ``path``,
+    an :func:`annotation_path`, to each feature before it.
+    """
+    stated = Graph()
+    for nested, owner in itertools.pairwise(path):
+        stated.add((owner, PROJECTION.nestedFeature, nested))
+        for name in normative.objects(nested, TOOLKIT_PROPERTY.name):
+            stated.add((nested, PROJECTION.featureName, name))
+    return stated
+
+
 def element_content(normative: Graph) -> Graph:
     """Derive the content graph of one project's normative graph.
 
@@ -315,6 +346,13 @@ def element_content(normative: Graph) -> Graph:
     queries are shared within the process.
     """
     graph = constructed(normative, content_queries())
-    for feature in list(graph.objects(None, PROJECTION.valuedFeature)):
+    annotations = set(graph.objects(None, PROJECTION.metadata))
+    for owner, feature in list(graph.subject_objects(PROJECTION.valuedFeature)):
+        path = annotation_path(normative, feature)
+        if path and path[-1] not in annotations:
+            graph.remove((owner, PROJECTION.valuedFeature, feature))
+            graph.remove((feature, None, None))
+            continue
+        graph += nesting_triples(normative, path)
         graph += value_triples(normative, feature)
     return graph

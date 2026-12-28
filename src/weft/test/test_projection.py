@@ -61,9 +61,10 @@ VALUE_TERMS = {
     PROJECTION.value,
     PROJECTION.valueElement,
     PROJECTION.unreadValue,
+    PROJECTION.nestedFeature,
 }
-"""The terms of the content graph that no query constructs, because an item's order, sign, and
-nesting are not a graph pattern."""
+"""The terms of the content graph that no query constructs, because the order, sign, and
+nesting of an item and the innermost annotation of a feature are not a graph pattern."""
 REPORT_TERMS = {
     "profile-corpus": {
         "thread requirements": {"SYS-001", "SYS-002", "SYS-003", "SYS-004", "SYS-005", "SYS-007"},
