@@ -228,7 +228,11 @@ package WeftVerification {
 				"test:src/weft/test/test_element_content.py::test_a_value_nested_in_an_annotation_is_reached_from_it_feature_by_feature",
 				"test:src/weft/test/test_element_content.py::test_no_value_of_a_standard_library_annotation_is_held_at_any_depth",
 				"test:src/weft/test/test_element_content.py::test_a_feature_of_a_profile_element_is_not_held",
-				"test:src/weft/test/test_element_content.py::test_a_run_gives_each_template_the_graphs_of_its_projection_alone"
+				"test:src/weft/test/test_element_content.py::test_a_run_gives_each_template_the_graphs_of_its_projection_alone",
+				"test:src/weft/test/test_element_content.py::test_a_library_annotation_is_named_only_with_another_fact_or_as_a_value",
+				"test:src/weft/test/test_element_content.py::test_an_element_a_value_references_is_named_wherever_it_is",
+				"test:src/weft/test/test_element_content.py::test_the_content_graph_is_the_same_under_every_hash_seed",
+				"test:src/weft/test/test_project_intents.py::test_an_integer_too_long_to_read_is_marked_and_stops_no_run"
 			);
 		}
 	}
@@ -477,7 +481,11 @@ package WeftVerification {
 				"test:src/weft/test/test_element_content.py::test_a_value_nested_in_an_annotation_is_reached_from_it_feature_by_feature",
 				"test:src/weft/test/test_element_content.py::test_no_value_of_a_standard_library_annotation_is_held_at_any_depth",
 				"test:src/weft/test/test_element_content.py::test_a_feature_of_a_profile_element_is_not_held",
-				"test:src/weft/test/test_element_content.py::test_a_run_gives_each_template_the_graphs_of_its_projection_alone"
+				"test:src/weft/test/test_element_content.py::test_a_run_gives_each_template_the_graphs_of_its_projection_alone",
+				"test:src/weft/test/test_element_content.py::test_a_library_annotation_is_named_only_with_another_fact_or_as_a_value",
+				"test:src/weft/test/test_element_content.py::test_an_element_a_value_references_is_named_wherever_it_is",
+				"test:src/weft/test/test_element_content.py::test_the_content_graph_is_the_same_under_every_hash_seed",
+				"test:src/weft/test/test_project_intents.py::test_an_integer_too_long_to_read_is_marked_and_stops_no_run"
 			);
 		}
 	}
@@ -610,7 +618,11 @@ package WeftVerification {
 				"test:src/weft/test/test_element_content.py::test_a_value_nested_in_an_annotation_is_reached_from_it_feature_by_feature",
 				"test:src/weft/test/test_element_content.py::test_no_value_of_a_standard_library_annotation_is_held_at_any_depth",
 				"test:src/weft/test/test_element_content.py::test_a_feature_of_a_profile_element_is_not_held",
-				"test:src/weft/test/test_element_content.py::test_a_run_gives_each_template_the_graphs_of_its_projection_alone"
+				"test:src/weft/test/test_element_content.py::test_a_run_gives_each_template_the_graphs_of_its_projection_alone",
+				"test:src/weft/test/test_element_content.py::test_a_library_annotation_is_named_only_with_another_fact_or_as_a_value",
+				"test:src/weft/test/test_element_content.py::test_an_element_a_value_references_is_named_wherever_it_is",
+				"test:src/weft/test/test_element_content.py::test_the_content_graph_is_the_same_under_every_hash_seed",
+				"test:src/weft/test/test_project_intents.py::test_an_integer_too_long_to_read_is_marked_and_stops_no_run"
 			);
 		}
 	}
