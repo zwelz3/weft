@@ -409,7 +409,7 @@ def provenance(
     return record
 
 
-# Provisional: zwelz3/weft#NNN replaces this function by a selection the template states,
+# Provisional: zwelz3/weft#280 replaces this function by a selection the template states,
 # once the pinned holonic reads part of a layer (zwelz3/holonic#168). A template of holonic
 # 0.9 reads every projection graph its source holon registers.
 @contextmanager

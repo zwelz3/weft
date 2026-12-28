@@ -191,7 +191,7 @@ closed = [{ projection = "content" }]
 
 The content template then carries `cga:isTraversable false` and keeps serving the capability. A run of the intent ends with the denial that Guidance, not enforcement states, and the denial names the projection. A configuration that closes the content for an intent that does not read it is refused.
 
-Provisional: holonic 0.9 reads every graph a holon registers in the layer a template names, so a template cannot select one of the two projections. Weft's intent runner removes the registration of the other projection's graphs from the dataset while a template of the version holon is traversed, and restores it afterwards. zwelz3/weft#NNN replaces this by a selection stated on the template, once the pinned holonic release provides one ([zwelz3/holonic#168](https://github.com/zwelz3/holonic/issues/168)).
+Provisional: holonic 0.9 reads every graph a holon registers in the layer a template names, so a template cannot select one of the two projections. Weft's intent runner removes the registration of the other projection's graphs from the dataset while a template of the version holon is traversed, and restores it afterwards. zwelz3/weft#280 replaces this by a selection stated on the template, once the pinned holonic release provides one ([zwelz3/holonic#168](https://github.com/zwelz3/holonic/issues/168)).
 
 ### Guidance, not enforcement
 
