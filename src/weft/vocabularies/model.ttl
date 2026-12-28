@@ -197,21 +197,12 @@ mdl:filesDifferFromHead
     rdfs:range xsd:boolean ;
     vs:term_status "draft" .
 
-mdl:definitionFilesDifferFromHead
-    a owl:DatatypeProperty ;
-    rdfs:isDefinedBy mdl: ;
-    rdfs:label "definition files differ from HEAD" ;
-    rdfs:comment "What mdl:definitionDiffersFromHead states of a project intent's definition, in the provenance record of a run of the intent on the working tree, on the run's working holon." ;
-    rdfs:domain cga:Holon ;
-    rdfs:range xsd:boolean ;
-    vs:term_status "draft" .
-
 mdl:definitionHead
     a owl:DatatypeProperty ;
     rdfs:isDefinedBy mdl: ;
     rdfs:label "definition HEAD" ;
-    rdfs:comment "The full hash of the commit HEAD named in the working tree a project intent's definition was read from, in the provenance record of a run of the intent, on the intent's shape graph. Present when mdl:definitionHeadNamesCommit is true." ;
-    rdfs:domain owl:Ontology ;
+    rdfs:comment "The full hash of the commit HEAD named in the working tree a project intent's definition was read from, in the provenance record of a run of the intent, on the run's working holon. Present when mdl:definitionHeadNamesCommit is true." ;
+    rdfs:domain cga:Holon ;
     rdfs:range xsd:string ;
     vs:term_status "draft" .
 
@@ -219,8 +210,8 @@ mdl:definitionHeadNamesCommit
     a owl:DatatypeProperty ;
     rdfs:isDefinedBy mdl: ;
     rdfs:label "definition HEAD names a commit" ;
-    rdfs:comment "Whether HEAD named a commit in the working tree a project intent's definition was read from, in the provenance record of a run of the intent, on the intent's shape graph." ;
-    rdfs:domain owl:Ontology ;
+    rdfs:comment "Whether HEAD named a commit in the working tree a project intent's definition was read from, in the provenance record of a run of the intent, on the run's working holon." ;
+    rdfs:domain cga:Holon ;
     rdfs:range xsd:boolean ;
     vs:term_status "draft" .
 
@@ -228,8 +219,8 @@ mdl:definitionDiffersFromHead
     a owl:DatatypeProperty ;
     rdfs:isDefinedBy mdl: ;
     rdfs:label "definition differs from HEAD" ;
-    rdfs:comment "False when the tree of the commit HEAD names holds each file of a project intent's definition with the mode and object id git add would give the working tree's file, and true otherwise, including when HEAD names no commit. In the provenance record of a run of the intent, on the intent's shape graph." ;
-    rdfs:domain owl:Ontology ;
+    rdfs:comment "False when the tree of the commit HEAD names holds each file of a project intent's definition with the mode and object id git add would give the working tree's file, and true otherwise, including when HEAD names no commit. In the provenance record of a run of the intent, on the run's working holon." ;
+    rdfs:domain cga:Holon ;
     rdfs:range xsd:boolean ;
     vs:term_status "draft" .
 

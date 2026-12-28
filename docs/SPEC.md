@@ -575,6 +575,7 @@ This specification states what Weft builds, as requirements with acceptance crit
   - acceptance: Given a project intent whose `shape.ttl` or a query file it names is not tracked by the index, when the intent is read, then it is refused and the error names the file.
   - acceptance: Given a configuration that marks a source-holon input of a project intent closed, when the intent runs, then the result is the denial R7.8 states.
   - acceptance: Given this repository, when the coverage test runs, then it fails unless a model in the repository defines a project intent that reads a query of its own and a shipped query, and a test runs that intent (AGENTS.md rule 8).
+  - acceptance: Given the provenance records of three runs of a project intent on a recorded ref, the second made after `HEAD` moves and the third after an edit of a file of the definition, when the three are merged, then no subject has two values of one of the terms that state the commit `HEAD` names and whether the definition differs from it.
   - verifiedBy: src/weft/test/test_project_intents.py::test_the_corpus_intent_runs_on_a_requirement_that_holds_what_it_requires
   - verifiedBy: src/weft/test/test_project_intents.py::test_a_run_on_an_element_nothing_links_to_holds_its_names_and_its_definition
   - verifiedBy: src/weft/test/test_project_intents.py::test_a_run_holds_the_trace_dependencies_of_the_kind_its_query_names_and_no_other
@@ -586,6 +587,7 @@ This specification states what Weft builds, as requirements with acceptance crit
   - verifiedBy: src/weft/test/test_project_intents.py::test_a_malformed_intent_fails_its_own_run_and_the_listing_and_no_other_run
   - verifiedBy: src/weft/test/test_project_intents.py::test_a_string_names_the_projects_query_and_the_table_a_shipped_one_of_the_same_name
   - verifiedBy: src/weft/test/test_project_intents.py::test_a_run_reads_the_working_trees_definition_and_its_provenance_states_the_difference
+  - verifiedBy: src/weft/test/test_project_intents.py::test_the_records_of_runs_on_a_ref_merge_after_head_or_the_definition_changes
   - verifiedBy: src/weft/test/test_project_intents.py::test_a_file_of_the_definition_that_git_does_not_track_is_refused
   - verifiedBy: src/weft/test/test_project_intents.py::test_a_link_that_leads_outside_the_repository_is_refused
   - verifiedBy: src/weft/test/test_project_intents.py::test_a_closed_input_of_the_corpus_intent_ends_the_run_with_a_denial

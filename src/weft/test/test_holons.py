@@ -89,9 +89,8 @@ DEFINITION_TERMS = {
     MODEL.definitionHeadNamesCommit,
     MODEL.definitionDiffersFromHead,
 }
-"""The terms of the provenance of a run of a project's intent, which no holon holds."""
-WORKING_TREE_RUN_TERMS = {MODEL.filesDifferFromHead, MODEL.definitionFilesDifferFromHead}
-"""The terms of the provenance of a run on the working tree, which no holon holds."""
+"""The terms of the provenance of a run of a project's intent, which no holon the build adds
+holds."""
 
 EXTRACTIONS_COMMIT = "94234847af70b7c414e083cb8ff85dd139d48e5a"
 FPRIME_BUILD_SECONDS_PER_HOLON = 2
@@ -1163,7 +1162,7 @@ def test_the_fprime_holons_use_every_model_term_and_each_holon_kind(fprime_holon
     ]
     used = {predicate for graph in graphs for _, predicate, _ in graph}
     unused = WORKING_TREE_TERMS | SYNCHRONIZATION_TERMS | DEFINITION_TERMS
-    unused |= WORKING_TREE_RUN_TERMS | {MODEL.projectionUse}
+    unused |= {MODEL.filesDifferFromHead, MODEL.projectionUse}
     assert unused <= terms
     assert terms - unused <= used
     assert not unused & used
