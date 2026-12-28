@@ -862,6 +862,7 @@ package WeftRequirements {
 			doc /* The intent runner MUST run an intent on a recorded ref and a focus element in an ephemeral working holon: it registers a copy of the intent's shape graph as the holon's boundary, traverses the intent's portal template for each input into the holon with an agent IRI minted under the project's base, validates the holon's membrane, and removes the holon after the run, registering no portal (decision 0010, Intents). The run's result MUST carry the provenance record that names the agent and the commit the ref resolved to (`docs/plans/mcp-service.md`, Tools). R7.12 states what a run on the working tree does instead. */
 			comment acceptance1 /* Given an intent and a ref, when the runner runs it, then the provenance record in the result holds a `prov:Activity` associated with the agent and names the commit the ref resolved to. */
 			comment acceptance2 /* Given a completed run, when the store is read, then the working holon is absent and the store holds the same portals and templates as before the run. */
+			comment acceptance3 /* Given the provenance records of three runs of an intent on a recorded ref, the second made after the ref moves and the third after a source table names another commit, when the three are merged, then no subject has two values of one term of the model vocabulary, and each run names the commit of every holon it read. */
 			@SpecItem { priority = PriorityKind::MUST; }
 			@Implementation {
 				status = ImplementationKind::verified;
@@ -874,7 +875,10 @@ package WeftRequirements {
 					"test:src/weft/test/test_intent.py::test_a_completed_run_leaves_no_working_holon_and_the_same_portals_and_templates",
 					"test:src/weft/test/test_intent.py::test_a_conforming_run_returns_what_the_shape_reaches_from_the_focus",
 					"test:src/weft/test/test_intent.py::test_a_run_with_a_violation_returns_no_content_and_names_each_missing_path",
-					"test:src/weft/test/test_intent.py::test_a_run_that_raises_leaves_the_store_as_it_was"
+					"test:src/weft/test/test_intent.py::test_a_run_that_raises_leaves_the_store_as_it_was",
+					"test:src/weft/test/test_intent.py::test_the_records_of_runs_of_a_shipped_intent_merge_after_the_ref_or_a_source_moves",
+					"test:src/weft/test/test_project_intents.py::test_the_records_of_runs_on_a_ref_merge_after_the_ref_moves_or_a_source_is_read_elsewhere",
+					"test:src/weft/test/test_project_intents.py::test_the_contracts_update_converts_a_record_whose_commits_are_on_the_holons_read"
 				);
 				trackedBy = "issue:40";
 				decidedBy = "decision:0010";
@@ -1164,6 +1168,7 @@ package WeftRequirements {
 			comment acceptance8 /* Given the provenance records of two runs on the working tree with different commits of `HEAD`, one with an edit and one without, and the record of a run on a recorded ref, when the three are merged, then no subject has two values of one term of the model vocabulary. */
 			comment acceptance9 /* Given a command line that gives neither a ref nor `--working-tree`, or gives both, when the command runs, then it ends with status 2 and writes nothing to standard output, and a ref given after an option is read as the ref. */
 			comment acceptance10 /* Given a checked-out branch that is not the ref marked current and a source table that names the branch, when the command runs an intent with `--working-tree`, then its output names the tables whose files the run read and names the branch's table as left out. */
+			comment acceptance11 /* Given the provenance records of two runs on the working tree between which the commit that a source table names changes, when the two are merged, then no subject has two values of one term of the model vocabulary, and each run names the commit that source holon's file was read at. */
 			@SpecItem { priority = PriorityKind::MUST; }
 			@Implementation {
 				status = ImplementationKind::verified;
@@ -1202,6 +1207,7 @@ package WeftRequirements {
 					"test:src/weft/test/test_project_intents.py::test_a_run_on_the_working_tree_reads_the_library_it_is_given",
 					"test:src/weft/test/test_project_intents.py::test_a_run_on_the_working_tree_refuses_a_source_file_replaced_by_a_symbolic_link",
 					"test:src/weft/test/test_project_intents.py::test_the_records_of_runs_on_the_working_tree_and_on_a_ref_merge_without_a_conflict",
+					"test:src/weft/test/test_project_intents.py::test_the_records_of_runs_on_the_working_tree_merge_after_a_source_is_read_elsewhere",
 					"test:src/weft/test/test_project_intents.py::test_a_run_names_the_checked_out_branchs_source_tables_that_it_leaves_out",
 					"test:src/weft/test/test_cli.py::test_the_ref_of_a_run_is_read_before_between_and_after_the_options",
 					"test:src/weft/test/test_cli.py::test_a_command_line_of_a_run_that_argparse_refuses_says_what_it_lacks"
