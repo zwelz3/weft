@@ -2343,6 +2343,34 @@ def test_the_contracts_update_converts_a_record_whose_commits_are_on_the_holons_
 
 
 @needs_checkout
+def test_the_contracts_note_reads_and_converts_a_graph_of_an_earlier_record_and_later_ones(
+    corpus_copy, library, capsys
+):
+    """The later records are of a run on the ref after it moved and of a run on the working
+    tree, which states no commit and reads the source holons the earlier run read."""
+    project = served(corpus_copy, library)
+    first = provenance_of(run(project, CORPUS_INTENT, focus="SYS-001"))
+    git(corpus_copy, "commit", "-q", "--allow-empty", "-m", "Move main")
+    later = provenance_of(run(served(corpus_copy, library), CORPUS_INTENT, focus="SYS-001"))
+    _, ran, _ = ran_on_working_tree(
+        capsys, corpus_copy, library, focus="SYS-001", name=CORPUS_INTENT
+    )
+    later += provenance_of(ran)
+    assert len(set(later.subjects(PROV.wasDerivedFrom, None))) == 2
+    assert not {commit for _, _, commit in commits_read(first)} & set(
+        later.objects(None, MODEL.usedCommit)
+    )
+    mixed = record_before_0_20(first) + later
+    rows = mixed.query(migration_sparql("Before (0.19.0 and earlier)")).bindings
+    assert {
+        tuple(row[Variable(name)] for name in ("run", "holon", "commit")) for row in rows
+    } == commits_read(first)
+    assert commits_read(mixed) == commits_read(later)
+    mixed.update(migration_sparql("Convert one record (0.19.0 and earlier)"))
+    assert set(mixed) == set(first + later)
+
+
+@needs_checkout
 @pytest.mark.parametrize("detached", [False, True])
 def test_a_run_names_the_checked_out_branchs_source_tables_that_it_leaves_out(
     corpus_copy, library, capsys, detached

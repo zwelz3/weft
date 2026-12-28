@@ -389,7 +389,6 @@ def provenance(
     ``mdl:sourceCommit`` that the model holon's description records for the
     holon it read. The record states no commit on a holon in ``read``.
     """
-    run = URIRef(working)
     record = definition_state(working, definition)
     if working_tree is not None:
         record += working_tree_state(working, working_tree)
@@ -403,9 +402,8 @@ def provenance(
             record.add((holon, MODEL.refName, name))
         commits = [*model.objects(holon, MODEL.commit), *model.objects(holon, MODEL.sourceCommit)]
         for traversal in set(record.subjects(PROV.used, holon)):
-            if (traversal, PROV.generated, run) in record:
-                for commit in commits:
-                    record.add((traversal, MODEL.usedCommit, commit))
+            for commit in commits:
+                record.add((traversal, MODEL.usedCommit, commit))
     return record
 
 
