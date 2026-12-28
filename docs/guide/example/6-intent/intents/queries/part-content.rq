@@ -10,7 +10,10 @@ CONSTRUCT {
       proj:valueItem ?item ;
       proj:unreadValue ?unread .
   ?item proj:position ?position ;
-      proj:value ?value .
+      proj:value ?value ;
+      proj:numericValue ?number ;
+      proj:measurementReference ?unit .
+  ?unit proj:shortName ?symbol .
 }
 WHERE {
   {
@@ -28,6 +31,11 @@ WHERE {
       ?feature proj:valueItem ?item .
       ?item proj:position ?position .
       OPTIONAL { ?item proj:value ?value }
+      OPTIONAL {
+        ?item proj:numericValue ?number ;
+            proj:measurementReference ?unit .
+        OPTIONAL { ?unit proj:shortName ?symbol }
+      }
     }
   }
 }

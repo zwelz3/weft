@@ -219,7 +219,7 @@ In a release after 0.0.5, an intent can also read the **content** of the model's
 
 ```turtle
 <element/sealKit> proj:documentation "The seals and the grease that replace those of one pump. " ;
-    proj:valuedFeature <element/serialNumber> , <element/mass> .
+    proj:valuedFeature <element/serialNumber> , <element/mass> , <element/packedMass> .
 
 <element/serialNumber> proj:featureName "serialNumber" ;
     proj:valueIsDefault false ;
@@ -230,10 +230,21 @@ In a release after 0.0.5, an intent can also read the **content** of the model's
 
 <element/mass> proj:featureName "mass" ;
     proj:valueIsDefault false ;
+    proj:valueItem <element/quantity> .
+
+<element/quantity> proj:position 1 ;
+    proj:numericValue 2 ;
+    proj:measurementReference <urn:uuid:bb1d79c2-1306-5b35-a807-93e46fc3431c> .
+
+<urn:uuid:bb1d79c2-1306-5b35-a807-93e46fc3431c> proj:qualifiedName "SI::kilogram" ;
+    proj:shortName "kg" .
+
+<element/packedMass> proj:featureName "packedMass" ;
+    proj:valueIsDefault false ;
     proj:unreadValue <element/expression> .
 ```
 
-The mass has a unit, so the graph says that the model states a value and does not give it. The context of a version holon that has a content graph states which projection each graph belongs to (`mdl:projectionUse`). The maintainer reconsiders before 1.0 where the content is held ([zwelz3/weft#269](https://github.com/zwelz3/weft/issues/269)). [The graph contract](graph-contract.md#projection-vocabulary) lists every term, and it is the reference for writing a query. The terms of the source holons, such as `dict:` for a dictionary and `tst:` for tests, are in its section [Adapters](graph-contract.md#adapters).
+The mass is a quantity: a number and a reference to the unit of the standard library. The packed mass is a sum, so the graph says that the model states a value and does not give it. The context of a version holon that has a content graph states which projection each graph belongs to (`mdl:projectionUse`). The maintainer reconsiders before 1.0 where the content is held ([zwelz3/weft#269](https://github.com/zwelz3/weft/issues/269)). [The graph contract](graph-contract.md#projection-vocabulary) lists every term, and it is the reference for writing a query. The terms of the source holons, such as `dict:` for a dictionary and `tst:` for tests, are in its section [Adapters](graph-contract.md#adapters).
 
 The boundary is the graph of policy shapes the Weft package ships, one graph that every version holon shares. A project that selects shapes of its own with the `shapes` key adds a second boundary graph to each version holon whose configuration selects them.
 
@@ -661,7 +672,7 @@ The files are read from the working tree, and git must track each one (`git add`
 `issue-status` answers a question that `verification-task` does not: what is the state of the issues that track a requirement? A model names those issues in its `TraceLinks` metadata, and an issue snapshot, a CSV file that `weft sync issues` or a project's own script writes, holds their titles and states. This is `issue-status/intent.toml`:
 
 ```toml
-contract = "0.17.0"
+contract = "0.18.0"
 label = "Status of the issues that track a requirement"
 focus = "RequirementShape"
 version = "tracked-requirement.rq"

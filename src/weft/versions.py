@@ -434,6 +434,7 @@ def projected(ref: RecordedRef, commit: str, derivation: Derivation) -> Version:
         derivation.configured_at,
         derivation.policy,
         derivation.working_tree,
+        derivation.exported.library_names,
     )
 
 
@@ -636,6 +637,7 @@ def derive_working_tree_version(
         configuration,
         configured,
         derived.policy,
+        derived.exported.library_names,
     )
 
 

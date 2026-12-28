@@ -13,6 +13,9 @@ package WeftArchitecture {
 	item def ClaimVerdicts {
 		doc /* The verdict sysml-toolkit's `verify` gives each `satisfy` usage. */
 	}
+	item def LibraryNames {
+		doc /* The qualified and the short name of each feature of the standard library that an expression of the sources references, a unit among them. The normative graph holds no element of that library. */
+	}
 	item def NormativeGraph {
 		doc /* The model's content as RDF (`docs/graph-contract.md`, Normative graph). */
 	}
@@ -23,10 +26,10 @@ package WeftArchitecture {
 		doc /* The terms a report or an intent reads over the projection (decision 0016). */
 	}
 	item def ContentGraph {
-		doc /* The documentation text, the feature values, and the project's own metadata of the model's elements, which only an intent that asks for element content reads (`docs/graph-contract.md`, Content graph). */
+		doc /* The documentation text, the feature values, a quantity among them as a number and a reference to its unit, and the project's own metadata of the model's elements, which only an intent that asks for element content reads (`docs/graph-contract.md`, Content graph). */
 	}
 	item def StandardLibrary {
-		doc /* The `sysml.library` directory of SysML-v2-Release, which a derivation resolves the model against. `weft library install` checks it out at the commit the package pins. */
+		doc /* The `sysml.library` directory of SysML-v2-Release, which a derivation resolves the model against and which gives the units their names. `weft library install` checks it out at the commit the package pins. */
 	}
 	item def IntentDefinition {
 		doc /* An intent's `intent.toml`, its shape graph, and its queries (decision 0010). An intent Weft ships is read from the installed package. A project's own intent is read from the working tree, from the directory that the `intents` key of `weft.toml` names, and states the version of the graph contract it was written against. */
@@ -115,6 +118,7 @@ package WeftArchitecture {
 		in item standardLibrary : StandardLibrary;
 		out item elements : ToolkitJson;
 		out item verdicts : ClaimVerdicts;
+		out item libraryNames : LibraryNames;
 		out item views : ModelViews;
 	}
 
@@ -149,6 +153,11 @@ package WeftArchitecture {
 	port def <'Weft.ClaimVerdictsOutput'> ClaimVerdictsOutput {
 		@Interface;
 		out item verdicts : ClaimVerdicts;
+	}
+
+	port def <'Weft.LibraryNamesOutput'> LibraryNamesOutput {
+		@Interface;
+		out item libraryNames : LibraryNames;
 	}
 
 	port def <'Weft.ViewsOutput'> ViewsOutput {
@@ -217,6 +226,11 @@ package WeftArchitecture {
 		@Interface;
 		end producer : ClaimVerdictsOutput;
 		end consumer : ~ClaimVerdictsOutput;
+	}
+	interface def <'Weft.LibraryNamesContract'> LibraryNamesContract {
+		@Interface;
+		end producer : LibraryNamesOutput;
+		end consumer : ~LibraryNamesOutput;
 	}
 
 	interface def <'Weft.ViewsContract'> ViewsContract {
@@ -425,6 +439,7 @@ package WeftArchitecture {
 		port toolkit : ~ToolkitBindings;
 		port normativeGraph : NormativeGraphOutput;
 		port verdicts : ClaimVerdictsOutput;
+		port libraryNames : LibraryNamesOutput;
 		port views : ViewsOutput;
 	}
 
@@ -435,6 +450,7 @@ package WeftArchitecture {
 		port configuration : ConfigurationFile;
 		port normativeGraph : ~NormativeGraphOutput;
 		port verdicts : ~ClaimVerdictsOutput;
+		port libraryNames : ~LibraryNamesOutput;
 		port projectionGraphs : ProjectionOutput;
 	}
 
@@ -572,6 +588,7 @@ package WeftArchitecture {
 			in item sources : ModelSources = DeriveThread::sources;
 			out item elements : ToolkitJson;
 			out item verdicts : ClaimVerdicts;
+			out item libraryNames : LibraryNames;
 		}
 		action deriveNormativeGraph {
 			doc /* `weft.normative.derive` */
@@ -590,6 +607,7 @@ package WeftArchitecture {
 		action deriveContent {
 			doc /* `weft.projection.element_content`, which `weft.holons.build_holons` calls when an intent it offers reads element content */
 			in item graph : NormativeGraph;
+			in item libraryNames : LibraryNames;
 			out item contentGraph : ContentGraph[0..1];
 		}
 		action readSources {
@@ -653,6 +671,7 @@ package WeftArchitecture {
 		flow from exportModel.verdicts to deriveProjection.verdicts;
 		flow from deriveNormativeGraph.graph to deriveProjection.graph;
 		flow from deriveNormativeGraph.graph to deriveContent.graph;
+		flow from exportModel.libraryNames to deriveContent.libraryNames;
 		flow from deriveNormativeGraph.graph to readSources.graph;
 		flow from deriveNormativeGraph.graph to buildHolons.graph;
 		flow from deriveNormativeGraph.graph to buildVersionHolon.graph;
@@ -719,6 +738,7 @@ package Weft {
 	interface : NormativeGraphContract connect derivation.normativeGraph to reports.normativeGraph;
 	interface : ViewsContract connect derivation.views to reports.views;
 	interface : ClaimVerdictsContract connect derivation.verdicts to projection.verdicts;
+	interface : LibraryNamesContract connect derivation.libraryNames to projection.libraryNames;
 	interface : ProjectionContract connect projection.projectionGraphs to holons.projectionGraphs;
 	interface : SourceGraphContract connect dictionaryAdapter.records to holons.dictionary;
 	interface : SourceGraphContract connect testInventoryAdapter.records to holons.testInventory;

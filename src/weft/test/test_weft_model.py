@@ -705,7 +705,7 @@ def test_a_text_that_holds_a_comment_delimiter_is_carried_unchanged(model, spec)
 
 
 def test_the_content_graph_holds_the_text_of_each_requirement(graph, configuration, spec):
-    content = element_content(graph)
+    content = element_content(graph, {})
     for identifier, item in spec.requirements().items():
         requirement = URIRef(requirement_iri(configuration, identifier))
         (text,) = content.objects(requirement, PROJECTION.documentation)

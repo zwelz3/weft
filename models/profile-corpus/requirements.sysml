@@ -139,6 +139,7 @@ package PlantRequirements {
 	part <'SPR-001'> sealKit : SparePart {
 		doc /* The seals and the grease that replace those of one pump. */
 		attribute mass : MassValue = 2 [kg];
+		attribute packedMass : MassValue = 2 [kg] + 300 [g];
 		attribute serialNumber : String = "SK-0007";
 		attribute inspectionDays : Integer [3] = (30, 90, 365);
 		@Maintenance {

@@ -6,6 +6,7 @@ builds from the pinned commit (decision 0002).
 
 from __future__ import annotations
 
+import itertools
 import json
 import os
 from collections.abc import Iterable, Sequence
@@ -13,9 +14,10 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 import sysmlv2
+from rdflib import URIRef
 
-from weft.normative import REQUIREMENT_METACLASSES
-from weft.projection import ClaimVerdict
+from weft.normative import REQUIREMENT_METACLASSES, standard_library_iri
+from weft.projection import ClaimVerdict, ElementNames
 
 if TYPE_CHECKING:
     from weft.configuration import Configuration
@@ -43,6 +45,9 @@ class Export(NamedTuple):
     """The full interchange JSON, one object per element."""
     verdicts: list[ClaimVerdict]
     """The verdict of every ``satisfy`` usage in the project's sources, in model order."""
+    library_names: dict[URIRef, ElementNames]
+    """The names of each feature of the standard library, a unit among them, that an expression
+    of the sources references, by the element's IRI."""
 
 
 class Declaration(NamedTuple):
@@ -161,6 +166,44 @@ def requirement_collisions(
     return sorted(collisions, key=lambda collision: collision.second[1:])
 
 
+def referenced_library_names(
+    session: Any, elements: Iterable[dict[str, Any]]
+) -> dict[URIRef, ElementNames]:
+    """Return the names of each feature of the session's library that a feature reference
+    expression of ``elements`` references, by the feature's IRI.
+
+    Args:
+        session: A session that has loaded the standard library, whose
+            metamodel names the kinds of element to search.
+        elements: Every element of the project, as the full interchange JSON
+            gives them. A referent that is not among them is the library's.
+    """
+    exported, referenced = set(), set()
+    for element in elements:
+        exported.add(element["@id"])
+        if element["@type"] == "FeatureReferenceExpression" and element.get("referent"):
+            referenced.add(element["referent"]["@id"])
+    missing = referenced - exported
+    metaclasses = (
+        session.name(metaclass)
+        for kind in ("Metaclass", "MetadataDefinition")
+        for metaclass in session.elements_of_metaclass(kind)
+    )
+    names = {}
+    for metaclass in itertools.chain(["AttributeUsage"], metaclasses):
+        if not missing:
+            break
+        for element in session.elements_of_metaclass(metaclass):
+            identifier = session.element_id(element)
+            if identifier in missing:
+                missing.remove(identifier)
+                names[standard_library_iri(identifier)] = ElementNames(
+                    session.qualified_name(element),
+                    json.loads(session.property_json(element, "declaredShortName")),
+                )
+    return names
+
+
 def source_name(root: Path, path: Path) -> str:
     """Return the name a source is given to the toolkit: its path relative to ``root``, with ``/``.
 
@@ -242,9 +285,10 @@ def export_texts(
             ClaimVerdict(session.element_id(claim.element), claim.verdict)
             for claim in session.satisfaction_claims()
         ]
+        library_names = referenced_library_names(session, elements)
     except sysmlv2.Error as error:
         raise ToolkitError(str(error)) from error
-    return Export(elements, verdicts)
+    return Export(elements, verdicts, library_names)
 
 
 def plantuml_views(
@@ -295,8 +339,9 @@ def export(
             fixed name it gives.
 
     Returns:
-        The elements, and the verdict ``verify`` gives each ``satisfy`` usage,
-        named by the usage's ``@id``.
+        The elements; the verdict ``verify`` gives each ``satisfy`` usage,
+        named by the usage's ``@id``; and the names of the standard library's
+        attribute usages the sources' expressions reference.
 
     Raises:
         ValueError: A path is not under ``root``, or a project source has the

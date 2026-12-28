@@ -11,6 +11,7 @@ triples it writes.
 from __future__ import annotations
 
 from collections.abc import Collection, Iterable, Mapping, Sequence
+from types import MappingProxyType
 from typing import NamedTuple
 
 from holonic import HolonicDataset
@@ -33,7 +34,7 @@ from weft.configuration import (
 )
 from weft.intent import IntentDefinition, shipped_definitions
 from weft.normative import escape_name
-from weft.projection import Projection, element_content
+from weft.projection import ElementNames, Projection, element_content
 from weft.referenced_graphs import ReferencingBackend
 from weft.vocabulary import MODEL
 
@@ -94,6 +95,9 @@ class Version(NamedTuple):
     """The working tree's ``weft.toml`` as read, when :attr:`configured_at` is ``None``
     or the ref's ``[model]`` settings were read from that file (decision 0021);
     otherwise ``None``."""
+    library_names: Mapping[URIRef, ElementNames] = MappingProxyType({})
+    """The names of the standard library's attributes the model references, as
+    ``weft.toolkit.Export`` holds them."""
 
 
 class WorkingTreeVersion(NamedTuple):
@@ -116,6 +120,9 @@ class WorkingTreeVersion(NamedTuple):
     policy: Graph | None = None
     """The project's policy shapes as :attr:`configuration` selects them, or ``None``
     when it selects none."""
+    library_names: Mapping[URIRef, ElementNames] = MappingProxyType({})
+    """The names of the standard library's attributes the model references, as
+    ``weft.toolkit.Export`` holds them."""
 
 
 AnyVersion = Version | WorkingTreeVersion
@@ -707,7 +714,9 @@ def build_holons(
     if reads_content:
         for version in versions:
             if id(version.normative) not in contents:
-                contents[id(version.normative)] = element_content(version.normative)
+                contents[id(version.normative)] = element_content(
+                    version.normative, version.library_names
+                )
     backend = ReferencingBackend()
     dataset = HolonicDataset(backend)
     model = model_holon(base)

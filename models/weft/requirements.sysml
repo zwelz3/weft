@@ -1244,14 +1244,15 @@ package WeftRequirements {
 		}
 
 		requirement <'R7.14'> {
-			doc /* An intent MUST be able to read element content: the documentation text of the model's elements, the values of their features, and the values of the annotations by the metadata definitions of the project and its library packages, held in the content graph of the selected version holon, a projection apart from the summary projection every intent reads. The intent's definition MUST state that it reads the content projection, an intent that does not state it MUST read the summary projection only, and a run of an intent whose content projection the configuration closes MUST be refused with a denial that names the projection. The content graph MUST hold a value that is a text, an integer of at most 4,300 digits, a real whose digits an `xsd:double` gives back, a boolean, a reference to an element, or an ordered list of these, and MUST mark any other value as present and not read. It MUST link an annotation to each feature nested in it that leads to a value (decision 0010, Element content). */
+			doc /* An intent MUST be able to read element content: the documentation text of the model's elements, the values of their features, and the values of the annotations by the metadata definitions of the project and its library packages, held in the content graph of the selected version holon, a projection apart from the summary projection every intent reads. The intent's definition MUST state that it reads the content projection, an intent that does not state it MUST read the summary projection only, and a run of an intent whose content projection the configuration closes MUST be refused with a denial that names the projection. The content graph MUST hold a value that is a text, an integer of at most 4,300 digits, a real whose digits an `xsd:double` gives back, a boolean, a reference to an element, a quantity, which is such an integer or real with a reference to the element the model names as its unit, or an ordered list of these, and MUST mark any other value as present and not read. It MUST state the number of a quantity as a literal and its unit as a reference to the element that defines it, MUST name that element by its qualified name and, when it declares one, its short name, and MUST NOT state the text of the unit's expression. It MUST link an annotation to each feature nested in it that leads to a value (decision 0010, Element content). */
 			comment acceptance1 /* Given a project intent that names a query for the content projection and an element with documentation, a feature with a literal value, and an annotation by a metadata definition of the project, when the intent runs on a recorded ref or on the working tree, then its content holds the documentation text, the value, and the annotation's values. */
-			comment acceptance2 /* Given a feature whose value is a quantity with a unit, a computation, a feature chain, or a real whose digits an `xsd:double` does not give back, when the content graph is derived, then it links the feature to the expression as an unread value and states no item of the value. */
+			comment acceptance2 /* Given a feature whose value is a quantity whose unit is an expression, a computation, a feature chain, or a real whose digits an `xsd:double` does not give back, when the content graph is derived, then it links the feature to the expression as an unread value and states no item of the value. */
 			comment acceptance3 /* Given a model holon that offers an intent that reads the content projection and one that does not, when the second runs, then no triple of the content graph reaches its working holon and its result is the one it has when no intent reads the content. */
 			comment acceptance4 /* Given a configuration that closes the content projection for an intent that reads it, when the intent runs, then the result is a denial that names the projection, and it carries no content. */
 			comment acceptance5 /* Given a project none of whose offered intents reads the content projection, when the holons are built, then no version holon registers a content graph. */
 			comment acceptance6 /* Given a version holon that registers a content graph, when its membrane is validated, then the results are those of the holon without it. */
 			comment acceptance7 /* Given an annotation by a metadata definition of the project with a value on a feature nested in another of its features, when the content graph is derived, then a path of features leads from the annotation to that value, and an annotation by a definition of the standard library has no value in the graph at any depth. */
+			comment acceptance8 /* Given a feature whose value is a number with a unit the model names, such as `5 [kg]`, when an intent that reads the content projection runs, then its content holds the number as a literal, the unit as a reference to the element that defines it, and that element's qualified name and short name, and the value is not marked unread. */
 			@SpecItem { priority = PriorityKind::MUST; }
 			@Implementation {
 				status = ImplementationKind::verified;
@@ -1273,7 +1274,7 @@ package WeftRequirements {
 					"test:src/weft/test/test_element_content.py::test_documentation_is_held_of_an_element_of_any_kind_named_or_not",
 					"test:src/weft/test/test_element_content.py::test_an_annotation_by_the_projects_metadata_states_its_definition_and_its_values",
 					"test:src/weft/test/test_element_content.py::test_the_content_graph_leaves_out_arguments_satisfied_subjects_and_empty_values",
-					"test:src/weft/test/test_element_content.py::test_the_corpus_content_holds_nothing_of_the_profile_or_the_standard_library",
+					"test:src/weft/test/test_element_content.py::test_the_corpus_content_holds_nothing_of_the_profile_and_of_the_standard_library_only_units",
 					"test:src/weft/test/test_element_content.py::test_every_term_of_the_content_graph_has_the_range_the_vocabulary_declares",
 					"test:src/weft/test/test_element_content.py::test_a_template_that_reads_the_summary_reads_no_triple_of_the_content",
 					"test:src/weft/test/test_element_content.py::test_an_intent_that_names_the_content_projection_reads_both_projections",
@@ -1292,9 +1293,14 @@ package WeftRequirements {
 					"test:src/weft/test/test_element_content.py::test_a_library_annotation_is_named_only_with_another_fact_or_as_a_value",
 					"test:src/weft/test/test_element_content.py::test_an_element_a_value_references_is_named_wherever_it_is",
 					"test:src/weft/test/test_element_content.py::test_the_content_graph_is_the_same_under_every_hash_seed",
-					"test:src/weft/test/test_project_intents.py::test_an_integer_too_long_to_read_is_marked_and_stops_no_run"
+					"test:src/weft/test/test_project_intents.py::test_an_integer_too_long_to_read_is_marked_and_stops_no_run",
+					"test:src/weft/test/test_element_content.py::test_a_unit_is_referenced_by_its_omg_identifier_and_named_and_nothing_else_is_held_of_it",
+					"test:src/weft/test/test_element_content.py::test_the_library_names_give_the_content_graph_the_names_of_units_and_nothing_else"
 				);
-				trackedBy = "issue:206";
+				trackedBy = (
+					"issue:206",
+					"issue:282"
+				);
 				decidedBy = "decision:0010";
 			}
 		}

@@ -14,7 +14,11 @@ CONSTRUCT {
       proj:unreadValue ?unread .
   ?item proj:position ?position ;
       proj:value ?value ;
+      proj:numericValue ?number ;
+      proj:measurementReference ?unit ;
       proj:valueElement ?referenced .
+  ?unit proj:qualifiedName ?unitName ;
+      proj:shortName ?unitSymbol .
   ?referenced proj:qualifiedName ?referencedName .
 }
 WHERE {
@@ -36,6 +40,12 @@ WHERE {
       ?feature proj:valueItem ?item .
       ?item proj:position ?position .
       OPTIONAL { ?item proj:value ?value }
+      OPTIONAL {
+        ?item proj:numericValue ?number ;
+            proj:measurementReference ?unit .
+        OPTIONAL { ?unit proj:qualifiedName ?unitName }
+        OPTIONAL { ?unit proj:shortName ?unitSymbol }
+      }
       OPTIONAL {
         ?item proj:valueElement ?referenced .
         OPTIONAL { ?referenced proj:qualifiedName ?referencedName }

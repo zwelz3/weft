@@ -16,6 +16,9 @@
         :DocumentationShape ,
         :ValueNameShape ,
         :ValueShape ,
+        :ValueNumberShape ,
+        :ValueUnitNameShape ,
+        :ValueUnitSymbolShape ,
         :ValuePositionShape ,
         :ValueDefaultShape ,
         :UnreadValueShape ,
@@ -48,6 +51,18 @@
 :ValueShape
     a sh:PropertyShape ;
     sh:path ( proj:valuedFeature proj:valueItem proj:value ) .
+
+:ValueNumberShape
+    a sh:PropertyShape ;
+    sh:path ( proj:valuedFeature proj:valueItem proj:numericValue ) .
+
+:ValueUnitNameShape
+    a sh:PropertyShape ;
+    sh:path ( proj:valuedFeature proj:valueItem proj:measurementReference proj:qualifiedName ) .
+
+:ValueUnitSymbolShape
+    a sh:PropertyShape ;
+    sh:path ( proj:valuedFeature proj:valueItem proj:measurementReference proj:shortName ) .
 
 :ValuePositionShape
     a sh:PropertyShape ;
