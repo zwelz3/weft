@@ -358,7 +358,7 @@ package WeftArchitecture {
 	}
 
 	part def <'src/weft/runner.py'> RunnerModule {
-		doc /* Runs an intent on a recorded ref and a focus element, or on several focus elements over one derivation. */
+		doc /* Runs an intent on a recorded ref or the working tree and a focus element, or on a recorded ref and several focus elements over one derivation. */
 	}
 
 	part def <'src/weft/service.py'> ServiceModule {

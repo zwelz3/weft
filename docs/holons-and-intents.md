@@ -2,7 +2,7 @@
 
 This page explains how Weft organizes the graphs it derives from a repository, and how an intent collects from them the facts that one task needs. It is written for a reader who models in SysML v2, has read a little RDF and SHACL, and will write an intent for a project of their own. It assumes no knowledge of [holonic](https://github.com/zwelz3/holonic), the Python package Weft builds holons with.
 
-The page describes Weft 0.0.6 with holonic 0.9.0. The graphs and outputs it quotes up to [Project intents](#project-intents) come from runs of Weft 0.0.4 at commit `5de388c`, with one exception: the output of `run_intent` under [A run that passes returns the facts](#a-run-that-passes-returns-the-facts) comes from a run of Weft at commit `cb3dd4c`, because it holds the field `origin`. The runs were made before the release of 0.0.5, so the versions they state are `0.0.4`. The provenance records, the part of a content graph, and the `contract` key it quotes are written as Weft 0.0.6 states them. Weft 0.0.4 does not have the command `weft intent run`, the field `origin` in the outputs of `list_intents` and `run_intent`, or project intents.
+The page describes Weft 0.0.6 with holonic 0.9.0. Most of the graphs and outputs it quotes up to [Project intents](#project-intents) come from runs of Weft 0.0.4 at commit `5de388c`, so the versions they state are `0.0.4`. The output of `run_intent` under [A run that passes returns the facts](#a-run-that-passes-returns-the-facts) comes from a run at commit `cb3dd4c`, because it holds the field `origin`. The provenance records, the part of a content graph, and the `contract` key are written as Weft 0.0.6 states them. In the diagram of the holons, the triple counts of the two report graphs, 348 and 353, are those of Weft 0.0.6, which names more elements than the 252 and 257 triples of 0.0.4 did. Weft 0.0.4 does not have the command `weft intent run`, the field `origin` in the outputs of `list_intents` and `run_intent`, or project intents.
 
 ## A task needs facts from several places
 
@@ -158,7 +158,7 @@ MODEL HOLON  holon/model
 +--> VERSION HOLON  holon/tag/fprime-capture                    [member of the model holon]
 |      interior            (78,907)
 |      projection             (158)
-|      projection/report      (252)
+|      projection/report      (348)
 |      context                  (5)
 |      boundary               (192)   the shared graph holon/boundary/policy
 |        ^
@@ -173,7 +173,7 @@ MODEL HOLON  holon/model
 +--> VERSION HOLON  holon/branch/main                           [member of the model holon]
 |      interior            (79,632)                             [current ref]
 |      projection             (158)
-|      projection/report      (257)
+|      projection/report      (353)
 |      context                  (5)
 |      boundary               (192)   the same shared graph holon/boundary/policy
 |

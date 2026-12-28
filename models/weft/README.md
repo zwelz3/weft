@@ -174,7 +174,7 @@ The model is the `.sysml` files directly in `models/weft/`. `check` reports no f
 
 ## Reviewing this model
 
-[Reviewing a change to a model](../../docs/guide/reviewing-a-change.md) gives the steps of a review with Weft. Applied to the pull request that adds this model, they run from the repository root of a checkout of its branch, `claude/busy-gauss-gt7wiq-weft-model`, with `WEFT_SYSML_LIBRARY` set.
+[Reviewing a change to a model](../../docs/guide/reviewing-a-change.md) gives the steps of a review with Weft. Applied to a pull request that changes this model, they run from the repository root of a checkout of its branch, with `WEFT_SYSML_LIBRARY` set. `<branch>` stands for the branch's name.
 
 ```sh
 weft check --configuration models/weft/weft.toml
@@ -186,16 +186,16 @@ weft validate --configuration models/weft/weft.toml
 `weft report` and `weft docs` read only a recorded ref. The reviewer appends a table for the branch to `models/weft/weft.toml` in the working tree, without committing it:
 
 ```toml
-[branch."claude/busy-gauss-gt7wiq-weft-model"]
+[branch."<branch>"]
 ```
 
 ```sh
-weft report claude/busy-gauss-gt7wiq-weft-model --configuration models/weft/weft.toml
-weft docs claude/busy-gauss-gt7wiq-weft-model --configuration models/weft/weft.toml --output review
+weft report <branch> --configuration models/weft/weft.toml
+weft docs <branch> --configuration models/weft/weft.toml --output review
 git checkout -- models/weft/weft.toml
 ```
 
-`main` does not hold `models/weft/` until the pull request merges. Both commands skip it and name it on standard error (`weft: refs/heads/main holds no model and was skipped`).
+`main` holds the model since zwelz3/weft#165 merged, so both commands derive `main` as well and skip no ref.
 
 The report's matrix has 70 rows. Its gap analysis lists 11 requirements with no verification case, the same 11 with the method test and no traced test, and 24 with no issue. It lists 15 requirements that are not built, in 23 entries, one for each component a requirement constrains. The other kinds have no entry. The report reads no source holon. `weft docs` writes 27 pages into `review/`, which stays untracked until the reviewer removes it.
 

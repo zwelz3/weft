@@ -10,11 +10,11 @@ Entries are written at release time, from what shipped (AGENTS.md rule 10).
 
 ### Upgrading from 0.0.5
 
-A project that defines no intent of its own, keeps no provenance record of a run, and queries no graph Weft derives installs Weft's wheel and changes nothing else. The other steps are in the order in which a project takes them.
+A project that defines no intent of its own, reads or keeps no provenance record of a run, queries no graph Weft derives, and calls no Python function of Weft's installs Weft's wheel and changes nothing else. The other steps are in the order in which a project takes them.
 
 1. Install Weft's wheel. The bindings are unchanged, so an installation that holds `sysmlv2` `0.13.0+weft.8` needs no other file (Bindings below).
-2. Read the "Changes from" entries of [the graph contract](https://github.com/zwelz3/weft/blob/v0.0.6/docs/graph-contract.md#versioning-of-the-contract) from "Changes from 0.15.4" to "Changes from 0.19.0". Steps 3 to 5 name what each entry requires of a project on 0.0.5.
-3. Review each query and shape of a project's intent that reads the report graph (the entry "Changes from 0.15.4"). The report graph now names every element that declares a short name. A query that selects by a name alone, such as `?element proj:shortName ?name`, returns the newly named elements as well. A query for the elements without a name, such as `?element oslc_rm:trackedBy ?issue FILTER NOT EXISTS { ?element proj:shortName ?name }`, no longer returns them. A shape that targets the subjects of a name term has more focus nodes. A query or shape that selects elements by a class or a link needs no change.
+2. Steps 3 to 5 state everything that the "Changes from" entries of [the graph contract](https://github.com/zwelz3/weft/blob/v0.0.6/docs/graph-contract.md#versioning-of-the-contract), from "Changes from 0.15.4" to "Changes from 0.19.0", require of a project on 0.0.5. The entries give the detail. Where an entry names a version earlier than 0.20.0 for the `contract` key, such as `0.17.0`, state `0.20.0`, the only version this release accepts.
+3. Review each query of a project's intent, and each query or shape a project applies to the report graph itself (the entry "Changes from 0.15.4"). The report graph now names every element that declares a short name. It also names each metadata definition that is the kind of a trace dependency, `WeftProfile::Trace` among them, with or without a short name. A query that selects by a name alone, such as `?element proj:shortName ?name`, returns the newly named elements as well. A query for the elements without a name, such as `?element oslc_rm:trackedBy ?issue FILTER NOT EXISTS { ?element proj:shortName ?name }`, no longer returns them. A query that selects elements by a class or a link needs no change.
 4. Restate the `contract` key of each project intent's `intent.toml` as `contract = "0.20.0"`. Weft 0.0.6 refuses an intent that states any other version, and a run of it exits with 1 and writes this line on standard error:
 
    ```
@@ -22,18 +22,18 @@ A project that defines no intent of its own, keeps no provenance record of a run
    ```
 
    The refusal stops the runs of that intent and `list_intents`. It does not stop `weft check`, `weft validate`, `weft report`, or a run of another intent. An intent that states `0.20.0` is refused by Weft 0.0.5, so every installation that runs the intent moves to 0.0.6 with it.
-5. Convert or re-read the provenance records of runs that 0.0.5 wrote, where a project stores them. Two conversions apply, and the contract's migration notes give the queries before and after and the SPARQL update of each:
+5. Change each reader of a run's provenance record, and convert the records that 0.0.5 wrote, where a project stores them. A program that reads the `provenance` of a run's output uses the queries the contract gives for a record of 0.17.0 and of 0.20.0, whether or not it stores records. The 0.0.5 query for a commit returns no row on a record of 0.0.6 and reports no error. Two conversions apply to stored records, and the contract's migration notes give the queries before and after and the SPARQL update of each:
    - The entry "Changes from 0.16.3" (contract 0.17.0) moves `mdl:definitionHeadNamesCommit`, `mdl:definitionHead`, and `mdl:definitionDiffersFromHead` from the intent's shape graph to the run's working holon. It applies to the record of a run of a project's intent.
    - The entry "Changes from 0.19.0" (contract 0.20.0) replaces `mdl:commit` on the version holon and `mdl:sourceCommit` on a source holon by `mdl:usedCommit` on the traversal that read the holon. It applies to the record of every run.
 
-   Each update converts the record of one run. The first is applied to a graph that holds that record alone, and the second to a graph that holds that record alone or with records 0.0.6 wrote. A store that holds each record in a named graph of its own applies them to one graph at a time. A store that merged the records of several runs into one graph cannot be given the definition facts of each run, and can be given the commits only where each holon has one commit in it. A record that 0.0.5 wrote keeps its triples, so a reader of a store that holds both kinds runs both queries. The fields `ref` and `commit` of a run's output do not change.
-6. Add the line `# synchronized-scope:` to an issue snapshot only when every Weft that reads the snapshot is 0.0.6 or later. Weft 0.0.5 refuses a snapshot with the line.
+   Each update converts the record of one run. The first is applied to a graph that holds that record alone, and the second to a graph that holds that record alone or with records 0.0.6 wrote. A store that holds each record in a named graph of its own applies them to one graph at a time. Do not apply the first update to a store that merged the records of several runs into one graph, nor the second where a holon has two commits in it. Each then reports no error and writes facts that no run recorded. Leave the earlier records of such a store as they are. A record that 0.0.5 wrote keeps its triples, so a reader of a store that holds both kinds runs both queries. The fields `ref` and `commit` of a run's output do not change.
+6. Add the line `# synchronized-scope:` to an issue snapshot, and close the content projection in `weft.toml`, only when every Weft that reads the file is 0.0.6 or later. Weft 0.0.5 refuses a snapshot with the line. It refuses a `weft.toml` that holds `closed = [{ projection = "content" }]` in every command that reads the file, with `intent."NAME".closed must be a list of source holon names`.
 
 A query written for the content graph, which is new in this release, reads a quantity in two forms (Element content for intents below).
 
 ### Changes a script or a program can notice
 
-- The `provenance` of the output of `weft intent run` and of the MCP tool `run_intent` no longer states `mdl:commit` on the version holon or `mdl:sourceCommit` on a source holon. It states `mdl:usedCommit` on the traversal of each holon that has a commit. For a project's intent it states the three definition terms on the run's working holon, where 0.0.5 stated them on `{project base}intent/{name}`.
+- The `provenance` of the output of `weft intent run` and of the MCP tool `run_intent` states the commits and the definition of a project's intent on other nodes (step 5 above, and Graph contract below).
 - `weft intent run` takes `--working-tree` in place of the ref. A command line with neither or with both exits with 2, as a command line without a ref did in 0.0.5. The output of a run on the working tree holds the field `working_tree` and null `ref` and `commit`. The output of a run on a recorded ref has the fields it had.
 - The `denial` of a run's output gains the field `projection` when the closed input is the content projection, and only then.
 - The report graph names more elements and gains `proj:traceKind` and `proj:definition` (Trace kinds and element names below). `weft report`, `weft report --compare`, and `weft docs` write for the F Prime model of this repository what 0.0.5 wrote, byte for byte.
@@ -42,7 +42,7 @@ A query written for the content graph, which is new in this release, reads a qua
 - A `weft.toml` that is not valid UTF-8 is reported as `weft: FILE: not valid UTF-8`, followed by `; it begins with a UTF-16 byte order mark, so save it as UTF-8` when it does. 0.0.5 wrote the decoder's message without the file's name. The exit statuses do not change: `weft check` and `weft validate` exit with 2, and `weft report` with 1. The change closes [zwelz3/weft#231](https://github.com/zwelz3/weft/issues/231) and is an outside contribution ([zwelz3/weft#260](https://github.com/zwelz3/weft/pull/260)).
 - A `weft.toml` that begins with a UTF-8 byte order mark is read. 0.0.5 refused it with `Invalid statement (at line 1, column 1)`.
 - The `weft` script calls `weft.cli.entry_point`, which ends the process without a last garbage collection. Standard output, standard error, and the exit status do not change. A finalizer of an object that only a collection would free does not run at exit. A caller in Python still calls `weft.cli.main`.
-- In Python, the dataset `weft.holons.build_holons` returns holds the interior of each version holon by reference, and a write to it raises `weft.referenced_graphs.ReadOnlyGraphError`. `weft.runner.IntentRun` gains the last field `working_tree` and allows `None` in `ref` and `commit`. `weft.runner.definition_state` takes the working holon's IRI as its first argument. `weft.holons.version_context` takes a third argument. `weft.report.issue_states` returns the state, the reason, and the status of each issue, where it returned a pair. `weft.report.Link` gains the last field `status`. `weft.adapters.issue_columns` replaces `issue_key_column`. The "Changes from" entries of the graph contract list the additions.
+- In Python, the dataset `weft.holons.build_holons` returns holds the interior of each version holon by reference, and a write to it raises `weft.referenced_graphs.ReadOnlyGraphError`. `weft.runner.IntentRun` gains the last field `working_tree` and allows `None` in `ref` and `commit`. `weft.runner.definition_state` takes the working holon's IRI as its first argument. `weft.holons.version_context` takes a third argument. `weft.report.issue_states` returns the state, the reason, and the status of each issue, where it returned a pair. `weft.report.Link` gains the last field `status`. `weft.adapters.issue_columns` replaces `issue_key_column`. `weft.toolkit.Export` and `weft.versions.WorkingTreeDerivation` gain a required last field, `library_names` and `exported`, so code that unpacks or constructs either changes. Other named tuples gain fields with defaults, so code that unpacks one changes. The "Changes from" entries of the graph contract list the additions that came with a change of the contract.
 
 ### Runs on the working tree
 
@@ -53,7 +53,7 @@ A query written for the content graph, which is new in this release, reads a qua
 - A completed run writes on standard error which files and source tables it read, and one line for each untracked file a source pattern matches. With `--json` it writes none of these lines.
 - The provenance record states `mdl:workingTreeHead` and `mdl:filesDifferFromHead` on the run's working holon, a node no other run has.
 - `weft.runner.run_in_working_tree` makes the same run from Python. The MCP tool `run_intent` reads recorded refs only.
-- [The guide](https://github.com/zwelz3/weft/blob/v0.0.6/docs/guide/project-intents.md#running-the-intent-on-the-working-tree) runs an intent on the working tree step by step.
+- [The guide](https://github.com/zwelz3/weft/blob/v0.0.6/docs/guide/project-intents.md#running-the-intent-on-the-working-tree) runs an intent on the working tree step by step, with the files of its example in `docs/guide/example/6-intent/`.
 
 ### Element content for intents
 
@@ -69,7 +69,7 @@ A project's intent can read the content of the model's elements from the content
 - A project closes the content for one intent with `closed = [{ projection = "content" }]` in the intent's `[intent.<name>]` table. A run of that intent is then denied, exits with 1, and names the projection in `denial`. The summary cannot be closed, and the text of a requirement or a concern is in it.
 - A version holon has a content graph, `{version holon IRI}/projection/content`, only when an intent the configuration offers reads it. No report, page, or validation reads the graph.
 - A run on a recorded ref and a run on the working tree both read the content. The MCP tool `run_intent` reads it on a recorded ref.
-- `models/profile-corpus/` defines the intent `maintenance`, which uses every term of the content graph. [The guide](https://github.com/zwelz3/weft/blob/v0.0.6/docs/guide/project-intents.md#reading-documentation-values-and-project-metadata) writes such an intent step by step, and the section Content graph of the graph contract lists every term and every form of a value.
+- `models/profile-corpus/` defines the intent `maintenance`, which uses every term of the content graph. [The guide](https://github.com/zwelz3/weft/blob/v0.0.6/docs/guide/project-intents.md#reading-documentation-values-and-project-metadata) writes such an intent step by step, with its files in the same directory, and the section Content graph of the graph contract lists every term and every form of a value.
 
 What the content graph does not read is under "What is not built or not read" below.
 
@@ -79,7 +79,7 @@ What the content graph does not read is under "What is not built or not read" be
 - The report graph gives `proj:shortName`, `proj:qualifiedName`, and `proj:declaredName` to every element that declares a short name, whatever its kind and whether or not anything links to it. 0.0.5 named an element of another kind than a requirement, a concern, a verification case, or a part usage only when a link named it. A run of an intent on an element that nothing links to therefore holds the element's names.
 - `proj:definition` links each element the report graph names to each definition the toolkit reports for it.
 - `models/profile-corpus/` defines the intent `prerequisites`, which selects dependencies by kind.
-- Reports do not use the added names. A report labels an element of another kind by its IRI, as in 0.0.5 ([zwelz3/weft#268](https://github.com/zwelz3/weft/issues/268)).
+- Reports do not use the added names. A report labels an element by its IRI when only the added names name it, as in 0.0.5 ([zwelz3/weft#268](https://github.com/zwelz3/weft/issues/268)).
 
 ### Issue status and snapshot scope
 
@@ -88,6 +88,7 @@ An issue snapshot that a project's own synchronization step writes can hold two 
 - The optional column `status` holds the issue system's own status name. The matrix shows it after the state, as `ticket:PROJ-7 (trackedBy, open, In Review)`, and the JSON holds it under `status`. The adapter emits it as `iss:status`.
 - The optional third heading line `# synchronized-scope:` holds the key prefixes the snapshot covers, separated by `;`. A key that a prefix covers and the snapshot does not hold is `not synchronized`, as in 0.0.5. A key of the same issue system that no prefix covers is `outside the snapshot's scope`, and the gap analysis lists it under "Issue keys outside the scope of the issue snapshot". The report's synchronization line states the prefixes. A row whose key starts with none of the prefixes stops the command.
 - Without the line, every key the snapshot does not hold is `not synchronized`, as in 0.0.5.
+- `weft report --compare` compares an issue's state and state reason, and not its status.
 - Weft 0.0.5 ignores the column and refuses a snapshot with the scope line.
 
 ### Run cost
@@ -152,9 +153,9 @@ No IRI that 0.0.5 minted changes, and no existing term's range changes. The norm
 ### Specification and decisions
 
 - R7.14, element content for an intent, is new and `verified`.
-- R7.12 states the run on the working tree, and R7.1 and R7.6 refer to it. R3.1, R6.1, R7.6, R7.7, and R7.8 state the content graph and its template. R8.2 states the gap of a key outside a snapshot's scope. R7.9 gains an acceptance criterion on the merged records of two runs.
+- R7.12 states the run on the working tree, and R7.1 and R7.6 refer to it. R3.1, R6.1, R7.6, R7.7, and R7.8 state the content graph and its template. R8.2 states the gap of a key outside a snapshot's scope. R7.1 and R7.9 each gain an acceptance criterion on the merged records of three runs.
 - Decisions 0023 (the model of Weft is the record), 0025 (trace kinds and element names), and 0026 (issue status and scope) are new, each in state `proposed`.
-- Decision 0010 is amended with the runs on the working tree, the element content, the definition facts on the run's node, and the interior held by reference. Decision 0017 states that the IRI of the working tree's holon is in no output of the service, and decision 0024 states the order in which its pull request and the model of Weft merged.
+- Decision 0010 is amended with the runs on the working tree, the element content, the definition facts and the commits of the holons read on nodes of the run, and the interior held by reference. Decision 0017 states that the IRI of the working tree's holon is in no output of the service, and decision 0024 states the order in which its pull request and the model of Weft merged.
 - The designs of the run on the working tree, of the content projection, and of the `[projections]` and `closed` format are to be confirmed before 1.0 ([zwelz3/weft#269](https://github.com/zwelz3/weft/issues/269)).
 
 ### Documentation
@@ -214,7 +215,7 @@ These are open, as in 0.0.5:
 
 - A run of an intent on a recorded ref derives every recorded ref, so one recorded ref that holds no model, or whose derivation fails, refuses every such run ([zwelz3/weft#232](https://github.com/zwelz3/weft/issues/232)). The message does not name the ref ([zwelz3/weft#258](https://github.com/zwelz3/weft/issues/258)). A run with `--working-tree` is not refused.
 - The `verification-task` intent requires a dictionary entry of the satisfying component, so it fails for a project that has no dictionary source. The service keeps no library cache unless `SYSMLV2_CACHE_DIR` is set ([zwelz3/weft#237](https://github.com/zwelz3/weft/issues/237)).
-- Three inputs are skipped without a message: a source paired with a ref whose table is not committed on that ref, a source added later for an existing tag, and a missing fact whose shape is at `sh:Info` ([zwelz3/weft#243](https://github.com/zwelz3/weft/issues/243)). A model source that a `.gitignore` rule covers is skipped without a message too ([zwelz3/weft#264](https://github.com/zwelz3/weft/issues/264)).
+- Three inputs are skipped without a message: a source paired with a ref whose table is not committed on that ref, a source added later for an existing tag, and a missing fact whose shape is at `sh:Info` ([zwelz3/weft#243](https://github.com/zwelz3/weft/issues/243)). `weft check` and `weft validate` skip a model source that a `.gitignore` rule covers without a message too ([zwelz3/weft#264](https://github.com/zwelz3/weft/issues/264)).
 - `weft intent run` writes JSON and no form a person reads at a terminal ([zwelz3/weft#250](https://github.com/zwelz3/weft/issues/250)).
 - A result of `weft validate` states no source location ([zwelz3/weft#249](https://github.com/zwelz3/weft/issues/249)).
 - `weft sync issues` accepts `--library` and `--deep-library-search` and reads no library ([zwelz3/weft#252](https://github.com/zwelz3/weft/issues/252)).
