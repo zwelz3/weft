@@ -273,13 +273,13 @@ def operation(normative: Graph, expression: Node) -> tuple[str, list[Node]]:
 
 def referenced_element(normative: Graph, expression: Node) -> Node | None:
     """Return the element ``expression`` references by its name, or ``None`` when it is another
-    form of expression.
+    form of expression or names no feature, such as a definition. sysml-toolkit gives an
+    expression that names no feature as its own referent.
     """
     if normative.value(expression, RDF.type) != SYSML.FeatureReferenceExpression:
         return None
     referent = normative.value(expression, TOOLKIT_PROPERTY.referent)
-    owned = (referent, TOOLKIT_PROPERTY.owner, expression) in normative
-    return None if referent is None or owned else referent
+    return None if referent == expression else referent
 
 
 def number_value(normative: Graph, expression: Node) -> int | float | None:
@@ -353,21 +353,22 @@ def quantity_value(normative: Graph, expression: Node) -> Quantity | None:
 
     A quantity is read when its number is a literal with at most one sign,
     before the number or before the quantity (``(-5) [m]``, ``-5 [m]``), and
-    its unit is a reference to an element by its name or an expression
-    :func:`unit_factors` reads. That an element is a measurement reference is
+    its unit is a reference to a feature by its name or an expression
+    :func:`unit_factors` reads. That a feature is a measurement reference is
     not checked.
     """
     operator, arguments = operation(normative, expression)
     sign = operator if operator in SIGNS and len(arguments) == 1 else ""
     if sign:
         operator, arguments = operation(normative, arguments[0])
-    if operator != QUANTITY or len(arguments) != 2:
+    if operator != QUANTITY:
         return None
+    stated_number, stated_unit = arguments
     read = number_value if sign else signed_number
-    number = read(normative, arguments[0])
+    number = read(normative, stated_number)
     if number is None:
         return None
-    unit = referenced_element(normative, arguments[1]) or unit_factors(normative, arguments[1])
+    unit = referenced_element(normative, stated_unit) or unit_factors(normative, stated_unit)
     return None if unit is None else Quantity(Literal(-number if sign == "-" else number), unit)
 
 
@@ -375,7 +376,7 @@ def value_items(normative: Graph, expression: Node) -> list[ValueItem] | None:
     """Return the items the value ``expression`` states, in order.
 
     The forms read are a string, a number with or without a sign, a boolean, a
-    reference to an element by its name, a quantity as :func:`quantity_value`
+    reference to a feature by its name, a quantity as :func:`quantity_value`
     reads it, ``null``, ``()``, and a list of these. A list inside a list is
     replaced by its items.
 
@@ -533,7 +534,7 @@ def element_content(normative: Graph, library_names: Mapping[URIRef, ElementName
 
     Args:
         normative: The normative graph ``weft.normative.derive`` returns.
-        library_names: The names of the standard library's attributes the
+        library_names: The names of the standard library's features the
             model references, by IRI, as ``weft.toolkit.export`` returns them
             for the same sources. The unit of a quantity that is neither in it
             nor in ``normative`` has no name in the content graph.

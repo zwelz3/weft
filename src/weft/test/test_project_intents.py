@@ -1708,6 +1708,26 @@ def test_an_intent_reads_the_element_content_the_working_tree_holds(
     )
 
 
+def migration_sparql(title):
+    """The SPARQL that docs/graph-contract.md gives under the comment ``title``, with the base
+    and the intent of its example replaced by the corpus's."""
+    contract = (ROOT / "docs" / "graph-contract.md").read_text(encoding="utf-8")
+    (text,) = re.findall(
+        rf"^  ```sparql\n  # {re.escape(title)}\n(.*?)^  ```$", contract, re.MULTILINE | re.DOTALL
+    )
+    return text.replace("https://example.org/pump-system/", CORPUS_BASE)
+
+
+@needs_checkout
+def test_the_contracts_query_for_quantities_finds_both_forms_of_a_unit(corpus, library):
+    content = content_of(run(served(corpus, library), CORPUS_CONTENT, focus="SPR-001"))
+    found: dict[str, dict[str, int]] = {}
+    for row in content.query(migration_sparql("Every quantity, in both forms (0.19.0)")).bindings:
+        name, symbol = str(row[Variable("name")]), str(row[Variable("symbol")])
+        found.setdefault(name, {})[symbol] = row[Variable("exponent")].value
+    assert found == {"mass": {"kg": 1}, "greaseDensity": {"kg": 1, "m": -3}}
+
+
 @needs_checkout
 def test_an_integer_too_long_to_read_is_marked_and_stops_no_run(corpus, library, capsys, tmp_path):
     pytest.importorskip("sysmlv2")
