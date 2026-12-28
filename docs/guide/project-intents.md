@@ -257,7 +257,7 @@ The query for `content` reads the content graph alone:
 :caption: intents/queries/part-content.rq
 ```
 
-`proj:documentation` holds the text of a `doc` comment. A feature with a value is a `proj:valuedFeature` of the element that owns it. Each item of its value is a `proj:valueItem` with a `proj:position` and either a `proj:value`, which is a text, a number, or a boolean, or a `proj:valueElement`, which is a reference to an element. An annotation is a `proj:metadata` of the element it annotates, and its values are held as a feature's values are.
+`proj:documentation` holds the text of a `doc` comment. A feature with a value is a `proj:valuedFeature` of the element that owns it. Each item of its value is a `proj:valueItem` with a `proj:position` and either a `proj:value`, which is a text, a number, or a boolean, or a `proj:valueElement`, which is a reference to an element. An annotation is a `proj:metadata` of the element it annotates, and its values are held as a feature's values are. A feature nested in a feature of the annotation is reached by `proj:nestedFeature`, one step for each level.
 
 The shape states each fact as a path from the part:
 
@@ -302,7 +302,7 @@ The documentation text is the one sysml-toolkit gives, which keeps the space bef
 
 A run on a recorded ref reads the content in the same way.
 
-A value with a unit, a formula, a function call, or a feature chain (`mass = 2 [kg]`, `total = a + b`) has no `proj:valueItem`. The feature has `proj:unreadValue` instead, so `UnreadShape` shows that the model states a value the run did not read. A usage has the values it states, and a value its definition states is on the definition. The graph contract lists [every term and every form of a value](../graph-contract.md#content-graph).
+A value with a unit, a formula, a function call, a feature chain, or a real with more digits than an `xsd:double` holds (`mass = 2 [kg]`, `total = a + b`, `pi = 3.1415926535897932`) has no `proj:valueItem`. The feature has `proj:unreadValue` instead, so `UnreadShape` shows that the model states a value the run did not read. A usage has the values it states, and a value its definition states is on the definition. The graph contract lists [every term and every form of a value](../graph-contract.md#content-graph).
 
 The project closes the content for one intent with an entry of its `closed` list:
 

@@ -233,7 +233,7 @@ In a release after 0.0.5, an intent can also read the **content** of the model's
     proj:unreadValue <element/expression> .
 ```
 
-The mass has a unit, so the graph says that the model states a value and does not give it. The context of the version holon states which projection each graph belongs to (`mdl:projectionUse`). The maintainer reconsiders before 1.0 where the content is held ([zwelz3/weft#269](https://github.com/zwelz3/weft/issues/269)). [The graph contract](graph-contract.md#projection-vocabulary) lists every term, and it is the reference for writing a query. The terms of the source holons, such as `dict:` for a dictionary and `tst:` for tests, are in its section [Adapters](graph-contract.md#adapters).
+The mass has a unit, so the graph says that the model states a value and does not give it. The context of a version holon that has a content graph states which projection each graph belongs to (`mdl:projectionUse`). The maintainer reconsiders before 1.0 where the content is held ([zwelz3/weft#269](https://github.com/zwelz3/weft/issues/269)). [The graph contract](graph-contract.md#projection-vocabulary) lists every term, and it is the reference for writing a query. The terms of the source holons, such as `dict:` for a dictionary and `tst:` for tests, are in its section [Adapters](graph-contract.md#adapters).
 
 The boundary is the graph of policy shapes the Weft package ships, one graph that every version holon shares. A project that selects shapes of its own with the `shapes` key adds a second boundary graph to each version holon whose configuration selects them.
 
