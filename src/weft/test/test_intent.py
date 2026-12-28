@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 from holonic import SealedPortalError
 from rdflib import OWL, RDF, RDFS, BNode, Graph, Literal, Namespace, URIRef
+from rdflib.term import Node
 
 from weft import intent
 from weft.configuration import (
@@ -111,11 +112,12 @@ def inventory():
     return graph
 
 
-def pump_project(closed=(), intents=(TASK,)):
+def pump_project(closed=(), intents=(TASK,), main="a" * 40, tests="d" * 40):
     """A project offering ``intents``, whose ``main`` holds a requirement its component
     satisfies and a verification case of the component that uses one test, with a
     dictionary and a test inventory paired with ``main``, and an empty tag ``v1``. The
-    inventory holds that test and another tagged with the requirement."""
+    inventory holds that test and another tagged with the requirement. ``main`` resolved
+    to the commit ``main``, and the inventory was read at the commit ``tests``."""
     configuration = Configuration(
         BASE,
         repository="https://example.org/pump.git",
@@ -125,12 +127,12 @@ def pump_project(closed=(), intents=(TASK,)):
     )
     empty = Projection(Graph(), Graph(), [])
     versions = [
-        Version(MAIN, "a" * 40, Graph(), projection(), configuration, "a" * 40),
+        Version(MAIN, main, Graph(), projection(), configuration, main),
         Version(V1, "b" * 40, Graph(), empty, configuration, "b" * 40),
     ]
     sources = [
         Source(DICTIONARY_SOURCE, dictionary(), "c" * 40, MAIN),
-        Source(TESTS_SOURCE, inventory(), "d" * 40, MAIN),
+        Source(TESTS_SOURCE, inventory(), tests, MAIN),
     ]
     return configuration, build_holons(configuration, versions, sources)
 
@@ -191,6 +193,20 @@ def associated(record, agent):
     }
 
 
+def commits_read(record, working=None):
+    """The commits each traversal of ``record`` states, by the holon the traversal read: of
+    every run, or of the run whose working holon is ``working``."""
+    read: dict[Node, set[Node]] = {}
+    for traversal, commit in record.subject_objects(MODEL.usedCommit):
+        assert (traversal, RDF.type, PROV.Activity) in record
+        (generated,) = record.objects(traversal, PROV.generated)
+        if working in (None, generated):
+            for used in record.objects(traversal, PROV.used):
+                if (generated, PROV.wasDerivedFrom, used) in record:
+                    read.setdefault(used, set()).add(commit)
+    return read
+
+
 def test_a_runs_provenance_names_its_agent_and_the_commit_the_ref_resolved_to():
     configuration, dataset = pump_project()
     run = run_intent(dataset, configuration, read_intent(TASK), "main", str(REQUIREMENT), AGENT)
@@ -199,16 +215,41 @@ def test_a_runs_provenance_names_its_agent_and_the_commit_the_ref_resolved_to():
     agent = URIRef(run.agent)
     assert len(associated(run.provenance, agent)) == 4
     version = URIRef(f"{BASE}holon/branch/main")
-    assert run.provenance.value(version, MODEL.commit) == Literal(run.commit)
+    assert commits_read(run.provenance)[version] == {Literal(run.commit)}
     assert run.provenance.value(version, MODEL.refName) == Literal("refs/heads/main")
     plans = set(run.provenance.objects(None, PROV.hadPlan))
     assert plans == {
         URIRef(template(BASE, TASK, kind, name))
         for kind, name in (("branch", "main"), ("source", "dictionary"), ("source", "tests"))
     }
-    assert run.provenance.value(URIRef(source_holon(BASE, "tests")), MODEL.sourceCommit) == (
-        Literal("d" * 40)
-    )
+    assert commits_read(run.provenance)[URIRef(source_holon(BASE, "tests"))] == {Literal("d" * 40)}
+
+
+def test_the_records_of_runs_of_a_shipped_intent_merge_after_the_ref_or_a_source_moves():
+    states = [("a" * 40, "d" * 40), ("e" * 40, "d" * 40), ("e" * 40, "f" * 40)]
+    version, tests = URIRef(f"{BASE}holon/branch/main"), URIRef(source_holon(BASE, "tests"))
+    merged, expected = Graph(), set()
+    for main, read_at in states:
+        configuration, dataset = pump_project(main=main, tests=read_at)
+        run = run_intent(dataset, configuration, read_intent(TASK), "main", str(REQUIREMENT), AGENT)
+        (working,) = set(run.provenance.subjects(PROV.wasDerivedFrom, None))
+        expected |= {(working, version, Literal(main)), (working, tests, Literal(read_at))}
+        merged += run.provenance
+    several = {
+        (subject, predicate)
+        for subject, predicate in merged.subject_predicates()
+        if str(predicate).startswith(str(MODEL))
+        and len(set(merged.objects(subject, predicate))) > 1
+    }
+    assert not several
+    assert not {MODEL.commit, MODEL.sourceCommit} & set(merged.predicates())
+    found = {
+        (working, holon, commit)
+        for working, holon in merged.subject_objects(PROV.wasDerivedFrom)
+        for commit in commits_read(merged, working).get(holon, ())
+    }
+    assert expected <= found
+    assert len(found) == 3 * 3
 
 
 def test_a_completed_run_leaves_no_working_holon_and_the_same_portals_and_templates():

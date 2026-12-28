@@ -1223,6 +1223,7 @@ TICKETS = f"{CORPUS_BASE}ticket/"
 CORPUS_PREREQUISITES = "prerequisites"
 CORPUS_CONTENT = "maintenance"
 CORPUS_SOURCES = ("issues-main", "test-inventory-main", "tickets-main")
+CORPUS_MAIN = f"{CORPUS_BASE}holon/branch/main"
 
 
 @pytest.fixture(scope="module")
@@ -1243,6 +1244,25 @@ def corpus(tmp_path_factory):
     write(top, {path: re.sub(r'^at = "[0-9a-f]{40}"', f'at = "{first}"', text, flags=re.MULTILINE)})
     git(top, "commit", "-q", "-a", "-m", "Read the test reports at the first commit")
     return top / CORPUS_PATH
+
+
+def migration_sparql(title):
+    """The SPARQL that docs/graph-contract.md gives under the comment ``title``, with the base
+    and the intent of its example replaced by the corpus's."""
+    contract = (ROOT / "docs" / "graph-contract.md").read_text(encoding="utf-8")
+    (text,) = re.findall(
+        rf"^  ```sparql\n  # {re.escape(title)}\n(.*?)^  ```$", contract, re.MULTILINE | re.DOTALL
+    )
+    return text.replace("https://example.org/pump-system/", CORPUS_BASE)
+
+
+def commits_read(record):
+    """The commit of each holon that each run of ``record`` read, as the rows of the query
+    docs/graph-contract.md gives a reader of 0.18.0: the run, the holon, and the commit."""
+    rows = record.query(migration_sparql("After (0.18.0)")).bindings
+    found = {tuple(row[Variable(name)] for name in ("run", "holon", "commit")) for row in rows}
+    assert len(found) == len(rows)
+    return found
 
 
 @needs_checkout
@@ -1284,9 +1304,11 @@ def test_the_corpus_intent_runs_on_a_requirement_that_holds_what_it_requires(
     assert {str(name) for name in content.objects(None, TEST.name)} == tests
     head = git(corpus, "rev-parse", "HEAD")
     record = provenance_of(ran)
-    for name in CORPUS_SOURCES:
-        read = URIRef(source_holon(CORPUS_BASE, name))
-        assert (read, MODEL.sourceCommit, Literal(head)) in record
+    (working,) = set(record.subjects(PROV.wasDerivedFrom, None))
+    assert commits_read(record) == {
+        (working, URIRef(read), Literal(head))
+        for read in (CORPUS_MAIN, *(source_holon(CORPUS_BASE, name) for name in CORPUS_SOURCES))
+    }
     assert stated_of(record) == {
         (MODEL.definitionHeadNamesCommit, Literal(True)),
         (MODEL.definitionHead, Literal(head)),
@@ -1630,7 +1652,9 @@ def test_an_intent_reads_documentation_values_and_project_metadata_at_a_recorded
     assert_seal_kit(content_of(ran))
     version = URIRef(f"{CORPUS_BASE}holon/branch/main")
     record = provenance_of(ran)
-    assert (version, MODEL.commit, Literal(git(corpus, "rev-parse", "HEAD"))) in record
+    head = Literal(git(corpus, "rev-parse", "HEAD"))
+    assert {(holon, commit) for _, holon, commit in commits_read(record)} == {(version, head)}
+    assert len(set(record.subjects(PROV.used, version))) == 2
 
 
 def ran_on_working_tree(capsys, top, library, *arguments, focus="P-1", name=REVIEW):
@@ -1810,7 +1834,7 @@ def test_a_run_on_the_working_tree_reads_the_edited_file_and_names_head_and_what
         (MODEL.definitionDiffersFromHead, Literal(False)),
     }
     assert not list(record.predicate_objects(WORKING_TREE))
-    assert not {MODEL.commit, MODEL.refName} & set(record.predicates())
+    assert not {MODEL.commit, MODEL.usedCommit, MODEL.refName} & set(record.predicates())
     assert (None, None, URIRef(f"{BASE}holon/branch/main")) not in record
     assert errors == [
         f"weft: read the working tree; these files differ from HEAD ({head}): pump.sysml",
@@ -2104,8 +2128,7 @@ def test_the_records_of_runs_on_the_working_tree_and_on_a_ref_merge_without_a_co
     merged = provenance_of(recorded) + clean + dirty
     values = values_of_model_terms(merged)
     assert {predicate for _, predicate in values} >= {
-        MODEL.commit,
-        MODEL.sourceCommit,
+        MODEL.usedCommit,
         MODEL.workingTreeHead,
         MODEL.filesDifferFromHead,
         MODEL.definitionHeadNamesCommit,
@@ -2115,16 +2138,6 @@ def test_the_records_of_runs_on_the_working_tree_and_on_a_ref_merge_without_a_co
     assert {len(found) for found in values.values()} == {1}
     assert set(merged.objects(None, MODEL.filesDifferFromHead)) == {Literal(True), Literal(False)}
     assert len(set(merged.objects(None, MODEL.workingTreeHead))) == 2
-
-
-def migration_sparql(title):
-    """The SPARQL that docs/graph-contract.md gives under the comment ``title``, with the base
-    and the intent of its example replaced by the corpus's."""
-    contract = (ROOT / "docs" / "graph-contract.md").read_text(encoding="utf-8")
-    (text,) = re.findall(
-        rf"^  ```sparql\n  # {re.escape(title)}\n(.*?)^  ```$", contract, re.MULTILINE | re.DOTALL
-    )
-    return text.replace("https://example.org/pump-system/", CORPUS_BASE)
 
 
 @needs_checkout
@@ -2183,6 +2196,128 @@ def test_the_contracts_update_converts_a_record_that_an_earlier_version_wrote(co
     assert row[Variable("head")] == Literal(git(corpus, "rev-parse", "HEAD"))
     earlier.update(migration_sparql("Convert one record (0.15.4 to 0.16.3)"))
     assert set(earlier) == set(record)
+
+
+SHIPPED_TABLE = f"\n[intent.{TASK}]\n"
+PINNED_TABLES = ("issues-main", "test-inventory-main")
+"""The source tables that the two intents of the merge test read between them, and that the
+test gives a commit."""
+
+
+def pinned(top, commit):
+    """Write the configuration of ``top`` with each table of :data:`PINNED_TABLES` read at
+    ``commit``, and with the shipped intent offered."""
+    text = (top / CONFIGURATION_FILE).read_text(encoding="utf-8")
+    for name in PINNED_TABLES:
+        text = re.sub(
+            rf'(\[source\.{name}\]\n(?:(?!at = )[^\[\n]+\n)*)(?:at = "[0-9a-f]+"\n)?',
+            rf'\1at = "{commit}"\n',
+            text,
+        )
+    write(top, {CONFIGURATION_FILE: text.replace(SHIPPED_TABLE, "") + SHIPPED_TABLE})
+
+
+def several_values(record):
+    """Each subject and term of the model vocabulary that has several values in ``record``."""
+    return {key for key, found in values_of_model_terms(record).items() if len(found) > 1}
+
+
+@needs_checkout
+@pytest.mark.parametrize("name", [CORPUS_INTENT, TASK])
+def test_the_records_of_runs_on_a_ref_merge_after_the_ref_moves_or_a_source_is_read_elsewhere(
+    corpus_copy, library, capsys, name
+):
+    """The second run follows a move of ``main``, and the third a change of the commit two
+    source tables are read at."""
+    pytest.importorskip("sysmlv2")
+    version = URIRef(CORPUS_MAIN)
+    reads = {URIRef(source_holon(CORPUS_BASE, table)) for table in PINNED_TABLES}
+    first = git(corpus_copy, "rev-parse", "HEAD")
+    pinned(corpus_copy, first)
+    git(corpus_copy, "commit", "-q", "-a", "-m", "Offer the shipped intent")
+    merged, expected = Graph(), set()
+    heads: list[str] = []
+    for step in ("as committed", "after main moves", "after the tables name another commit"):
+        if step == "after main moves":
+            git(corpus_copy, "commit", "-q", "--allow-empty", "-m", "Move main")
+        if step == "after the tables name another commit":
+            pinned(corpus_copy, heads[-1])
+            git(corpus_copy, "commit", "-q", "-a", "-m", "Read two tables at another commit")
+        heads.append(git(corpus_copy, "rev-parse", "HEAD"))
+        read_at = heads[1] if len(heads) == 3 else first
+        _, ran = ran_by_command(capsys, corpus_copy, library, name, "main", "--focus", "SYS-001")
+        record = provenance_of(ran)
+        (working,) = set(record.subjects(PROV.wasDerivedFrom, None))
+        traversed = set(record.objects(working, PROV.wasDerivedFrom))
+        assert version in traversed and traversed & reads
+        expected.add((working, version, Literal(heads[-1])))
+        expected |= {(working, source, Literal(read_at)) for source in traversed & reads}
+        merged += record
+    assert len(set(heads)) == 3
+    assert not several_values(merged)
+    assert not {MODEL.commit, MODEL.sourceCommit} & set(merged.predicates())
+    found = commits_read(merged)
+    assert found >= expected
+    assert len({(working, holon) for working, holon, _ in found}) == len(found)
+    for read in (version, *reads):
+        assert set(merged.predicates(read)) <= {MODEL.refName}
+
+
+@needs_checkout
+@pytest.mark.parametrize("name", [CORPUS_INTENT, TASK])
+def test_the_records_of_runs_on_the_working_tree_merge_after_a_source_is_read_elsewhere(
+    corpus_copy, library, capsys, name
+):
+    pytest.importorskip("sysmlv2")
+    reads = {URIRef(source_holon(CORPUS_BASE, table)) for table in PINNED_TABLES}
+    merged, expected = Graph(), set()
+    for _ in range(2):
+        commit = git(corpus_copy, "rev-parse", "HEAD")
+        pinned(corpus_copy, commit)
+        _, ran, _ = ran_on_working_tree(capsys, corpus_copy, library, focus="SYS-001", name=name)
+        record = provenance_of(ran)
+        (working,) = set(record.subjects(PROV.wasDerivedFrom, None))
+        traversed = set(record.objects(working, PROV.wasDerivedFrom))
+        assert traversed & reads
+        expected |= {(working, source, Literal(commit)) for source in traversed & reads}
+        merged += record
+        git(corpus_copy, "commit", "-q", "-a", "-m", "Read two tables at a commit")
+    assert not several_values(merged)
+    assert commits_read(merged) == expected
+    assert len({commit for _, _, commit in expected}) == 2
+    for read in (CORPUS_TREE, *reads):
+        assert not list(merged.predicate_objects(read))
+
+
+def record_before_0_18(record):
+    """``record`` as 0.17.0 wrote it: each commit on the holon read, a version holon's as
+    ``mdl:commit`` and a source holon's as ``mdl:sourceCommit``."""
+    earlier = Graph()
+    for subject, predicate, value in record:
+        if predicate != MODEL.usedCommit:
+            earlier.add((subject, predicate, value))
+    for _, holon, commit in commits_read(record):
+        term = MODEL.sourceCommit if "/holon/source/" in holon else MODEL.commit
+        earlier.add((holon, term, commit))
+    return earlier
+
+
+@needs_checkout
+def test_the_contracts_update_converts_a_record_whose_commits_are_on_the_holons_read(
+    corpus, library
+):
+    project = served(corpus, library)
+    for name, focus in ((CORPUS_CONTENT, "SPR-001"), (CORPUS_INTENT, "SYS-001")):
+        record = provenance_of(run(project, name, focus=focus))
+        earlier = record_before_0_18(record)
+        assert not list(earlier.triples((None, MODEL.usedCommit, None)))
+        rows = earlier.query(migration_sparql("Before (0.17.0 and earlier)")).bindings
+        assert {
+            tuple(row[Variable(name)] for name in ("run", "holon", "commit")) for row in rows
+        } == commits_read(record)
+        assert rows
+        earlier.update(migration_sparql("Convert one record (0.17.0 and earlier)"))
+        assert set(earlier) == set(record)
 
 
 @needs_checkout
@@ -2300,5 +2435,7 @@ def test_a_run_on_the_working_tree_reads_a_source_with_a_commit_at_that_commit(
     )
     assert status == 0
     read = URIRef(source_holon(CORPUS_BASE, "issues-main"))
-    assert set(provenance_of(ran).predicate_objects(read)) == {(MODEL.sourceCommit, Literal(head))}
+    record = provenance_of(ran)
+    assert not list(record.predicate_objects(read))
+    assert {(holon, commit) for _, holon, commit in commits_read(record)} == {(read, Literal(head))}
     assert ran["working_tree"]["changed"] == [f"{CORPUS_PATH}/{CONFIGURATION_FILE}"]
