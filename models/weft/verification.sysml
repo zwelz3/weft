@@ -224,7 +224,11 @@ package WeftVerification {
 				"test:src/weft/test/test_element_content.py::test_the_content_graph_is_read_only_and_refs_at_one_commit_share_it",
 				"test:src/weft/test/test_element_content.py::test_the_content_graph_changes_no_result_of_a_version_holons_shapes",
 				"test:src/weft/test/test_element_content.py::test_closing_the_content_projection_suspends_its_template_and_no_other",
-				"test:src/weft/test/test_configuration.py::test_a_project_closes_the_content_projection_beside_a_source_of_the_same_name"
+				"test:src/weft/test/test_configuration.py::test_a_project_closes_the_content_projection_beside_a_source_of_the_same_name",
+				"test:src/weft/test/test_element_content.py::test_a_value_nested_in_an_annotation_is_reached_from_it_feature_by_feature",
+				"test:src/weft/test/test_element_content.py::test_no_value_of_a_standard_library_annotation_is_held_at_any_depth",
+				"test:src/weft/test/test_element_content.py::test_a_feature_of_a_profile_element_is_not_held",
+				"test:src/weft/test/test_element_content.py::test_a_run_gives_each_template_the_graphs_of_its_projection_alone"
 			);
 		}
 	}
@@ -469,7 +473,11 @@ package WeftVerification {
 				"test:src/weft/test/test_element_content.py::test_the_content_graph_is_read_only_and_refs_at_one_commit_share_it",
 				"test:src/weft/test/test_element_content.py::test_the_content_graph_changes_no_result_of_a_version_holons_shapes",
 				"test:src/weft/test/test_element_content.py::test_closing_the_content_projection_suspends_its_template_and_no_other",
-				"test:src/weft/test/test_configuration.py::test_a_project_closes_the_content_projection_beside_a_source_of_the_same_name"
+				"test:src/weft/test/test_configuration.py::test_a_project_closes_the_content_projection_beside_a_source_of_the_same_name",
+				"test:src/weft/test/test_element_content.py::test_a_value_nested_in_an_annotation_is_reached_from_it_feature_by_feature",
+				"test:src/weft/test/test_element_content.py::test_no_value_of_a_standard_library_annotation_is_held_at_any_depth",
+				"test:src/weft/test/test_element_content.py::test_a_feature_of_a_profile_element_is_not_held",
+				"test:src/weft/test/test_element_content.py::test_a_run_gives_each_template_the_graphs_of_its_projection_alone"
 			);
 		}
 	}
@@ -598,7 +606,11 @@ package WeftVerification {
 				"test:src/weft/test/test_element_content.py::test_the_content_graph_is_read_only_and_refs_at_one_commit_share_it",
 				"test:src/weft/test/test_element_content.py::test_the_content_graph_changes_no_result_of_a_version_holons_shapes",
 				"test:src/weft/test/test_element_content.py::test_closing_the_content_projection_suspends_its_template_and_no_other",
-				"test:src/weft/test/test_configuration.py::test_a_project_closes_the_content_projection_beside_a_source_of_the_same_name"
+				"test:src/weft/test/test_configuration.py::test_a_project_closes_the_content_projection_beside_a_source_of_the_same_name",
+				"test:src/weft/test/test_element_content.py::test_a_value_nested_in_an_annotation_is_reached_from_it_feature_by_feature",
+				"test:src/weft/test/test_element_content.py::test_no_value_of_a_standard_library_annotation_is_held_at_any_depth",
+				"test:src/weft/test/test_element_content.py::test_a_feature_of_a_profile_element_is_not_held",
+				"test:src/weft/test/test_element_content.py::test_a_run_gives_each_template_the_graphs_of_its_projection_alone"
 			);
 		}
 	}
