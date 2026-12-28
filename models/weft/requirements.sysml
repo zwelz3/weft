@@ -1296,7 +1296,9 @@ package WeftRequirements {
 					"test:src/weft/test/test_element_content.py::test_the_content_graph_is_the_same_under_every_hash_seed",
 					"test:src/weft/test/test_project_intents.py::test_an_integer_too_long_to_read_is_marked_and_stops_no_run",
 					"test:src/weft/test/test_element_content.py::test_a_unit_is_referenced_by_its_omg_identifier_and_named_and_nothing_else_is_held_of_it",
-					"test:src/weft/test/test_element_content.py::test_the_library_names_give_the_content_graph_the_names_of_units_and_nothing_else"
+					"test:src/weft/test/test_element_content.py::test_the_library_names_give_the_content_graph_the_names_of_units_and_nothing_else",
+					"test:src/weft/test/test_element_content.py::test_the_factors_of_a_unit_are_the_references_of_its_expression_and_are_not_merged",
+					"test:src/weft/test/test_element_content.py::test_the_factors_of_the_longest_unit_the_toolkit_parses_are_read"
 				);
 				trackedBy = (
 					"issue:206",
