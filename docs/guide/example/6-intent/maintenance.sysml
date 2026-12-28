@@ -1,4 +1,6 @@
 package ThermostatMaintenance {
+	private import ISQ::*;
+	private import SI::*;
 	private import ScalarValues::*;
 
 	metadata def Maintenance {
@@ -10,7 +12,8 @@ package ThermostatMaintenance {
 
 	part <'BAT-1'> battery : Battery {
 		doc /* The cell that powers the display when the mains supply fails. */
-		attribute voltage : Real = 1.5;
+		attribute cells : Integer = 2;
+		attribute mass : MassValue = 23 [g];
 		attribute tools : String [0..*] ordered = ("screwdriver", "gloves");
 		@Maintenance {
 			crew = "field service";
