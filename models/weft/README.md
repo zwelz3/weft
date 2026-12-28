@@ -199,4 +199,4 @@ git checkout -- models/weft/weft.toml
 
 The report's matrix has 70 rows. Its gap analysis lists 11 requirements with no verification case, the same 11 with the method test and no traced test, and 24 with no issue. It lists 15 requirements that are not built, in 23 entries, one for each component a requirement constrains. The other kinds have no entry. The report reads no source holon. `weft docs` writes 27 pages into `review/`, which stays untracked until the reviewer removes it.
 
-The pull request has no base to compare the model with, because `main` holds no model, and `weft report --compare main` stops with a message that says so. The comparison applies from the first change to the model after the merge. A review of this pull request also covers the list under "What the tests check" of what the tests leave to review.
+`weft report <branch> --compare main` adds the comparison with the model `main` holds. The review also covers the list under "What the tests check" of what the tests leave to review.
