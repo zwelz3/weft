@@ -484,11 +484,16 @@ This specification states what Weft builds, as requirements with acceptance crit
   - constrains: IntentRunner
   - acceptance: Given an intent and a ref, when the runner runs it, then the provenance record in the result holds a `prov:Activity` associated with the agent and names the commit the ref resolved to.
   - acceptance: Given a completed run, when the store is read, then the working holon is absent and the store holds the same portals and templates as before the run.
+  - acceptance: Given the provenance records of three runs of an intent on a recorded ref, the second made after the ref moves and the third after a source table names another commit, when the three are merged, then no subject has two values of one term of the model vocabulary, and each run names the commit of every holon it read.
   - verifiedBy: src/weft/test/test_intent.py::test_a_runs_provenance_names_its_agent_and_the_commit_the_ref_resolved_to
   - verifiedBy: src/weft/test/test_intent.py::test_a_completed_run_leaves_no_working_holon_and_the_same_portals_and_templates
   - verifiedBy: src/weft/test/test_intent.py::test_a_conforming_run_returns_what_the_shape_reaches_from_the_focus
   - verifiedBy: src/weft/test/test_intent.py::test_a_run_with_a_violation_returns_no_content_and_names_each_missing_path
   - verifiedBy: src/weft/test/test_intent.py::test_a_run_that_raises_leaves_the_store_as_it_was
+  - verifiedBy: src/weft/test/test_intent.py::test_the_records_of_runs_of_a_shipped_intent_merge_after_the_ref_or_a_source_moves
+  - verifiedBy: src/weft/test/test_project_intents.py::test_the_records_of_runs_on_a_ref_merge_after_the_ref_moves_or_a_source_is_read_elsewhere
+  - verifiedBy: src/weft/test/test_project_intents.py::test_the_contracts_update_converts_a_record_whose_commits_are_on_the_holons_read
+  - verifiedBy: src/weft/test/test_project_intents.py::test_the_contracts_note_reads_and_converts_a_graph_of_an_earlier_record_and_later_ones
 
 - R7.2 Weft MUST ship the verification status intent for a requirement, which holds the requirement, its satisfy claims, the verification cases that verify it, and the latest result of each case's tests.
   - priority: MUST
@@ -647,6 +652,7 @@ This specification states what Weft builds, as requirements with acceptance crit
   - acceptance: Given the provenance records of two runs on the working tree with different commits of `HEAD`, one with an edit and one without, and the record of a run on a recorded ref, when the three are merged, then no subject has two values of one term of the model vocabulary.
   - acceptance: Given a command line that gives neither a ref nor `--working-tree`, or gives both, when the command runs, then it ends with status 2 and writes nothing to standard output, and a ref given after an option is read as the ref.
   - acceptance: Given a checked-out branch that is not the ref marked current and a source table that names the branch, when the command runs an intent with `--working-tree`, then its output names the tables whose files the run read and names the branch's table as left out.
+  - acceptance: Given the provenance records of two runs on the working tree between which the commit that a source table names changes, when the two are merged, then no subject has two values of one term of the model vocabulary, and each run names the commit that source holon's file was read at.
   - verifiedBy: src/weft/test/test_project_intents.py::test_the_command_runs_the_corpus_intent_and_passes
   - verifiedBy: src/weft/test/test_project_intents.py::test_a_requirement_without_a_property_fails_the_function_and_the_command_by_its_path
   - verifiedBy: src/weft/test/test_project_intents.py::test_a_closed_input_ends_the_command_with_a_denial_that_names_the_template
@@ -674,6 +680,7 @@ This specification states what Weft builds, as requirements with acceptance crit
   - verifiedBy: src/weft/test/test_project_intents.py::test_a_run_on_the_working_tree_reads_the_library_it_is_given
   - verifiedBy: src/weft/test/test_project_intents.py::test_a_run_on_the_working_tree_refuses_a_source_file_replaced_by_a_symbolic_link
   - verifiedBy: src/weft/test/test_project_intents.py::test_the_records_of_runs_on_the_working_tree_and_on_a_ref_merge_without_a_conflict
+  - verifiedBy: src/weft/test/test_project_intents.py::test_the_records_of_runs_on_the_working_tree_merge_after_a_source_is_read_elsewhere
   - verifiedBy: src/weft/test/test_project_intents.py::test_a_run_names_the_checked_out_branchs_source_tables_that_it_leaves_out
   - verifiedBy: src/weft/test/test_cli.py::test_the_ref_of_a_run_is_read_before_between_and_after_the_options
   - verifiedBy: src/weft/test/test_cli.py::test_a_command_line_of_a_run_that_argparse_refuses_says_what_it_lacks

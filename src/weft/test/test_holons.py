@@ -1162,7 +1162,7 @@ def test_the_fprime_holons_use_every_model_term_and_each_holon_kind(fprime_holon
     ]
     used = {predicate for graph in graphs for _, predicate, _ in graph}
     unused = WORKING_TREE_TERMS | SYNCHRONIZATION_TERMS | DEFINITION_TERMS
-    unused |= {MODEL.filesDifferFromHead, MODEL.projectionUse}
+    unused |= {MODEL.filesDifferFromHead, MODEL.projectionUse, MODEL.usedCommit}
     assert unused <= terms
     assert terms - unused <= used
     assert not unused & used

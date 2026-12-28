@@ -560,18 +560,23 @@ The **provenance** is a record, in the W3C vocabulary PROV-O, of what the run re
 
 ```turtle
 <urn:prov:traversal:925a1847ffde> a prov:Activity ;
+    prov:generated <holon/working/…> ;
     prov:used <holon/model/template/verification-task/source/dictionary-fa2fe56> ,
         <holon/source/dictionary-fa2fe56> ;
-    prov:wasAssociatedWith <agent/example-agent%2F1%2E0> .
+    prov:wasAssociatedWith <agent/example-agent%2F1%2E0> ;
+    mdl:usedCommit "94234847af70b7c414e083cb8ff85dd139d48e5a" .
+
+<urn:prov:traversal:…> a prov:Activity ;
+    prov:generated <holon/working/…> ;
+    prov:used <holon/model/template/verification-task/tag/fprime-capture> ,
+        <holon/tag/fprime-capture> ;
+    mdl:usedCommit "ddb32e50a9eb3e6d3bdd36fbb1250ba5d5bd2e5c" .
     # …
 
-<holon/tag/fprime-capture> mdl:refName "refs/tags/fprime-capture" ;
-    mdl:commit "ddb32e50a9eb3e6d3bdd36fbb1250ba5d5bd2e5c" .
-
-<holon/source/dictionary-fa2fe56> mdl:sourceCommit "94234847af70b7c414e083cb8ff85dd139d48e5a" .
+<holon/tag/fprime-capture> mdl:refName "refs/tags/fprime-capture" .
 ```
 
-A reader who receives the content later can tell from this record which state of the repository it describes.
+A reader who receives the content later can tell from this record which state of the repository it describes. Each commit is stated on the traversal that read the holon. A traversal belongs to one run, so the commits of two runs stay apart when their records are merged, as the statements about a project intent's definition do (below).
 
 #### A run with a missing fact returns findings
 
@@ -672,7 +677,7 @@ The files are read from the working tree, and git must track each one (`git add`
 `issue-status` answers a question that `verification-task` does not: what is the state of the issues that track a requirement? A model names those issues in its `TraceLinks` metadata, and an issue snapshot, a CSV file that `weft sync issues` or a project's own script writes, holds their titles and states. This is `issue-status/intent.toml`:
 
 ```toml
-contract = "0.19.0"
+contract = "0.20.0"
 label = "Status of the issues that track a requirement"
 focus = "RequirementShape"
 version = "tracked-requirement.rq"

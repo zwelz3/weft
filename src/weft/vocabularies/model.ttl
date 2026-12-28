@@ -1,6 +1,7 @@
 @prefix cga: <urn:holonic:ontology:> .
 @prefix mdl: <https://example.org/weft/model-vocab#> .
 @prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix vs: <http://www.w3.org/2003/06/sw-vocab-status/ns#> .
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
@@ -159,6 +160,15 @@ mdl:sourceCommit
     rdfs:label "source commit" ;
     rdfs:comment "The full hash of the commit a source holon's file was read at." ;
     rdfs:domain cga:Holon ;
+    rdfs:range xsd:string ;
+    vs:term_status "draft" .
+
+mdl:usedCommit
+    a owl:DatatypeProperty ;
+    rdfs:isDefinedBy mdl: ;
+    rdfs:label "used commit" ;
+    rdfs:comment "The full hash of the commit of the holon a traversal of a run of an intent read, in the run's provenance record, on the traversal's activity: for a version holon the commit its ref resolved to, and for a source holon the commit its file was read at. Absent when the holon was read from the working tree." ;
+    rdfs:domain prov:Activity ;
     rdfs:range xsd:string ;
     vs:term_status "draft" .
 

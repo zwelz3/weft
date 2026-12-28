@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from holonic import HolonicDataset, MembraneHealth, MembraneResult, SealedPortalError
-from rdflib import Graph, Literal, Namespace, URIRef
+from rdflib import PROV, Graph, Literal, Namespace, URIRef
 
 from weft import __version__
 from weft.configuration import (
@@ -168,9 +168,9 @@ class IntentRun(NamedTuple):
     agent: str
     """The IRI of the agent the run's provenance names."""
     provenance: Graph
-    """The PROV-O record of the run's traversals and validation, with the commit each
-    holon it read was derived from or read at, and the state of a project intent's
-    definition."""
+    """The PROV-O record of the run's traversals and validation, each traversal with the
+    commit the holon it read was derived from or read at, and the state of a project
+    intent's definition."""
     report: MembraneResult | None
     """The working holon's membrane validation, or ``None`` for a denied run."""
     findings: list[Finding]
@@ -382,10 +382,12 @@ def provenance(
     """Return the working holon's PROV-O record with the commit of each holon in ``read``.
 
     The record is the working holon's context graph without holonic's
-    ``cga:lastProjectionHash``, each holon read with its ``mdl:refName``
-    and ``mdl:commit`` or its ``mdl:sourceCommit`` from the model holon's
-    description, the triples :func:`definition_state` returns, and for a run
-    on the working tree those :func:`working_tree_state` returns.
+    ``cga:lastProjectionHash``, the ``mdl:refName`` of each holon read, the
+    triples :func:`definition_state` returns, and for a run on the working
+    tree those :func:`working_tree_state` returns. Each traversal of the run
+    states as ``mdl:usedCommit`` the ``mdl:commit`` or the
+    ``mdl:sourceCommit`` that the model holon's description records for the
+    holon it read. The record states no commit on a holon in ``read``.
     """
     record = definition_state(working, definition)
     if working_tree is not None:
@@ -396,9 +398,12 @@ def provenance(
             if triple[1] != CGA.lastProjectionHash:
                 record.add(triple)
     for holon in read:
-        for predicate in (MODEL.refName, MODEL.commit, MODEL.sourceCommit):
-            for value in model.objects(holon, predicate):
-                record.add((holon, predicate, value))
+        for name in model.objects(holon, MODEL.refName):
+            record.add((holon, MODEL.refName, name))
+        commits = [*model.objects(holon, MODEL.commit), *model.objects(holon, MODEL.sourceCommit)]
+        for traversal in set(record.subjects(PROV.used, holon)):
+            for commit in commits:
+                record.add((traversal, MODEL.usedCommit, commit))
     return record
 
 
