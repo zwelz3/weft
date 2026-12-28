@@ -493,6 +493,7 @@ This specification states what Weft builds, as requirements with acceptance crit
   - verifiedBy: src/weft/test/test_intent.py::test_the_records_of_runs_of_a_shipped_intent_merge_after_the_ref_or_a_source_moves
   - verifiedBy: src/weft/test/test_project_intents.py::test_the_records_of_runs_on_a_ref_merge_after_the_ref_moves_or_a_source_is_read_elsewhere
   - verifiedBy: src/weft/test/test_project_intents.py::test_the_contracts_update_converts_a_record_whose_commits_are_on_the_holons_read
+  - verifiedBy: src/weft/test/test_project_intents.py::test_the_contracts_note_reads_and_converts_a_graph_of_an_earlier_record_and_later_ones
 
 - R7.2 Weft MUST ship the verification status intent for a requirement, which holds the requirement, its satisfy claims, the verification cases that verify it, and the latest result of each case's tests.
   - priority: MUST

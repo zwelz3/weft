@@ -878,7 +878,8 @@ package WeftRequirements {
 					"test:src/weft/test/test_intent.py::test_a_run_that_raises_leaves_the_store_as_it_was",
 					"test:src/weft/test/test_intent.py::test_the_records_of_runs_of_a_shipped_intent_merge_after_the_ref_or_a_source_moves",
 					"test:src/weft/test/test_project_intents.py::test_the_records_of_runs_on_a_ref_merge_after_the_ref_moves_or_a_source_is_read_elsewhere",
-					"test:src/weft/test/test_project_intents.py::test_the_contracts_update_converts_a_record_whose_commits_are_on_the_holons_read"
+					"test:src/weft/test/test_project_intents.py::test_the_contracts_update_converts_a_record_whose_commits_are_on_the_holons_read",
+					"test:src/weft/test/test_project_intents.py::test_the_contracts_note_reads_and_converts_a_graph_of_an_earlier_record_and_later_ones"
 				);
 				trackedBy = "issue:40";
 				decidedBy = "decision:0010";
