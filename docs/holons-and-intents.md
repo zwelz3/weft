@@ -121,7 +121,7 @@ Weft builds three kinds of holon from the project's `weft.toml` and the commits 
 - A **source holon** holds the records of one data file named by a `[source.<name>]` table.
 - The **model holon** holds no model content. It describes the project, points at every version and source holon, and offers the project's intents.
 
-Weft reads `weft.toml` in two places. The recorded refs, the offered intents, the `closed` keys, and the sources with no `ref` key come from the file in the working tree. A source paired with a ref comes from the file at that ref's commit. A new `[source.<name>]` table for a branch therefore takes effect when it is committed on that branch, and a table added later for an existing tag is not read. Weft gives no message in either case. When a ref's commit holds no `weft.toml`, Weft uses the working tree's file for that ref.
+Weft reads `weft.toml` in two places. The recorded refs, the offered intents, the `closed` keys, and the sources with no `ref` key come from the file in the working tree. A source paired with a ref comes from the file at that ref's commit, except in a run on the working tree, which reads every table from the working tree's file. A new `[source.<name>]` table for a branch therefore takes effect when it is committed on that branch, and a table added later for an existing tag is not read. Weft gives no message in either case. When a ref's commit holds no `weft.toml`, Weft uses the working tree's file for that ref.
 
 The F Prime configuration records five refs and names eight sources, so Weft builds fourteen holons. These are the entries for the tag `fprime-capture` and the intent used below:
 
@@ -187,7 +187,7 @@ The eight holons left out are three more tags and the five sources paired with `
 
 The interior is the **normative graph**, the complete translation of the SysML model at element level. It is large and close to the SysML metamodel, so it suits validation and does not suit a short query. `ComCcsds::comQueue` and everything it owns, down to individual memberships, is in it.
 
-The projection layer restates the parts that matter for traceability in a vocabulary of a few dozen terms, prefix `proj:`. It has two graphs. The first, the projection, holds requirements, components, and `satisfy` claims:
+The projection layer restates the parts that matter for traceability in a vocabulary of a few dozen terms, prefix `proj:`. Two graphs of it are in every version holon. The first, the projection, holds requirements, components, and `satisfy` claims:
 
 ```turtle
 <requirement/SVC-COMQUEUE-013> a proj:Requirement ;
@@ -213,7 +213,38 @@ The second, the report graph, adds what reports show, such as names, texts, veri
     proj:verificationMethod proj:test .
 ```
 
-An intent's query reads the two together. [The graph contract](graph-contract.md#projection-vocabulary) lists every term, and it is the reference for writing a query. The terms of the source holons, such as `dict:` for a dictionary and `tst:` for tests, are in its section [Adapters](graph-contract.md#adapters).
+An intent's query reads the two together, and the two are the **summary** of the version.
+
+In a release after 0.0.5, an intent can also read the **content** of the model's elements: the text of their documentation, the values of their features, and the annotations by the project's own metadata. They are a projection of their own in a third graph, which each version holon has only when an intent the project offers reads it. This is a part of the content graph of the profile corpus, with its IRIs shortened:
+
+```turtle
+<element/sealKit> proj:documentation "The seals and the grease that replace those of one pump. " ;
+    proj:valuedFeature <element/serialNumber> , <element/mass> , <element/packedMass> .
+
+<element/serialNumber> proj:featureName "serialNumber" ;
+    proj:valueIsDefault false ;
+    proj:valueItem <element/item> .
+
+<element/item> proj:position 1 ;
+    proj:value "SK-0007" .
+
+<element/mass> proj:featureName "mass" ;
+    proj:valueIsDefault false ;
+    proj:valueItem <element/quantity> .
+
+<element/quantity> proj:position 1 ;
+    proj:numericValue 2 ;
+    proj:measurementReference <urn:uuid:bb1d79c2-1306-5b35-a807-93e46fc3431c> .
+
+<urn:uuid:bb1d79c2-1306-5b35-a807-93e46fc3431c> proj:qualifiedName "SI::kilogram" ;
+    proj:shortName "kg" .
+
+<element/packedMass> proj:featureName "packedMass" ;
+    proj:valueIsDefault false ;
+    proj:unreadValue <element/expression> .
+```
+
+The mass is a quantity: a number and a reference to the unit of the standard library. A unit that is an expression, such as `[kg/m^3]`, is stated as its factors, each with a reference and an exponent. The packed mass is a sum, so the graph says that the model states a value and does not give it. The context of a version holon that has a content graph states which projection each graph belongs to (`mdl:projectionUse`). The maintainer reconsiders before 1.0 where the content is held ([zwelz3/weft#269](https://github.com/zwelz3/weft/issues/269)). [The graph contract](graph-contract.md#projection-vocabulary) lists every term, and it is the reference for writing a query. The terms of the source holons, such as `dict:` for a dictionary and `tst:` for tests, are in its section [Adapters](graph-contract.md#adapters).
 
 The boundary is the graph of policy shapes the Weft package ships, one graph that every version holon shares. A project that selects shapes of its own with the `shapes` key adds a second boundary graph to each version holon whose configuration selects them.
 
@@ -331,6 +362,7 @@ test-inventory = "test-inventory.rq"
 | `focus` | The shape in `shape.ttl` that a run applies to the focus element |
 | `version` | The query that reads the version holon of the selected ref |
 | `[sources]` | For each adapter the intent reads, the query that reads a source holon written by that adapter. The keys are adapter names (`dictionary`, `test-inventory`, `test-results`, `issues`) and not the names of a project's sources |
+| `[projections]` | Optional. Its key `content` names the query that reads the content of the selected ref's version holon. [The guide](guide/project-intents.md#reading-documentation-values-and-project-metadata) has an example |
 
 Naming adapters keeps the definition independent of a project. This file does not mention `dictionary-fa2fe56`; Weft finds that source because its table says `adapter = "dictionary"`.
 
@@ -461,7 +493,7 @@ The run takes these steps:
 1. Weft derives every recorded ref, reads every configured source, and builds all the holons. It finds the focus element in the model at the selected ref.
 2. It creates an empty **working holon** for this run. The working holon's boundary is a copy of the intent's shape graph in which the focus shape targets SVC-COMQUEUE-013.
 3. It picks the templates that apply to `fprime-capture`: the one that reads that ref's version holon, and those that read the source holons paired with that ref or with no ref. Three of the twelve apply. The nine others read other versions or sources paired with them, which is how the run avoids mixing versions.
-4. It traverses the version's template first and the source templates after it. Each query runs on its own input, and its triples are added to the working holon's interior.
+4. It traverses the version's template first, then the template that reads the version's content when the intent has one, and the source templates after it. Each query runs on its own input, and its triples are added to the working holon's interior.
 5. It validates the working holon's membrane. The joined triples are the data, and the intent's shape is the check.
 6. If the report has no Violation, it collects the **content**, the triples that the shape's paths reach from the focus element.
 7. It removes the working holon. The other holons are unchanged.
@@ -528,18 +560,23 @@ The **provenance** is a record, in the W3C vocabulary PROV-O, of what the run re
 
 ```turtle
 <urn:prov:traversal:925a1847ffde> a prov:Activity ;
+    prov:generated <holon/working/…> ;
     prov:used <holon/model/template/verification-task/source/dictionary-fa2fe56> ,
         <holon/source/dictionary-fa2fe56> ;
-    prov:wasAssociatedWith <agent/example-agent%2F1%2E0> .
+    prov:wasAssociatedWith <agent/example-agent%2F1%2E0> ;
+    mdl:usedCommit "94234847af70b7c414e083cb8ff85dd139d48e5a" .
+
+<urn:prov:traversal:…> a prov:Activity ;
+    prov:generated <holon/working/…> ;
+    prov:used <holon/model/template/verification-task/tag/fprime-capture> ,
+        <holon/tag/fprime-capture> ;
+    mdl:usedCommit "ddb32e50a9eb3e6d3bdd36fbb1250ba5d5bd2e5c" .
     # …
 
-<holon/tag/fprime-capture> mdl:refName "refs/tags/fprime-capture" ;
-    mdl:commit "ddb32e50a9eb3e6d3bdd36fbb1250ba5d5bd2e5c" .
-
-<holon/source/dictionary-fa2fe56> mdl:sourceCommit "94234847af70b7c414e083cb8ff85dd139d48e5a" .
+<holon/tag/fprime-capture> mdl:refName "refs/tags/fprime-capture" .
 ```
 
-A reader who receives the content later can tell from this record which state of the repository it describes.
+A reader who receives the content later can tell from this record which state of the repository it describes. Each commit is stated on the traversal that read the holon. A traversal belongs to one run, so the commits of two runs stay apart when their records are merged, as the statements about a project intent's definition do (below).
 
 #### A run with a missing fact returns findings
 
@@ -575,7 +612,7 @@ The model holon still offers the template, now marked `cga:isTraversable false`.
 }
 ```
 
-A denial says that the project closed the input. A finding says that the data is not there. The version holon's input cannot be closed.
+A denial says that the project closed the input. A finding says that the data is not there. The key also closes the content of the version holon, as `{ projection = "content" }`, and the denial then names the projection. The input that reads the version holon's summary cannot be closed.
 
 Closing an input is guidance and not access control. Anyone with the checkout can open the CSV file.
 
@@ -640,7 +677,7 @@ The files are read from the working tree, and git must track each one (`git add`
 `issue-status` answers a question that `verification-task` does not: what is the state of the issues that track a requirement? A model names those issues in its `TraceLinks` metadata, and an issue snapshot, a CSV file that `weft sync issues` or a project's own script writes, holds their titles and states. This is `issue-status/intent.toml`:
 
 ```toml
-contract = "0.16.0"
+contract = "0.20.0"
 label = "Status of the issues that track a requirement"
 focus = "RequirementShape"
 version = "tracked-requirement.rq"
@@ -737,10 +774,10 @@ The content joins the model to the snapshot and to the test inventory:
 <test/pump%2Etest_mass%2Etest_wet_mass> tst:name "pump.test_mass.test_wet_mass" .
 ```
 
-The provenance of a project intent's run says which definition was applied:
+The provenance of a project intent's run says which definition was applied. It says so on the run's working holon, whose IRI no other run has, so the statements of two runs stay apart when their records are merged:
 
 ```turtle
-<intent/issue-status> mdl:definitionHeadNamesCommit true ;
+<holon/working/…> mdl:definitionHeadNamesCommit true ;
     mdl:definitionHead "…" ;
     mdl:definitionDiffersFromHead false .
 ```
@@ -780,7 +817,7 @@ A project intent reads only what Weft's adapters produce. A project adds no adap
 
 ### Testing a project intent
 
-`weft intent run` needs no running service, so a CI job can call it. It exits with 0 when the run passes and with 1 when the run has a Violation or is denied. When the run cannot start, the command exits with 1, writes nothing to standard output, and writes the reason to standard error:
+`weft intent run` needs no running service, so a CI job can call it. In a release after 0.0.5, the command with `--working-tree` in place of a ref reads the files git tracks, with the contents the working tree holds, and names no commit as the model's version ([Running the intent on the working tree](guide/project-intents.md#running-the-intent-on-the-working-tree)). It exits with 0 when the run passes and with 1 when the run has a Violation or is denied. When the run cannot start, the command exits with 1, writes nothing to standard output, and writes the reason to standard error:
 
 ```console
 $ weft intent run issue-status main --focus SYS-099
@@ -800,7 +837,7 @@ assert run.content is not None, run.findings
 
 `weft.runner.run_each_in_checkout` takes a list of focus elements and makes one run on each, over one derivation of the model.
 
-The command and both functions read the model at a recorded ref and the definition from the working tree. A project that keeps a small model for this test therefore commits the model and records its ref.
+Given a ref, the command and both functions read the model at that recorded ref and the definition from the working tree. A project that keeps a small model for this test therefore commits the model and records its ref. A test of a model that is not committed uses `weft.runner.run_in_working_tree`, in a release after 0.0.5.
 
 Two runs test a definition better than one. An element known to have every required fact shows that the shape can be satisfied, which the term check does not. An element that lacks one shows that the message names the right gap.
 
@@ -816,6 +853,7 @@ Each term links to the section of this page that explains it. The second column 
 | [Content](#a-run-fills-a-temporary-holon-and-checks-it) | [Decision 0010](decisions/0010-model-holon.md#built-and-deferred) |
 | [Context](#the-four-layers-say-what-each-graph-is-for) | holonic, `cga:hasContext` |
 | [Denial](#a-run-fills-a-temporary-holon-and-checks-it) | [Decision 0010](decisions/0010-model-holon.md#guidance-not-enforcement) |
+| [Element content](#a-version-holon-holds-one-ref-four-ways) | [Graph contract, Content graph](graph-contract.md#content-graph) |
 | [Finding](#a-run-fills-a-temporary-holon-and-checks-it) | [Decision 0017](decisions/0017-mcp-service.md) |
 | [Focus element](#intents) | [Graph contract, Intents](graph-contract.md#intents) |
 | [Health](#the-membrane-is-the-boundarys-shapes-applied-to-the-interior) | holonic, `cga:MembraneHealth` |

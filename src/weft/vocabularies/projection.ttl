@@ -310,3 +310,120 @@ proj:traceSupplier
     rdfs:comment "A supplier of the trace dependency, the element it traces to. SysML lets any element be a supplier, so no range is declared." ;
     rdfs:domain proj:TraceDependency ;
     vs:term_status "draft" .
+
+proj:documentation
+    a owl:DatatypeProperty ;
+    rdfs:isDefinedBy proj: ;
+    rdfs:label "documentation" ;
+    rdfs:comment "The text of one of the documentation comments of an element of any kind, in the content graph. No domain is declared, because the element need not have a declared short name." ;
+    rdfs:range xsd:string ;
+    vs:term_status "draft" .
+
+proj:valuedFeature
+    a owl:ObjectProperty ;
+    rdfs:isDefinedBy proj: ;
+    rdfs:label "valued feature" ;
+    rdfs:comment "A feature the element or metadata usage owns that has a value in the model, bound, initial, or default, in the content graph. No range is declared, because the feature can be of any kind." ;
+    vs:term_status "draft" .
+
+proj:nestedFeature
+    a owl:ObjectProperty ;
+    rdfs:isDefinedBy proj: ;
+    rdfs:label "nested feature" ;
+    rdfs:comment "A feature that a metadata usage, or a feature nested in one, owns and that has a valued feature inside it at some depth, in the content graph. The feature need not have a value itself. No range is declared, because the feature can be of any kind." ;
+    vs:term_status "draft" .
+
+proj:featureName
+    a owl:DatatypeProperty ;
+    rdfs:isDefinedBy proj: ;
+    rdfs:label "feature name" ;
+    rdfs:comment "The effective name of a valued or nested feature, in the content graph: its declared name, or the name of the feature it redefines. A feature with neither states none." ;
+    rdfs:range xsd:string ;
+    vs:term_status "draft" .
+
+proj:valueIsDefault
+    a owl:DatatypeProperty ;
+    rdfs:isDefinedBy proj: ;
+    rdfs:label "value is default" ;
+    rdfs:comment "Whether the value of a valued feature is a default value, which a specialization or usage may replace, in the content graph." ;
+    rdfs:range xsd:boolean ;
+    vs:term_status "draft" .
+
+proj:valueItem
+    a owl:ObjectProperty ;
+    rdfs:isDefinedBy proj: ;
+    rdfs:label "value item" ;
+    rdfs:comment "The expression that states one item of the value of a valued feature, in the content graph. A value that is not a list has one item, and an empty value has none and no proj:unreadValue. No range is declared, because the projection types no expression." ;
+    vs:term_status "draft" .
+
+proj:position
+    a owl:DatatypeProperty ;
+    rdfs:isDefinedBy proj: ;
+    rdfs:label "position" ;
+    rdfs:comment "The position, from 1, of a value item in the value it is an item of, in the content graph." ;
+    rdfs:range xsd:integer ;
+    vs:term_status "draft" .
+
+proj:value
+    a owl:DatatypeProperty ;
+    rdfs:isDefinedBy proj: ;
+    rdfs:label "value" ;
+    rdfs:comment "The text, number, or boolean a value item states, in the content graph. No range is declared, because the datatype is that of the literal in the model: xsd:string, xsd:integer, xsd:double, or xsd:boolean." ;
+    vs:term_status "draft" .
+
+proj:valueElement
+    a owl:ObjectProperty ;
+    rdfs:isDefinedBy proj: ;
+    rdfs:label "value element" ;
+    rdfs:comment "The element a value item references by its name, in the content graph. No range is declared, because the element can be of any kind." ;
+    vs:term_status "draft" .
+
+proj:numericValue
+    a owl:DatatypeProperty ;
+    rdfs:isDefinedBy proj: ;
+    rdfs:label "numeric value" ;
+    rdfs:comment "The number a value item that is a quantity states, with its sign, in the content graph. The number is not the value without the measurement reference or the unit factors of the item. No range is declared, because the datatype is that of the literal in the model: xsd:integer or xsd:double." ;
+    vs:term_status "draft" .
+
+proj:measurementReference
+    a owl:ObjectProperty ;
+    rdfs:isDefinedBy proj: ;
+    rdfs:label "measurement reference" ;
+    rdfs:comment "The element the model names as the unit, the scale, or the coordinate frame that the number of a value item is stated in, or that a factor of a unit is a power of, in the content graph. No range is declared, because Weft does not check that the element is a measurement reference." ;
+    vs:term_status "draft" .
+
+proj:unitFactor
+    a owl:ObjectProperty ;
+    rdfs:isDefinedBy proj: ;
+    rdfs:label "unit factor" ;
+    rdfs:comment "One factor of the unit of a value item whose unit is an expression, in the content graph: the expression that references the element of the factor. The unit is the product of the factors, each its measurement reference to the power of its exponent. Two factors can have one measurement reference. No range is declared, because the projection types no expression." ;
+    vs:term_status "draft" .
+
+proj:exponent
+    a owl:DatatypeProperty ;
+    rdfs:isDefinedBy proj: ;
+    rdfs:label "exponent" ;
+    rdfs:comment "The exponent of the measurement reference of a unit factor in the unit it is a factor of, negative in a divisor, in the content graph." ;
+    rdfs:range xsd:integer ;
+    vs:term_status "draft" .
+
+proj:unreadValue
+    a owl:ObjectProperty ;
+    rdfs:isDefinedBy proj: ;
+    rdfs:label "unread value" ;
+    rdfs:comment "The expression that states the value of a valued feature, in the content graph, when Weft reads no item from it, such as a quantity whose number is computed, another computation, a feature chain, or a real an xsd:double does not hold with its digits. The feature then has no proj:valueItem. No range is declared, because the projection types no expression." ;
+    vs:term_status "draft" .
+
+proj:metadata
+    a owl:ObjectProperty ;
+    rdfs:isDefinedBy proj: ;
+    rdfs:label "metadata" ;
+    rdfs:comment "A metadata usage that annotates the element and whose definition is one of the project or of a library package other than the profile, in the content graph. No range is declared, because the projection types no metadata usage." ;
+    vs:term_status "draft" .
+
+proj:metadataDefinition
+    a owl:ObjectProperty ;
+    rdfs:isDefinedBy proj: ;
+    rdfs:label "metadata definition" ;
+    rdfs:comment "The metadata definition of a metadata usage, in the content graph. No range is declared, because the projection types no metadata definition." ;
+    vs:term_status "draft" .

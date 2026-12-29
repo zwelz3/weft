@@ -98,7 +98,7 @@ $ git branch next
 :caption: weft.toml (append)
 ```
 
-`<baseline-commit>` stands for the hash `git rev-list` prints, which is the commit's hash for an annotated tag too. The recorded refs are read from the working tree's `weft.toml`, so the tables take effect before they are committed. `weft report`, `weft docs`, and `weft intent run` derive every recorded ref, so each of them stops when a tag names another commit than its table does.
+`<baseline-commit>` stands for the hash `git rev-list` prints, which is the commit's hash for an annotated tag too. The recorded refs are read from the working tree's `weft.toml`, so the tables take effect before they are committed. `weft report`, `weft docs`, and `weft intent run` given a ref derive every recorded ref, so each of them stops when a tag names another commit than its table does.
 
 ```console
 $ weft report next --compare baseline

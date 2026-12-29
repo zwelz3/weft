@@ -1,0 +1,53 @@
+PREFIX proj: <https://example.org/weft/projection-vocab#>
+
+CONSTRUCT {
+  ?part proj:documentation ?text ;
+      proj:metadata ?annotation .
+  ?annotation proj:metadataDefinition ?definition .
+  ?definition proj:qualifiedName ?kind .
+  ?holder proj:valuedFeature ?feature .
+  ?feature proj:featureName ?name ;
+      proj:valueItem ?item ;
+      proj:unreadValue ?unread .
+  ?item proj:position ?position ;
+      proj:value ?value ;
+      proj:numericValue ?number ;
+      proj:measurementReference ?unit ;
+      proj:unitFactor ?factor .
+  ?unit proj:shortName ?symbol .
+  ?factor proj:exponent ?exponent ;
+      proj:measurementReference ?factorUnit .
+  ?factorUnit proj:shortName ?factorSymbol .
+}
+WHERE {
+  {
+    ?part proj:documentation ?text .
+  } UNION {
+    ?part proj:metadata ?annotation .
+    ?annotation proj:metadataDefinition ?definition .
+    ?definition proj:qualifiedName ?kind .
+    FILTER (?kind = "ThermostatMaintenance::Maintenance")
+  } UNION {
+    ?holder proj:valuedFeature ?feature .
+    ?feature proj:featureName ?name .
+    OPTIONAL { ?feature proj:unreadValue ?unread }
+    OPTIONAL {
+      ?feature proj:valueItem ?item .
+      ?item proj:position ?position .
+      OPTIONAL { ?item proj:value ?value }
+      OPTIONAL {
+        ?item proj:numericValue ?number .
+        OPTIONAL {
+          ?item proj:measurementReference ?unit .
+          OPTIONAL { ?unit proj:shortName ?symbol }
+        }
+        OPTIONAL {
+          ?item proj:unitFactor ?factor .
+          ?factor proj:exponent ?exponent ;
+              proj:measurementReference ?factorUnit .
+          OPTIONAL { ?factorUnit proj:shortName ?factorSymbol }
+        }
+      }
+    }
+  }
+}

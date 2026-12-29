@@ -45,7 +45,13 @@ from weft.configuration import (
     is_absolute_iri,
     read_configuration,
 )
-from weft.holons import CGA, build_version_holon, version_holon
+from weft.holons import (
+    CGA,
+    WORKING_TREE,
+    build_version_holon,
+    version_holon,
+    working_tree_holon,
+)
 from weft.intent import (
     IntentDefinition,
     Origin,
@@ -56,7 +62,7 @@ from weft.intent import (
 from weft.metamodel import load_metamodel
 from weft.normative import DerivationError, derive, element_iris, standard_library_iri
 from weft.refs import NoSources, resolve, root_prefix, source_text, top_level
-from weft.runner import IntentRun
+from weft.runner import Denial, IntentRun
 from weft.settings import Selection, library_configurations, packaged_sources
 from weft.toolkit import (
     PARSE,
@@ -143,7 +149,6 @@ SEVERITY_LABELS: dict[Node, UntargetedSeverity] = {
     SH.Info: "Info",
 }
 
-WORKING_TREE = "working tree"
 
 CLIENT_INFO_KEY = "io.modelcontextprotocol/clientInfo"
 """The key of a request's ``_meta`` under which an MCP client sends its name and version."""
@@ -373,10 +378,13 @@ class RunFinding(TypedDict):
 
 
 class RunDenial(TypedDict):
-    """The template of a closed input that ended a run, and the holon it reads."""
+    """The template of a closed input that ended a run, the holon it reads, and, when the
+    input is a projection the intent names, the projection.
+    """
 
     template: str
     source: str
+    projection: NotRequired[str]
 
 
 class RunOutput(TypedDict):
@@ -1248,13 +1256,6 @@ def apply_transformation(
     }
 
 
-def working_tree_holon(base: str) -> str:
-    """Return the IRI of the working tree's holon, which exists only inside one
-    ``validate`` call's dataset and is in no output (decision 0017, choice 24).
-    """
-    return f"{base}holon/working-tree"
-
-
 def or_members(shapes: Graph) -> set[str]:
     """Return the shapes that are members of an ``sh:or`` list in ``shapes``."""
     return {
@@ -1685,14 +1686,22 @@ def turtle(graph: Graph) -> str:
     return bound.serialize(format="turtle")
 
 
-def run_output(run: IntentRun, name: str, version: str) -> RunOutput:
-    """Return ``run`` as ``run_intent``'s output, with the client name and version its agent
-    was minted from.
+def denial_fields(denial: Denial) -> RunDenial:
+    """Return the denial that ended a run as the run's output states it."""
+    stated: RunDenial = {"template": denial.template, "source": denial.source}
+    if denial.projection is not None:
+        stated["projection"] = denial.projection
+    return stated
+
+
+def run_fields(run: IntentRun, name: str, version: str) -> dict[str, Any]:
+    """Return the fields of :class:`RunOutput` for ``run``, whose ``ref`` and ``commit`` are
+    ``None`` for a run on the working tree.
     """
     return {
         "intent": run.intent,
         "origin": run.origin,
-        "ref": run.ref.full_name,
+        "ref": None if run.ref is None else run.ref.full_name,
         "commit": run.commit,
         "focus": run.focus,
         "agent": {"iri": run.agent, "name": name, "version": version},
@@ -1710,10 +1719,20 @@ def run_output(run: IntentRun, name: str, version: str) -> RunOutput:
         ],
         "content": None if run.content is None else turtle(run.content),
         "provenance": turtle(run.provenance),
-        "denial": None
-        if run.denial is None
-        else {"template": run.denial.template, "source": run.denial.source},
+        "denial": None if run.denial is None else denial_fields(run.denial),
     }
+
+
+def run_output(run: IntentRun, name: str, version: str) -> RunOutput:
+    """Return ``run`` as ``run_intent``'s output, with the client name and version its agent
+    was minted from.
+
+    Raises:
+        ValueError: ``run`` read the working tree, which ``run_intent`` does not.
+    """
+    if run.ref is None or run.commit is None:
+        raise ValueError("the run read the working tree and names no recorded ref")
+    return cast(RunOutput, run_fields(run, name, version))
 
 
 def run_intent(

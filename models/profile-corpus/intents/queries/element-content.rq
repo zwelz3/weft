@@ -1,0 +1,69 @@
+PREFIX proj: <https://example.org/weft/projection-vocab#>
+
+CONSTRUCT {
+  ?element proj:documentation ?text ;
+      proj:metadata ?metadata .
+  ?metadata proj:metadataDefinition ?definition .
+  ?definition proj:qualifiedName ?definitionName .
+  ?owner proj:nestedFeature ?nested .
+  ?nested proj:featureName ?nestedName .
+  ?holder proj:valuedFeature ?feature .
+  ?feature proj:featureName ?name ;
+      proj:valueIsDefault ?isDefault ;
+      proj:valueItem ?item ;
+      proj:unreadValue ?unread .
+  ?item proj:position ?position ;
+      proj:value ?value ;
+      proj:numericValue ?number ;
+      proj:measurementReference ?unit ;
+      proj:unitFactor ?factor ;
+      proj:valueElement ?referenced .
+  ?factor proj:exponent ?exponent ;
+      proj:measurementReference ?factorUnit .
+  ?factorUnit proj:qualifiedName ?factorUnitName ;
+      proj:shortName ?factorUnitSymbol .
+  ?unit proj:qualifiedName ?unitName ;
+      proj:shortName ?unitSymbol .
+  ?referenced proj:qualifiedName ?referencedName .
+}
+WHERE {
+  {
+    ?element proj:documentation ?text .
+  } UNION {
+    ?element proj:metadata ?metadata .
+    ?metadata proj:metadataDefinition ?definition .
+    ?definition proj:qualifiedName ?definitionName .
+  } UNION {
+    ?owner proj:nestedFeature ?nested .
+    ?nested proj:featureName ?nestedName .
+  } UNION {
+    ?holder proj:valuedFeature ?feature .
+    ?feature proj:featureName ?name ;
+        proj:valueIsDefault ?isDefault .
+    OPTIONAL { ?feature proj:unreadValue ?unread }
+    OPTIONAL {
+      ?feature proj:valueItem ?item .
+      ?item proj:position ?position .
+      OPTIONAL { ?item proj:value ?value }
+      OPTIONAL {
+        ?item proj:numericValue ?number .
+        OPTIONAL {
+          ?item proj:measurementReference ?unit .
+          OPTIONAL { ?unit proj:qualifiedName ?unitName }
+          OPTIONAL { ?unit proj:shortName ?unitSymbol }
+        }
+        OPTIONAL {
+          ?item proj:unitFactor ?factor .
+          ?factor proj:exponent ?exponent ;
+              proj:measurementReference ?factorUnit .
+          OPTIONAL { ?factorUnit proj:qualifiedName ?factorUnitName }
+          OPTIONAL { ?factorUnit proj:shortName ?factorUnitSymbol }
+        }
+      }
+      OPTIONAL {
+        ?item proj:valueElement ?referenced .
+        OPTIONAL { ?referenced proj:qualifiedName ?referencedName }
+      }
+    }
+  }
+}

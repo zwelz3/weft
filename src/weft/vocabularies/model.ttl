@@ -1,6 +1,7 @@
 @prefix cga: <urn:holonic:ontology:> .
 @prefix mdl: <https://example.org/weft/model-vocab#> .
 @prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix vs: <http://www.w3.org/2003/06/sw-vocab-status/ns#> .
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
@@ -112,7 +113,7 @@ mdl:workingTreeHead
     a owl:DatatypeProperty ;
     rdfs:isDefinedBy mdl: ;
     rdfs:label "working tree HEAD" ;
-    rdfs:comment "The full hash of the commit HEAD named in the working tree whose weft.toml configured the derivation of the version holon's ref. Present when mdl:configuredFromWorkingTree is true and HEAD names a commit." ;
+    rdfs:comment "The full hash of the commit HEAD named in the working tree whose weft.toml configured the derivation of the version holon's ref. Present when mdl:configuredFromWorkingTree is true and HEAD names a commit. In the provenance record of a run of an intent on the working tree, on the run's working holon, the commit HEAD named in the working tree the run read, absent when HEAD names no commit." ;
     rdfs:domain cga:Holon ;
     rdfs:range xsd:string ;
     vs:term_status "draft" .
@@ -162,6 +163,15 @@ mdl:sourceCommit
     rdfs:range xsd:string ;
     vs:term_status "draft" .
 
+mdl:usedCommit
+    a owl:DatatypeProperty ;
+    rdfs:isDefinedBy mdl: ;
+    rdfs:label "used commit" ;
+    rdfs:comment "The full hash of the commit of the holon a traversal of a run of an intent read, in the run's provenance record, on the traversal's activity: for a version holon the commit its ref resolved to, and for a source holon the commit its file was read at. Absent when the holon was read from the working tree." ;
+    rdfs:domain prov:Activity ;
+    rdfs:range xsd:string ;
+    vs:term_status "draft" .
+
 mdl:synchronizedAt
     a owl:DatatypeProperty ;
     rdfs:isDefinedBy mdl: ;
@@ -188,12 +198,21 @@ mdl:synchronizedScope
     rdfs:range xsd:string ;
     vs:term_status "draft" .
 
+mdl:filesDifferFromHead
+    a owl:DatatypeProperty ;
+    rdfs:isDefinedBy mdl: ;
+    rdfs:label "files differ from HEAD" ;
+    rdfs:comment "Whether a file a run of an intent on the working tree read differs from the tree of the commit HEAD names, in the run's provenance record, on its working holon. False when that tree holds each file read with the mode and object id git add would give the working tree's file, and holds no other file the source and shape patterns select. True otherwise, including when HEAD names no commit. The files are the model's sources, weft.toml, the project's policy shapes, the source holons' files the run read from the working tree, and the files of a project intent's definition." ;
+    rdfs:domain cga:Holon ;
+    rdfs:range xsd:boolean ;
+    vs:term_status "draft" .
+
 mdl:definitionHead
     a owl:DatatypeProperty ;
     rdfs:isDefinedBy mdl: ;
     rdfs:label "definition HEAD" ;
-    rdfs:comment "The full hash of the commit HEAD named in the working tree a project intent's definition was read from, in the provenance record of a run of the intent, on the intent's shape graph. Present when mdl:definitionHeadNamesCommit is true." ;
-    rdfs:domain owl:Ontology ;
+    rdfs:comment "The full hash of the commit HEAD named in the working tree a project intent's definition was read from, in the provenance record of a run of the intent, on the run's working holon. Present when mdl:definitionHeadNamesCommit is true." ;
+    rdfs:domain cga:Holon ;
     rdfs:range xsd:string ;
     vs:term_status "draft" .
 
@@ -201,8 +220,8 @@ mdl:definitionHeadNamesCommit
     a owl:DatatypeProperty ;
     rdfs:isDefinedBy mdl: ;
     rdfs:label "definition HEAD names a commit" ;
-    rdfs:comment "Whether HEAD named a commit in the working tree a project intent's definition was read from, in the provenance record of a run of the intent, on the intent's shape graph." ;
-    rdfs:domain owl:Ontology ;
+    rdfs:comment "Whether HEAD named a commit in the working tree a project intent's definition was read from, in the provenance record of a run of the intent, on the run's working holon." ;
+    rdfs:domain cga:Holon ;
     rdfs:range xsd:boolean ;
     vs:term_status "draft" .
 
@@ -210,7 +229,38 @@ mdl:definitionDiffersFromHead
     a owl:DatatypeProperty ;
     rdfs:isDefinedBy mdl: ;
     rdfs:label "definition differs from HEAD" ;
-    rdfs:comment "False when the tree of the commit HEAD names holds each file of a project intent's definition with the mode and object id git add would give the working tree's file, and true otherwise, including when HEAD names no commit. In the provenance record of a run of the intent, on the intent's shape graph." ;
-    rdfs:domain owl:Ontology ;
+    rdfs:comment "False when the tree of the commit HEAD names holds each file of a project intent's definition with the mode and object id git add would give the working tree's file, and true otherwise, including when HEAD names no commit. In the provenance record of a run of the intent, on the run's working holon." ;
+    rdfs:domain cga:Holon ;
     rdfs:range xsd:boolean ;
+    vs:term_status "draft" .
+
+mdl:ProjectionUse
+    a owl:Class ;
+    rdfs:isDefinedBy mdl: ;
+    rdfs:label "projection use" ;
+    rdfs:comment "What a projection graph of a version holon is for, one individual per use (decision 0010, Element content)." ;
+    owl:oneOf ( mdl:summary mdl:content ) ;
+    vs:term_status "draft" .
+
+mdl:summary
+    a owl:NamedIndividual , mdl:ProjectionUse ;
+    rdfs:isDefinedBy mdl: ;
+    rdfs:label "summary" ;
+    rdfs:comment "The projection the thread reads: the projection graph and the report graph of a version holon." ;
+    vs:term_status "draft" .
+
+mdl:content
+    a owl:NamedIndividual , mdl:ProjectionUse ;
+    rdfs:isDefinedBy mdl: ;
+    rdfs:label "content" ;
+    rdfs:comment "The projection that holds the content of the elements of the model: their documentation, their values, and the metadata the project defines." ;
+    vs:term_status "draft" .
+
+mdl:projectionUse
+    a owl:ObjectProperty ;
+    rdfs:isDefinedBy mdl: ;
+    rdfs:label "projection use" ;
+    rdfs:comment "The use of a projection graph of a version holon that has a content graph, in the version holon's context, on the graph." ;
+    rdfs:domain cga:LayerGraph ;
+    rdfs:range mdl:ProjectionUse ;
     vs:term_status "draft" .

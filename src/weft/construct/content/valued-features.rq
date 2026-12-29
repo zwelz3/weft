@@ -1,0 +1,29 @@
+PREFIX sysml: <https://www.omg.org/spec/SysML/20250201/>
+PREFIX tk: <https://example.org/weft/toolkit-vocab#>
+PREFIX proj: <https://example.org/weft/projection-vocab#>
+
+# A feature typed sysml:Feature is an argument of an expression. The feature a
+# satisfy usage gives a value is its subject, which the usage's claim states.
+CONSTRUCT {
+  ?owner proj:valuedFeature ?feature ;
+      proj:qualifiedName ?ownerQualifiedName ;
+      proj:shortName ?ownerShortName .
+  ?feature proj:featureName ?name ;
+      proj:valueIsDefault ?isDefault ;
+      proj:qualifiedName ?qualifiedName ;
+      proj:shortName ?shortName .
+}
+WHERE {
+  ?membership a sysml:FeatureValue ;
+      tk:featureWithValue ?feature ;
+      tk:isDefault ?isDefault .
+  FILTER NOT EXISTS { ?feature a sysml:Feature }
+  ?feature tk:owner ?owner .
+  FILTER(!STRSTARTS(STR(?owner), "https://example.org/weft/profile/"))
+  FILTER NOT EXISTS { ?owner a sysml:SatisfyRequirementUsage }
+  OPTIONAL { ?feature tk:name ?name }
+  OPTIONAL { ?feature tk:qualifiedName ?qualifiedName }
+  OPTIONAL { ?feature tk:declaredShortName ?shortName }
+  OPTIONAL { ?owner tk:qualifiedName ?ownerQualifiedName }
+  OPTIONAL { ?owner tk:declaredShortName ?ownerShortName }
+}

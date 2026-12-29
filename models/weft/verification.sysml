@@ -156,6 +156,7 @@ package WeftVerification {
 			verify WeftRequirements::R3::'R3.3';
 			verify WeftRequirements::R4::'R4.7';
 			verify WeftRequirements::R4::'R4.8';
+			verify WeftRequirements::R7::'R7.14';
 		}
 		@TraceLinks {
 			validatedBy = (
@@ -202,7 +203,40 @@ package WeftVerification {
 				"test:src/weft/test/test_implementation.py::test_a_models_own_implementation_kind_is_ambiguous_under_the_profiles_wildcard_import",
 				"test:src/weft/test/test_implementation.py::test_the_terms_state_no_satisfy_claim",
 				"test:src/weft/test/test_implementation.py::test_the_gap_analysis_tells_not_built_from_unsatisfied_from_untested",
-				"test:src/weft/test/test_implementation.py::test_a_report_without_the_terms_writes_neither_column_nor_field"
+				"test:src/weft/test/test_implementation.py::test_a_report_without_the_terms_writes_neither_column_nor_field",
+				"test:src/weft/test/test_project_intents.py::test_an_intent_reads_documentation_values_and_project_metadata_at_a_recorded_ref",
+				"test:src/weft/test/test_project_intents.py::test_an_intent_reads_the_element_content_the_working_tree_holds",
+				"test:src/weft/test/test_project_intents.py::test_a_run_that_asks_for_a_closed_content_projection_is_refused_by_the_projections_name",
+				"test:src/weft/test/test_project_intents.py::test_closing_the_content_projection_for_an_intent_that_does_not_read_it_is_refused",
+				"test:src/weft/test/test_element_content.py::test_a_value_is_held_item_by_item_or_marked_unread",
+				"test:src/weft/test/test_element_content.py::test_a_feature_without_a_value_states_none_and_a_default_is_marked",
+				"test:src/weft/test/test_element_content.py::test_documentation_is_held_of_an_element_of_any_kind_named_or_not",
+				"test:src/weft/test/test_element_content.py::test_an_annotation_by_the_projects_metadata_states_its_definition_and_its_values",
+				"test:src/weft/test/test_element_content.py::test_the_content_graph_leaves_out_arguments_satisfied_subjects_and_empty_values",
+				"test:src/weft/test/test_element_content.py::test_the_corpus_content_holds_nothing_of_the_profile_and_of_the_standard_library_only_units",
+				"test:src/weft/test/test_element_content.py::test_every_term_of_the_content_graph_has_the_range_the_vocabulary_declares",
+				"test:src/weft/test/test_element_content.py::test_a_template_that_reads_the_summary_reads_no_triple_of_the_content",
+				"test:src/weft/test/test_element_content.py::test_an_intent_that_names_the_content_projection_reads_both_projections",
+				"test:src/weft/test/test_element_content.py::test_the_content_template_reads_only_the_content",
+				"test:src/weft/test/test_element_content.py::test_the_projections_hidden_from_a_template_are_registered_again",
+				"test:src/weft/test/test_element_content.py::test_a_shipped_intent_runs_the_same_beside_an_intent_that_reads_content",
+				"test:src/weft/test/test_element_content.py::test_the_content_graph_is_held_only_when_an_offered_intent_reads_it",
+				"test:src/weft/test/test_element_content.py::test_the_content_graph_is_read_only_and_refs_at_one_commit_share_it",
+				"test:src/weft/test/test_element_content.py::test_the_content_graph_changes_no_result_of_a_version_holons_shapes",
+				"test:src/weft/test/test_element_content.py::test_closing_the_content_projection_suspends_its_template_and_no_other",
+				"test:src/weft/test/test_configuration.py::test_a_project_closes_the_content_projection_beside_a_source_of_the_same_name",
+				"test:src/weft/test/test_element_content.py::test_a_value_nested_in_an_annotation_is_reached_from_it_feature_by_feature",
+				"test:src/weft/test/test_element_content.py::test_no_value_of_a_standard_library_annotation_is_held_at_any_depth",
+				"test:src/weft/test/test_element_content.py::test_a_feature_of_a_profile_element_is_not_held",
+				"test:src/weft/test/test_element_content.py::test_a_run_gives_each_template_the_graphs_of_its_projection_alone",
+				"test:src/weft/test/test_element_content.py::test_a_library_annotation_is_named_only_with_another_fact_or_as_a_value",
+				"test:src/weft/test/test_element_content.py::test_an_element_a_value_references_is_named_wherever_it_is",
+				"test:src/weft/test/test_element_content.py::test_the_content_graph_is_the_same_under_every_hash_seed",
+				"test:src/weft/test/test_project_intents.py::test_an_integer_too_long_to_read_is_marked_and_stops_no_run",
+				"test:src/weft/test/test_element_content.py::test_a_unit_is_referenced_by_its_omg_identifier_and_named_and_nothing_else_is_held_of_it",
+				"test:src/weft/test/test_element_content.py::test_the_library_names_give_the_content_graph_the_names_of_units_and_nothing_else",
+				"test:src/weft/test/test_element_content.py::test_the_factors_of_a_unit_are_the_references_of_its_expression_and_are_not_merged",
+				"test:src/weft/test/test_element_content.py::test_the_factors_of_the_longest_unit_the_toolkit_parses_are_read"
 			);
 		}
 	}
@@ -353,6 +387,7 @@ package WeftVerification {
 			verify WeftRequirements::R7::'R7.6';
 			verify WeftRequirements::R7::'R7.7';
 			verify WeftRequirements::R7::'R7.9';
+			verify WeftRequirements::R7::'R7.14';
 		}
 		@TraceLinks {
 			validatedBy = (
@@ -421,11 +456,45 @@ package WeftVerification {
 				"test:src/weft/test/test_project_intents.py::test_a_malformed_intent_fails_its_own_run_and_the_listing_and_no_other_run",
 				"test:src/weft/test/test_project_intents.py::test_a_string_names_the_projects_query_and_the_table_a_shipped_one_of_the_same_name",
 				"test:src/weft/test/test_project_intents.py::test_a_run_reads_the_working_trees_definition_and_its_provenance_states_the_difference",
+				"test:src/weft/test/test_project_intents.py::test_the_records_of_runs_on_a_ref_merge_after_head_or_the_definition_changes",
 				"test:src/weft/test/test_project_intents.py::test_a_file_of_the_definition_that_git_does_not_track_is_refused",
 				"test:src/weft/test/test_project_intents.py::test_a_link_that_leads_outside_the_repository_is_refused",
 				"test:src/weft/test/test_project_intents.py::test_a_closed_input_of_the_corpus_intent_ends_the_run_with_a_denial",
 				"test:src/weft/test/test_project_intents.py::test_a_model_of_this_repository_defines_an_intent_with_its_own_and_a_shipped_query",
-				"test:src/weft/test/test_project_intents.py::test_the_command_runs_the_corpus_intent_and_passes"
+				"test:src/weft/test/test_project_intents.py::test_the_command_runs_the_corpus_intent_and_passes",
+				"test:src/weft/test/test_project_intents.py::test_an_intent_reads_documentation_values_and_project_metadata_at_a_recorded_ref",
+				"test:src/weft/test/test_project_intents.py::test_an_intent_reads_the_element_content_the_working_tree_holds",
+				"test:src/weft/test/test_project_intents.py::test_a_run_that_asks_for_a_closed_content_projection_is_refused_by_the_projections_name",
+				"test:src/weft/test/test_project_intents.py::test_closing_the_content_projection_for_an_intent_that_does_not_read_it_is_refused",
+				"test:src/weft/test/test_element_content.py::test_a_value_is_held_item_by_item_or_marked_unread",
+				"test:src/weft/test/test_element_content.py::test_a_feature_without_a_value_states_none_and_a_default_is_marked",
+				"test:src/weft/test/test_element_content.py::test_documentation_is_held_of_an_element_of_any_kind_named_or_not",
+				"test:src/weft/test/test_element_content.py::test_an_annotation_by_the_projects_metadata_states_its_definition_and_its_values",
+				"test:src/weft/test/test_element_content.py::test_the_content_graph_leaves_out_arguments_satisfied_subjects_and_empty_values",
+				"test:src/weft/test/test_element_content.py::test_the_corpus_content_holds_nothing_of_the_profile_and_of_the_standard_library_only_units",
+				"test:src/weft/test/test_element_content.py::test_every_term_of_the_content_graph_has_the_range_the_vocabulary_declares",
+				"test:src/weft/test/test_element_content.py::test_a_template_that_reads_the_summary_reads_no_triple_of_the_content",
+				"test:src/weft/test/test_element_content.py::test_an_intent_that_names_the_content_projection_reads_both_projections",
+				"test:src/weft/test/test_element_content.py::test_the_content_template_reads_only_the_content",
+				"test:src/weft/test/test_element_content.py::test_the_projections_hidden_from_a_template_are_registered_again",
+				"test:src/weft/test/test_element_content.py::test_a_shipped_intent_runs_the_same_beside_an_intent_that_reads_content",
+				"test:src/weft/test/test_element_content.py::test_the_content_graph_is_held_only_when_an_offered_intent_reads_it",
+				"test:src/weft/test/test_element_content.py::test_the_content_graph_is_read_only_and_refs_at_one_commit_share_it",
+				"test:src/weft/test/test_element_content.py::test_the_content_graph_changes_no_result_of_a_version_holons_shapes",
+				"test:src/weft/test/test_element_content.py::test_closing_the_content_projection_suspends_its_template_and_no_other",
+				"test:src/weft/test/test_configuration.py::test_a_project_closes_the_content_projection_beside_a_source_of_the_same_name",
+				"test:src/weft/test/test_element_content.py::test_a_value_nested_in_an_annotation_is_reached_from_it_feature_by_feature",
+				"test:src/weft/test/test_element_content.py::test_no_value_of_a_standard_library_annotation_is_held_at_any_depth",
+				"test:src/weft/test/test_element_content.py::test_a_feature_of_a_profile_element_is_not_held",
+				"test:src/weft/test/test_element_content.py::test_a_run_gives_each_template_the_graphs_of_its_projection_alone",
+				"test:src/weft/test/test_element_content.py::test_a_library_annotation_is_named_only_with_another_fact_or_as_a_value",
+				"test:src/weft/test/test_element_content.py::test_an_element_a_value_references_is_named_wherever_it_is",
+				"test:src/weft/test/test_element_content.py::test_the_content_graph_is_the_same_under_every_hash_seed",
+				"test:src/weft/test/test_project_intents.py::test_an_integer_too_long_to_read_is_marked_and_stops_no_run",
+				"test:src/weft/test/test_element_content.py::test_a_unit_is_referenced_by_its_omg_identifier_and_named_and_nothing_else_is_held_of_it",
+				"test:src/weft/test/test_element_content.py::test_the_library_names_give_the_content_graph_the_names_of_units_and_nothing_else",
+				"test:src/weft/test/test_element_content.py::test_the_factors_of_a_unit_are_the_references_of_its_expression_and_are_not_merged",
+				"test:src/weft/test/test_element_content.py::test_the_factors_of_the_longest_unit_the_toolkit_parses_are_read"
 			);
 		}
 	}
@@ -446,6 +515,7 @@ package WeftVerification {
 			verify WeftRequirements::R7::'R7.11';
 			verify WeftRequirements::R7::'R7.12';
 			verify WeftRequirements::R7::'R7.13';
+			verify WeftRequirements::R7::'R7.14';
 		}
 		@TraceLinks {
 			validatedBy = (
@@ -458,6 +528,10 @@ package WeftVerification {
 				"test:src/weft/test/test_intent.py::test_a_conforming_run_returns_what_the_shape_reaches_from_the_focus",
 				"test:src/weft/test/test_intent.py::test_a_run_with_a_violation_returns_no_content_and_names_each_missing_path",
 				"test:src/weft/test/test_intent.py::test_a_run_that_raises_leaves_the_store_as_it_was",
+				"test:src/weft/test/test_intent.py::test_the_records_of_runs_of_a_shipped_intent_merge_after_the_ref_or_a_source_moves",
+				"test:src/weft/test/test_project_intents.py::test_the_records_of_runs_on_a_ref_merge_after_the_ref_moves_or_a_source_is_read_elsewhere",
+				"test:src/weft/test/test_project_intents.py::test_the_contracts_update_converts_a_record_whose_commits_are_on_the_holons_read",
+				"test:src/weft/test/test_project_intents.py::test_the_contracts_note_reads_and_converts_a_graph_of_an_earlier_record_and_later_ones",
 				"test:src/weft/test/test_intent.py::test_the_verification_task_for_svc_comqueue_013_conforms_and_holds_the_drop_counts",
 				"test:src/weft/test/test_intent.py::test_the_verification_task_without_the_dictionary_names_the_missing_property",
 				"test:src/weft/test/test_intent.py::test_the_verification_task_for_svc_comqueue_013_holds_comqueues_existing_tests",
@@ -486,6 +560,7 @@ package WeftVerification {
 				"test:src/weft/test/test_project_intents.py::test_a_malformed_intent_fails_its_own_run_and_the_listing_and_no_other_run",
 				"test:src/weft/test/test_project_intents.py::test_a_string_names_the_projects_query_and_the_table_a_shipped_one_of_the_same_name",
 				"test:src/weft/test/test_project_intents.py::test_a_run_reads_the_working_trees_definition_and_its_provenance_states_the_difference",
+				"test:src/weft/test/test_project_intents.py::test_the_records_of_runs_on_a_ref_merge_after_head_or_the_definition_changes",
 				"test:src/weft/test/test_project_intents.py::test_a_file_of_the_definition_that_git_does_not_track_is_refused",
 				"test:src/weft/test/test_project_intents.py::test_a_link_that_leads_outside_the_repository_is_refused",
 				"test:src/weft/test/test_project_intents.py::test_a_closed_input_of_the_corpus_intent_ends_the_run_with_a_denial",
@@ -509,7 +584,64 @@ package WeftVerification {
 				"test:src/weft/test/test_project_intents.py::test_the_command_the_function_and_the_service_give_one_result",
 				"test:src/weft/test/test_project_intents.py::test_the_function_names_the_agent_and_reads_the_files_its_caller_gives",
 				"test:src/weft/test/test_project_intents.py::test_the_runs_on_several_foci_are_those_of_one_call_per_focus_over_one_derivation",
-				"test:src/weft/test/test_intent.py::test_the_package_holds_the_version_the_graph_contract_states"
+				"test:src/weft/test/test_intent.py::test_the_package_holds_the_version_the_graph_contract_states",
+				"test:src/weft/test/test_project_intents.py::test_a_run_on_the_working_tree_reads_the_edited_file_and_names_head_and_what_git_does_not_track",
+				"test:src/weft/test/test_project_intents.py::test_a_run_on_a_clean_working_tree_states_that_the_files_are_those_of_head",
+				"test:src/weft/test/test_project_intents.py::test_every_kind_of_difference_from_head_is_named",
+				"test:src/weft/test/test_project_intents.py::test_a_run_on_the_working_tree_needs_no_commit_and_no_recorded_ref_that_holds_the_model",
+				"test:src/weft/test/test_project_intents.py::test_a_run_on_a_recorded_ref_does_not_change_with_the_working_trees_model",
+				"test:src/weft/test/test_project_intents.py::test_a_run_on_the_working_tree_refuses_a_weft_toml_git_does_not_track",
+				"test:src/weft/test/test_project_intents.py::test_a_run_on_the_working_tree_reads_the_source_holons_files_from_it",
+				"test:src/weft/test/test_project_intents.py::test_a_run_on_the_working_tree_keeps_a_closed_input_closed",
+				"test:src/weft/test/test_project_intents.py::test_a_run_on_the_working_tree_reports_a_violation_by_its_path",
+				"test:src/weft/test/test_project_intents.py::test_a_run_on_the_working_tree_refuses_a_source_file_git_does_not_track",
+				"test:src/weft/test/test_project_intents.py::test_a_run_on_the_working_tree_reads_a_source_with_a_commit_at_that_commit",
+				"test:src/weft/test/test_project_intents.py::test_the_service_runs_no_intent_on_the_working_tree",
+				"test:src/weft/test/test_holons.py::test_the_model_holon_of_the_working_tree_names_no_ref_and_no_commit",
+				"test:src/weft/test/test_holons.py::test_the_working_trees_version_is_not_built_with_a_recorded_refs",
+				"test:src/weft/test/test_project_intents.py::test_a_run_that_cannot_start_names_what_git_does_not_track",
+				"test:src/weft/test/test_project_intents.py::test_the_files_of_a_submodule_and_of_a_nested_repository_are_listed",
+				"test:src/weft/test/test_project_intents.py::test_the_paths_of_a_project_in_a_subdirectory_are_from_the_top_level",
+				"test:src/weft/test/test_project_intents.py::test_a_run_on_the_working_tree_reads_the_library_it_is_given",
+				"test:src/weft/test/test_project_intents.py::test_a_run_on_the_working_tree_refuses_a_source_file_replaced_by_a_symbolic_link",
+				"test:src/weft/test/test_project_intents.py::test_the_records_of_runs_on_the_working_tree_and_on_a_ref_merge_without_a_conflict",
+				"test:src/weft/test/test_project_intents.py::test_the_records_of_runs_on_the_working_tree_merge_after_a_source_is_read_elsewhere",
+				"test:src/weft/test/test_project_intents.py::test_a_run_names_the_checked_out_branchs_source_tables_that_it_leaves_out",
+				"test:src/weft/test/test_cli.py::test_the_ref_of_a_run_is_read_before_between_and_after_the_options",
+				"test:src/weft/test/test_cli.py::test_a_command_line_of_a_run_that_argparse_refuses_says_what_it_lacks",
+				"test:src/weft/test/test_project_intents.py::test_an_intent_reads_documentation_values_and_project_metadata_at_a_recorded_ref",
+				"test:src/weft/test/test_project_intents.py::test_an_intent_reads_the_element_content_the_working_tree_holds",
+				"test:src/weft/test/test_project_intents.py::test_a_run_that_asks_for_a_closed_content_projection_is_refused_by_the_projections_name",
+				"test:src/weft/test/test_project_intents.py::test_closing_the_content_projection_for_an_intent_that_does_not_read_it_is_refused",
+				"test:src/weft/test/test_element_content.py::test_a_value_is_held_item_by_item_or_marked_unread",
+				"test:src/weft/test/test_element_content.py::test_a_feature_without_a_value_states_none_and_a_default_is_marked",
+				"test:src/weft/test/test_element_content.py::test_documentation_is_held_of_an_element_of_any_kind_named_or_not",
+				"test:src/weft/test/test_element_content.py::test_an_annotation_by_the_projects_metadata_states_its_definition_and_its_values",
+				"test:src/weft/test/test_element_content.py::test_the_content_graph_leaves_out_arguments_satisfied_subjects_and_empty_values",
+				"test:src/weft/test/test_element_content.py::test_the_corpus_content_holds_nothing_of_the_profile_and_of_the_standard_library_only_units",
+				"test:src/weft/test/test_element_content.py::test_every_term_of_the_content_graph_has_the_range_the_vocabulary_declares",
+				"test:src/weft/test/test_element_content.py::test_a_template_that_reads_the_summary_reads_no_triple_of_the_content",
+				"test:src/weft/test/test_element_content.py::test_an_intent_that_names_the_content_projection_reads_both_projections",
+				"test:src/weft/test/test_element_content.py::test_the_content_template_reads_only_the_content",
+				"test:src/weft/test/test_element_content.py::test_the_projections_hidden_from_a_template_are_registered_again",
+				"test:src/weft/test/test_element_content.py::test_a_shipped_intent_runs_the_same_beside_an_intent_that_reads_content",
+				"test:src/weft/test/test_element_content.py::test_the_content_graph_is_held_only_when_an_offered_intent_reads_it",
+				"test:src/weft/test/test_element_content.py::test_the_content_graph_is_read_only_and_refs_at_one_commit_share_it",
+				"test:src/weft/test/test_element_content.py::test_the_content_graph_changes_no_result_of_a_version_holons_shapes",
+				"test:src/weft/test/test_element_content.py::test_closing_the_content_projection_suspends_its_template_and_no_other",
+				"test:src/weft/test/test_configuration.py::test_a_project_closes_the_content_projection_beside_a_source_of_the_same_name",
+				"test:src/weft/test/test_element_content.py::test_a_value_nested_in_an_annotation_is_reached_from_it_feature_by_feature",
+				"test:src/weft/test/test_element_content.py::test_no_value_of_a_standard_library_annotation_is_held_at_any_depth",
+				"test:src/weft/test/test_element_content.py::test_a_feature_of_a_profile_element_is_not_held",
+				"test:src/weft/test/test_element_content.py::test_a_run_gives_each_template_the_graphs_of_its_projection_alone",
+				"test:src/weft/test/test_element_content.py::test_a_library_annotation_is_named_only_with_another_fact_or_as_a_value",
+				"test:src/weft/test/test_element_content.py::test_an_element_a_value_references_is_named_wherever_it_is",
+				"test:src/weft/test/test_element_content.py::test_the_content_graph_is_the_same_under_every_hash_seed",
+				"test:src/weft/test/test_project_intents.py::test_an_integer_too_long_to_read_is_marked_and_stops_no_run",
+				"test:src/weft/test/test_element_content.py::test_a_unit_is_referenced_by_its_omg_identifier_and_named_and_nothing_else_is_held_of_it",
+				"test:src/weft/test/test_element_content.py::test_the_library_names_give_the_content_graph_the_names_of_units_and_nothing_else",
+				"test:src/weft/test/test_element_content.py::test_the_factors_of_a_unit_are_the_references_of_its_expression_and_are_not_merged",
+				"test:src/weft/test/test_element_content.py::test_the_factors_of_the_longest_unit_the_toolkit_parses_are_read"
 			);
 		}
 	}
@@ -637,6 +769,7 @@ package WeftVerification {
 				"test:src/weft/test/test_project_intents.py::test_a_malformed_intent_fails_its_own_run_and_the_listing_and_no_other_run",
 				"test:src/weft/test/test_project_intents.py::test_a_string_names_the_projects_query_and_the_table_a_shipped_one_of_the_same_name",
 				"test:src/weft/test/test_project_intents.py::test_a_run_reads_the_working_trees_definition_and_its_provenance_states_the_difference",
+				"test:src/weft/test/test_project_intents.py::test_the_records_of_runs_on_a_ref_merge_after_head_or_the_definition_changes",
 				"test:src/weft/test/test_project_intents.py::test_a_file_of_the_definition_that_git_does_not_track_is_refused",
 				"test:src/weft/test/test_project_intents.py::test_a_link_that_leads_outside_the_repository_is_refused",
 				"test:src/weft/test/test_project_intents.py::test_a_closed_input_of_the_corpus_intent_ends_the_run_with_a_denial",
@@ -696,7 +829,8 @@ package WeftVerification {
 				"test:src/weft/test/test_service.py::test_a_source_swapped_for_a_symbolic_link_before_the_write_is_refused",
 				"test:src/weft/test/test_service.py::test_a_source_directory_swapped_for_a_symbolic_link_before_the_write_is_refused",
 				"test:src/weft/test/test_service.py::test_a_source_directory_swapped_after_the_first_check_is_refused_before_the_rename",
-				"test:src/weft/test/test_service.py::test_an_edit_of_a_packaged_source_is_refused"
+				"test:src/weft/test/test_service.py::test_an_edit_of_a_packaged_source_is_refused",
+				"test:src/weft/test/test_project_intents.py::test_the_service_runs_no_intent_on_the_working_tree"
 			);
 		}
 	}
@@ -846,7 +980,31 @@ package WeftVerification {
 				"test:src/weft/test/test_guide.py::test_the_guides_pages_are_the_pages_the_site_lists",
 				"test:src/weft/test/test_guide.py::test_every_example_file_is_shown_by_the_guide",
 				"test:src/weft/test/test_guide.py::test_the_agent_configuration_starts_the_service_on_the_guides_project",
-				"test:src/weft/test/test_guide.py::test_each_keyword_the_guide_names_is_refused_as_a_name"
+				"test:src/weft/test/test_guide.py::test_each_keyword_the_guide_names_is_refused_as_a_name",
+				"test:src/weft/test/test_project_intents.py::test_a_run_on_the_working_tree_reads_the_edited_file_and_names_head_and_what_git_does_not_track",
+				"test:src/weft/test/test_project_intents.py::test_a_run_on_a_clean_working_tree_states_that_the_files_are_those_of_head",
+				"test:src/weft/test/test_project_intents.py::test_every_kind_of_difference_from_head_is_named",
+				"test:src/weft/test/test_project_intents.py::test_a_run_on_the_working_tree_needs_no_commit_and_no_recorded_ref_that_holds_the_model",
+				"test:src/weft/test/test_project_intents.py::test_a_run_on_a_recorded_ref_does_not_change_with_the_working_trees_model",
+				"test:src/weft/test/test_project_intents.py::test_a_run_on_the_working_tree_refuses_a_weft_toml_git_does_not_track",
+				"test:src/weft/test/test_project_intents.py::test_a_run_on_the_working_tree_reads_the_source_holons_files_from_it",
+				"test:src/weft/test/test_project_intents.py::test_a_run_on_the_working_tree_keeps_a_closed_input_closed",
+				"test:src/weft/test/test_project_intents.py::test_a_run_on_the_working_tree_reports_a_violation_by_its_path",
+				"test:src/weft/test/test_project_intents.py::test_a_run_on_the_working_tree_refuses_a_source_file_git_does_not_track",
+				"test:src/weft/test/test_project_intents.py::test_a_run_on_the_working_tree_reads_a_source_with_a_commit_at_that_commit",
+				"test:src/weft/test/test_project_intents.py::test_the_service_runs_no_intent_on_the_working_tree",
+				"test:src/weft/test/test_holons.py::test_the_model_holon_of_the_working_tree_names_no_ref_and_no_commit",
+				"test:src/weft/test/test_holons.py::test_the_working_trees_version_is_not_built_with_a_recorded_refs",
+				"test:src/weft/test/test_project_intents.py::test_a_run_that_cannot_start_names_what_git_does_not_track",
+				"test:src/weft/test/test_project_intents.py::test_the_files_of_a_submodule_and_of_a_nested_repository_are_listed",
+				"test:src/weft/test/test_project_intents.py::test_the_paths_of_a_project_in_a_subdirectory_are_from_the_top_level",
+				"test:src/weft/test/test_project_intents.py::test_a_run_on_the_working_tree_reads_the_library_it_is_given",
+				"test:src/weft/test/test_project_intents.py::test_a_run_on_the_working_tree_refuses_a_source_file_replaced_by_a_symbolic_link",
+				"test:src/weft/test/test_project_intents.py::test_the_records_of_runs_on_the_working_tree_and_on_a_ref_merge_without_a_conflict",
+				"test:src/weft/test/test_project_intents.py::test_the_records_of_runs_on_the_working_tree_merge_after_a_source_is_read_elsewhere",
+				"test:src/weft/test/test_project_intents.py::test_a_run_names_the_checked_out_branchs_source_tables_that_it_leaves_out",
+				"test:src/weft/test/test_cli.py::test_the_ref_of_a_run_is_read_before_between_and_after_the_options",
+				"test:src/weft/test/test_cli.py::test_a_command_line_of_a_run_that_argparse_refuses_says_what_it_lacks"
 			);
 		}
 	}

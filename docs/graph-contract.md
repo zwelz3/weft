@@ -57,12 +57,17 @@ at = "0123456789abcdef0123456789abcdef01234567"
 tested-commit = "89abcdef0123456789abcdef0123456789abcdef"
 ```
 
-A project's file can also name the intents the model offers (decision 0010, Intents; R6.6, R7.7). An `[intent.<name>]` table names an intent Weft ships or one the project defines (below), and its optional `closed` key lists the source holons whose input to that intent is closed, by the names of `[source.<name>]` tables of the same file. The input that reads the selected ref's version holon cannot be closed, so a `closed` entry that names a recorded ref, by its name or its full name, is refused. Intent tables belong in the file that holds the `[project]` table, and the intents are read from the working tree's configuration only.
+A project's file can also name the intents the model offers (decision 0010, Intents; R6.6, R7.7). An `[intent.<name>]` table names an intent Weft ships or one the project defines (below), and its optional `closed` key lists the inputs to that intent that are closed: a source holon by the name of a `[source.<name>]` table of the same file, and the content projection of the version holons as `{ projection = "content" }` (Content graph). The input that reads the summary projection of the selected ref's version holon cannot be closed, so a `closed` entry that names a recorded ref, by its name or its full name, is refused. Intent tables belong in the file that holds the `[project]` table, and the intents are read from the working tree's configuration only.
 
 ```toml
 [intent.verification-task]
 closed = ["dictionary-fa2fe56"]
+
+[intent.maintenance]
+closed = [{ projection = "content" }]
 ```
+
+A `closed` entry that names another projection is refused when the file is read. An entry that closes the content projection for an intent whose definition does not read it is refused when the holons are built, as an entry for a source holon whose adapter the intent does not read is.
 
 The `[project]` table's `intents` key names the directory that holds the directories of the project's own intents, as a path relative to the top level of the repository (decision 0010, Project intents). The key is optional, and it is read from the working tree's configuration only. `weft.configuration.read_configuration` checks only that the value is a string. An `[intent.<name>]` table whose name is not a shipped intent's names a directory under it. The service's `list_intents` and a run of a project's intent list the directories whenever the key is set (`weft.intent.project_intents`), and `weft report` and `weft docs` list them only when a table names no shipped intent (`weft.intent.intents_left_out`). Each of these calls refuses a value that is not a path or names no directory, and a table that names neither a shipped intent nor a listed directory; `list_intents` and a run of a project's intent also refuse a table that names both. The error names the setting. A run of a shipped intent lists no directory when the key is set, and none of these problems refuses it. Without the key, every one of these calls and every run refuses a table that names no shipped intent. `weft check`, `weft validate`, and the service's other tools do not read the directory, and `weft report` and `weft docs` read no file in it, so a malformed intent changes the output of none of them.
 
@@ -94,10 +99,14 @@ A base is an absolute IRI that ends in `/` or `#`. A one-letter scheme is refuse
 | The policy boundary graph every version holon registers | `{project base}holon/boundary/policy` |
 | The boundary graph that holds the project's policy shapes for one version holon | `{version holon IRI}/boundary/policy` |
 | The report graph of a version holon, its second projection graph (decision 0016) | `{version holon IRI}/projection/report` |
+| The content graph of a version holon, its third projection graph, which it registers when an intent the model holon offers reads it (decision 0010, Element content) | `{version holon IRI}/projection/content` |
+| The version holon of the working tree, which only the output of a run of an intent on the working tree names (decision 0010, Runs on the working tree) | `{project base}holon/working-tree` |
 | Any other layer graph of a holon Weft builds | `{holon IRI}/interior`, `{holon IRI}/boundary`, `{holon IRI}/projection`, or `{holon IRI}/context` |
 | The model holon's portal to a version or source holon | `{model holon IRI}/portal/branch/{name}`, `{model holon IRI}/portal/tag/{name}`, or `{model holon IRI}/portal/source/{name}` |
 | The capability of the intent `{name}` | `{model holon IRI}/capability/{name}` |
 | The model holon's template of the intent `{intent}` that reads a version or source holon | `{model holon IRI}/template/{intent}/branch/{name}`, `{model holon IRI}/template/{intent}/tag/{name}`, or `{model holon IRI}/template/{intent}/source/{name}` |
+| The template of the intent `{intent}` that reads the content graph of a version holon | `{the IRI of the intent's other template of that version holon}/projection/content` |
+| The template of the intent `{intent}` that reads the version holon of the working tree | `{model holon IRI}/template/{intent}/working-tree` |
 | The agent named `{name}` that runs an intent | `{project base}agent/{name}` |
 | The shape graph of the intent `{name}` Weft ships | `https://example.org/weft/intent/{name}`, and its shapes `https://example.org/weft/intent/{name}#{shape}` |
 | The shape graph of the intent `{name}` a project defines, which the project writes in its `shape.ttl` | `{project base}intent/{name}`, and its shapes `{project base}intent/{name}/{shape}` |
@@ -196,7 +205,7 @@ The stand-in pump model projects to 53 triples, the F Prime model to 158, and th
 
 ### Report graph
 
-The report graph restates the facts the traceability matrix and the gap analysis read (R8.1, R8.2, DN7), so that a report reads the projection and the source holons and no normative-graph term (decision 0016). `weft.projection.project` returns it as `Projection.report`, derived by the CONSTRUCT queries in `src/weft/construct/report/`, one file per term group, from the normative graph alone. The graph shares no term with the projection graph except `proj:shortName`. No query mints an IRI: each node is the normative graph's IRI for the element, an individual of the projection vocabulary, or a trace link's target.
+The report graph restates the facts the traceability matrix and the gap analysis read (R8.1, R8.2, DN7), so that a report reads the projection and the source holons and no normative-graph term (decision 0016). Provisional: a report also reads from the normative graph which elements `labels.rq` names (decision 0025, item 5), until zwelz3/weft#268 removes that reading. `weft.projection.project` returns it as `Projection.report`, derived by the CONSTRUCT queries in `src/weft/construct/report/`, one file per term group, from the normative graph alone. The graph shares no term with the projection graph except `proj:shortName`. No query mints an IRI: each node is the normative graph's IRI for the element, an individual of the projection vocabulary, or a trace link's target.
 
 | Term | Kind | Range | Derived from | Query |
 |---|---|---|---|---|
@@ -238,7 +247,75 @@ A `proj:definition` value is the definition's IRI in the normative graph: one mi
 
 Whether the value of `proj:definition` has names in the report graph depends on the definition. A definition is named when it declares a short name, is a requirement, concern, or verification case definition, is a trace kind, or is a `tk:client` or `tk:supplier` of a trace dependency. Any other definition has none. A standard library definition never has one. The definition of a conjugated port usage, `port p : ~Plug;`, is the conjugated port definition `Plug::'~Plug'`, for which the notation has no place to declare a short name, so a short name on `Plug` does not name it.
 
-The report graphs of the stand-in pump model, the F Prime model, and the profile corpus hold 136, 353, and 189 triples.
+The report graphs of the stand-in pump model, the F Prime model, and the profile corpus hold 136, 353, and 193 triples.
+
+### Content graph
+
+The content graph holds the content of the model's elements that an intent can ask for: the text of their documentation, the values of their features, and their annotations by the project's own metadata (decision 0010, Element content; R7.14). `weft.projection.element_content` derives it from the normative graph and the names of the standard library's features the model references, which the normative graph lacks and sysml-toolkit gives with the export (`weft.toolkit.Export.library_names`). `weft.holons.build_holons` calls it only when an intent the model holon offers names the content projection, and no report, page, or validation reads the graph. The queries are in `src/weft/construct/content/`, one file per term group. No query mints an IRI: each node is the normative graph's IRI for the element, the feature, the annotation, or the expression.
+
+| Term | Kind | Range | Derived from | Query |
+|---|---|---|---|---|
+| `proj:documentation` | Datatype property | `xsd:string` | The `tk:body` of each `sysml:Documentation`, on its `tk:documentedElement` | `documentation.rq` |
+| `proj:valuedFeature` | Object property | None declared | From the `tk:owner` of a feature to the feature, when a `sysml:FeatureValue` has it as its `tk:featureWithValue` | `valued-features.rq` |
+| `proj:nestedFeature` | Object property | None declared | From an annotation or a feature nested in one to each feature it owns that has a valued feature inside it at some depth | None |
+| `proj:featureName` | Datatype property | `xsd:string` | The `tk:name` of a valued or nested feature, which is the name of the feature it redefines when it declares none | `valued-features.rq`, and none for a nested feature |
+| `proj:valueIsDefault` | Datatype property | `xsd:boolean` | The `tk:isDefault` of the `sysml:FeatureValue` | `valued-features.rq` |
+| `proj:metadata` | Object property | None declared | From each `tk:annotatedElement` of a `sysml:MetadataUsage` to the usage, when the usage's definition is one of the project or of a library package other than the profile | `metadata.rq` |
+| `proj:metadataDefinition` | Object property | None declared | The `tk:metadataDefinition` of that usage | `metadata.rq` |
+| `proj:valueItem` | Object property | None declared | From a valued feature to the expression of each item of its value | None |
+| `proj:position` | Datatype property | `xsd:integer` | The item's position in the value, from 1 | None |
+| `proj:value` | Datatype property | None declared; an `xsd:string`, `xsd:integer`, `xsd:double`, or `xsd:boolean` literal | The text, number, or boolean the item states | None |
+| `proj:valueElement` | Object property | None declared | The `tk:referent` of an item that is a `sysml:FeatureReferenceExpression` and names a feature | None |
+| `proj:numericValue` | Datatype property | None declared; an `xsd:integer` or `xsd:double` literal | The number of an item that is a quantity, with its sign | None |
+| `proj:measurementReference` | Object property | None declared | The `tk:referent` of the unit of an item that is a quantity, on the item, and that of a unit factor, on the factor, when it names a feature | None |
+| `proj:unitFactor` | Object property | None declared | From an item that is a quantity whose unit is an expression to each `sysml:FeatureReferenceExpression` in that expression | None |
+| `proj:exponent` | Datatype property | `xsd:integer` | The exponent of a unit factor in the unit, negative in a divisor | None |
+| `proj:unreadValue` | Object property | None declared | From a valued feature to the expression of its value, when no item is read from it | None |
+| `proj:qualifiedName`, `proj:shortName` | Datatype property | `xsd:string` | The `tk:qualifiedName` and `tk:declaredShortName` of each element that has documentation, a valued feature, or an annotation, of each valued feature, of each `proj:metadataDefinition` value, of each `proj:valueElement` value, and of each `proj:measurementReference` value; for a unit of the standard library, the names sysml-toolkit gives | The three queries, and none for a `proj:valueElement` or `proj:measurementReference` value |
+
+`weft.projection.value_items` reads a value. The terms it gives have no query, because the order of a list, the sign of a number, the arguments of a quantity, and the nesting of a list are not a graph pattern. `proj:nestedFeature` has none either, because it starts at the innermost annotation a feature is in:
+
+| Value in the model | In the content graph |
+|---|---|
+| `"PU-7"`, `90`, `9223372036854775808`, `2.5`, `1e3`, `true` | One item with `proj:value` |
+| `-5`, `+2.5` | One item with the signed number |
+| `Kind::high`, `pump1` | One item with `proj:valueElement` |
+| `(30, 90, 365)` | One item per element, in order. A list in a list is replaced by its items, as SysML's sequences are flat |
+| `5 [kg]`, `5.25 [SI::kg]`, `5 ['m/s']`, `364 [smoot]` | One item with `proj:numericValue` and `proj:measurementReference` |
+| `-5 [m]`, `(-5) [m]`, `+5 [m]` | One such item with the signed number |
+| `5 [m/s]`, `5 [kg*m/s^2]`, `5 [m**2]`, `5 [s^-1]`, `5 [1/s]`, `5 [J/(kg*K)]`, `5 [(m/s)^2]` | One item with `proj:numericValue` and one `proj:unitFactor` per reference, each with `proj:measurementReference` and `proj:exponent` |
+| `(1 [kg], 2 [g], 3)` | One item per element, in order, each a quantity or a plain value |
+| `()`, `null` | No item and no `proj:unreadValue` |
+| `(1, 2, 3) [frame]`, `(1, 2, 3) [kg]`: several numbers with one reference, which SysML reads as one vector or tensor | `proj:unreadValue`, and no item |
+| `5 [2*m]`, `5 [1*m]`, `5 [kg*1/s]`, `5 [m/1]`, `5 [+1/s]`, `5 [3]`, `5 [m^0.5]`, `5 [m^2.0]`, `5 [m^(1/2)]`, `5 [m^n]`, `5 [m^2^2]`, `5 [m+s]`, `5 [m-s]`, `5 [-m]`, `5 [m*pump1.mass]`, `5 [Pump*s]`: a unit that is no product of integer powers of references, as the rule below states it | `proj:unreadValue`, and no item |
+| `Pump`, `5 [Pump]`, `5 [MassUnit]`: the name of a definition, a calculation, or a package, which is no feature | `proj:unreadValue`, and no item |
+| `(2 * 5) [kg]`, `n [kg]`, `2 * 5 [kg]`, `5 [kg] + 200 [g]`, `new MassValue(5, kg)` | `proj:unreadValue`, and no item |
+| `1 + 2`, `f(1)`, `pump1.mass`, `{1 + 2}`, `*`, `3.1415926535897932`, and a list that holds an unread form of this table | `proj:unreadValue`, and no item |
+
+A value is read as a whole or not at all, so a list with one unread item states no item. The toolkit's JSON holds a number as a string when its number type does not give back the digits. Such an integer is read as an `xsd:integer` when it has at most 4,300 digits, the longest that Python converts from a string by default, and is unread when it has more. Such a real is unread, because the other reals are `xsd:double` and rounding would change the value. The same rules hold for the number of a quantity. The content graph states no text of an expression and no computed result. A feature chain is unread because its last feature alone does not state whose feature it is. The name of an element that is no feature is unread because SysML allows only a feature there, and sysml-toolkit gives such a reference expression as its own `tk:referent`. `weft check` reports it as an error.
+
+An item that is a quantity has no `proj:value`, so a query for `proj:value` alone returns no number without its unit. A query that selects items by `proj:position` returns the item and shows neither. The rules below state what `proj:measurementReference` is:
+
+- It is the feature the model names in the brackets, through an alias or an import, in whatever spelling. `5 [kg]`, `5 [SI::kg]`, and `5 [kilogram]` reference one element. `5 [n]` with an attribute `n` of the project references `n`. Weft does not check that the feature is a unit, because that constraint is a part of SysML's well-formedness, which is left to sysml-toolkit (AGENTS.md rule 6). sysml-toolkit warns about `5 [3]` and reports nothing for an attribute that is no unit.
+- It can be a unit, an interval scale such as `'°C_abs'`, a logarithmic scale, or a coordinate frame. The graph states no conversion, no dimension, and no zero shift, so numbers of two items compare only when their units are the same.
+- On a unit factor, it is one of the units the expression names. The unit of the quantity is the product of its factors, each its `proj:measurementReference` to the power of its `proj:exponent`. A prefix such as `kilo` is a factor as a unit is.
+- A unit of the standard library is its `urn:uuid` IRI with `proj:qualifiedName` and, when it declares one, `proj:shortName`. The graph holds nothing else of it. A feature of the library that is no unit is named in the same way when a model has it in the brackets, as `Time::universalClock` in `5 [Time::universalClock]`. A unit the project defines has the names the normative graph gives it. When it has a value of its own, such as `attribute speedUnit : SpeedUnit = m/s;`, that value is held as another feature's is, and here it is unread, because it is no quantity.
+
+An item has a `proj:measurementReference` or `proj:unitFactor` values and never both, so a query for every quantity reads the two forms. The factors are the references of the expression, unordered. A unit expression is read when it is a product of integer powers of references. Its parts are references by name, joined by `*`, `/`, and `^` or `**`, with parentheses. An exponent is an integer literal with at most one sign. A number is allowed in one other place: the literal 1, without a sign, as the whole dividend of a quotient, as in `[1/s]`. `[1.0/s]` is read as `[1/s]`, because the literal states the same number and the graph states no dividend. Every other unit expression is unread. The derivation applies the exponents of enclosing powers and quotients to them: `(m/s)^2` gives `m` the exponent 2 and `s` the exponent -2. It evaluates nothing else. `5 [m*m]` has two factors with the exponent 1 and `5 [m^2]` one with the exponent 2, `5 [N]` and `5 [kg*m/s^2]` have different units, and `m^0` is a factor with the exponent 0. A unit is unread when an exponent it states, or one that results for a factor, has more than 4,300 digits.
+
+
+A feature is held on the element that owns it, so a usage has the values it states and not those its definition states. A query can follow `proj:definition` of the report graph to the definition for those, with two limits. The report graph gives `proj:definition` only to the elements the `proj:shortName` row names, so a usage of another kind with no declared short name, such as `action b : B;`, has none. Neither the summary nor the content graph links a definition to the definitions it specializes, so for `part p : A;` with `part def A :> A0;` a value stated on `A0` is not reached.
+
+An annotation's values can be on features nested in its features: in `@Plan { stage { days = 3; } }`, `days` is a valued feature of `stage`, and `proj:nestedFeature` links the annotation to `stage`. A nested annotation holds its own values. The property is stated inside an annotation only. For `attribute size { attribute length = 5; }` in a part, `length` is a valued feature of `size`, and no term links the part to `size`. A feature given an initial value (`:= 8`) is held as one given a bound value (`= 8`), and `default` sets `proj:valueIsDefault`.
+
+The graph holds elements with and without a name. It leaves out these:
+
+- An element or annotation of the standard library or of the profile, with the values at any depth of such an annotation. The names of such an annotation and of the features inside it are left out too, with one exception: one that has documentation, that the project's own metadata annotates, or that is the value of a `proj:valueElement` keeps that fact and its names. A `proj:valueElement` can be the `urn:uuid` IRI of a standard library element, which then has no name in the graph unless it is also the unit of a quantity.
+- A comment that is not documentation.
+- The argument of an expression, which the toolkit gives as a feature with a value.
+- The subject of a `satisfy` usage, whose value names the satisfying element that `proj:satisfiedBy` states.
+
+The content graph of the profile corpus holds every term. A version holon holds its content graph by reference, read-only, as it holds its interior, and version holons of refs at one commit share one graph.
 
 ## Differences from Flexo's RDF
 
@@ -384,12 +461,12 @@ Each ref is derived with the project's `weft.toml` as it is at the ref's commit,
 
 `weft.sources.read_sources` reads the source holons the configurations name. A ref's source holons are the dictionaries, test inventories, and issue snapshots whose `ref` names it in the configuration the ref is derived with. The source holons that pair with no ref, the test reports, are those of the working tree's configuration. A source table that names another ref is not read for this one, so a change to a ref's pairing in a commit applies to the refs at or after that commit. Each file is read from git at its `at` commit, or at its ref's commit, and the adapter reads it with the key-kind bases of the configuration its ref is derived with, or of the working tree's for a test report. Two configurations that name one source holon for different refs or with different settings fail the build, and so does a working tree's source table that names a ref it does not record or a short name that a recorded branch and a recorded tag share. Two issue snapshots paired with one ref fail the build as well when their key kinds resolve to one base in the configuration that ref is derived with, or are one key kind with no base there, because a report reads the union of a ref's source holons and would show one of two states of an issue without regard to their synchronization times. The error names both sources, the ref, the two key kinds, and the base. Snapshots of key kinds with different bases paired with one ref are both read, each under its kind's base.
 
-`weft.holons.build_holons` builds the holons of one project in a new dataset on holonic's in-memory backend (decisions 0003 and 0010):
+`weft.holons.build_holons` builds the holons of one project in a new dataset on holonic's in-memory backend (decisions 0003 and 0010). Provisional: the backend is Weft's subclass of it, `weft.referenced_graphs.ReferencingBackend`, which holds the interior and the content graph of each version holon by reference and read-only, until zwelz3/weft#270 removes the subclass. The holons are:
 
 | Holon | Types | Interior | Projection | Boundary | Context |
 |---|---|---|---|---|---|
 | Model holon, labeled `Model of {project base}` | `cga:IndexHolon`, `cga:PersistentHolon` | The model's description (below) | None | `{model holon IRI}/boundary`, which holds the icon portals to the version and source holons and the intents' portal templates | None |
-| Version holon, one per recorded ref, `cga:memberOf` the model holon and labeled with the ref's full name | `cga:DataHolon` | The ref's normative graph | Two graphs: the ref's projection, `{holon IRI}/projection`, and its report graph, `{holon IRI}/projection/report` (decision 0016) | `{project base}holon/boundary/policy`, one graph that every version holon registers, holding the policy shapes the package ships, the profile's `src/weft/shapes/weft-profile.ttl` by default; and, when the ref's configuration selects project policy shapes, `{version holon IRI}/boundary/policy`, which holds them | The ref's full name and commit, where its configuration came from, and the versions of Weft and of the profile |
+| Version holon, one per recorded ref, `cga:memberOf` the model holon and labeled with the ref's full name | `cga:DataHolon` | The ref's normative graph | Two graphs: the ref's projection, `{holon IRI}/projection`, and its report graph, `{holon IRI}/projection/report` (decision 0016); and, when an intent the model holon offers reads element content, the content graph, `{holon IRI}/projection/content` (decision 0010, Element content) | `{project base}holon/boundary/policy`, one graph that every version holon registers, holding the policy shapes the package ships, the profile's `src/weft/shapes/weft-profile.ttl` by default; and, when the ref's configuration selects project policy shapes, `{version holon IRI}/boundary/policy`, which holds them | The ref's full name and commit, where its configuration came from, the versions of Weft and of the profile, and, when it has a content graph, the use of each projection graph |
 | Source holon, one per source the configurations name, labeled with the source's name | `cga:DataHolon` | The adapter's graph | None | None | For an issue snapshot, `{holon IRI}/context`, which holds its synchronization time, the issue system it was synchronized from, and the prefixes of its scope when it states one; none for the other adapters |
 
 Each holon is also typed `cga:Holon`, and each layer graph is registered on its holon in holonic's registry. The model holon has one `cga:IconPortal` to each version holon, labeled with the ref's full name, and one to each source holon, labeled with the source's name. A portal or template that `weft.holons.add_portal` or `weft.holons.add_template` declares from a holon is written to `{holon IRI}/boundary`, which is registered as a further boundary of that holon, so the shared policy graph holds only the policy shapes. A source holon is not `cga:memberOf` the model holon. Removing one version holon with holonic's `remove_holon` keeps the policy graph the others register (decision 0010, behavior 8). `weft report` and `weft docs` derive the recorded refs with `weft.versions.derive_models`, which skips a ref at whose commit the source patterns select no file, and pass the skipped refs to `build_holons`. The model holon then holds no version holon, portal, template, `mdl:recordedRef`, or `mdl:currentRef` for a skipped ref, and no source holon is paired with it. The holons of the other refs, their graphs, and their portals and templates are those built when the skipped ref is not recorded. Every other caller of `build_holons` passes no skipped ref. Membrane validation of a version holon (`HolonicDataset.validate_membrane`) applies the policy shapes, SPARQL-based targets included, to the normative graph, and each result names its focus node (R6.3).
@@ -397,6 +474,8 @@ Each holon is also typed `cga:Holon`, and each layer graph is registered on its 
 `build_holons` takes the sources `weft.sources.read_sources` returns and refuses a set of sources other than the one the configurations name, each resolved against the ref its table names. Each source holon is one extraction of a source, named by its table (`dictionary-fbdc473`). The model holon's interior records each source holon's adapter, path, and the commit its file was read at, and records its pairing with `mdl:resolvedAgainst`, from the source holon to the version holon it is paired with. An issue snapshot is paired with the ref its table names, by the same term: its issues are minted with the key-kind bases of that ref's configuration, and it resolves no key against the normative graph. Its source holon's context holds `mdl:synchronizedAt`, the time the snapshot's first line gives, and `mdl:synchronizedFrom`, the base its second line gives, and one `mdl:synchronizedScope` for each prefix of its scope line. A test report has no pairing. An extraction resolved against two refs is two source holons with two names. `models/fprime-comccsds/weft.toml` pairs `dictionary-fbdc473` and `test-inventory-fbdc473` with the tag `fprime-base` (`d0263f6`), `dictionary-fa2fe56` and `test-inventory-fbdc473-fprime-capture` with the tag `fprime-capture` (`ddb32e5`), the pairing of the demonstration in `docs/outreach/openmbee-2027-proposal.md`, and `test-inventory-433db6e` with `main`, and `dictionary-fprime-measurement` and `test-inventory-fprime-measurement` with the tag `fprime-measurement` (`687a499`), the ref of arm A of the measurement in `docs/measurements/requirement-test-links/`. It pairs no source with the tag `fprime-withheld`, which names the commit of `fprime-capture`. The commits of `fprime-base`, `fprime-capture`, and `fprime-measurement` each hold a `weft.toml` that names the two source holons paired with that tag and records no ref, so each of the three tags is derived with its own commit's configuration and pairs with the sources that configuration names. `fprime-withheld` is derived with the configuration of `ddb32e5`, the commit of `fprime-capture`, whose sources pair with `fprime-capture`, so no source pairs with `fprime-withheld`.
 
 A version holon's context records which `weft.toml` each setting its ref was derived with came from. `mdl:configurationCommit` holds the full hash of the commit whose `weft.toml` the ref was derived with, and is absent when the commit held no `weft.toml`. `mdl:configuredFromWorkingTree true` is present when the ref was derived with settings of the working tree's `weft.toml`. Those settings are the whole configuration when the commit held no `weft.toml`. They are the `[model]` table when the commit's `weft.toml` holds no `[model]` table, the working tree's file holds one, and the command line does not give both the sources and the profile use (`weft.versions.derive_ref`; decision 0021). At least one of the two terms is present. A context that records both states that the working tree's file gave the ref's `[model]` settings and the commit's file gave every other setting. A context that records `mdl:configurationCommit` alone states that no setting of the ref's derivation was read from the working tree's file. The context does not record a setting the command line gives. A context that records `mdl:configuredFromWorkingTree true` also records which configuration file was read, with three terms that hold no path. `mdl:workingTreeHead` is the full hash of the commit `HEAD` names, and is absent when `HEAD` names no commit, as on a branch with no commit yet. `mdl:configurationBlob` is the object id `git add` would give the working tree's `weft.toml` in an index read from `HEAD`'s tree. Weft stages the file into a temporary index outside the repository with `git update-index --info-only`, which writes no object, with the repository's hooks disabled, so the repository's index and object store are not written, and a `skip-worktree` or `assume-unchanged` bit on the repository's index entry does not hide an edit. `mdl:configurationDiffersFromHead` is `false` when `HEAD`'s tree holds an entry at the configuration path with that object id and the mode `git add` would give the file, and `true` otherwise. When the flag is `false`, `git cat-file` reads the configuration back from the repository by `mdl:configurationBlob`. Both values follow from what `git add` would store in that checkout, so a checkout's attributes and git configuration change them where they change what `git add` stores. Settings that do so include line end conversion (`core.autocrlf`, the `eol` and `text` attributes), a clean filter or `working-tree-encoding` configured for the file, `core.fileMode` when the file's executable bit is set, and `core.symlinks` when `HEAD` holds a symbolic link at the configuration path, where `core.symlinks false` keeps the link's mode for the file. Under `core.autocrlf` and the `text=auto` attribute, git leaves a file unconverted when `HEAD`'s copy has CRLF line ends, so two checkouts that differ only in those settings record different object ids only for a `weft.toml` with CRLF line ends where `HEAD`'s copy has none; such a file gets the object id of its LF form in a checkout that converts line ends and the object id of its CRLF form in one that does not. The `text`, `eol=lf` and `eol=crlf` attributes convert the file whatever `HEAD`'s copy holds, so a checkout that sets one of them can record a different object id and flag than one that does not, for an unmodified file too. With `core.safecrlf true`, the recorded object id can be one that `git add` refuses to store. Two checkouts at different paths with the same `HEAD`, the same `weft.toml`, and the same attributes and git configuration therefore record the same context. The three terms identify only the configuration file; for a ref whose commit held no `weft.toml`, the policy shapes the working tree's configuration selects are read from the working tree, and the context records no object id for them. The context also records `mdl:weftVersion`, the version of the Weft package that derived the ref and built the holon, and `mdl:profileVersion`, the version of `WeftProfile` and its shapes as that package ships them. The profile is released with the package, so the two values are equal until the profile carries a version of its own.
+
+A run of an intent on the working tree builds the holons of one version, the working tree's, and no recorded ref's (Intents). `weft.versions.derive_working_tree_version` derives it from the files git tracks, with the contents the working tree holds. Its version holon is `{project base}holon/working-tree`, labeled `the working tree`, with the layers of any version holon. The model holon's interior records no `mdl:refName` and no `mdl:commit` for it, and neither does its context. The context records what it records of any version holon derived with the working tree's `weft.toml`, and no `mdl:configurationCommit`. The model holon holds no `mdl:recordedRef`, no `mdl:currentRef`, and no portal to a version holon. Its source holons are those whose tables name the ref marked current and those whose tables name no ref. `mdl:resolvedAgainst` leads from the first kind to the working tree's version holon. A source holon whose file is read from the working tree records no `mdl:sourceCommit`, and one whose table names a commit does. The IRI of the working tree's version holon identifies no state of the model, so a thread link does not point at it.
 
 holonic also writes nodes of its own into the registry, such as `urn:holarchy:registry` and its inventory nodes with their `cga:refreshedAt` timestamps. Their IRIs and triples are holonic's and outside this contract.
 
@@ -414,10 +493,12 @@ The model's description, a version holon's context, and an issue source holon's 
 | `mdl:configurationCommit` | Datatype property | `xsd:string` | The full hash of the commit whose `weft.toml` the version holon's ref was derived with, apart from the `[model]` settings when `mdl:configuredFromWorkingTree` is also present, in the version holon's context |
 | `mdl:configuredFromWorkingTree` | Datatype property | `xsd:boolean` | `true` when the version holon's ref was derived with the working tree's configuration, or with the `[model]` table of the working tree's `weft.toml` and the rest of the configuration at `mdl:configurationCommit`, in the version holon's context |
 | `mdl:configurationBlob` | Datatype property | `xsd:string` | The object id `git add` would give the working tree's `weft.toml` in an index read from `HEAD`'s tree, in the context of a version holon that records `mdl:configuredFromWorkingTree true` |
-| `mdl:workingTreeHead` | Datatype property | `xsd:string` | The full hash of the commit `HEAD` names in the working tree whose `weft.toml` the version holon's ref was derived with, in the same context; absent when `HEAD` names no commit |
+| `mdl:workingTreeHead` | Datatype property | `xsd:string` | The full hash of the commit `HEAD` names in the working tree whose `weft.toml` the version holon's ref was derived with, in the same context; absent when `HEAD` names no commit. |
 | `mdl:configurationDiffersFromHead` | Datatype property | `xsd:boolean` | `false` when `HEAD`'s tree holds the working tree's `weft.toml` with the object id and mode `git add` would give it, and `true` otherwise, in the same context |
 | `mdl:weftVersion` | Datatype property | `xsd:string` | The version of the Weft package that derived the version holon's ref, in the version holon's context |
 | `mdl:profileVersion` | Datatype property | `xsd:string` | The version of `WeftProfile` and its shapes that package ships, in the version holon's context |
+| `mdl:projectionUse` | Object property | `mdl:ProjectionUse` | From each projection graph of a version holon that has a content graph to the projection it belongs to, in that version holon's context: `mdl:summary` for the projection and the report graph, and `mdl:content` for the content graph |
+| `mdl:ProjectionUse` | Class | | The class of `mdl:summary` and `mdl:content`, its only members |
 | `mdl:adapter` | Datatype property | `xsd:string` | A source holon's adapter, `dictionary`, `test-inventory`, `test-results`, or `issues`, in the model holon's interior |
 | `mdl:sourcePath` | Datatype property | `xsd:string` | The path, from the top level of the repository, of the file a source holon was read from, in the model holon's interior |
 | `mdl:sourceCommit` | Datatype property | `xsd:string` | The full hash of the commit a source holon's file was read at, in the model holon's interior |
@@ -428,7 +509,9 @@ The model's description, a version holon's context, and an issue source holon's 
 
 Each capability is typed `cga:Capability`, labeled with the intent's name, and has the intent's shape graph as `cga:producesOutput` and each source holon the intent names as `cga:requiresInput`. An intent names every source holon written by an adapter it reads (Intents). A run reads only the source holons paired with the selected ref or with no ref, so `cga:requiresInput` lists the inputs of the runs on every recorded ref, more than one run reads.
 
-For each intent the model offers, the model holon's boundary holds one `cga:PortalTemplate` per recorded ref, whose `cga:sourceHolon` is that ref's version holon, and one per source holon the intent names (R7.6). Each template is declared in `{model holon IRI}/boundary`, is labeled `{intent} from {ref's full name}` or `{intent} from {source name}`, carries the text of the intent's query file for that input as `cga:constructQuery`, and serves the intent's capability through `cga:servesCapability`. A version holon's template reads its projection graphs (`cga:sourceLayer cga:ProjectionRole`), and a source holon's template reads its interior (`cga:sourceLayer cga:InteriorRole`). holonic writes these triples with `HolonicDataset.add_portal_template`.
+For each intent the model offers, the model holon's boundary holds one `cga:PortalTemplate` per recorded ref, whose `cga:sourceHolon` is that ref's version holon, and one per source holon the intent names (R7.6). An intent whose definition reads the content projection has a second template per recorded ref with the same `cga:sourceHolon`, whose IRI is that of the first followed by `/projection/content` and whose label is `{intent} from the content of {ref's full name}`. Each template is declared in `{model holon IRI}/boundary`, is labeled `{intent} from {ref's full name}` or `{intent} from {source name}`, carries the text of the intent's query file for that input as `cga:constructQuery`, and serves the intent's capability through `cga:servesCapability`. A version holon's template reads the graphs of one projection, the summary or the content (`cga:sourceLayer cga:ProjectionRole`), and a source holon's template reads its interior (`cga:sourceLayer cga:InteriorRole`). holonic writes these triples with `HolonicDataset.add_portal_template`.
+
+Provisional: no triple of a version holon's template states which projection it reads, because holonic 0.9 reads every graph of the layer `cga:sourceLayer` names and defines no term that selects one. `weft.runner.run_on_version` holds the choice. While it traverses a template of the version holon, `weft.runner.reading_only` removes from the dataset's registry the `cga:hasProjection` triples of the graphs that template does not read, and restores them afterwards. A consumer that traverses a template of the dataset itself reads every projection graph of the version holon. zwelz3/weft#280 replaces this by a selection stated on the template, once the pinned holonic release provides one (zwelz3/holonic#168).
 
 ## Holon access declarations
 
@@ -441,7 +524,7 @@ For each intent the model offers, the model holon's boundary holds one `cga:Port
 
 ## Intents
 
-An intent Weft ships is a directory of `src/weft/intents/` that holds `intent.toml` and `shape.ttl` (`weft.intent`; decision 0010, Intents). `intent.toml` names the intent's label, the node shape of `shape.ttl` a run targets at its focus element, the query that reads the selected ref's version holon, and the query that reads a source holon of each adapter the intent reads. Every query is a CONSTRUCT query in `src/weft/intents/queries/`, and intents that read one input share its file (R7.4). A query file holds no `#`, in a comment, a string, or an IRI, except in the IRI of a line that holds only a `PREFIX` or `BASE` declaration, because its text is emitted as a template's `cga:constructQuery`. `weft.intent.read_intent` refuses a query that holds a `FROM` clause, a `FROM NAMED` clause, or a `SERVICE` pattern at any depth, and the error names the file (R7.10), because rdflib loads the graph a dataset clause names and sends a `SERVICE` pattern to the endpoint it names, and both are outside the run's inputs. A `GRAPH` pattern is not refused. A query reads its whole input and is not bound to the focus element. Each property shape of the focus shape states a path from the focus element: an IRI, an `sh:inversePath` of one, or a list of two or more of those.
+An intent Weft ships is a directory of `src/weft/intents/` that holds `intent.toml` and `shape.ttl` (`weft.intent`; decision 0010, Intents). `intent.toml` names the intent's label, the node shape of `shape.ttl` a run targets at its focus element, the query that reads the selected ref's version holon, and the query that reads a source holon of each adapter the intent reads. Its optional table `[projections]` names, in the key `content`, the query that reads the content graph of the selected ref's version holon (Content graph), as a file name of the intent's queries or, in a project intent, as `{ shipped = "..." }`. An intent without the table reads no content graph. The key `content` is the only one the table takes, because `version` names the query for the summary projection. Every query is a CONSTRUCT query in `src/weft/intents/queries/`, and intents that read one input share its file (R7.4). A query file holds no `#`, in a comment, a string, or an IRI, except in the IRI of a line that holds only a `PREFIX` or `BASE` declaration, because its text is emitted as a template's `cga:constructQuery`. `weft.intent.read_intent` refuses a query that holds a `FROM` clause, a `FROM NAMED` clause, or a `SERVICE` pattern at any depth, and the error names the file (R7.10), because rdflib loads the graph a dataset clause names and sends a `SERVICE` pattern to the endpoint it names, and both are outside the run's inputs. A `GRAPH` pattern is not refused. A query reads its whole input and is not bound to the focus element. Each property shape of the focus shape states a path from the focus element: an IRI, an `sh:inversePath` of one, or a list of two or more of those.
 
 `weft.intent.read_intent` reads the shape graph by a walk from the focus shape (`weft.intent.read_shapes`) and refuses the intent unless the graph holds exactly the triples the walk reads. The walk reaches the graph's IRI, the focus shape, each property shape the focus shape names, each property shape's path, and each list cell and inverse path of a path. Each node the walk reaches holds only these triples, where the descriptions are any `rdfs:label`, `rdfs:comment`, and `vs:term_status` literals:
 
@@ -467,11 +550,19 @@ A project defines an intent in the same format, in a directory `{name}` of the d
 
 Each refusal names the intent and the file. The shapes and queries of a project's intent, and the terms they mint, are the project's and stay outside this contract. The model holon that a run of a project's intent builds offers that intent as it offers a shipped one: one capability, whose `cga:producesOutput` is the intent's shape graph, and one template per recorded ref and per source holon the intent names (Holons). It offers no other project intent. The model holon that a run of a shipped intent, `weft report`, or `weft docs` builds offers no project intent.
 
-`weft.runner.run_intent` runs an intent on a recorded ref and a focus element (R7.1). It adds a working holon typed `cga:EphemeralHolon` and `cga:AggregateHolon` under `{project base}holon/working/`, registers as its boundary a copy of the intent's shape graph in which the focus shape has the focus element as `sh:targetNode`, and traverses into it, with `traverse_template` and the agent `{project base}agent/{name}`, the intent's template from the ref's version holon and its templates from the source holons paired with that ref or with no ref. It then validates the working holon's membrane, records the validation, and removes the holon. A template `traverse_template` refuses with `SealedPortalError` because it has `cga:isTraversable false` ends the run with a denial that names the template and the source holon it reads, and no other template is traversed (R7.8). A template sealed by its type is not a closed input, and the run raises the error. The working holon is removed whether the run completes or raises. The run returns content only when the report has no Violation, and the content is the triples of the working holon the focus shape's paths reach from the focus element.
+`weft.runner.run_intent` runs an intent on a recorded ref and a focus element (R7.1). It adds a working holon typed `cga:EphemeralHolon` and `cga:AggregateHolon` under `{project base}holon/working/`, registers as its boundary a copy of the intent's shape graph in which the focus shape has the focus element as `sh:targetNode`, and traverses into it, with `traverse_template` and the agent `{project base}agent/{name}`, the intent's template from the ref's version holon, then its template from that holon's content graph when it has one, and its templates from the source holons paired with that ref or with no ref. It then validates the working holon's membrane, records the validation, and removes the holon. A template `traverse_template` refuses with `SealedPortalError` because it has `cga:isTraversable false` ends the run with a denial that names the template and the source holon it reads, and no other template is traversed (R7.8). When the template reads the content graph, the denial also has the field `projection`, whose value is `content`; the `denial` of the output of `weft intent run` and `run_intent` has the field in that case only. A template sealed by its type is not a closed input, and the run raises the error. The working holon is removed whether the run completes or raises. The run returns content only when the report has no Violation, and the content is the triples of the working holon the focus shape's paths reach from the focus element.
 
-The run's provenance record is the working holon's context graph, as holonic writes it, without `cga:lastProjectionHash`, with the `mdl:refName`, `mdl:commit`, and `mdl:sourceCommit` the model holon's interior records for each holon the run read. holonic types each traversal and the validation `prov:Activity` and associates each with the agent. The working holon's IRI, the graphs under it, and the IRIs holonic mints for its activities and associations (`urn:prov:traversal:`, `urn:prov:validation:`, `urn:prov:association:`) are outside this contract. A run adds no portal or template, and the store holds no graph of the working holon after it.
+`weft.runner.run_in_working_tree` makes the same run on the version holon of the working tree (Holons; decision 0010, Runs on the working tree), and `weft intent run --working-tree` calls it. It reads the source holons paired with that version holon or with no ref. The MCP service does not make this run.
 
-The provenance record of a run of a project's intent also states which definition the run applied, with terms of the model vocabulary whose subject is the intent's shape graph, `{project base}intent/{name}`. A run of a shipped intent records none of them.
+The run's provenance record is the working holon's context graph, as holonic writes it, without `cga:lastProjectionHash`, with the `mdl:refName` the model holon's interior records for the version holon the run read, and with the commit of each holon the run read, which Weft states on the traversal that read it. A traversal is the `prov:Activity` holonic writes when it traverses one template. Its `prov:generated` is the run's working holon, and its `prov:used` are the template and the holon the template reads. holonic mints a traversal's IRI for one run, so merging the records of several runs gives no node two commits. The limit of that statement is holonic's identifier, which has 12 hexadecimal digits (48 bits): two traversals that receive the same identifier are one node in a merged store. The record holds no `mdl:commit` and no `mdl:sourceCommit`, and the holons a run read, whose IRIs every run shares, hold no other term than `mdl:refName`.
+
+| Term | Kind | Range | Meaning |
+|---|---|---|---|
+| `mdl:usedCommit` | Datatype property | `xsd:string` | On a traversal, the full hash of the commit of the holon it read: the `mdl:commit` the model holon's interior records for a version holon, or the `mdl:sourceCommit` it records for a source holon. Absent when the interior records none, as for the version holon of the working tree and for a source holon read from the working tree |
+
+The record of a run on the working tree holds no `mdl:refName`, and states what the run read on the working holon (the last table of this section). holonic types each traversal and the validation `prov:Activity` and associates each with the agent. The working holon's IRI, the graphs under it, and the IRIs holonic mints for its activities and associations (`urn:prov:traversal:`, `urn:prov:validation:`, `urn:prov:association:`) are outside this contract. A run adds no portal or template, and the store holds no graph of the working holon after it.
+
+The provenance record of a run of a project's intent also states which definition the run applied, with terms of the model vocabulary whose subject is the run's working holon, on a recorded ref and on the working tree alike. That IRI is minted for one run, so merging the records of several runs gives no node two values of one of these terms. A run of a shipped intent records none of them.
 
 | Term | Kind | Range | Meaning |
 |---|---|---|---|
@@ -479,11 +570,187 @@ The provenance record of a run of a project's intent also states which definitio
 | `mdl:definitionHead` | Datatype property | `xsd:string` | The full hash of the commit `HEAD` names; absent when `HEAD` names no commit |
 | `mdl:definitionDiffersFromHead` | Datatype property | `xsd:boolean` | `false` when the tree of that commit holds each file of the definition with the mode and object id `git add` would give the working tree's file, as `mdl:configurationDiffersFromHead` is for `weft.toml` (Holons), and `true` otherwise, including when `HEAD` names no commit |
 
+The record of a run on the working tree, of a project's intent or of a shipped one, states two others, whose subject is the run's working holon as well. `mdl:definitionHead` and `mdl:workingTreeHead` are two facts: the first is the commit `HEAD` named when the definition was read, and the second the one it named when the model was read. They differ when `HEAD` moves between the two reads:
+
+| Term | Kind | Range | Meaning |
+|---|---|---|---|
+| `mdl:workingTreeHead` | Datatype property | `xsd:string` | The full hash of the commit `HEAD` names; absent when `HEAD` names no commit |
+| `mdl:filesDifferFromHead` | Datatype property | `xsd:boolean` | `false` when the tree of that commit holds each file the run read from the working tree with the object id and mode `git add` would give it, and holds no other file the source and shape patterns select, and `true` otherwise, including when `HEAD` names no commit. The files are the model's sources, `weft.toml`, the policy shapes, the source holons' files, and the files of a project intent's definition |
+
+The record names the version holon of the working tree and the source holons as what the run read. It states nothing of the version holon or of a source holon. The traversal of a source holon whose table names a commit has that commit as `mdl:usedCommit`, and no other traversal of the run has one.
+
 The outputs of the service's `list_intents` and `run_intent` state each intent's `origin`, which is `shipped` or `project` (decision 0010, Amendment of decision 0017).
 
 ## Versioning of the contract
 
-The contract carries its own version, and a change to emitted triples increments it regardless of the package version (AGENTS.md rule 3). After 0.12.0, a change that is not additive increments the minor version, and an additive change increments the patch version; decision 0020 defines additive. Each "Changes from" entry states which kind the increment is. Earlier versions incremented the minor version for every change. Version: **0.16.1**, which `weft.vocabulary.CONTRACT_VERSION` holds. Version 0.2.0 was the first version the package implements. The contract covers the configuration format, the IRI minting rules, the toolkit-JSON-to-RDF mapping, the trace links, the ordered-property representation, the library package export, the projection vocabulary, the adapters, the holons, and the intents. Shape derivation (`spike/shapes/`) is not yet covered.
+The contract carries its own version, and a change to emitted triples increments it regardless of the package version (AGENTS.md rule 3). After 0.12.0, a change that is not additive increments the minor version, and an additive change increments the patch version; decision 0020 defines additive. Each "Changes from" entry states which kind the increment is. Earlier versions incremented the minor version for every change. Version: **0.20.0**, which `weft.vocabulary.CONTRACT_VERSION` holds. Version 0.2.0 was the first version the package implements. The contract covers the configuration format, the IRI minting rules, the toolkit-JSON-to-RDF mapping, the trace links, the ordered-property representation, the library package export, the projection vocabulary, the adapters, the holons, and the intents. Shape derivation (`spike/shapes/`) is not yet covered.
+
+Changes from 0.19.0 (not additive):
+
+- The provenance record of a run of an intent states the commit of each holon the run read on the traversal that read it, with the new term `mdl:usedCommit` (Intents). It no longer states `mdl:commit` on the version holon or `mdl:sourceCommit` on a source holon. Every run shares those two nodes, so the merged records of two runs between which the ref moved, or between which a source table's `at` changed, gave one node two commits, and nothing stated which run read which ([zwelz3/weft#287](https://github.com/zwelz3/weft/issues/287)). The change covers the runs of a shipped intent and of a project's intent, on a recorded ref and on the working tree. On the working tree only a source holon whose table names a commit has one.
+- `mdl:commit` and `mdl:sourceCommit` keep their meaning, domain, and range, and the model holon's interior and a version holon's context hold them as before. No holon a run reads changes, so no shape or query of an intent changes.
+- The record still states `mdl:refName` on a version holon it read. The value is the same in every record, because the holon's IRI is minted from the ref's name (IRI minting).
+- The increment is not additive (decision 0020): triples 0.19.0 emitted are no longer emitted. No IRI, no existing term's range, and no other triple changes.
+- Migration of a reader of a record. The query before read the commit from the holon the run names as read. The query after reads it from the traversal of that holon, which `prov:generated` ties to the run. Each returns one row for each holon of each run that has a commit, the query before for a record written before 0.20.0 and the query after for a later one:
+
+  ```sparql
+  # Before (0.19.0 and earlier)
+  PREFIX mdl: <https://example.org/weft/model-vocab#>
+  PREFIX prov: <http://www.w3.org/ns/prov#>
+  SELECT ?run ?holon ?commit WHERE {
+    ?run prov:wasDerivedFrom ?holon .
+    { ?holon mdl:commit ?commit } UNION { ?holon mdl:sourceCommit ?commit }
+    FILTER NOT EXISTS { ?other prov:generated ?run ; mdl:usedCommit ?stated }
+    FILTER NOT EXISTS { ?run mdl:filesDifferFromHead ?differs }
+  }
+  ```
+
+  ```sparql
+  # After (0.20.0)
+  PREFIX mdl: <https://example.org/weft/model-vocab#>
+  PREFIX prov: <http://www.w3.org/ns/prov#>
+  SELECT DISTINCT ?run ?holon ?commit WHERE {
+    ?run prov:wasDerivedFrom ?holon .
+    ?traversal prov:generated ?run ; prov:used ?holon ; mdl:usedCommit ?commit .
+  }
+  ```
+
+  The query after needs `DISTINCT` because an intent that reads the content projection traverses the version holon twice. A reader that wants the commit of the model alone adds a filter on `?holon`, the version holon's IRI (IRI minting), or reads the `commit` field of the run's output, which does not change.
+
+  A record written before 0.20.0 keeps its triples, and a store that holds both kinds needs both queries. The two filters of the query before leave out the runs whose record 0.20.0 wrote: a run that states a commit on a traversal, and a run on the working tree. Without them, a graph that holds one record of each kind gives the later run the earlier record's commits, because both runs name the same holon as read. The query before reads one earlier record at a time. Where a graph holds several earlier records, it returns each commit of a holon for every run that read the holon, so a store with a named graph for each record scopes the query to one with `GRAPH`.
+
+  This update converts the record of one run, applied to a graph that holds that record alone, or that record and records 0.20.0 wrote:
+
+  ```sparql
+  # Convert one record (0.19.0 and earlier)
+  PREFIX mdl: <https://example.org/weft/model-vocab#>
+  PREFIX prov: <http://www.w3.org/ns/prov#>
+  DELETE { ?holon ?term ?commit }
+  INSERT { ?traversal mdl:usedCommit ?commit }
+  WHERE {
+    VALUES ?term { mdl:commit mdl:sourceCommit }
+    ?holon ?term ?commit .
+    ?run prov:wasDerivedFrom ?holon .
+    ?traversal prov:generated ?run ; prov:used ?holon .
+    FILTER NOT EXISTS { ?other prov:generated ?run ; mdl:usedCommit ?stated }
+    FILTER NOT EXISTS { ?run mdl:filesDifferFromHead ?differs }
+  }
+  ```
+
+  A record written before 0.17.0 by a run of a project's intent also needs the update of the entry "Changes from 0.16.3". That update still needs a graph that holds the record alone: on a graph that also holds a later record it gives each run the definition facts of the other. A store that holds each record in a named graph of its own applies the update to one graph at a time, with `WITH <graph>` before `DELETE`. A store that merged several earlier records without a named graph for each can be converted only where each holon has one commit in it, because every earlier run on a recorded ref that read the holon then read it at that commit. Where a holon has two, nothing in the store states which run read which. The update then reports no error and gives every traversal of that holon by an earlier run both commits.
+
+  The two filters also leave out a record of a run on the working tree that 0.16.2 to 0.19.0 wrote, whose source table names a commit. The query before does not find the `mdl:sourceCommit` of that record, and the update does not convert it. No release wrote such a record.
+- A project's intent that states a 0.19 version in its `contract` key is refused until the project restates the key as `0.20.0` (Intents). Its shapes and queries need no other change. An intent that states an earlier version also needs what the entries from that version to this one require.
+
+Changes from 0.18.0 (not additive):
+
+- The content graph states a quantity whose unit is a product of integer powers of references, such as `5 [m/s]` or `5 [kg*m/s^2]` (Content graph; decision 0010, Element content). The feature of such a value has one `proj:valueItem` with `proj:position`, `proj:numericValue`, and one `proj:unitFactor` for each reference in the unit's expression. Each factor has `proj:measurementReference` and `proj:exponent`, and its unit has `proj:qualifiedName` and `proj:shortName`. The projection vocabulary adds `proj:unitFactor` and `proj:exponent`. A factor's node is the IRI the normative graph gives the reference, so no IRI is minted.
+- The increment is not additive (decision 0020), because `proj:unreadValue` no longer marks these values: a feature whose value is such a quantity, or a list whose every item 0.18.0 read or is such a quantity, loses its one `proj:unreadValue` triple. No other triple of the content graph is lost, and no IRI, no other term, and no range changes. `proj:measurementReference` gains factors as subjects and keeps its meaning on an item. A library unit that 0.18.0 emitted without a name, as a `proj:valueElement`, gains its names when a factor references it.
+- A query that matches `proj:measurementReference` on an item misses a quantity whose unit is an expression. When the query also returns each item with its `proj:position`, such a quantity comes back as an item with a position alone, without a number, a unit, or `proj:unreadValue`, and the run reports no finding. A query for every quantity reads both forms:
+
+  ```sparql
+  # Every quantity, in both forms (0.19.0)
+  PREFIX proj: <https://example.org/weft/projection-vocab#>
+  SELECT ?name ?number ?symbol ?exponent WHERE {
+    ?feature proj:featureName ?name ;
+        proj:valueItem ?item .
+    ?item proj:numericValue ?number .
+    {
+      ?item proj:measurementReference ?unit .
+      BIND (1 AS ?exponent)
+    } UNION {
+      ?item proj:unitFactor ?factor .
+      ?factor proj:measurementReference ?unit ;
+          proj:exponent ?exponent .
+    }
+    OPTIONAL { ?unit proj:shortName ?symbol }
+  }
+  ```
+
+  [Project intents](guide/project-intents.md) explains the pattern, and the corpus's `models/profile-corpus/intents/queries/element-content.rq` constructs both forms for an intent.
+- A project's intent that states a 0.18 version in its `contract` key is refused until the project restates the key as `0.19.0` (Intents). An intent that reads no content needs no other change. No release of Weft implements 0.18.0, and an intent that states an earlier version also needs what the entries below require. The normative graph, the projection, the report graph, and every report and page are those of 0.18.0.
+- `models/profile-corpus/requirements.sysml` gains the attribute `greaseDensity`. The corpus's normative graph holds 1,949 elements in place of 1,847, and its report graph does not change.
+- The Python API `weft.projection` adds `UnitFactor`, `unit_factors`, and `reference_triples`.
+
+Changes from 0.17.0 (not additive):
+
+- The content graph states a quantity, a number with a unit the model names, such as `5 [kg]` (Content graph; decision 0010, Element content). The feature of such a value has one `proj:valueItem` with `proj:position`, `proj:numericValue`, and `proj:measurementReference`, and the unit has `proj:qualifiedName` and `proj:shortName`. The projection vocabulary adds `proj:numericValue` and `proj:measurementReference`.
+- The increment is not additive (decision 0020), because `proj:unreadValue` no longer marks these values: a feature whose value is such a quantity, or a list whose every item 0.17.0 read or is such a quantity, loses its one `proj:unreadValue` triple. Apart from the correction below, no other triple of the content graph is lost, and no IRI, no other term, and no range changes. A library unit that 0.17.0 emitted without a name, as a `proj:valueElement`, gains its names when a quantity of the model has it as its unit.
+- The increment corrects a false triple. For a value that names an element that is no feature, such as `attribute f = D;` with `part def D`, 0.17.0 stated an item whose `proj:valueElement` was the item's own expression. The feature of such a value, or of a list that holds one, now has one `proj:unreadValue` triple and loses its `proj:valueItem` triples, with every triple of the items.
+- A project's intent that states a 0.17 version in its `contract` key is refused until the project restates the key as `0.18.0` (Intents). An intent that reads no content needs no other change. A query that takes `proj:unreadValue` for every quantity reads the two terms instead. No release of Weft implements 0.17.0, and an intent that states an earlier version also needs what the entries below require. The normative graph, the projection, the report graph, and every report and page are those of 0.17.0.
+- `models/profile-corpus/requirements.sysml` gains the attribute `packedMass`, whose value is a sum and stays unread. The corpus's normative graph holds 1,847 elements in place of 1,745, and its report graph does not change.
+- The Python API `weft.projection` adds `ElementNames`, `Quantity`, `operation`, `referenced_element`, `signed_number`, `quantity_value`, `quantity_triples`, and `name_triples`, and `element_content` and `value_triples` require the argument `library_names`. `weft.toolkit` adds `referenced_library_names`, and `weft.toolkit.Export`, `weft.holons.Version`, and `weft.holons.WorkingTreeVersion` the field `library_names`.
+
+Changes from 0.16.3 (not additive):
+
+- `mdl:definitionHeadNamesCommit`, `mdl:definitionHead`, and `mdl:definitionDiffersFromHead` move, in the provenance record of a run of a project's intent on a recorded ref, from the intent's shape graph, `{project base}intent/{name}`, to the run's working holon. Every run of an intent shares the first node, so the merged records of two runs gave it two values of one term ([zwelz3/weft#279](https://github.com/zwelz3/weft/issues/279)). The record states nothing of the shape graph now. The domain of the three terms changes from `owl:Ontology` to `cga:Holon`, and their ranges and meaning do not change.
+- The record of a run of a project's intent on the working tree states the same three terms on its working holon. `mdl:definitionFilesDifferFromHead`, which 0.16.2 added and which stated there what `mdl:definitionDiffersFromHead` states, is removed.
+- The increment is not additive (decision 0020): triples 0.16.3 emitted are no longer emitted, and a term is removed. No other IRI, term, or triple changes, and the record of a run of a shipped intent does not change.
+- Migration of a reader of 0.15.4 to 0.16.3. The query before read the intent's node. The query after reads the run and finds its intent by the template the run traversed, whose IRI is `{model holon IRI}/template/{intent}/` followed by its source (Holons). Each record names the template that reads the version, whether the run passed, failed, or was denied. For the intent `issue-status` of a project whose base is `https://example.org/pump-system/`:
+
+  ```sparql
+  # Before (0.15.4 to 0.16.3)
+  PREFIX mdl: <https://example.org/weft/model-vocab#>
+  SELECT ?head ?differs WHERE {
+    <https://example.org/pump-system/intent/issue-status> mdl:definitionDiffersFromHead ?differs .
+    OPTIONAL { <https://example.org/pump-system/intent/issue-status> mdl:definitionHead ?head }
+  }
+  ```
+
+  ```sparql
+  # After (0.17.0)
+  PREFIX mdl: <https://example.org/weft/model-vocab#>
+  PREFIX prov: <http://www.w3.org/ns/prov#>
+  SELECT DISTINCT ?run ?head ?differs WHERE {
+    ?run mdl:definitionDiffersFromHead ?differs .
+    OPTIONAL { ?run mdl:definitionHead ?head }
+    ?traversal prov:generated ?run ; prov:used ?template .
+    FILTER(STRSTARTS(STR(?template),
+      "https://example.org/pump-system/holon/model/template/issue-status/"))
+  }
+  ```
+
+  A query of one record needs only the first two patterns. The query after returns one row for each run. Its filter holds the intent's name as the template's IRI does, with each character outside `[A-Za-z0-9_-]` percent-escaped, such as `pump%2Ereview` for `pump.review`. A reader of `mdl:definitionFilesDifferFromHead` reads `mdl:definitionDiffersFromHead` instead.
+
+  A record written before 0.17.0 keeps its triples, and a store that holds both kinds needs both queries. This update converts the record of one run on a recorded ref, applied to a graph that holds that record alone:
+
+  ```sparql
+  # Convert one record (0.15.4 to 0.16.3)
+  PREFIX mdl: <https://example.org/weft/model-vocab#>
+  PREFIX prov: <http://www.w3.org/ns/prov#>
+  DELETE { ?intent ?term ?value }
+  INSERT { ?run ?term ?value }
+  WHERE {
+    VALUES ?term { mdl:definitionHeadNamesCommit mdl:definitionHead mdl:definitionDiffersFromHead }
+    ?intent ?term ?value .
+    ?run prov:wasDerivedFrom ?read .
+  }
+  ```
+
+  Applied to a graph that holds the records of several runs, the update reports no error and gives each run the facts of every run in the graph. A store that holds each record in a named graph of its own applies the update to one graph at a time, with `WITH <graph>` before `DELETE`. A store that merged records of several runs without a named graph for each cannot be repaired, because nothing in it states which run a value belongs to.
+
+  A record of a run on the working tree that 0.16.2 or 0.16.3 wrote states of the definition only `mdl:definitionFilesDifferFromHead`. Neither query finds it, and the update does not convert it. No release wrote such a record.
+- A project's intent that states a 0.15 or 0.16 version in its `contract` key is refused until the project restates the key as `0.17.0` (Intents). The shapes and queries of an intent that states a 0.16 version need no other change, because no holon a run reads holds the moved terms. An intent that states a 0.15 version also needs what the entry "Changes from 0.15.4" requires, because a query that selects by a name alone returns other elements since 0.16.0.
+- The Python API `weft.runner.definition_state` takes the working holon's IRI as its first argument, and `weft.runner.working_tree_state` no longer takes the definition.
+
+Changes from 0.16.2 (additive):
+
+- An intent can read the documentation, the feature values, and the project's own metadata of the model's elements (Content graph; decision 0010, Element content). When an intent the model holon offers reads them, each version holon registers a third projection graph, `{version holon IRI}/projection/content`, and the model holon's boundary holds a second template per recorded ref for that intent, whose IRI is that of the first followed by `/projection/content`. Both are new IRI patterns, and no graph, element, or template has either IRI already. A dataset whose model holon offers no such intent holds neither.
+- The projection vocabulary adds `proj:documentation`, `proj:valuedFeature`, `proj:nestedFeature`, `proj:featureName`, `proj:valueIsDefault`, `proj:valueItem`, `proj:position`, `proj:value`, `proj:valueElement`, `proj:unreadValue`, `proj:metadata`, and `proj:metadataDefinition`. The content graph alone holds them. It also holds `proj:qualifiedName` and `proj:shortName`, whose ranges and meaning do not change.
+- The model vocabulary adds the class `mdl:ProjectionUse`, its members `mdl:summary` and `mdl:content`, and the object property `mdl:projectionUse`. The context of a version holon that has a content graph states one `mdl:projectionUse` triple per projection graph, and no other version holon's context changes.
+- `intent.toml` accepts the table `[projections]` with the key `content`, and the `closed` list of an `[intent.<name>]` table accepts `{ projection = "content" }` (Configuration; Intents). A Weft that implements 0.16.2 or earlier refuses both, so a project states `contract = "0.16.3"` in an intent that reads the content.
+- The increment is additive (decision 0020): no IRI, no existing term's range, and no existing triple changes. The content graph states the existing terms `proj:qualifiedName` and `proj:shortName` on nodes that 0.16.2 already emitted. These triples appear only for an intent whose `intent.toml` holds `[projections]`, which 0.16.2 refuses, so no input that 0.16.2 accepts gains a triple. In a dataset that has a content graph, a query for `proj:qualifiedName` over every graph returns more elements than one over the report graph. The normative graph, the projection, the report graph, and each source holon's interior are those of 0.16.2, and the content graph is a graph of its own. The result of a run of an intent that does not read the content is that of 0.16.2, and so is every report and page.
+- The `denial` of the output of `weft intent run` and of the service's `run_intent` gains the field `projection` when the closed input is the content projection, and only then.
+- `models/profile-corpus/requirements.sysml` gains a metadata definition, a part definition, and a part with values, documentation, and an annotation, and the corpus the project intent `maintenance`. The corpus's report graph holds 193 triples in place of 189 and its normative graph 1,745 elements in place of 1,497.
+- The Python API `weft.projection` adds `element_content`, `content_queries`, `annotation_path`, `nesting_triples`, `value_items`, `value_triples`, and `ValueItem`, and `weft.projection.constructed` accepts a graph without `base`. `weft.intent.IntentDefinition` adds the field `projection_queries`, `weft.configuration.ConfiguredIntent` and `weft.holons.OfferedIntent` the field `closed_projections`, and `weft.runner.Denial` the field `projection`. `weft.holons` adds `content_graph`, `content_template`, and `projection_uses`, and `weft.runner` adds `reading_only`.
+
+Changes from 0.16.1 (additive):
+
+- A run of an intent on the working tree (Intents) names the version holon `{project base}holon/working-tree` and the template `{model holon IRI}/template/{intent}/working-tree`, two new IRI patterns. No recorded ref, source, or intent has either IRI.
+- The model vocabulary adds `mdl:filesDifferFromHead` and `mdl:definitionFilesDifferFromHead`, two datatype properties whose range is `xsd:boolean`. `mdl:workingTreeHead` gains the working holon of a run on the working tree as a subject, and its range and its meaning on a version holon do not change. Only the provenance record of such a run holds the three on a working holon.
+- The increment is additive (decision 0020): no IRI, no existing term's range, and no existing triple changes. 0.16.1 wrote no provenance record for a run on the working tree, and the holons and the record of a run on a recorded ref are those of 0.16.1. The source holons keep their IRIs in both runs, and `mdl:sourceCommit` is absent from one read from the working tree.
+- `weft intent run` accepts `--working-tree` in place of a ref, and its output then holds null `ref` and `commit` and the field `working_tree`. The input and the output of the service's `run_intent` do not change.
+- The Python API `weft.runner` adds `run_in_working_tree`, `run_on_version`, `offered_intent`, `left_out_sources`, `working_tree_state`, `Offered`, and `WorkingTreeState`, and `weft.runner.IntentRun` adds the field `working_tree` and allows `None` in `ref` and `commit`. `weft.holons` adds `WorkingTreeVersion` and `working_tree_holon`, which moves from `weft.service`, and `weft.holons.Source` adds the field `differs_from_head` and allows `None` in `read_at`. `weft.versions` adds `derive_working_tree_version`, `weft.versions.WorkingTreeDerivation` the field `exported`, `weft.versions.untracked_sources` the argument `every`, and `weft.intent.WorkingTreeDefinition` the field `changed`.
 
 Changes from 0.16.0 (additive):
 

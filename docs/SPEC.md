@@ -157,7 +157,7 @@ This specification states what Weft builds, as requirements with acceptance crit
   - acceptance: Given the normative graph of the stand-in model, when the projection runs, then every requirement, component, satisfy claim, and verification link in the model appears in the projection.
   - acceptance: Given a satisfy claim that sysml-toolkit's `verify` decides, when the projection runs, then the claim carries that verdict as `proj:verdict`, and a verdict that matches no claim, or that differs from another verdict for the same claim, is attached to none and is reported.
   - acceptance: Given a satisfy claim, when a member is inserted above it in its package, then the claim's IRI in the projection, which is minted from the IRIs of its requirement and its satisfying element, is unchanged (decision 0008).
-  - acceptance: Given the normative graph of a model, when the projection runs, then each report term of decision 0016 is emitted in the report graph and in no other graph, and the report graph shares no term with the projection graph but `proj:shortName`.
+  - acceptance: Given the normative graph of a model, when the projection runs, then each report term of decision 0016 is emitted in the report graph and in no other graph, except that the content graph (R7.14) also names elements by `proj:qualifiedName`, and the report graph shares no term with the projection graph but `proj:shortName`.
   - verifiedBy: src/weft/test/test_projection.py::test_every_requirement_component_claim_and_verification_appears
   - verifiedBy: src/weft/test/test_projection.py::test_each_claim_carries_the_verdict_verify_gives_it
   - verifiedBy: src/weft/test/test_projection.py::test_the_corpus_claims_carry_a_satisfied_and_a_violated_verdict
@@ -386,7 +386,7 @@ This specification states what Weft builds, as requirements with acceptance crit
 
 ## R6 Holons
 
-- R6.1 Weft MUST mint one version holon per recorded ref that holds a model, holding that ref's normative graph as an interior graph and its projection in the holon's projection layer (decision 0003), and naming the commit the ref resolved to. The projection layer holds two graphs, the projection and the report graph (decision 0016). A recorded ref holds no model when the source patterns it is derived with select no file at its commit. `weft report` and `weft docs` MUST skip such a ref and name it on standard error, and MUST fail when the ref they are given, or the ref `--compare` names, holds no model (decision 0010).
+- R6.1 Weft MUST mint one version holon per recorded ref that holds a model, holding that ref's normative graph as an interior graph and its projection in the holon's projection layer (decision 0003), and naming the commit the ref resolved to. The projection layer holds two graphs, the projection and the report graph (decision 0016), and a third, the content graph, when an intent the model holon offers reads element content (R7.14). A recorded ref holds no model when the source patterns it is derived with select no file at its commit. `weft report` and `weft docs` MUST skip such a ref and name it on standard error, and MUST fail when the ref they are given, or the ref `--compare` names, holds no model (decision 0010).
   - priority: MUST
   - implementation: verified
   - constrains: Holons
@@ -478,17 +478,22 @@ This specification states what Weft builds, as requirements with acceptance crit
 
 ## R7 Intents
 
-- R7.1 The intent runner MUST run an intent on a recorded ref and a focus element in an ephemeral working holon: it registers a copy of the intent's shape graph as the holon's boundary, traverses the intent's portal template for each input into the holon with an agent IRI minted under the project's base, validates the holon's membrane, and removes the holon after the run, registering no portal (decision 0010, Intents). The run's result MUST carry the provenance record that names the agent and the commit the ref resolved to (`docs/plans/mcp-service.md`, Tools).
+- R7.1 The intent runner MUST run an intent on a recorded ref and a focus element in an ephemeral working holon: it registers a copy of the intent's shape graph as the holon's boundary, traverses the intent's portal template for each input into the holon with an agent IRI minted under the project's base, validates the holon's membrane, and removes the holon after the run, registering no portal (decision 0010, Intents). The run's result MUST carry the provenance record that names the agent and the commit the ref resolved to (`docs/plans/mcp-service.md`, Tools). R7.12 states what a run on the working tree does instead.
   - priority: MUST
   - implementation: verified
   - constrains: IntentRunner
   - acceptance: Given an intent and a ref, when the runner runs it, then the provenance record in the result holds a `prov:Activity` associated with the agent and names the commit the ref resolved to.
   - acceptance: Given a completed run, when the store is read, then the working holon is absent and the store holds the same portals and templates as before the run.
+  - acceptance: Given the provenance records of three runs of an intent on a recorded ref, the second made after the ref moves and the third after a source table names another commit, when the three are merged, then no subject has two values of one term of the model vocabulary, and each run names the commit of every holon it read.
   - verifiedBy: src/weft/test/test_intent.py::test_a_runs_provenance_names_its_agent_and_the_commit_the_ref_resolved_to
   - verifiedBy: src/weft/test/test_intent.py::test_a_completed_run_leaves_no_working_holon_and_the_same_portals_and_templates
   - verifiedBy: src/weft/test/test_intent.py::test_a_conforming_run_returns_what_the_shape_reaches_from_the_focus
   - verifiedBy: src/weft/test/test_intent.py::test_a_run_with_a_violation_returns_no_content_and_names_each_missing_path
   - verifiedBy: src/weft/test/test_intent.py::test_a_run_that_raises_leaves_the_store_as_it_was
+  - verifiedBy: src/weft/test/test_intent.py::test_the_records_of_runs_of_a_shipped_intent_merge_after_the_ref_or_a_source_moves
+  - verifiedBy: src/weft/test/test_project_intents.py::test_the_records_of_runs_on_a_ref_merge_after_the_ref_moves_or_a_source_is_read_elsewhere
+  - verifiedBy: src/weft/test/test_project_intents.py::test_the_contracts_update_converts_a_record_whose_commits_are_on_the_holons_read
+  - verifiedBy: src/weft/test/test_project_intents.py::test_the_contracts_note_reads_and_converts_a_graph_of_an_earlier_record_and_later_ones
 
 - R7.2 Weft MUST ship the verification status intent for a requirement, which holds the requirement, its satisfy claims, the verification cases that verify it, and the latest result of each case's tests.
   - priority: MUST
@@ -526,7 +531,7 @@ This specification states what Weft builds, as requirements with acceptance crit
   - acceptance: Given the intents directory, when the coverage test runs, then it fails if an intent has no fixture run.
   - verifiedBy: src/weft/test/test_intent.py::test_every_intent_weft_ships_has_a_fixture_run_on_a_model_in_this_repository
 
-- R7.6 The model holon's boundary MUST offer, for each intent, one `cga:PortalTemplate` per source holon the intent names and one per recorded ref whose source is that ref's version holon, each carrying the intent's query for that input and serving the intent's `cga:Capability` through `cga:servesCapability` (decision 0010, Intents).
+- R7.6 The model holon's boundary MUST offer, for each intent, one `cga:PortalTemplate` per source holon the intent names and one per recorded ref whose source is that ref's version holon, and a second one per recorded ref when the intent reads element content (R7.14), each carrying the intent's query for that input and serving the intent's `cga:Capability` through `cga:servesCapability` (decision 0010, Intents). In a run on the working tree (R7.12), the working tree's version holon takes the place of the recorded refs' version holons.
   - priority: MUST
   - implementation: verified
   - constrains: Holons, IntentRunner
@@ -535,18 +540,23 @@ This specification states what Weft builds, as requirements with acceptance crit
   - verifiedBy: src/weft/test/test_holons.py::test_an_intent_is_offered_one_template_per_recorded_ref_and_per_source_holon_it_names
   - verifiedBy: src/weft/test/test_holons.py::test_a_ref_removed_from_the_configuration_leaves_no_template_reading_its_version_holon
   - verifiedBy: src/weft/test/test_holons.py::test_the_fprime_holons_use_every_model_term_and_each_holon_kind
+  - verifiedBy: src/weft/test/test_element_content.py::test_the_content_graph_is_held_only_when_an_offered_intent_reads_it
+  - verifiedBy: src/weft/test/test_element_content.py::test_closing_the_content_projection_suspends_its_template_and_no_other
 
-- R7.7 The project configuration MUST be able to mark a source-holon input of an intent closed, and the model holon's boundary MUST then still offer that input's template, marked `cga:isTraversable false`. The configuration MUST NOT be able to close the input that reads the selected ref's version holon (decision 0010, Guidance, not enforcement).
+- R7.7 The project configuration MUST be able to mark a source-holon input of an intent, and the input that reads the content projection of the selected ref's version holon (R7.14), closed, and the model holon's boundary MUST then still offer that input's template, marked `cga:isTraversable false`. The configuration MUST NOT be able to close the input that reads the summary projection of the selected ref's version holon (decision 0010, Guidance, not enforcement).
   - priority: MUST
   - implementation: verified
   - constrains: Holons, IntentRunner
   - acceptance: Given a configuration that marks one source-holon input of an intent closed, when the model holon is built, then that input's template still serves the intent's capability and has `cga:isTraversable false`, and no other template of the intent has `cga:isTraversable false`.
-  - acceptance: Given a configuration that marks closed the input of an intent that reads the selected ref's version holon, when the configuration is read, then it is refused and the error names the setting.
+  - acceptance: Given a configuration that marks closed the input of an intent that reads the summary projection of the selected ref's version holon, when the configuration is read, then it is refused and the error names the setting.
   - verifiedBy: src/weft/test/test_holons.py::test_a_closed_input_keeps_its_template_and_only_that_template_is_not_traversable
   - verifiedBy: src/weft/test/test_configuration.py::test_a_malformed_intent_or_a_closed_version_input_is_refused
   - verifiedBy: src/weft/test/test_configuration.py::test_a_project_names_the_intents_it_offers_and_closes_a_source_holons_input
+  - verifiedBy: src/weft/test/test_configuration.py::test_a_project_closes_the_content_projection_beside_a_source_of_the_same_name
+  - verifiedBy: src/weft/test/test_element_content.py::test_closing_the_content_projection_suspends_its_template_and_no_other
+  - verifiedBy: src/weft/test/test_project_intents.py::test_closing_the_content_projection_for_an_intent_that_does_not_read_it_is_refused
 
-- R7.8 When `traverse_template` raises `SealedPortalError` for an input's template, the intent runner MUST end the run with a denial report that names the template and the input it serves, return no content, and remove the working holon (decision 0010, Guidance, not enforcement).
+- R7.8 When `traverse_template` raises `SealedPortalError` for an input's template, the intent runner MUST end the run with a denial report that names the template and the input it serves, and the projection when that input is the content projection (R7.14), return no content, and remove the working holon (decision 0010, Guidance, not enforcement).
   - priority: MUST
   - implementation: verified
   - constrains: IntentRunner
@@ -554,6 +564,7 @@ This specification states what Weft builds, as requirements with acceptance crit
   - verifiedBy: src/weft/test/test_intent.py::test_a_closed_input_ends_the_run_with_a_denial_and_no_content
   - verifiedBy: src/weft/test/test_intent.py::test_a_run_stops_at_the_first_closed_input_and_traverses_no_other
   - verifiedBy: src/weft/test/test_intent.py::test_a_template_sealed_by_its_type_is_raised_not_reported_as_a_closed_input
+  - verifiedBy: src/weft/test/test_project_intents.py::test_a_run_that_asks_for_a_closed_content_projection_is_refused_by_the_projections_name
 
 - R7.9 A project MUST be able to define an intent in its own repository, in the definition format of an intent Weft ships, and offer it through its configuration, and Weft MUST offer, list, and run it as it does an intent Weft ships. The intent's shape graph MUST be `{project base}intent/{name}` and its shapes MUST be under `{project base}intent/{name}/`, and a project intent with the name of an intent Weft ships MUST be refused (decision 0010, Project intents).
   - priority: MUST
@@ -569,6 +580,7 @@ This specification states what Weft builds, as requirements with acceptance crit
   - acceptance: Given a project intent whose `shape.ttl` or a query file it names is not tracked by the index, when the intent is read, then it is refused and the error names the file.
   - acceptance: Given a configuration that marks a source-holon input of a project intent closed, when the intent runs, then the result is the denial R7.8 states.
   - acceptance: Given this repository, when the coverage test runs, then it fails unless a model in the repository defines a project intent that reads a query of its own and a shipped query, and a test runs that intent (AGENTS.md rule 8).
+  - acceptance: Given the provenance records of three runs of a project intent on a recorded ref, the second made after `HEAD` moves and the third after an edit of a file of the definition, when the three are merged, then no subject has two values of one of the terms that state the commit `HEAD` names and whether the definition differs from it.
   - verifiedBy: src/weft/test/test_project_intents.py::test_the_corpus_intent_runs_on_a_requirement_that_holds_what_it_requires
   - verifiedBy: src/weft/test/test_project_intents.py::test_a_run_on_an_element_nothing_links_to_holds_its_names_and_its_definition
   - verifiedBy: src/weft/test/test_project_intents.py::test_a_run_holds_the_trace_dependencies_of_the_kind_its_query_names_and_no_other
@@ -580,6 +592,7 @@ This specification states what Weft builds, as requirements with acceptance crit
   - verifiedBy: src/weft/test/test_project_intents.py::test_a_malformed_intent_fails_its_own_run_and_the_listing_and_no_other_run
   - verifiedBy: src/weft/test/test_project_intents.py::test_a_string_names_the_projects_query_and_the_table_a_shipped_one_of_the_same_name
   - verifiedBy: src/weft/test/test_project_intents.py::test_a_run_reads_the_working_trees_definition_and_its_provenance_states_the_difference
+  - verifiedBy: src/weft/test/test_project_intents.py::test_the_records_of_runs_on_a_ref_merge_after_head_or_the_definition_changes
   - verifiedBy: src/weft/test/test_project_intents.py::test_a_file_of_the_definition_that_git_does_not_track_is_refused
   - verifiedBy: src/weft/test/test_project_intents.py::test_a_link_that_leads_outside_the_repository_is_refused
   - verifiedBy: src/weft/test/test_project_intents.py::test_a_closed_input_of_the_corpus_intent_ends_the_run_with_a_denial
@@ -625,7 +638,7 @@ This specification states what Weft builds, as requirements with acceptance crit
   - verifiedBy: src/weft/test/test_project_intents.py::test_the_listing_and_each_run_state_the_same_origin
   - verifiedBy: src/weft/test/test_service.py::test_the_tools_and_their_schemas_are_the_contract
 
-- R7.12 A project MUST be able to run one of its intents on a recorded ref and a focus element of a project, such as a fixture project, from Python and with the command `weft intent run INTENT REF --focus FOCUS` without starting the MCP service, and receive the run's findings, content, denial, and provenance; the command MUST write them as one JSON object with the fields of the output of `run_intent`, and its runs MUST name the agent `weft/{package version}`. The command MUST end with status 0 when the run passes and with status 1 when the run is denied, its report has a Violation, or the run cannot start, and when the run cannot start it MUST write the error to standard error and nothing to standard output (decision 0010, Project intents).
+- R7.12 A project MUST be able to run one of its intents on a recorded ref, or on the working tree, and a focus element of a project, such as a fixture project, from Python and with the command `weft intent run INTENT REF --focus FOCUS`, or `weft intent run INTENT --working-tree --focus FOCUS`, without starting the MCP service, and receive the run's findings, content, denial, and provenance; the command MUST write them as one JSON object with the fields of the output of `run_intent`, and its runs MUST name the agent `weft/{package version}`. A run on the working tree MUST read the files git tracks, with the contents the working tree holds, and MUST read no file git does not track; its result MUST name no commit as the model's version, and MUST name the commit `HEAD` names, or state that it names none, state whether a file the run read differs from that commit's, list the files the model's source patterns match that git does not track, name the source tables whose files the run read, and name those of the branch `HEAD` names that it did not read. The provenance record of such a run MUST state these facts about `HEAD` on a node no other run has. The command MUST refuse a command line that gives neither a ref nor `--working-tree`, or both, with status 2. It MUST end with status 0 when the run passes and with status 1 when the run is denied, its report has a Violation, or the run cannot start, and when the run cannot start it MUST write the error to standard error and nothing to standard output (decision 0010, Project intents, Runs on the working tree).
   - priority: MUST
   - implementation: verified
   - constrains: Cli, IntentRunner
@@ -633,6 +646,13 @@ This specification states what Weft builds, as requirements with acceptance crit
   - acceptance: Given a focus element that lacks a property the intent requires at Violation severity, when the Python function runs the intent, then the result holds a finding that names the property's path and no content, and when the command runs it, then it ends with status 1 and names the path.
   - acceptance: Given a configuration that marks a source-holon input of the intent closed, when the command runs the intent, then it ends with status 1 and names the template of the closed input.
   - acceptance: Given a project intent the reader refuses, or a ref the configuration does not record, when the command runs, then it ends with status 1, writes the error to standard error, and writes nothing to standard output.
+  - acceptance: Given a tracked source with an edit that is not committed, and files git does not track that a source pattern matches, one of which git ignores and one of which is in another repository inside the working tree, when the command runs an intent with `--working-tree`, then the run reads the edit and none of the untracked files, and its output holds a null `ref` and a null `commit`, names the commit `HEAD` names, states that the files differ from it, and lists the untracked files.
+  - acceptance: Given a working tree whose files are those of the commit `HEAD` names, when the command runs an intent with `--working-tree`, then its output states that no file differs from that commit and still holds a null `commit`.
+  - acceptance: Given a source holon whose table names the ref marked current and no commit, when the command runs an intent with `--working-tree`, then the file is read from the working tree, and a file git does not track is refused with status 1 and an error that names it.
+  - acceptance: Given the provenance records of two runs on the working tree with different commits of `HEAD`, one with an edit and one without, and the record of a run on a recorded ref, when the three are merged, then no subject has two values of one term of the model vocabulary.
+  - acceptance: Given a command line that gives neither a ref nor `--working-tree`, or gives both, when the command runs, then it ends with status 2 and writes nothing to standard output, and a ref given after an option is read as the ref.
+  - acceptance: Given a checked-out branch that is not the ref marked current and a source table that names the branch, when the command runs an intent with `--working-tree`, then its output names the tables whose files the run read and names the branch's table as left out.
+  - acceptance: Given the provenance records of two runs on the working tree between which the commit that a source table names changes, when the two are merged, then no subject has two values of one term of the model vocabulary, and each run names the commit that source holon's file was read at.
   - verifiedBy: src/weft/test/test_project_intents.py::test_the_command_runs_the_corpus_intent_and_passes
   - verifiedBy: src/weft/test/test_project_intents.py::test_a_requirement_without_a_property_fails_the_function_and_the_command_by_its_path
   - verifiedBy: src/weft/test/test_project_intents.py::test_a_closed_input_ends_the_command_with_a_denial_that_names_the_template
@@ -640,6 +660,30 @@ This specification states what Weft builds, as requirements with acceptance crit
   - verifiedBy: src/weft/test/test_project_intents.py::test_the_command_the_function_and_the_service_give_one_result
   - verifiedBy: src/weft/test/test_project_intents.py::test_the_function_names_the_agent_and_reads_the_files_its_caller_gives
   - verifiedBy: src/weft/test/test_project_intents.py::test_the_runs_on_several_foci_are_those_of_one_call_per_focus_over_one_derivation
+  - verifiedBy: src/weft/test/test_project_intents.py::test_a_run_on_the_working_tree_reads_the_edited_file_and_names_head_and_what_git_does_not_track
+  - verifiedBy: src/weft/test/test_project_intents.py::test_a_run_on_a_clean_working_tree_states_that_the_files_are_those_of_head
+  - verifiedBy: src/weft/test/test_project_intents.py::test_every_kind_of_difference_from_head_is_named
+  - verifiedBy: src/weft/test/test_project_intents.py::test_a_run_on_the_working_tree_needs_no_commit_and_no_recorded_ref_that_holds_the_model
+  - verifiedBy: src/weft/test/test_project_intents.py::test_a_run_on_a_recorded_ref_does_not_change_with_the_working_trees_model
+  - verifiedBy: src/weft/test/test_project_intents.py::test_a_run_on_the_working_tree_refuses_a_weft_toml_git_does_not_track
+  - verifiedBy: src/weft/test/test_project_intents.py::test_a_run_on_the_working_tree_reads_the_source_holons_files_from_it
+  - verifiedBy: src/weft/test/test_project_intents.py::test_a_run_on_the_working_tree_keeps_a_closed_input_closed
+  - verifiedBy: src/weft/test/test_project_intents.py::test_a_run_on_the_working_tree_reports_a_violation_by_its_path
+  - verifiedBy: src/weft/test/test_project_intents.py::test_a_run_on_the_working_tree_refuses_a_source_file_git_does_not_track
+  - verifiedBy: src/weft/test/test_project_intents.py::test_a_run_on_the_working_tree_reads_a_source_with_a_commit_at_that_commit
+  - verifiedBy: src/weft/test/test_project_intents.py::test_the_service_runs_no_intent_on_the_working_tree
+  - verifiedBy: src/weft/test/test_holons.py::test_the_model_holon_of_the_working_tree_names_no_ref_and_no_commit
+  - verifiedBy: src/weft/test/test_holons.py::test_the_working_trees_version_is_not_built_with_a_recorded_refs
+  - verifiedBy: src/weft/test/test_project_intents.py::test_a_run_that_cannot_start_names_what_git_does_not_track
+  - verifiedBy: src/weft/test/test_project_intents.py::test_the_files_of_a_submodule_and_of_a_nested_repository_are_listed
+  - verifiedBy: src/weft/test/test_project_intents.py::test_the_paths_of_a_project_in_a_subdirectory_are_from_the_top_level
+  - verifiedBy: src/weft/test/test_project_intents.py::test_a_run_on_the_working_tree_reads_the_library_it_is_given
+  - verifiedBy: src/weft/test/test_project_intents.py::test_a_run_on_the_working_tree_refuses_a_source_file_replaced_by_a_symbolic_link
+  - verifiedBy: src/weft/test/test_project_intents.py::test_the_records_of_runs_on_the_working_tree_and_on_a_ref_merge_without_a_conflict
+  - verifiedBy: src/weft/test/test_project_intents.py::test_the_records_of_runs_on_the_working_tree_merge_after_a_source_is_read_elsewhere
+  - verifiedBy: src/weft/test/test_project_intents.py::test_a_run_names_the_checked_out_branchs_source_tables_that_it_leaves_out
+  - verifiedBy: src/weft/test/test_cli.py::test_the_ref_of_a_run_is_read_before_between_and_after_the_options
+  - verifiedBy: src/weft/test/test_cli.py::test_a_command_line_of_a_run_that_argparse_refuses_says_what_it_lacks
 
 - R7.13 A project intent MUST state, in the key `contract` of its `intent.toml`, the version of the graph contract it was written against, and while the installed contract's major version is 0, Weft MUST read the intent only when that version has the installed contract's major and minor version and a patch version not later than the installed one; the rule for a contract at 1.0 or later is set with the 1.0 criteria. Weft MUST otherwise refuse the intent when it reads it, with a message that names the file, the stated version, and the installed contract's version, and MUST refuse a `contract` key in an intent Weft ships (decision 0010, Project intents; decision 0020).
   - priority: MUST
@@ -655,6 +699,53 @@ This specification states what Weft builds, as requirements with acceptance crit
   - verifiedBy: src/weft/test/test_intent.py::test_the_package_holds_the_version_the_graph_contract_states
   - verifiedBy: src/weft/test/test_project_intents.py::test_a_projects_intent_the_rules_refuse_is_refused_naming_the_intent_and_the_file
   - verifiedBy: src/weft/test/test_project_intents.py::test_an_unproduced_warning_and_an_earlier_patch_version_are_read
+
+- R7.14 An intent MUST be able to read element content: the documentation text of the model's elements, the values of their features, and the values of the annotations by the metadata definitions of the project and its library packages, held in the content graph of the selected version holon, a projection apart from the summary projection every intent reads. The intent's definition MUST state that it reads the content projection, an intent that does not state it MUST read the summary projection only, and a run of an intent whose content projection the configuration closes MUST be refused with a denial that names the projection. The content graph MUST hold a value that is a text, an integer of at most 4,300 digits, a real whose digits an `xsd:double` gives back, a boolean, a reference to an element, a quantity, which is such an integer or real with a unit that is a reference to the element the model names or a product of integer powers of such references, or an ordered list of these, and MUST mark any other value as present and not read. It MUST state the number of a quantity as a literal and its unit as a reference to the element that defines it, or as one factor for each reference in the product with the reference and its exponent. It MUST name each such element by its qualified name and, when it declares one, its short name, and MUST NOT state the text of the unit's expression. It MUST link an annotation to each feature nested in it that leads to a value (decision 0010, Element content).
+  - priority: MUST
+  - implementation: verified
+  - constrains: Projection, Holons, IntentRunner
+  - acceptance: Given a project intent that names a query for the content projection and an element with documentation, a feature with a literal value, and an annotation by a metadata definition of the project, when the intent runs on a recorded ref or on the working tree, then its content holds the documentation text, the value, and the annotation's values.
+  - acceptance: Given a feature whose value is a quantity whose number is computed or whose unit is an expression other than a product of integer powers of references, another computation, a feature chain, or a real whose digits an `xsd:double` does not give back, when the content graph is derived, then it links the feature to the expression as an unread value and states no item of the value.
+  - acceptance: Given a model holon that offers an intent that reads the content projection and one that does not, when the second runs, then no triple of the content graph reaches its working holon and its result is the one it has when no intent reads the content.
+  - acceptance: Given a configuration that closes the content projection for an intent that reads it, when the intent runs, then the result is a denial that names the projection, and it carries no content.
+  - acceptance: Given a project none of whose offered intents reads the content projection, when the holons are built, then no version holon registers a content graph.
+  - acceptance: Given a version holon that registers a content graph, when its membrane is validated, then the results are those of the holon without it.
+  - acceptance: Given an annotation by a metadata definition of the project with a value on a feature nested in another of its features, when the content graph is derived, then a path of features leads from the annotation to that value, and an annotation by a definition of the standard library has no value in the graph at any depth.
+  - acceptance: Given a feature whose value is a number with a unit the model names, such as `5 [kg]`, when an intent that reads the content projection runs, then its content holds the number as a literal, the unit as a reference to the element that defines it, and that element's qualified name and short name, and the value is not marked unread.
+  - acceptance: Given a feature whose value is a number with a unit that is a product of integer powers of units, such as `900 [kg/m^3]`, when an intent that reads the content projection runs, then its content holds the number as a literal and one factor for each unit in the product, with the unit as a reference to the element that defines it and its exponent as an integer, and the value is not marked unread.
+  - verifiedBy: src/weft/test/test_project_intents.py::test_an_intent_reads_documentation_values_and_project_metadata_at_a_recorded_ref
+  - verifiedBy: src/weft/test/test_project_intents.py::test_an_intent_reads_the_element_content_the_working_tree_holds
+  - verifiedBy: src/weft/test/test_project_intents.py::test_a_run_that_asks_for_a_closed_content_projection_is_refused_by_the_projections_name
+  - verifiedBy: src/weft/test/test_project_intents.py::test_closing_the_content_projection_for_an_intent_that_does_not_read_it_is_refused
+  - verifiedBy: src/weft/test/test_element_content.py::test_a_value_is_held_item_by_item_or_marked_unread
+  - verifiedBy: src/weft/test/test_element_content.py::test_a_feature_without_a_value_states_none_and_a_default_is_marked
+  - verifiedBy: src/weft/test/test_element_content.py::test_documentation_is_held_of_an_element_of_any_kind_named_or_not
+  - verifiedBy: src/weft/test/test_element_content.py::test_an_annotation_by_the_projects_metadata_states_its_definition_and_its_values
+  - verifiedBy: src/weft/test/test_element_content.py::test_the_content_graph_leaves_out_arguments_satisfied_subjects_and_empty_values
+  - verifiedBy: src/weft/test/test_element_content.py::test_the_corpus_content_holds_nothing_of_the_profile_and_of_the_standard_library_only_units
+  - verifiedBy: src/weft/test/test_element_content.py::test_every_term_of_the_content_graph_has_the_range_the_vocabulary_declares
+  - verifiedBy: src/weft/test/test_element_content.py::test_a_template_that_reads_the_summary_reads_no_triple_of_the_content
+  - verifiedBy: src/weft/test/test_element_content.py::test_an_intent_that_names_the_content_projection_reads_both_projections
+  - verifiedBy: src/weft/test/test_element_content.py::test_the_content_template_reads_only_the_content
+  - verifiedBy: src/weft/test/test_element_content.py::test_the_projections_hidden_from_a_template_are_registered_again
+  - verifiedBy: src/weft/test/test_element_content.py::test_a_shipped_intent_runs_the_same_beside_an_intent_that_reads_content
+  - verifiedBy: src/weft/test/test_element_content.py::test_the_content_graph_is_held_only_when_an_offered_intent_reads_it
+  - verifiedBy: src/weft/test/test_element_content.py::test_the_content_graph_is_read_only_and_refs_at_one_commit_share_it
+  - verifiedBy: src/weft/test/test_element_content.py::test_the_content_graph_changes_no_result_of_a_version_holons_shapes
+  - verifiedBy: src/weft/test/test_element_content.py::test_closing_the_content_projection_suspends_its_template_and_no_other
+  - verifiedBy: src/weft/test/test_configuration.py::test_a_project_closes_the_content_projection_beside_a_source_of_the_same_name
+  - verifiedBy: src/weft/test/test_element_content.py::test_a_value_nested_in_an_annotation_is_reached_from_it_feature_by_feature
+  - verifiedBy: src/weft/test/test_element_content.py::test_no_value_of_a_standard_library_annotation_is_held_at_any_depth
+  - verifiedBy: src/weft/test/test_element_content.py::test_a_feature_of_a_profile_element_is_not_held
+  - verifiedBy: src/weft/test/test_element_content.py::test_a_run_gives_each_template_the_graphs_of_its_projection_alone
+  - verifiedBy: src/weft/test/test_element_content.py::test_a_library_annotation_is_named_only_with_another_fact_or_as_a_value
+  - verifiedBy: src/weft/test/test_element_content.py::test_an_element_a_value_references_is_named_wherever_it_is
+  - verifiedBy: src/weft/test/test_element_content.py::test_the_content_graph_is_the_same_under_every_hash_seed
+  - verifiedBy: src/weft/test/test_project_intents.py::test_an_integer_too_long_to_read_is_marked_and_stops_no_run
+  - verifiedBy: src/weft/test/test_element_content.py::test_a_unit_is_referenced_by_its_omg_identifier_and_named_and_nothing_else_is_held_of_it
+  - verifiedBy: src/weft/test/test_element_content.py::test_the_library_names_give_the_content_graph_the_names_of_units_and_nothing_else
+  - verifiedBy: src/weft/test/test_element_content.py::test_the_factors_of_a_unit_are_the_references_of_its_expression_and_are_not_merged
+  - verifiedBy: src/weft/test/test_element_content.py::test_the_factors_of_the_longest_unit_the_toolkit_parses_are_read
 
 ## R8 Reports
 
@@ -853,6 +944,7 @@ This specification states what Weft builds, as requirements with acceptance crit
   - verifiedBy: src/weft/test/test_service.py::test_a_run_from_a_client_the_sdk_names_by_default_is_refused
   - verifiedBy: src/weft/test/test_service.py::test_a_client_on_the_legacy_handshake_is_named_by_its_initialize_request
   - verifiedBy: src/weft/test/test_service.py::test_a_run_writes_no_file_in_the_checkout
+  - verifiedBy: src/weft/test/test_project_intents.py::test_the_service_runs_no_intent_on_the_working_tree
 
 - R9.4 The capture tools MUST write only inside the checkout the service was started in, and the service MUST NOT commit, push, or open pull requests.
   - priority: MUST

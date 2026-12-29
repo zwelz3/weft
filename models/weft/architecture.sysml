@@ -13,6 +13,9 @@ package WeftArchitecture {
 	item def ClaimVerdicts {
 		doc /* The verdict sysml-toolkit's `verify` gives each `satisfy` usage. */
 	}
+	item def LibraryNames {
+		doc /* The qualified and the short name of each feature of the standard library that an expression of the sources references, a unit among them. The normative graph holds no element of that library. */
+	}
 	item def NormativeGraph {
 		doc /* The model's content as RDF (`docs/graph-contract.md`, Normative graph). */
 	}
@@ -22,8 +25,11 @@ package WeftArchitecture {
 	item def ReportGraph {
 		doc /* The terms a report or an intent reads over the projection (decision 0016). */
 	}
+	item def ContentGraph {
+		doc /* The documentation text, the feature values, a quantity among them as a number with a reference to its unit or the factors of the unit, and the project's own metadata of the model's elements, which only an intent that asks for element content reads (`docs/graph-contract.md`, Content graph). */
+	}
 	item def StandardLibrary {
-		doc /* The `sysml.library` directory of SysML-v2-Release, which a derivation resolves the model against. `weft library install` checks it out at the commit the package pins. */
+		doc /* The `sysml.library` directory of SysML-v2-Release, which a derivation resolves the model against and which gives the units their names. `weft library install` checks it out at the commit the package pins. */
 	}
 	item def IntentDefinition {
 		doc /* An intent's `intent.toml`, its shape graph, and its queries (decision 0010). An intent Weft ships is read from the installed package. A project's own intent is read from the working tree, from the directory that the `intents` key of `weft.toml` names, and states the version of the graph contract it was written against. */
@@ -53,7 +59,7 @@ package WeftArchitecture {
 		doc /* The Markdown pages `weft docs` writes for one ref: an index, one page for each package, the views, and the report. */
 	}
 	item def IntentResult {
-		doc /* The result of one run of an intent: the content the intent's shape reaches from the focus element, the findings, the denial when an input is closed, the provenance record, and whether Weft ships the intent or the project defines it. */
+		doc /* The result of one run of an intent: the content the intent's shape reaches from the focus element, the findings, the denial when an input is closed, which names the content projection when that is the closed input, the provenance record, and whether Weft ships the intent or the project defines it. */
 	}
 
 	enum def Command {
@@ -89,7 +95,7 @@ package WeftArchitecture {
 
 	port def <'Weft.IntentDefinitions'> IntentDefinitions {
 		@Interface;
-		doc /* The definitions of the intents a project's `weft.toml` offers. */
+		doc /* The definitions of the intents a project's `weft.toml` offers, each stating the projections and the sources it reads. */
 		in item definitions : IntentDefinition[0..*];
 	}
 
@@ -112,12 +118,13 @@ package WeftArchitecture {
 		in item standardLibrary : StandardLibrary;
 		out item elements : ToolkitJson;
 		out item verdicts : ClaimVerdicts;
+		out item libraryNames : LibraryNames;
 		out item views : ModelViews;
 	}
 
 	port def <'Weft.HolonicApi'> HolonicApi {
 		@Interface;
-		doc /* `holonic.HolonicDataset`: holons, layers, portals, portal templates, and membrane validation (decision 0003). */
+		doc /* `holonic.HolonicDataset`: holons, layers, portals, portal templates, and membrane validation (decision 0003). Provisional: also `holonic.RdflibBackend`, which `weft.referenced_graphs.ReferencingBackend` extends, until zwelz3/weft#270 removes that module. */
 	}
 
 	port def <'Weft.NormativeGraphOutput'> NormativeGraphOutput {
@@ -129,6 +136,7 @@ package WeftArchitecture {
 		@Interface;
 		out item projection : ProjectionGraph;
 		out item reportGraph : ReportGraph;
+		out item contentGraph : ContentGraph[0..1];
 	}
 
 	port def <'Weft.SourceGraphOutput'> SourceGraphOutput {
@@ -145,6 +153,11 @@ package WeftArchitecture {
 	port def <'Weft.ClaimVerdictsOutput'> ClaimVerdictsOutput {
 		@Interface;
 		out item verdicts : ClaimVerdicts;
+	}
+
+	port def <'Weft.LibraryNamesOutput'> LibraryNamesOutput {
+		@Interface;
+		out item libraryNames : LibraryNames;
 	}
 
 	port def <'Weft.ViewsOutput'> ViewsOutput {
@@ -213,6 +226,11 @@ package WeftArchitecture {
 		@Interface;
 		end producer : ClaimVerdictsOutput;
 		end consumer : ~ClaimVerdictsOutput;
+	}
+	interface def <'Weft.LibraryNamesContract'> LibraryNamesContract {
+		@Interface;
+		end producer : LibraryNamesOutput;
+		end consumer : ~LibraryNamesOutput;
 	}
 
 	interface def <'Weft.ViewsContract'> ViewsContract {
@@ -304,7 +322,7 @@ package WeftArchitecture {
 	}
 
 	part def <'src/weft/intent.py'> IntentModule {
-		doc /* Reads the intents Weft ships and those a project defines, each a shape graph and one CONSTRUCT query per input, and refuses a definition that does not meet the rules of decision 0010. */
+		doc /* Reads the intents Weft ships and those a project defines, each a shape graph and one CONSTRUCT query per input, the content projection of the version holon among the inputs when the definition names it, and refuses a definition that does not meet the rules of decision 0010. */
 	}
 
 	part def <'src/weft/metamodel.py'> MetamodelModule {
@@ -324,7 +342,7 @@ package WeftArchitecture {
 	}
 
 	part def <'src/weft/projection.py'> ProjectionModule {
-		doc /* Derives the projection and the report graph from the normative graph. */
+		doc /* Derives the projection, the report graph, and the content graph from the normative graph. */
 	}
 
 	part def <'src/weft/referenced_graphs.py'> ReferencedGraphsModule {
@@ -332,7 +350,7 @@ package WeftArchitecture {
 	}
 
 	part def <'src/weft/refs.py'> RefsModule {
-		doc /* Resolves a project's recorded refs and reads its files at a commit from a git checkout. */
+		doc /* Resolves a project's recorded refs and reads its files at a commit from a git checkout. It also reads a tracked file from the working tree, and names the files that differ from the commit `HEAD` names. */
 	}
 
 	part def <'src/weft/report.py'> ReportModule {
@@ -356,7 +374,7 @@ package WeftArchitecture {
 	}
 
 	part def <'src/weft/versions.py'> VersionsModule {
-		doc /* Derives the version of each recorded ref from the commit it resolves to, and the working tree, and names each recorded ref whose commit holds no model. */
+		doc /* Derives the version of each recorded ref from the commit it resolves to, and the version of the working tree from the files git tracks, and names each recorded ref whose commit holds no model. */
 	}
 
 	part def <'src/weft/vocabulary.py'> VocabularyModule {
@@ -421,16 +439,18 @@ package WeftArchitecture {
 		port toolkit : ~ToolkitBindings;
 		port normativeGraph : NormativeGraphOutput;
 		port verdicts : ClaimVerdictsOutput;
+		port libraryNames : LibraryNamesOutput;
 		port views : ViewsOutput;
 	}
 
 	part def <'Weft.Projection'> Projection {
 		@Component { bearer = information; }
-		doc /* The derivation of the projection and the report graph, with the CONSTRUCT queries of `src/weft/construct/` and the vocabulary `src/weft/vocabularies/projection.ttl`. */
+		doc /* The derivation of the projection, the report graph, and, when Holons asks for it, the content graph, with the CONSTRUCT queries of `src/weft/construct/` and the vocabulary `src/weft/vocabularies/projection.ttl`. */
 		part module : ProjectionModule;
 		port configuration : ConfigurationFile;
 		port normativeGraph : ~NormativeGraphOutput;
 		port verdicts : ~ClaimVerdictsOutput;
+		port libraryNames : ~LibraryNamesOutput;
 		port projectionGraphs : ProjectionOutput;
 	}
 
@@ -469,7 +489,7 @@ package WeftArchitecture {
 
 	part def <'Weft.Holons'> Holons {
 		@Component { bearer = information; }
-		doc /* The version holons, the source holons, and the model holon of a project. The versions module is a part of this component because it gives what a version holon holds (`weft.holons.Version`); it calls the modules of Derivation and Projection to derive it. The model holon offers the intents its caller gives the definitions of, and holds no version holon for a recorded ref that holds no model. `weft.holons.build_holons` holds each version's normative graph as the interior of its version holon by reference, and a write to it through the dataset is refused. The vocabulary `src/weft/vocabularies/model.ttl` declares the terms of the model holon's description, of a version or source holon's context, and of the provenance record of an intent run, and no module of Weft reads the file. */
+		doc /* The version holons, the source holons, and the model holon of a project. The versions module is a part of this component because it gives what a version holon holds (`weft.holons.Version`); it calls the modules of Derivation and Projection to derive it. The model holon offers the intents its caller gives the definitions of, and holds no version holon for a recorded ref that holds no model. For a run of an intent on the working tree, its one version holon is the working tree's, and it names no recorded ref. `weft.holons.build_holons` holds each version's normative graph as the interior of its version holon by reference, and a write to it through the dataset is refused. When an intent the model holon offers reads element content, it derives the content graph of each version with `weft.projection.element_content` and holds it as a third projection graph in the same way, and the version holon's context then states the use of each projection graph. The vocabulary `src/weft/vocabularies/model.ttl` declares the terms of the model holon's description, of a version or source holon's context, and of the provenance record of an intent run, and no module of Weft reads the file. */
 		part referencedGraphs : ReferencedGraphsModule;
 		part refs : RefsModule;
 		part versions : VersionsModule;
@@ -496,7 +516,7 @@ package WeftArchitecture {
 
 	part def <'Weft.IntentRunner'> IntentRunner {
 		@Component { bearer = information; }
-		doc /* The run of an intent in a working holon, with the intents of `src/weft/intents/` and those a project defines. `weft.runner.run_in_checkout` starts from a git checkout: it reads the configuration and the definition of the intent, derives every recorded ref, reads the sources, and builds the holons with the modules of Holons, and then runs the intent. The command `weft intent run` and the service's `run_intent` both call it. A run reads no other project intent's definition, and a run of an intent Weft ships reads none. */
+		doc /* The run of an intent in a working holon, with the intents of `src/weft/intents/` and those a project defines. `weft.runner.run_in_checkout` starts from a git checkout: it reads the configuration and the definition of the intent, derives every recorded ref, reads the sources, and builds the holons with the modules of Holons, and then runs the intent. The command `weft intent run` given a ref and the service's `run_intent` both call it. `weft.runner.run_in_working_tree` derives the files git tracks, with the contents the working tree holds, and no recorded ref, and reads the sources paired with the ref marked current. The command calls it when it is given `--working-tree`, and the service does not call it. A run reads no other project intent's definition, and a run of an intent Weft ships reads none. Provisional: while a template of the version holon is traversed, `weft.runner.reading_only` removes from the dataset the registration of the projection graphs the template does not read, until zwelz3/weft#280 replaces it. */
 		part intents : IntentModule;
 		part runner : RunnerModule;
 		port configuration : ConfigurationFile;
@@ -533,7 +553,7 @@ package WeftArchitecture {
 
 	part def <'Weft.Cli'> Cli {
 		@Component { bearer = information; }
-		doc /* The `weft` command. `report` derives the versions, reads the sources, builds the holons, and renders the report. `docs` does the same, renders the views of the ref's sources at its commit with `weft.toolkit.plantuml_views`, and gives them with the report to `weft.documentation.pages`, whose pages it writes. Both skip a recorded ref that holds no model and name it on standard error, and both read the names of a project's intents and none of their definitions. `check` and `validate` call `weft.service.checking` and `weft.service.validation`, the functions the tools of McpService call, in the same process. `intent run` calls `weft.runner.run_in_checkout` and writes the run as JSON with the fields of the service's `run_intent`. `init` writes a first `weft.toml`, and `library` finds or installs the standard library, at the commit the package's `src/weft/data/pins.toml` pins. `sync issues` writes the issue snapshot that the issues module of IssueAdapter renders to the path of each `[source.<name>]` table whose adapter is `issues`, whose key kind is `issue`, and that names no `at` commit. `mcp` passes the paths and options of the command line to `weft.service.serve`, which serves the tools of McpService in the same process. McpService reads the configuration and the sources itself, so no item crosses from Cli to McpService and the model has no connection between them. */
+		doc /* The `weft` command. `report` derives the versions, reads the sources, builds the holons, and renders the report. `docs` does the same, renders the views of the ref's sources at its commit with `weft.toolkit.plantuml_views`, and gives them with the report to `weft.documentation.pages`, whose pages it writes. Both skip a recorded ref that holds no model and name it on standard error, and both read the names of a project's intents and none of their definitions. `check` and `validate` call `weft.service.checking` and `weft.service.validation`, the functions the tools of McpService call, in the same process. `intent run` calls `weft.runner.run_in_checkout` for a recorded ref, and `weft.runner.run_in_working_tree` for `--working-tree`, and writes the run as JSON with the fields of the service's `run_intent`. For the working tree it adds a field that names the commit `HEAD` names, the files that differ from it, the files git does not track that the source patterns match, the source tables read, and those of the checked-out branch that were not. `init` writes a first `weft.toml`, and `library` finds or installs the standard library, at the commit the package's `src/weft/data/pins.toml` pins. `sync issues` writes the issue snapshot that the issues module of IssueAdapter renders to the path of each `[source.<name>]` table whose adapter is `issues`, whose key kind is `issue`, and that names no `at` commit. `mcp` passes the paths and options of the command line to `weft.service.serve`, which serves the tools of McpService in the same process. McpService reads the configuration and the sources itself, so no item crosses from Cli to McpService and the model has no connection between them. */
 		part module : CliModule;
 		part settings : SettingsModule;
 		part standardLibrary : StandardLibraryModule;
@@ -559,7 +579,7 @@ package WeftArchitecture {
 	}
 
 	#Process action def <'Weft.DeriveThread'> DeriveThread {
-		doc /* What `weft report`, `weft docs`, `weft intent run`, and the service's `run_intent` run for a recorded ref. `weft.cli.derived_project` calls the first steps for the first two commands, and `weft.runner.run_each_in_checkout` for the other two. A recorded ref that holds no model is skipped for a report and fails a run of an intent. The service's `validate` derives one ref and runs `buildVersionHolon` and `validatePolicy`; it reads no source and builds no model holon. */
+		doc /* What `weft report`, `weft docs`, `weft intent run`, and the service's `run_intent` run for a recorded ref. `weft.cli.derived_project` calls the first steps for the first two commands, and `weft.runner.run_each_in_checkout` for the other two. `weft intent run --working-tree` runs the same steps once, for the working tree, with `weft.runner.run_in_working_tree`. A recorded ref that holds no model is skipped for a report and fails a run of an intent. The service's `validate` derives one ref and runs `buildVersionHolon` and `validatePolicy`; it reads no source and builds no model holon. */
 		in item sources : ModelSources;
 		in item configuration : ProjectConfiguration;
 
@@ -568,6 +588,7 @@ package WeftArchitecture {
 			in item sources : ModelSources = DeriveThread::sources;
 			out item elements : ToolkitJson;
 			out item verdicts : ClaimVerdicts;
+			out item libraryNames : LibraryNames;
 		}
 		action deriveNormativeGraph {
 			doc /* `weft.normative.derive` */
@@ -582,6 +603,12 @@ package WeftArchitecture {
 			in item configuration : ProjectConfiguration = DeriveThread::configuration;
 			out item projection : ProjectionGraph;
 			out item reportGraph : ReportGraph;
+		}
+		action deriveContent {
+			doc /* `weft.projection.element_content`, which `weft.holons.build_holons` calls when an intent it offers reads element content */
+			in item graph : NormativeGraph;
+			in item libraryNames : LibraryNames;
+			out item contentGraph : ContentGraph[0..1];
 		}
 		action readSources {
 			doc /* `weft.sources.read_sources` */
@@ -600,6 +627,7 @@ package WeftArchitecture {
 			in item graph : NormativeGraph;
 			in item projection : ProjectionGraph;
 			in item reportGraph : ReportGraph;
+			in item contentGraph : ContentGraph[0..1];
 			in item sourceGraphs : SourceGraph[0..*];
 			in item definitions : IntentDefinition[0..*];
 			out item dataset : HolonDataset;
@@ -642,11 +670,14 @@ package WeftArchitecture {
 		flow from exportModel.elements to deriveNormativeGraph.elements;
 		flow from exportModel.verdicts to deriveProjection.verdicts;
 		flow from deriveNormativeGraph.graph to deriveProjection.graph;
+		flow from deriveNormativeGraph.graph to deriveContent.graph;
+		flow from exportModel.libraryNames to deriveContent.libraryNames;
 		flow from deriveNormativeGraph.graph to readSources.graph;
 		flow from deriveNormativeGraph.graph to buildHolons.graph;
 		flow from deriveNormativeGraph.graph to buildVersionHolon.graph;
 		flow from deriveProjection.projection to buildHolons.projection;
 		flow from deriveProjection.reportGraph to buildHolons.reportGraph;
+		flow from deriveContent.contentGraph to buildHolons.contentGraph;
 		flow from readIntents.definitions to buildHolons.definitions;
 		flow from readIntents.definitions to runIntent.definition;
 		flow from readSources.graphs to buildHolons.sourceGraphs;
@@ -707,6 +738,7 @@ package Weft {
 	interface : NormativeGraphContract connect derivation.normativeGraph to reports.normativeGraph;
 	interface : ViewsContract connect derivation.views to reports.views;
 	interface : ClaimVerdictsContract connect derivation.verdicts to projection.verdicts;
+	interface : LibraryNamesContract connect derivation.libraryNames to projection.libraryNames;
 	interface : ProjectionContract connect projection.projectionGraphs to holons.projectionGraphs;
 	interface : SourceGraphContract connect dictionaryAdapter.records to holons.dictionary;
 	interface : SourceGraphContract connect testInventoryAdapter.records to holons.testInventory;

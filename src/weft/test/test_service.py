@@ -337,7 +337,7 @@ CONTRACT = {
             ],
             "content": nullable("string"),
             "provenance": "string",
-            "denial": nullable({"template": "string", "source": "string"}),
+            "denial": nullable({"template": "string", "source": "string", "projection?": "string"}),
         },
     ),
 }
@@ -2336,7 +2336,12 @@ def test_a_successful_runs_provenance_names_the_agent_and_the_commit(captured_ru
     )
     assert len({row.activity for row in rows}) == 4
     version = URIRef("https://example.org/weft/fprime-comccsds/holon/tag/fprime-capture")
-    assert record.value(version, MODEL.commit) == Literal(FPRIME_CAPTURE_COMMIT)
+    prov = Namespace("http://www.w3.org/ns/prov#")
+    of_version = set(record.subjects(prov.used, version))
+    assert of_version
+    for traversal in of_version:
+        assert set(record.objects(traversal, MODEL.usedCommit)) == {Literal(FPRIME_CAPTURE_COMMIT)}
+    assert not {MODEL.commit, MODEL.sourceCommit} & set(record.predicates())
     assert record.value(version, MODEL.refName) == Literal("refs/tags/fprime-capture")
 
 

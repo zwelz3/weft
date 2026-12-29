@@ -77,6 +77,9 @@ package WeftSatisfaction {
 	satisfy WeftRequirements::R7::'R7.12' by Weft::cli;
 	satisfy WeftRequirements::R7::'R7.12' by Weft::intentRunner;
 	satisfy WeftRequirements::R7::'R7.13' by Weft::intentRunner;
+	satisfy WeftRequirements::R7::'R7.14' by Weft::projection;
+	satisfy WeftRequirements::R7::'R7.14' by Weft::holons;
+	satisfy WeftRequirements::R7::'R7.14' by Weft::intentRunner;
 
 	satisfy WeftRequirements::R8::'R8.1' by Weft::reports;
 	satisfy WeftRequirements::R8::'R8.2' by Weft::reports;

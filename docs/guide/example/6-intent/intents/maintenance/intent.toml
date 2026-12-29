@@ -1,0 +1,7 @@
+contract = "0.20.0"
+label = "What a maintainer needs to know about a part"
+focus = "PartShape"
+version = "part-names.rq"
+
+[projections]
+content = "part-content.rq"

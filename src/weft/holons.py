@@ -11,6 +11,7 @@ triples it writes.
 from __future__ import annotations
 
 from collections.abc import Collection, Iterable, Mapping, Sequence
+from types import MappingProxyType
 from typing import NamedTuple
 
 from holonic import HolonicDataset
@@ -20,6 +21,7 @@ from weft import __version__, profile
 from weft.adapters import SourceGraph
 from weft.configuration import (
     CLOSED_KEY,
+    CONTENT_PROJECTION,
     ISSUE_KIND,
     ISSUES_ADAPTER,
     REF_KEY,
@@ -32,7 +34,7 @@ from weft.configuration import (
 )
 from weft.intent import IntentDefinition, shipped_definitions
 from weft.normative import escape_name
-from weft.projection import Projection
+from weft.projection import ElementNames, Projection, element_content
 from weft.referenced_graphs import ReferencingBackend
 from weft.vocabulary import MODEL
 
@@ -42,11 +44,14 @@ ICON_PORTAL = "cga:IconPortal"
 SEALED_PORTAL = "cga:SealedPortal"
 """The exact type Weft seals a portal with, never a subclass of it (decision 0010)."""
 
+WORKING_TREE = "working tree"
+"""What a label and a message call the working tree."""
+
 DATA_HOLON = "cga:DataHolon"
 MODEL_HOLON_TYPES = ("cga:IndexHolon", "cga:PersistentHolon")
 SOURCE = "source"
 VERSION_LAYER = "cga:ProjectionRole"
-"""The layer of a version holon a template reads: its projection and its report graph."""
+"""The layer of a version holon a template reads: its projection graphs."""
 SOURCE_LAYER = "cga:InteriorRole"
 """The layer of a source holon a template reads: the adapter's graph."""
 
@@ -90,6 +95,37 @@ class Version(NamedTuple):
     """The working tree's ``weft.toml`` as read, when :attr:`configured_at` is ``None``
     or the ref's ``[model]`` settings were read from that file (decision 0021);
     otherwise ``None``."""
+    library_names: Mapping[URIRef, ElementNames] = MappingProxyType({})
+    """The names of the standard library's attributes the model references, as
+    ``weft.toolkit.Export`` holds them."""
+
+
+class WorkingTreeVersion(NamedTuple):
+    """The working tree's model, derived from the files git tracks."""
+
+    paired: RecordedRef
+    """The recorded ref whose source holons are read with the working tree: the one the
+    configuration marks current."""
+    changed: tuple[str, ...]
+    """The paths, from the top level, of the model's sources and the project's policy shapes
+    that differ from the tree of the commit ``HEAD`` names, in path order."""
+    normative: Graph
+    """The normative graph."""
+    projection: Projection
+    """The projection of the normative graph."""
+    configuration: Configuration
+    """The working tree's configuration."""
+    working_tree: WorkingTreeConfiguration
+    """The working tree's ``weft.toml`` as read, with the commit ``HEAD`` names."""
+    policy: Graph | None = None
+    """The project's policy shapes as :attr:`configuration` selects them, or ``None``
+    when it selects none."""
+    library_names: Mapping[URIRef, ElementNames] = MappingProxyType({})
+    """The names of the standard library's attributes the model references, as
+    ``weft.toolkit.Export`` holds them."""
+
+
+AnyVersion = Version | WorkingTreeVersion
 
 
 class Source(NamedTuple):
@@ -99,8 +135,9 @@ class Source(NamedTuple):
     """The source as the configuration names it."""
     graph: Graph | SourceGraph
     """The source holon's interior, such as an adapter's graph."""
-    read_at: str
-    """The full hash of the commit the source's file was read at."""
+    read_at: str | None
+    """The full hash of the commit the source's file was read at, or ``None`` when it was
+    read from the working tree."""
     resolved_against: RecordedRef | None = None
     """The recorded ref the source pairs with: the ref whose normative graph the adapter
     resolved the source's keys against, or with whose configuration it minted an issue
@@ -114,6 +151,9 @@ class Source(NamedTuple):
     synchronized_scope: tuple[str, ...] = ()
     """The prefixes of the keys an issue snapshot covers; empty when it states no scope and
     for the other adapters."""
+    differs_from_head: bool = False
+    """Whether the working tree's file differs from the one in the tree of the commit
+    ``HEAD`` names; ``False`` for a file read at a commit."""
 
 
 def project_node(base: str) -> str:
@@ -146,6 +186,28 @@ def version_holon(base: str, ref: RecordedRef) -> str:
     return holon(base, ref.kind, ref.name)
 
 
+def working_tree_holon(base: str) -> str:
+    """Return the IRI of the version holon of the working tree."""
+    return f"{base}holon/working-tree"
+
+
+def pairing_ref(version: AnyVersion) -> RecordedRef:
+    """Return the recorded ref whose source holons are read with ``version``."""
+    return version.ref if isinstance(version, Version) else version.paired
+
+
+def holon_of(base: str, version: AnyVersion) -> str:
+    """Return the IRI of the version holon of ``version``."""
+    if isinstance(version, Version):
+        return version_holon(base, version.ref)
+    return working_tree_holon(base)
+
+
+def version_label(version: AnyVersion) -> str:
+    """Return the full name of the ref of ``version``, or ``the working tree``."""
+    return version.ref.full_name if isinstance(version, Version) else f"the {WORKING_TREE}"
+
+
 def source_holon(base: str, name: str) -> str:
     """Return the IRI of the source holon named ``name``."""
     return holon(base, SOURCE, name)
@@ -164,6 +226,13 @@ def capability(base: str, name: str) -> str:
 def template(base: str, intent: str, kind: str, name: str) -> str:
     """Return the IRI of the template of ``intent`` whose source is ``holon(base, kind, name)``."""
     return f"{model_holon(base)}/template/{escape_name(intent)}/{kind}/{escape_name(name)}"
+
+
+def version_template(base: str, intent: str, version: AnyVersion) -> str:
+    """Return the IRI of the template of ``intent`` whose source is the holon of ``version``."""
+    if isinstance(version, Version):
+        return template(base, intent, version.ref.kind, version.ref.name)
+    return f"{model_holon(base)}/template/{escape_name(intent)}/working-tree"
 
 
 def agent(base: str, name: str) -> str:
@@ -258,6 +327,29 @@ def report_graph(holon: str) -> str:
     return f"{holon}/projection/report"
 
 
+def content_graph(holon: str) -> str:
+    """Return the IRI of the content graph of the version holon ``holon`` (decision 0010)."""
+    return f"{holon}/projection/{CONTENT_PROJECTION}"
+
+
+def content_template(template: str) -> str:
+    """Return the IRI of the template that reads the content projection of the version holon
+    whose summary projection ``template`` reads for the same intent.
+    """
+    return f"{template}/projection/{CONTENT_PROJECTION}"
+
+
+def projection_uses(holon: str) -> dict[str, URIRef]:
+    """Return the use of each projection graph the version holon ``holon`` can hold, by the
+    graph's IRI.
+    """
+    return {
+        f"{holon}/projection": MODEL.summary,
+        report_graph(holon): MODEL.summary,
+        content_graph(holon): MODEL.content,
+    }
+
+
 def add_layer(
     dataset: HolonicDataset,
     holon: str,
@@ -315,8 +407,8 @@ def refuse_two_issue_snapshots(
 
 
 def configured_sources(
-    configuration: Configuration, versions: Sequence[Version]
-) -> list[tuple[ConfiguredSource, Version | None]]:
+    configuration: Configuration, versions: Sequence[AnyVersion]
+) -> list[tuple[ConfiguredSource, AnyVersion | None]]:
     """Return the source holons of a project, each with the version its keys resolve against.
 
     A ref's source holons are the dictionaries, test inventories, and issue
@@ -324,10 +416,12 @@ def configured_sources(
     (``Version.configuration``) pairs with that ref. The source holons that
     pair with no ref, the test reports, are those of ``configuration``. A
     source a configuration pairs with another ref is not read for this one.
+    The source holons of the working tree's version are those of its paired ref.
 
     Args:
         configuration: The project's configuration, read from the working tree.
-        versions: One derived version per recorded ref.
+        versions: One derived version per recorded ref, or the working tree's
+            version alone.
 
     Returns:
         Each source holon with its version, or ``None`` for a test report, in
@@ -340,7 +434,7 @@ def configured_sources(
             sources with one name; or two issue snapshots pair with one ref
             as :func:`refuse_two_issue_snapshots` refuses.
     """
-    found: dict[str, tuple[ConfiguredSource, Version | None]] = {}
+    found: dict[str, tuple[ConfiguredSource, AnyVersion | None]] = {}
     for source in configuration.sources:
         if source.ref is None:
             found[source.name] = (source, None)
@@ -350,19 +444,21 @@ def configured_sources(
                 "a recorded ref"
             )
     for version in versions:
+        ref = pairing_ref(version)
         for source in version.configuration.sources:
-            if source.ref is None or configuration.recorded_ref(source) != version.ref:
+            if source.ref is None or configuration.recorded_ref(source) != ref:
                 continue
             earlier, paired_version = found.setdefault(source.name, (source, version))
-            if (earlier, paired_version and paired_version.ref) != (source, version.ref):
-                paired = "no ref" if paired_version is None else paired_version.ref.full_name
+            earlier_ref = None if paired_version is None else pairing_ref(paired_version)
+            if (earlier, earlier_ref) != (source, ref):
+                paired = "no ref" if earlier_ref is None else earlier_ref.full_name
                 raise ConfigurationError(
-                    f"source {source.name!r} is named for {version.ref.full_name} and for "
+                    f"source {source.name!r} is named for {ref.full_name} and for "
                     f"{paired} with different settings; a source holon's name is unique "
                     "in the model"
                 )
     refuse_two_issue_snapshots(
-        (source, version.ref, version.configuration)
+        (source, pairing_ref(version), version.configuration)
         for source, version in found.values()
         if version is not None
     )
@@ -379,6 +475,8 @@ class OfferedIntent(NamedTuple):
     order."""
     closed: frozenset[str]
     """The names of the source holons whose input the configuration closes."""
+    closed_projections: frozenset[str] = frozenset()
+    """The projections of the version holons whose input the configuration closes."""
 
 
 def offered_intents(
@@ -402,8 +500,8 @@ def offered_intents(
 
     Raises:
         weft.configuration.ConfigurationError: An intent has no definition, or
-            closes the input from a source holon written by an adapter the
-            intent does not read.
+            closes the input from a source holon written by an adapter, or
+            from a projection, the intent does not read.
     """
     offered = []
     for configured in configuration.intents:
@@ -422,13 +520,26 @@ def offered_intents(
                 f"{intent_setting(configured.name, CLOSED_KEY)} closes {unread}, whose "
                 f"adapters the intent does not read"
             )
-        offered.append(OfferedIntent(definition, named, frozenset(configured.closed)))
+        absent = sorted(set(configured.closed_projections) - set(definition.projection_queries))
+        if absent:
+            raise ConfigurationError(
+                f"{intent_setting(configured.name, CLOSED_KEY)} closes the projections {absent}, "
+                "which the intent does not read"
+            )
+        offered.append(
+            OfferedIntent(
+                definition,
+                named,
+                frozenset(configured.closed),
+                frozenset(configured.closed_projections),
+            )
+        )
     return offered
 
 
 def checked_inputs(
     configuration: Configuration,
-    versions: Sequence[Version],
+    versions: Sequence[AnyVersion],
     sources: Sequence[Source],
     skipped: Sequence[RecordedRef] = (),
 ) -> None:
@@ -437,22 +548,26 @@ def checked_inputs(
     Raises:
         weft.configuration.ConfigurationError: The sources the configurations
             name are malformed as :func:`configured_sources` states.
-        ValueError: The versions are not one per recorded ref that ``skipped``
-            does not hold, a version gives
+        ValueError: The versions are neither the working tree's alone nor one
+            per recorded ref that ``skipped`` does not hold, a version gives
             neither ``configured_at`` nor ``working_tree``, or the
             sources are not exactly those :func:`configured_sources` returns,
             each resolved against the ref it names.
     """
+    of_refs = [version for version in versions if isinstance(version, Version)]
+    of_working_tree = len(of_refs) < len(versions)
+    if of_working_tree and len(versions) > 1:
+        raise ValueError("the working tree's version is given with another version")
     left_out = {(ref.kind, ref.name) for ref in skipped}
     recorded = sorted(
         (ref.kind, ref.name) for ref in configuration.refs if (ref.kind, ref.name) not in left_out
     )
-    given = sorted((version.ref.kind, version.ref.name) for version in versions)
-    if recorded != given:
+    given = sorted((version.ref.kind, version.ref.name) for version in of_refs)
+    if recorded != given and not of_working_tree:
         raise ValueError(f"the versions {given} are not one per recorded ref {recorded}")
     unrecorded = sorted(
         version.ref.full_name
-        for version in versions
+        for version in of_refs
         if version.configured_at is None and version.working_tree is None
     )
     if unrecorded:
@@ -461,7 +576,7 @@ def checked_inputs(
             "working tree's configuration file"
         )
     expected = {
-        (source, None if version is None else version.ref)
+        (source, None if version is None else pairing_ref(version))
         for source, version in configured_sources(configuration, versions)
     }
     supplied = [(source.configured, source.resolved_against) for source in sources]
@@ -476,11 +591,16 @@ def checked_inputs(
         raise ValueError(f"the configured sources {missing} are not given once each")
 
 
-def version_context(version: Version, holon: URIRef) -> Graph:
-    """Return the context graph of the version holon ``holon`` of ``version``."""
+def version_context(version: AnyVersion, holon: URIRef, uses: Mapping[str, URIRef]) -> Graph:
+    """Return the context graph of the version holon ``holon`` of ``version``, which states
+    the use ``uses`` gives each projection graph.
+    """
     context = Graph()
-    context.add((holon, MODEL.refName, Literal(version.ref.full_name)))
-    context.add((holon, MODEL.commit, Literal(version.commit)))
+    for graph, use in uses.items():
+        context.add((URIRef(graph), MODEL.projectionUse, use))
+    if isinstance(version, Version):
+        context.add((holon, MODEL.refName, Literal(version.ref.full_name)))
+        context.add((holon, MODEL.commit, Literal(version.commit)))
     if version.working_tree is not None:
         context.add((holon, MODEL.configuredFromWorkingTree, Literal(True)))
         context.add((holon, MODEL.configurationBlob, Literal(version.working_tree.blob)))
@@ -488,7 +608,7 @@ def version_context(version: Version, holon: URIRef) -> Graph:
         context.add((holon, MODEL.configurationDiffersFromHead, Literal(differs)))
         if version.working_tree.head is not None:
             context.add((holon, MODEL.workingTreeHead, Literal(version.working_tree.head)))
-    if version.configured_at is not None:
+    if isinstance(version, Version) and version.configured_at is not None:
         context.add((holon, MODEL.configurationCommit, Literal(version.configured_at)))
     context.add((holon, MODEL.weftVersion, Literal(__version__)))
     context.add((holon, MODEL.profileVersion, Literal(profile.VERSION)))
@@ -509,7 +629,7 @@ def source_context(source: Source, holon: URIRef) -> Graph:
 
 def build_holons(
     configuration: Configuration,
-    versions: Sequence[Version],
+    versions: Sequence[AnyVersion],
     sources: Sequence[Source],
     policy: Graph | None = None,
     definitions: Mapping[str, IntentDefinition] | None = None,
@@ -524,13 +644,26 @@ def build_holons(
     (:func:`offered_intents`). A template whose source holon the
     configuration closes for the intent is suspended.
 
+    When an offered intent reads the content projection, each version holon
+    registers its content graph as a projection, and the intent has a second
+    template per recorded ref, at :func:`content_template`, which is suspended
+    when the configuration closes the projection for the intent. Otherwise no
+    content graph is derived.
+
+    Given the working tree's version alone, the model holon has that version's
+    holon as its one member and offers its template in place of the recorded
+    refs' templates. It holds no ``mdl:recordedRef``, no ``mdl:currentRef``,
+    and no portal to a version holon, and its interior records nothing of what
+    the version holon was read from.
+
     Args:
         configuration: The project's configuration, read from the working
             tree, which names the project's base and repository, records the
             refs, names the source holons that pair with no ref, and names
             the intents the model offers.
         versions: One derived version per recorded ref that ``skipped`` does
-            not hold, such as ``weft.versions.derive_versions`` returns.
+            not hold, such as ``weft.versions.derive_versions`` returns, or
+            the one ``weft.versions.derive_working_tree_version`` returns.
         sources: The source holons :func:`configured_sources` names, each
             once, such as ``weft.sources.read_sources`` returns.
         policy: The policy shapes of the boundary graph every version holon
@@ -551,7 +684,8 @@ def build_holons(
         interior of each version holon is its version's ``normative`` graph
         itself, not a copy: a write to it through the dataset raises
         ``weft.referenced_graphs.ReadOnlyGraphError``, and a change to
-        ``normative`` changes the interior.
+        ``normative`` changes the interior. A content graph is read-only in
+        the same way, and version holons with one normative graph share it.
 
     Raises:
         weft.configuration.ConfigurationError: The project's base or
@@ -573,22 +707,32 @@ def build_holons(
         shipped_definitions() if definitions is None else definitions,
         left_out,
     )
+    of_working_tree = any(isinstance(version, WorkingTreeVersion) for version in versions)
     policy = profile.shapes() if policy is None else policy
+    reads_content = any(CONTENT_PROJECTION in i.definition.projection_queries for i in intents)
+    contents: dict[int, Graph] = {}
+    if reads_content:
+        for version in versions:
+            if id(version.normative) not in contents:
+                contents[id(version.normative)] = element_content(
+                    version.normative, version.library_names
+                )
     backend = ReferencingBackend()
     dataset = HolonicDataset(backend)
     model = model_holon(base)
     description = Graph()
     description.add((URIRef(model), MODEL.project, URIRef(project_node(base))))
     description.add((URIRef(model), MODEL.repository, URIRef(repository)))
-    if current not in skipped:
+    if current not in skipped and not of_working_tree:
         description.add((URIRef(model), MODEL.currentRef, URIRef(version_holon(base, current))))
     with dataset.batch():
         for holon_type in MODEL_HOLON_TYPES:
             dataset.add_holon(model, f"Model of {base}", holon_type=holon_type)
         dataset.backend.put_graph(policy_boundary(base), policy)
         for version in versions:
-            iri = version_holon(base, version.ref)
-            dataset.add_holon(iri, version.ref.full_name, member_of=model, holon_type=DATA_HOLON)
+            iri = holon_of(base, version)
+            label = version_label(version)
+            dataset.add_holon(iri, label, member_of=model, holon_type=DATA_HOLON)
             backend.reference_graph(f"{iri}/interior", version.normative)
             dataset.register_layer(iri, f"{iri}/interior", "interior")
             add_layer(dataset, iri, "projection", version.projection.graph)
@@ -597,12 +741,17 @@ def build_holons(
             if version.policy is not None:
                 dataset.backend.put_graph(project_policy(iri), version.policy)
                 dataset.register_layer(iri, project_policy(iri), "boundary")
-            description.add((URIRef(iri), MODEL.refName, Literal(version.ref.full_name)))
-            description.add((URIRef(iri), MODEL.commit, Literal(version.commit)))
-            add_layer(dataset, iri, "context", version_context(version, URIRef(iri)))
-            description.add((URIRef(model), MODEL.recordedRef, URIRef(iri)))
-            portal = model_portal(base, version.ref.kind, version.ref.name)
-            add_portal(dataset, portal, model, iri, version.ref.full_name)
+            if reads_content:
+                backend.reference_graph(content_graph(iri), contents[id(version.normative)])
+                dataset.register_layer(iri, content_graph(iri), "projection")
+            uses = projection_uses(iri) if reads_content else {}
+            add_layer(dataset, iri, "context", version_context(version, URIRef(iri), uses))
+            if isinstance(version, Version):
+                description.add((URIRef(iri), MODEL.refName, Literal(version.ref.full_name)))
+                description.add((URIRef(iri), MODEL.commit, Literal(version.commit)))
+                description.add((URIRef(model), MODEL.recordedRef, URIRef(iri)))
+                portal = model_portal(base, version.ref.kind, version.ref.name)
+                add_portal(dataset, portal, model, iri, label)
         for source in sorted(sources, key=lambda source: source.configured.name):
             name = source.configured.name
             iri = source_holon(base, name)
@@ -612,10 +761,15 @@ def build_holons(
             add_portal(dataset, model_portal(base, SOURCE, name), model, iri, name)
             description.add((URIRef(iri), MODEL.adapter, Literal(source.configured.adapter)))
             description.add((URIRef(iri), MODEL.sourcePath, Literal(source.configured.path)))
-            description.add((URIRef(iri), MODEL.sourceCommit, Literal(source.read_at)))
+            if source.read_at is not None:
+                description.add((URIRef(iri), MODEL.sourceCommit, Literal(source.read_at)))
             if source.resolved_against is not None:
-                resolved = URIRef(version_holon(base, source.resolved_against))
-                description.add((URIRef(iri), MODEL.resolvedAgainst, resolved))
+                paired = (
+                    working_tree_holon(base)
+                    if of_working_tree
+                    else version_holon(base, source.resolved_against)
+                )
+                description.add((URIRef(iri), MODEL.resolvedAgainst, URIRef(paired)))
             if source.synchronized_at is not None:
                 add_layer(dataset, iri, "context", source_context(source, URIRef(iri)))
         for intent in intents:
@@ -628,14 +782,27 @@ def build_holons(
             for version in versions:
                 add_template(
                     dataset,
-                    template(base, name, version.ref.kind, version.ref.name),
+                    version_template(base, name, version),
                     model,
-                    version_holon(base, version.ref),
+                    holon_of(base, version),
                     intent.definition.version_query,
                     str(offered),
-                    f"{name} from {version.ref.full_name}",
+                    f"{name} from {version_label(version)}",
                     source_layer=VERSION_LAYER,
                 )
+                content_query = intent.definition.projection_queries.get(CONTENT_PROJECTION)
+                if content_query is not None:
+                    add_template(
+                        dataset,
+                        content_template(version_template(base, name, version)),
+                        model,
+                        holon_of(base, version),
+                        content_query,
+                        str(offered),
+                        f"{name} from the content of {version_label(version)}",
+                        traversable=CONTENT_PROJECTION not in intent.closed_projections,
+                        source_layer=VERSION_LAYER,
+                    )
             for read in intent.sources:
                 iri = source_holon(base, read.name)
                 description.add((offered, CGA.requiresInput, URIRef(iri)))

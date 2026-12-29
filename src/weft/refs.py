@@ -7,6 +7,7 @@ makes no network request.
 from __future__ import annotations
 
 import os
+import shlex
 import subprocess
 import tempfile
 from collections.abc import Iterable, Mapping, Sequence
@@ -413,6 +414,78 @@ def staged_entries(
     return entries
 
 
+def top_level(root: Path) -> Path:
+    """Return the top level of the git working tree that holds ``root``.
+
+    Raises:
+        RefError: ``root`` is not in a git working tree.
+    """
+    return Path(utf8(git(root, "rev-parse", "--show-toplevel"), f"the top level of {root}").strip())
+
+
+def changed_files(root: Path, head: str | None, paths: Sequence[str]) -> list[str]:
+    """Return those of ``paths`` whose file in the working tree differs from ``head``'s.
+
+    A file differs when the tree of ``head`` does not hold it with the mode
+    and object id ``git add`` would give it (:func:`staged_entries`).
+
+    Args:
+        root: A directory inside the git working tree.
+        head: The commit ``HEAD`` names, or ``None`` when it names none, in
+            which case every file differs.
+        paths: The path of each file from the top level, each a file the
+            working tree holds.
+
+    Returns:
+        The paths, in path order.
+
+    Raises:
+        RefError: ``git`` cannot read the tree of ``head`` or stage a file.
+    """
+    if head is None or not paths:
+        return sorted(paths)
+    staged = staged_entries(top_level(root), head, paths)
+    return [path for path in sorted(paths) if entry_at(root, head, path) != staged.get(path)]
+
+
+def head_branch(root: Path) -> str | None:
+    """Return the full name of the branch ``HEAD`` names, which may have no commit, or
+    ``None`` when ``HEAD`` is detached.
+
+    Raises:
+        RefError: ``root`` is not in a git working tree.
+    """
+    top = top_level(root)
+    try:
+        return git(top, "symbolic-ref", "--quiet", "HEAD").decode("utf-8", "replace").strip()
+    except RefError:
+        return None
+
+
+def tracked_file(root: Path, path: str) -> bytes:
+    """Return the working tree's contents of the tracked file at ``path``.
+
+    Args:
+        root: A directory inside the git working tree.
+        path: The file's ``/``-separated path from the top level.
+
+    Raises:
+        RefError: The index does not hold ``path``, in which case the message
+            gives the ``git add`` that tracks an existing file, or the file is
+            refused as :func:`check_tracked_file` states.
+    """
+    top = top_level(root).resolve()
+    modes = index_modes(root)
+    if path not in modes:
+        if os.path.lexists(top / path):
+            raise RefError(
+                f"git does not track {path}: run `git add -- {shlex.join([path])}` in {top}"
+            )
+        raise RefError(f"no file {path} in the working tree at {top}")
+    check_tracked_file(top, modes, path)
+    return (top / path).read_bytes()
+
+
 def staged_entry(top: Path, commit: str | None, path: str) -> tuple[str, str]:
     """Return the mode and object id :func:`staged_entries` gives the file at ``path``.
 
@@ -488,12 +561,3 @@ def in_no_repository(directory: Path) -> bool:
     except RefError:
         return False
     return False
-
-
-def top_level(root: Path) -> Path:
-    """Return the top level of the git working tree that holds ``root``.
-
-    Raises:
-        RefError: ``root`` is not in a git working tree.
-    """
-    return Path(utf8(git(root, "rev-parse", "--show-toplevel"), f"the top level of {root}").strip())

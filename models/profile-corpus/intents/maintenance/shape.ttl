@@ -1,0 +1,131 @@
+@prefix : <https://example.org/weft/profile-corpus/intent/maintenance/> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix proj: <https://example.org/weft/projection-vocab#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+
+<https://example.org/weft/profile-corpus/intent/maintenance>
+    a owl:Ontology ;
+    rdfs:label "What an element says about itself and its maintenance" ;
+    rdfs:comment "What a person who maintains an element holds: its short name, its documentation, the name and value of each of its features that has one, and the same of each annotation of the project's own metadata on it. A run has a Violation when the element has no short name or no documentation, and a Warning when no annotation of the project's metadata is on it." .
+
+:ElementShape
+    a sh:NodeShape ;
+    sh:property
+        :ShortNameShape ,
+        :DocumentationShape ,
+        :ValueNameShape ,
+        :ValueShape ,
+        :ValueNumberShape ,
+        :ValueUnitNameShape ,
+        :ValueUnitSymbolShape ,
+        :ValueFactorExponentShape ,
+        :ValueFactorNameShape ,
+        :ValueFactorSymbolShape ,
+        :ValuePositionShape ,
+        :ValueDefaultShape ,
+        :UnreadValueShape ,
+        :MaintenanceShape ,
+        :MetadataValueNameShape ,
+        :MetadataValueShape ,
+        :MetadataPositionShape ,
+        :MetadataElementShape ,
+        :NestedNameShape ,
+        :NestedValueNameShape ,
+        :NestedValueShape ,
+        :NestedPositionShape .
+
+:ShortNameShape
+    a sh:PropertyShape ;
+    sh:path proj:shortName ;
+    sh:minCount 1 ;
+    sh:message "The element has no short name." .
+
+:DocumentationShape
+    a sh:PropertyShape ;
+    sh:path proj:documentation ;
+    sh:minCount 1 ;
+    sh:message "The element has no documentation." .
+
+:ValueNameShape
+    a sh:PropertyShape ;
+    sh:path ( proj:valuedFeature proj:featureName ) .
+
+:ValueShape
+    a sh:PropertyShape ;
+    sh:path ( proj:valuedFeature proj:valueItem proj:value ) .
+
+:ValueNumberShape
+    a sh:PropertyShape ;
+    sh:path ( proj:valuedFeature proj:valueItem proj:numericValue ) .
+
+:ValueUnitNameShape
+    a sh:PropertyShape ;
+    sh:path ( proj:valuedFeature proj:valueItem proj:measurementReference proj:qualifiedName ) .
+
+:ValueUnitSymbolShape
+    a sh:PropertyShape ;
+    sh:path ( proj:valuedFeature proj:valueItem proj:measurementReference proj:shortName ) .
+
+:ValueFactorExponentShape
+    a sh:PropertyShape ;
+    sh:path ( proj:valuedFeature proj:valueItem proj:unitFactor proj:exponent ) .
+
+:ValueFactorNameShape
+    a sh:PropertyShape ;
+    sh:path ( proj:valuedFeature proj:valueItem proj:unitFactor proj:measurementReference proj:qualifiedName ) .
+
+:ValueFactorSymbolShape
+    a sh:PropertyShape ;
+    sh:path ( proj:valuedFeature proj:valueItem proj:unitFactor proj:measurementReference proj:shortName ) .
+
+:ValuePositionShape
+    a sh:PropertyShape ;
+    sh:path ( proj:valuedFeature proj:valueItem proj:position ) .
+
+:ValueDefaultShape
+    a sh:PropertyShape ;
+    sh:path ( proj:valuedFeature proj:valueIsDefault ) .
+
+:UnreadValueShape
+    a sh:PropertyShape ;
+    sh:path ( proj:valuedFeature proj:unreadValue ) .
+
+:MaintenanceShape
+    a sh:PropertyShape ;
+    sh:path ( proj:metadata proj:metadataDefinition proj:qualifiedName ) ;
+    sh:minCount 1 ;
+    sh:severity sh:Warning ;
+    sh:message "No metadata of the project annotates the element." .
+
+:MetadataValueNameShape
+    a sh:PropertyShape ;
+    sh:path ( proj:metadata proj:valuedFeature proj:featureName ) .
+
+:MetadataValueShape
+    a sh:PropertyShape ;
+    sh:path ( proj:metadata proj:valuedFeature proj:valueItem proj:value ) .
+
+:MetadataPositionShape
+    a sh:PropertyShape ;
+    sh:path ( proj:metadata proj:valuedFeature proj:valueItem proj:position ) .
+
+:MetadataElementShape
+    a sh:PropertyShape ;
+    sh:path ( proj:metadata proj:valuedFeature proj:valueItem proj:valueElement proj:qualifiedName ) .
+
+:NestedNameShape
+    a sh:PropertyShape ;
+    sh:path ( proj:metadata proj:nestedFeature proj:featureName ) .
+
+:NestedValueNameShape
+    a sh:PropertyShape ;
+    sh:path ( proj:metadata proj:nestedFeature proj:valuedFeature proj:featureName ) .
+
+:NestedValueShape
+    a sh:PropertyShape ;
+    sh:path ( proj:metadata proj:nestedFeature proj:valuedFeature proj:valueItem proj:value ) .
+
+:NestedPositionShape
+    a sh:PropertyShape ;
+    sh:path ( proj:metadata proj:nestedFeature proj:valuedFeature proj:valueItem proj:position ) .
