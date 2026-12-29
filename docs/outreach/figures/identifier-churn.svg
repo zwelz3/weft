@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 410" width="720" height="410" font-family="Helvetica, Arial, sans-serif" font-size="12" role="img" aria-labelledby="t">
+<title id="t">Share of sysml-toolkit identifiers changed or reassigned per edit, spike 1 M1 and M2</title>
+<rect width="720" height="410" fill="#fff"/>
+<rect x="262" y="14" width="12" height="12" rx="2" fill="#257de0"/>
+<text x="280" y="24" fill="#1a1a1a">Identifiers of the edited elements</text>
+<rect x="262" y="32" width="12" height="12" rx="2" fill="#f47230"/>
+<text x="280" y="42" fill="#1a1a1a">Identifiers of elements the edit did not touch</text>
+<path d="M262.0 58V366" stroke="#e3e3e3"/>
+<text x="262.0" y="382" fill="#5c5c5c" text-anchor="middle">0%</text>
+<path d="M352.0 58V366" stroke="#e3e3e3"/>
+<text x="352.0" y="382" fill="#5c5c5c" text-anchor="middle">25%</text>
+<path d="M442.0 58V366" stroke="#e3e3e3"/>
+<text x="442.0" y="382" fill="#5c5c5c" text-anchor="middle">50%</text>
+<path d="M532.0 58V366" stroke="#e3e3e3"/>
+<text x="532.0" y="382" fill="#5c5c5c" text-anchor="middle">75%</text>
+<path d="M622.0 58V366" stroke="#e3e3e3"/>
+<text x="622.0" y="382" fill="#5c5c5c" text-anchor="middle">100%</text>
+<text x="442.0" y="400" fill="#5c5c5c" text-anchor="middle">Identifiers changed or reassigned</text>
+<text x="252" y="83" fill="#1a1a1a" text-anchor="end">Rename a part definition</text>
+<path d="M262 68h356.0a4.0 4.0 0 0 1 4.0 4.0v3.0a4.0 4.0 0 0 1 -4.0 4.0h-356.0z" fill="#257de0"/><text x="627.0" y="77.0" fill="#1a1a1a">100%</text>
+<text x="267.0" y="90.0" fill="#1a1a1a">0%</text>
+<text x="252" y="121" fill="#1a1a1a" text-anchor="end">Insert among named members</text>
+<text x="267" y="115" fill="#5c5c5c" font-style="italic">none edited</text>
+<text x="267.0" y="128.0" fill="#1a1a1a">0%</text>
+<text x="252" y="159" fill="#1a1a1a" text-anchor="end">Insert above the satisfy usages</text>
+<text x="267" y="153" fill="#5c5c5c" font-style="italic">none edited</text>
+<path d="M262 157h85.5a4.0 4.0 0 0 1 4.0 4.0v3.0a4.0 4.0 0 0 1 -4.0 4.0h-85.5z" fill="#f47230"/><text x="356.5" y="166.0" fill="#1a1a1a">25%</text>
+<text x="252" y="197" fill="#1a1a1a" text-anchor="end">Move a requirement across packages</text>
+<path d="M262 182h356.0a4.0 4.0 0 0 1 4.0 4.0v3.0a4.0 4.0 0 0 1 -4.0 4.0h-356.0z" fill="#257de0"/><text x="627.0" y="191.0" fill="#1a1a1a">100%</text>
+<path d="M262 195h87.3a4.0 4.0 0 0 1 4.0 4.0v3.0a4.0 4.0 0 0 1 -4.0 4.0h-87.3z" fill="#f47230"/><text x="358.3" y="204.0" fill="#1a1a1a">25%</text>
+<text x="252" y="235" fill="#1a1a1a" text-anchor="end">Move an interface within a package</text>
+<path d="M262 220h356.0a4.0 4.0 0 0 1 4.0 4.0v3.0a4.0 4.0 0 0 1 -4.0 4.0h-356.0z" fill="#257de0"/><text x="627.0" y="229.0" fill="#1a1a1a">100%</text>
+<text x="267.0" y="242.0" fill="#1a1a1a">0%</text>
+<text x="252" y="273" fill="#1a1a1a" text-anchor="end">Reorder two parts</text>
+<text x="267.0" y="267.0" fill="#1a1a1a">0%</text>
+<text x="267.0" y="280.0" fill="#1a1a1a">0%</text>
+<text x="252" y="311" fill="#1a1a1a" text-anchor="end">Extract a definition (toolkit refactoring)</text>
+<path d="M262 296h176.0a4.0 4.0 0 0 1 4.0 4.0v3.0a4.0 4.0 0 0 1 -4.0 4.0h-176.0z" fill="#257de0"/><text x="447.0" y="305.0" fill="#1a1a1a">50%</text>
+<path d="M262 309h86.2a4.0 4.0 0 0 1 4.0 4.0v3.0a4.0 4.0 0 0 1 -4.0 4.0h-86.2z" fill="#f47230"/><text x="357.2" y="318.0" fill="#1a1a1a">25%</text>
+<text x="252" y="349" fill="#1a1a1a" text-anchor="end">Same model, two checkout paths (M2)</text>
+<text x="267" y="343" fill="#5c5c5c" font-style="italic">no edit</text>
+<path d="M262 347h356.0a4.0 4.0 0 0 1 4.0 4.0v3.0a4.0 4.0 0 0 1 -4.0 4.0h-356.0z" fill="#f47230"/><text x="627.0" y="356.0" fill="#1a1a1a">100%</text>
+<path d="M262 58V366" stroke="#5c5c5c"/>
+</svg>
