@@ -1,8 +1,8 @@
 # Releasing Weft
 
-This checklist takes a release of Weft from its scope to an installation from its assets. The Versioning section of [CONTRIBUTING.md](CONTRIBUTING.md) states what the version and the release jobs are, and `.github/workflows/ci.yml` defines the jobs. The commands use the version `0.0.5` and a checkout whose remote `origin` is zwelz3/weft.
+This checklist takes a release of Weft from its scope to an installation from its assets. The Versioning section of [CONTRIBUTING.md](CONTRIBUTING.md) states what the version and the release jobs are, and `.github/workflows/ci.yml` defines the jobs. In the commands, `<version>` stands for the version being released, such as `0.0.6`, and the remote `origin` of the checkout is zwelz3/weft.
 
-A statement marked "observed" describes what GitHub did in the releases 0.0.3 and 0.0.4 or in a pull request of this repository. GitHub's documentation was not found to state it.
+A statement marked "observed" describes what GitHub did in the releases 0.0.3, 0.0.4, and 0.0.5 or in a pull request of this repository. GitHub's documentation was not found to state it.
 
 ## Before the tag
 
@@ -11,7 +11,7 @@ A statement marked "observed" describes what GitHub did in the releases 0.0.3 an
    - `__version__` in `src/weft/__init__.py`.
    - `version:` in the front matter of `docs/SPEC.md`.
    - `version` of the `SpecificationRecord` metadata in `models/weft/specification.sysml`.
-   - `CHANGELOG.md`, with the heading `## [0.0.5] - YYYY-MM-DD` below `## [Unreleased]` and above the previous release. The date is the date of the release commit. The entry is written now, from what merged since the previous tag.
+   - `CHANGELOG.md`, with the heading `## [<version>] - YYYY-MM-DD` below `## [Unreleased]` and above the previous release. The date is the date of the release commit. The entry is written now, from what merged since the previous tag.
    - Each sentence of `README.md` and `docs/` that the release makes false.
 3. Have the release commit reviewed by sessions or people with no part in it. Give each reviewer a question of its own, such as whether each changelog statement is true of the code, whether the entry omits a merged change, and whether `docs/installation.md` works as written.
 4. Open the release pull request, and merge it as AGENTS.md rule 19 states.
@@ -30,21 +30,21 @@ A statement marked "observed" describes what GitHub did in the releases 0.0.3 an
    ```sh
    git switch main
    git pull --ff-only origin main
-   python scripts/check_release_tag.py v0.0.5 <merge commit>
+   python scripts/check_release_tag.py v<version> <merge commit>
    ```
 
 2. Create the tag on that commit by its hash, and push it. The `v` is lowercase:
 
    ```sh
-   git tag v0.0.5 <merge commit>
-   git push origin v0.0.5
+   git tag v<version> <merge commit>
+   git push origin v<version>
    ```
 
    The workflow runs for tags that match `v*`. The tag `V0.0.3` started no run (observed).
 
 3. Do not create or publish the release in GitHub's interface before the run finishes. Publishing a release for a tag that does not exist makes GitHub create the tag, by default on the head of the default branch, whatever that commit is. The release is then public without its assets until the run ends.
 
-   Observed in the two releases, with times in UTC:
+   Observed in the three releases, with times in UTC:
 
    | Tag | Commit | Release published | Tag's run created |
    |---|---|---|---|
@@ -52,16 +52,17 @@ A statement marked "observed" describes what GitHub did in the releases 0.0.3 an
    | `v0.0.3`, second | `e4ef006` | 2026-12-18 02:48:37 | 2026-12-18 02:48:39 |
    | `v0.0.4`, first | `582b9a3` | No record found | 2026-12-21 19:46:43 (`release-assets` failed) |
    | `v0.0.4`, second | `5de388c` | 2026-12-21 21:15:04 | 2026-12-21 21:15:05 |
+   | `v0.0.5` | `6307a1b` | 2026-12-23 00:37:02 | 2026-12-23 00:37:04 |
 
-   It is an inference that publishing the release created the second tag of each version on the head of `main`. It rests on the publication preceding the run by one or two seconds and on both releases having the `target_commitish` `main`; the repository's activity log records the deletion of tags and not their creation. Both releases were public without assets for about 55 minutes.
+   It is an inference that publishing the release created the second tag of 0.0.3 and of 0.0.4, and the tag of 0.0.5, on the head of `main`. It rests on the publication preceding the run by one or two seconds and on the three releases having the `target_commitish` `main`; the repository's activity log records the deletion of tags and not their creation. For 0.0.5 the head of `main` was the release pull request's merge commit. The releases were public without assets for 56, 53, and 72 minutes.
 
 ## The tag's run
 
-Open the run from the repository's Actions page, or with `gh run list --repo zwelz3/weft --branch v0.0.5` and `gh run watch <run id> --repo zwelz3/weft`.
+Open the run from the repository's Actions page, or with `gh run list --repo zwelz3/weft --branch v<version>` and `gh run watch <run id> --repo zwelz3/weft`.
 
 The `release-tag` job (Release tag) reports first. It fails when the tag is not `v` followed by `__version__`, when the newest released heading of `CHANGELOG.md` is another version, when the commit's first parent already holds that heading, or when the commit is not on the first-parent history of `main`. A failure there skips `release-assets` and `release`. The run's other jobs do not wait on it and go on after it fails, so a wrong tag is followed by "The tag is on the wrong commit" below.
 
-The run then builds the bindings wheels without the cache, runs every check, and gathers the assets in the `release-assets` job, which repeats the comparison with the version and `main`. The `release` job (Attach the assets to the tag's release) runs last. The successful runs of `v0.0.3` and `v0.0.4` took 56 and 53 minutes, and the assets were attached in the last minute of each.
+The run then builds the bindings wheels without the cache, runs every check, and gathers the assets in the `release-assets` job, which repeats the comparison with the version and `main`. The `release` job (Attach the assets to the tag's release) runs last. The successful runs of `v0.0.3`, `v0.0.4`, and `v0.0.5` took 56, 53, and 72 minutes, and the assets were attached in the last minute of each.
 
 What the `release` job does depends on whether `gh release view` finds a release for the tag:
 
@@ -77,14 +78,14 @@ When a job that `release-assets` needs fails or is cancelled, `release-assets` a
 
    | Asset | Contents |
    |---|---|
-   | `mdd_weft-0.0.5-py3-none-any.whl` | Weft's wheel |
-   | `mdd_weft-0.0.5.tar.gz` | Weft's source distribution |
+   | `mdd_weft-<version>-py3-none-any.whl` | Weft's wheel |
+   | `mdd_weft-<version>.tar.gz` | Weft's source distribution |
    | `sysmlv2-<toolkit version>+<label>-cp39-abi3-manylinux_<glibc>_x86_64.whl` | The bindings for Linux |
    | `sysmlv2-<toolkit version>+<label>-cp39-abi3-win_amd64.whl` | The bindings for Windows |
    | `sysmlv2-<toolkit version>+<label>-cp39-abi3-macosx_<n>_arm64.whl` | The bindings for macOS |
 
    ```sh
-   gh release view v0.0.5 --repo zwelz3/weft --json isDraft,assets --jq '.isDraft, .assets[].name'
+   gh release view v<version> --repo zwelz3/weft --json isDraft,assets --jq '.isDraft, .assets[].name'
    ```
 
    The two "Source code" archives on a release's page are not among them. GitHub adds those links to every release, including one with no assets, so their presence does not show that the run finished.
@@ -92,8 +93,8 @@ When a job that `release-assets` needs fails or is cancelled, `release-assets` a
 3. Add the notes, and publish the draft:
 
    ```sh
-   gh release edit v0.0.5 --repo zwelz3/weft --notes-file <notes file>
-   gh release edit v0.0.5 --repo zwelz3/weft --draft=false
+   gh release edit v<version> --repo zwelz3/weft --notes-file <notes file>
+   gh release edit v<version> --repo zwelz3/weft --draft=false
    ```
 
 ## After publishing
@@ -101,11 +102,11 @@ When a job that `release-assets` needs fails or is cancelled, `release-assets` a
 1. Install the Linux bindings wheel and Weft's wheel from the published release into a fresh virtual environment, on Linux on x86-64, in an empty directory outside the checkout:
 
    ```sh
-   gh release download v0.0.5 --repo zwelz3/weft --pattern "sysmlv2-*manylinux*.whl" --pattern "mdd_weft-*.whl"
+   gh release download v<version> --repo zwelz3/weft --pattern "sysmlv2-*manylinux*.whl" --pattern "mdd_weft-*.whl"
    python -m venv .venv
    . .venv/bin/activate
    pip install sysmlv2-*.whl
-   pip install "mdd_weft-0.0.5-py3-none-any.whl[mcp]"
+   pip install "mdd_weft-<version>-py3-none-any.whl[mcp]"
    python -c "import sysmlv2, weft; print(sysmlv2.__version__, weft.__version__)"
    weft library install
    ```
@@ -129,7 +130,7 @@ When the release is a draft, or holds no assets, follow the steps.
    - When a release exists, copy its notes if they are to be kept, then delete the release and its tag together. Deleting both leaves no release for the next run to find, so that run creates a draft:
 
      ```sh
-     gh release delete v0.0.5 --repo zwelz3/weft --cleanup-tag
+     gh release delete v<version> --repo zwelz3/weft --cleanup-tag
      ```
 
      When the tag is already gone, the command deletes the release and then reports an error for the tag.
@@ -137,10 +138,10 @@ When the release is a draft, or holds no assets, follow the steps.
    - When none exists, delete the tag alone:
 
      ```sh
-     git push origin --delete v0.0.5
+     git push origin --delete v<version>
      ```
 
-3. Delete the local tag with `git tag --delete v0.0.5`, when it exists.
+3. Delete the local tag with `git tag --delete v<version>`, when it exists.
 4. Follow "The tag" above from its first step, with the right commit.
 
 A release that is kept is found by the next run, which uploads the assets to it as described above. If it is public, it has no assets of the new run until that run ends.

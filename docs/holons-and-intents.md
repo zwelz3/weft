@@ -2,7 +2,7 @@
 
 This page explains how Weft organizes the graphs it derives from a repository, and how an intent collects from them the facts that one task needs. It is written for a reader who models in SysML v2, has read a little RDF and SHACL, and will write an intent for a project of their own. It assumes no knowledge of [holonic](https://github.com/zwelz3/holonic), the Python package Weft builds holons with.
 
-The page describes Weft 0.0.5 with holonic 0.9.0. The graphs and outputs it quotes up to [Project intents](#project-intents) come from runs of Weft 0.0.4 at commit `5de388c`, with one exception: the output of `run_intent` under [A run that passes returns the facts](#a-run-that-passes-returns-the-facts) comes from a run of Weft at commit `cb3dd4c`, because it holds the field `origin`. The runs were made before the release of 0.0.5, so the versions they state are `0.0.4`. Weft 0.0.4 does not have the command `weft intent run`, the field `origin` in the outputs of `list_intents` and `run_intent`, or project intents.
+The page describes Weft 0.0.6 with holonic 0.9.0. Most of the graphs and outputs it quotes up to [Project intents](#project-intents) come from runs of Weft 0.0.4 at commit `5de388c`, so the versions they state are `0.0.4`. The output of `run_intent` under [A run that passes returns the facts](#a-run-that-passes-returns-the-facts) comes from a run at commit `cb3dd4c`, because it holds the field `origin`. The provenance records, the part of a content graph, and the `contract` key are written as Weft 0.0.6 states them. In the diagram of the holons, the triple counts of the two report graphs, 348 and 353, are those of Weft 0.0.6, which names more elements than the 252 and 257 triples of 0.0.4 did. Weft 0.0.4 does not have the command `weft intent run`, the field `origin` in the outputs of `list_intents` and `run_intent`, or project intents.
 
 ## A task needs facts from several places
 
@@ -158,7 +158,7 @@ MODEL HOLON  holon/model
 +--> VERSION HOLON  holon/tag/fprime-capture                    [member of the model holon]
 |      interior            (78,907)
 |      projection             (158)
-|      projection/report      (252)
+|      projection/report      (348)
 |      context                  (5)
 |      boundary               (192)   the shared graph holon/boundary/policy
 |        ^
@@ -173,7 +173,7 @@ MODEL HOLON  holon/model
 +--> VERSION HOLON  holon/branch/main                           [member of the model holon]
 |      interior            (79,632)                             [current ref]
 |      projection             (158)
-|      projection/report      (257)
+|      projection/report      (353)
 |      context                  (5)
 |      boundary               (192)   the same shared graph holon/boundary/policy
 |
@@ -215,7 +215,7 @@ The second, the report graph, adds what reports show, such as names, texts, veri
 
 An intent's query reads the two together, and the two are the **summary** of the version.
 
-In a release after 0.0.5, an intent can also read the **content** of the model's elements: the text of their documentation, the values of their features, and the annotations by the project's own metadata. They are a projection of their own in a third graph, which each version holon has only when an intent the project offers reads it. This is a part of the content graph of the profile corpus, with its IRIs shortened:
+Since Weft 0.0.6, an intent can also read the **content** of the model's elements: the text of their documentation, the values of their features, and the annotations by the project's own metadata. They are a projection of their own in a third graph, which each version holon has only when an intent the project offers reads it. This is a part of the content graph of the profile corpus, with its IRIs shortened:
 
 ```turtle
 <element/sealKit> proj:documentation "The seals and the grease that replace those of one pump. " ;
@@ -329,7 +329,7 @@ The parts are separate because they answer separate questions. A query finds not
 
 ### A definition is two files and its queries
 
-Weft 0.0.5 ships one intent, `verification-task`, in the package directory `src/weft/intents/`:
+Weft 0.0.6 ships one intent, `verification-task`, in the package directory `src/weft/intents/`:
 
 ```text
 src/weft/intents/
@@ -616,10 +616,10 @@ A denial says that the project closed the input. A finding says that the data is
 
 Closing an input is guidance and not access control. Anyone with the checkout can open the CSV file.
 
-## What a newcomer must know about 0.0.5
+## What a newcomer must know about 0.0.6
 
 - **`verification-task` needs a dictionary.** It requires an F Prime dictionary entry of the satisfying component, so it fails on every requirement of a project that has no `dictionary` source ([zwelz3/weft#237](https://github.com/zwelz3/weft/issues/237)). The finding is the one shown above for `main`. Such a project can define an intent of its own ([Project intents](#project-intents)).
-- **One bad ref stops every run.** A run of an intent derives every recorded ref and is refused when any of them holds no model or does not derive, even if the run names another ref ([zwelz3/weft#232](https://github.com/zwelz3/weft/issues/232)). Removing the ref from `weft.toml`, together with each `[source.<name>]` table that names it, clears it, and so does recording a commit whose model derives.
+- **One bad ref stops every run.** A run of an intent derives every recorded ref and is refused when any of them holds no model or does not derive, even if the run names another ref ([zwelz3/weft#232](https://github.com/zwelz3/weft/issues/232)). Removing the ref from `weft.toml`, together with each `[source.<name>]` table that names it, clears it, and so does recording a commit whose model derives. A run with `--working-tree` derives no recorded ref and is not refused.
 - **The service is slower than the commands.** On a model of three packages, issue #237 reports that `validate` took about 8 seconds as a service tool and 2 as `weft validate` ([zwelz3/weft#237](https://github.com/zwelz3/weft/issues/237)). The service turns off the toolkit's cache of the standard library by default. Setting the environment variable `SYSMLV2_CACHE_DIR` to a directory when starting the service turns the cache on, and the service then writes cache files to that directory.
 - **The vocabulary will move.** Every IRI under `https://example.org/weft/` is a draft until Weft's domain is chosen ([zwelz3/weft#15](https://github.com/zwelz3/weft/issues/15) and [OQ15](OPEN-QUESTIONS.md#oq15-versioning-of-the-projection-vocabulary)). A query or shape written against `proj:`, `dict:`, or `tst:` today will need its prefixes changed.
 
@@ -817,7 +817,7 @@ A project intent reads only what Weft's adapters produce. A project adds no adap
 
 ### Testing a project intent
 
-`weft intent run` needs no running service, so a CI job can call it. In a release after 0.0.5, the command with `--working-tree` in place of a ref reads the files git tracks, with the contents the working tree holds, and names no commit as the model's version ([Running the intent on the working tree](guide/project-intents.md#running-the-intent-on-the-working-tree)). It exits with 0 when the run passes and with 1 when the run has a Violation or is denied. When the run cannot start, the command exits with 1, writes nothing to standard output, and writes the reason to standard error:
+`weft intent run` needs no running service, so a CI job can call it. Since Weft 0.0.6, the command with `--working-tree` in place of a ref reads the files git tracks, with the contents the working tree holds, and names no commit as the model's version ([Running the intent on the working tree](guide/project-intents.md#running-the-intent-on-the-working-tree)). It exits with 0 when the run passes and with 1 when the run has a Violation or is denied. When the run cannot start, the command exits with 1, writes nothing to standard output, and writes the reason to standard error:
 
 ```console
 $ weft intent run issue-status main --focus SYS-099
@@ -837,7 +837,7 @@ assert run.content is not None, run.findings
 
 `weft.runner.run_each_in_checkout` takes a list of focus elements and makes one run on each, over one derivation of the model.
 
-Given a ref, the command and both functions read the model at that recorded ref and the definition from the working tree. A project that keeps a small model for this test therefore commits the model and records its ref. A test of a model that is not committed uses `weft.runner.run_in_working_tree`, in a release after 0.0.5.
+Given a ref, the command and both functions read the model at that recorded ref and the definition from the working tree. A project that keeps a small model for this test therefore commits the model and records its ref. A test of a model that is not committed uses `weft.runner.run_in_working_tree`, which Weft 0.0.6 adds.
 
 Two runs test a definition better than one. An element known to have every required fact shows that the shape can be satisfied, which the term check does not. An element that lacks one shows that the message names the right gap.
 

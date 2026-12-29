@@ -41,6 +41,8 @@ python -m pip install sysmlv2-*.whl
 python -m pip install "mdd_weft-<version>-py3-none-any.whl[mcp]"
 ```
 
+The second command installs Weft's dependencies from PyPI, or from the index pip is configured with. The bindings wheel has no dependencies.
+
 `uv venv` makes an environment without pip unless it is given `--seed`. In an environment without pip, `pip install` runs another interpreter's pip, when one is on the path, and does not install into the environment, and `python -m pip` fails with `No module named pip`. `uv pip install` takes the same arguments and installs into the active environment.
 
 On Windows, activate the environment with `.venv\Scripts\activate` and give each wheel's full file name. The `mcp` extra installs the MCP Python SDK that `weft mcp` needs; `weft report` works without it.
